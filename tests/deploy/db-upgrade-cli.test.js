@@ -326,6 +326,52 @@ test('a mutation whose Prisma child fails is an unverified upgrade (exit 3)', ()
   }
 });
 
+// A table-free database without migration history is only EMPTY when its
+// schema equals an empty schema: a leftover enum must be refused before any
+// Prisma write, while a really empty database still receives the history.
+test('a table-free database with leftover schema objects is rejected by plan and apply before any write', () => {
+  const box = fixture({ hasMigrationTable: false, tables: [], emptyReferenceEqual: false });
+  try {
+    for (const args of [['plan'], ['apply', '--startup'], ['apply']]) {
+      const result = box.run([...args, '--json', '--database-url', DATABASE_URL]);
+      assert.equal(result.status, 2, output(result));
+      const report = JSON.parse(result.stdout.trim().split('\n').pop());
+      assert.equal(report.state, 'UNKNOWN');
+      assert.match(report.reason, /no tables and no migration history/);
+      assert.ok(!output(result).includes('synth-pass'), 'the URL password is never printed');
+    }
+    assert.ok(
+      box.prismaCalls().some((call) => call.operation === 'migrate diff' && call.args.includes('--to-empty')),
+      'the schema is compared with an empty schema',
+    );
+    assert.equal(box.mutatingCalls().length, 0, 'no migrate resolve/deploy before the rejection');
+  } finally {
+    box.cleanup();
+  }
+});
+
+test('a really empty database is compared with an empty schema before startup deploys the history', () => {
+  const box = fixture({ hasMigrationTable: false, tables: [] });
+  try {
+    const result = box.run(['apply', '--startup', '--json', '--database-url', DATABASE_URL]);
+    assert.equal(result.status, 0, output(result));
+    const report = JSON.parse(result.stdout.trim().split('\n').pop());
+    assert.equal(report.state, 'EMPTY');
+    const calls = box.prismaCalls();
+    const emptyDiff = calls.findIndex(
+      (call) => call.operation === 'migrate diff' && call.args.includes('--to-empty'),
+    );
+    const deploy = calls.findIndex(
+      (call) => call.operation === 'migrate deploy' && call.destination === 'target',
+    );
+    assert.ok(emptyDiff !== -1, 'an empty-schema comparison must run');
+    assert.ok(deploy > emptyDiff, 'the comparison runs before the deploy');
+    assert.equal(box.deployCalls('target').length, 1);
+  } finally {
+    box.cleanup();
+  }
+});
+
 test('plain apply keeps adopting a legacy current database in one shot', () => {
   const box = fixture({ hasMigrationTable: false, tables: ['forms'], currentEqual: true });
   try {

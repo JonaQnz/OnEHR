@@ -515,3 +515,25 @@ test('an empty migration history accepts Prisma metadata and rejects other schem
     ]);
   }
 });
+
+test('a table-free database without migration history keeps a leftover enum and is rejected before any write', { skip: NO_POSTGRES }, async () => {
+  const { url } = await createDatabase('enum_only');
+  // A baseline enum (migrations/20260730000000_baseline/migration.sql) that the
+  // full history would try to create again.
+  await query(url, 'CREATE TYPE "PatientOrigin" AS ENUM (\'native\', \'imported\')');
+  const readEnums = `SELECT t.typname FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace
+                      WHERE n.nspname = 'public' AND t.typtype = 'e' ORDER BY t.typname`;
+
+  for (const args of [['plan'], ['apply', '--startup'], ['apply']]) {
+    const report = runJson([...args, '--database-url', url], 2);
+    assert.equal(report.state, 'UNKNOWN');
+    assert.match(report.reason, /no tables and no migration history/);
+    assert.deepEqual(await query(url, "SELECT to_regclass('public._prisma_migrations') AS table"), [
+      { table: null },
+    ]);
+    assert.deepEqual(await query(url, readEnums), [{ typname: 'PatientOrigin' }]);
+    assert.deepEqual(await query(url, "SELECT to_regclass('public.forms') AS table"), [
+      { table: null },
+    ]);
+  }
+});
