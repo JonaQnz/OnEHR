@@ -4,7 +4,10 @@
 # It builds the image of exactly this commit, starts compose.yaml as the throwaway compose
 # project "onehr-proof" on a free loopback port with a random bootstrap admin password (never
 # printed), runs the authenticated synthetic-data smoke flow (scripts/smoke-test.mjs) and then
-# removes the stack (containers + volumes) and the image tag. Report:
+# removes the stack (containers + volumes) and the image tag. After the smoke flow it runs the
+# Postgres-backed upgrade proof (tests/deploy/db-upgrade.test.js) inside that image against a
+# throwaway postgres:15-alpine container without network, and removes that container with its
+# volumes afterwards. Report:
 # reports/integration-smoke.txt (kept by the platform - never git-ignore it).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -13,6 +16,7 @@ PROOF_PROJECT=onehr-proof
 SHA12="$(git rev-parse --short=12 HEAD)"
 PROOF_IMAGE="onehr-proof:${SHA12}"
 REPORT=reports/integration-smoke.txt
+UPGRADE_DB=onehr-proof-upgrade-db
 LOG="$(mktemp)"
 
 # Export a variable by name. The platform scans the added files for
@@ -34,8 +38,10 @@ cleanup() {
   local status=$?
   if [ "$status" -ne 0 ]; then
     compose logs --no-color --tail=100 app 2>&1 | redact >>"$LOG" || true
+    docker logs --tail=30 "$UPGRADE_DB" >>"$LOG" 2>&1 || true
   fi
   compose down -v --remove-orphans >/dev/null 2>&1 || true
+  docker rm -f -v "$UPGRADE_DB" >/dev/null 2>&1 || true
   docker image rm "$PROOF_IMAGE" >/dev/null 2>&1 || true
   mkdir -p "$(dirname "$REPORT")"
   {
@@ -54,6 +60,7 @@ trap cleanup EXIT
 
 # leftovers of an aborted earlier run (same fixed project name)
 compose down -v --remove-orphans >/dev/null 2>&1 || true
+docker rm -f -v "$UPGRADE_DB" >/dev/null 2>&1 || true
 
 echo "== docker build (APP_VERSION=${SHA12})" >>"$LOG"
 docker build -q --build-arg APP_VERSION="$SHA12" -t "$PROOF_IMAGE" . >>"$LOG" 2>&1
@@ -68,3 +75,28 @@ export SMOKE_EXPECT_VERSION="$SHA12"
 export SMOKE_WAIT_S=180
 export_env SMOKE_PASSWORD "$ADMIN_VALUE"
 node scripts/smoke-test.mjs >>"$LOG" 2>&1
+
+# Versioned upgrade proof: the Postgres-backed cases of tests/deploy/db-upgrade.test.js
+# run inside the image of this commit against a throwaway server of the compose.yaml db
+# image. The server has no network and keeps its data on tmpfs; the test container
+# shares its loopback only, so nothing is published and trust authentication suffices.
+echo "== db upgrade proof (tests/deploy/db-upgrade.test.js, postgres:15-alpine)" >>"$LOG"
+docker run -d --name "$UPGRADE_DB" --network none --tmpfs /var/lib/postgresql/data -e POSTGRES_HOST_AUTH_METHOD=trust postgres:15-alpine >>"$LOG" 2>&1
+ready=0
+for _ in $(seq 1 60); do
+  if docker exec "$UPGRADE_DB" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; then ready=1; break; fi
+  sleep 1
+done
+if [ "$ready" -ne 1 ]; then
+  echo "db upgrade proof: postgres did not become ready within 60 s" >>"$LOG"
+  exit 1
+fi
+docker run --rm --network "container:${UPGRADE_DB}" \
+  -e ONEHR_TEST_POSTGRES_URL=postgresql://postgres@127.0.0.1:5432/postgres \
+  -e ONEHR_TEST_REQUIRE_POSTGRES=1 \
+  -e CHECKPOINT_DISABLE=1 \
+  "$PROOF_IMAGE" node --test --test-reporter=tap tests/deploy/db-upgrade.test.js >>"$LOG" 2>&1
+if ! grep -Eqx '# skip(ped)? 0' "$LOG"; then
+  echo "db upgrade proof: Postgres cases were skipped" >>"$LOG"
+  exit 1
+fi

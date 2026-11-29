@@ -4,7 +4,11 @@
 // Postgres proof. The Postgres-backed cases need local server binaries
 // (initdb/pg_ctl/postgres); set ONEHR_TEST_POSTGRES_BIN to their directory
 // when they are not in PATH. They start a throwaway cluster in a temporary
-// directory and never touch an existing database.
+// directory and never touch an existing database. ONEHR_TEST_POSTGRES_URL may
+// instead name the admin URL of a throwaway server (a user that may CREATE
+// DATABASE, never a live database); scripts/integration-smoke.sh starts one in
+// Docker. ONEHR_TEST_REQUIRE_POSTGRES=1 turns a missing server into an error
+// instead of skipped cases.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -67,10 +71,17 @@ function findPostgresBin() {
   return null;
 }
 
-const POSTGRES_BIN = findPostgresBin();
-const NO_POSTGRES = POSTGRES_BIN
-  ? false
-  : 'no local PostgreSQL server binaries (initdb/pg_ctl/postgres); set ONEHR_TEST_POSTGRES_BIN';
+// An external throwaway server (scripts/integration-smoke.sh starts one in
+// Docker) takes precedence over local binaries.
+const POSTGRES_URL = process.env.ONEHR_TEST_POSTGRES_URL || null;
+const POSTGRES_BIN = POSTGRES_URL ? null : findPostgresBin();
+const NO_POSTGRES =
+  POSTGRES_URL || POSTGRES_BIN
+    ? false
+    : 'no PostgreSQL server: set ONEHR_TEST_POSTGRES_BIN (initdb/pg_ctl/postgres) or ONEHR_TEST_POSTGRES_URL';
+if (NO_POSTGRES && process.env.ONEHR_TEST_REQUIRE_POSTGRES === '1') {
+  throw new Error(`ONEHR_TEST_REQUIRE_POSTGRES=1 but ${NO_POSTGRES}`);
+}
 
 function freePort() {
   return new Promise((resolve, reject) => {
@@ -146,7 +157,12 @@ async function startCluster() {
 let cluster;
 
 test.before(async () => {
-  if (POSTGRES_BIN) cluster = await startCluster();
+  if (POSTGRES_URL) {
+    await waitForServer(POSTGRES_URL, 60000);
+    cluster = { adminUrl: POSTGRES_URL, async stop() {} };
+  } else if (POSTGRES_BIN) {
+    cluster = await startCluster();
+  }
 });
 
 test.after(async () => {
@@ -162,7 +178,9 @@ async function createDatabase(prefix) {
   } finally {
     await client.end();
   }
-  return { name, url: `postgresql://postgres@127.0.0.1:${cluster.port}/${name}` };
+  const url = new URL(cluster.adminUrl);
+  url.pathname = `/${name}`;
+  return { name, url: url.toString() };
 }
 
 async function query(databaseUrl, sql, params = []) {
