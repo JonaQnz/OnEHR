@@ -14,8 +14,9 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { execFileSync } = require('node:child_process');
+const { execFileSync, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const yaml = require('js-yaml');
 
@@ -84,6 +85,42 @@ test('scripts/integration-smoke.sh: builds the head image and drives the smoke f
     'http://127.0.0.1:',
   ]) {
     assert.ok(script.includes(needle), `script includes ${needle}`);
+  }
+});
+
+test('scripts/integration-smoke.sh: runs the Postgres upgrade proof in the head image', () => {
+  const script = read(SCRIPT);
+  const compose = yaml.load(read('compose.yaml'));
+  for (const needle of [
+    'UPGRADE_DB=onehr-proof-upgrade-db',
+    `--network none --tmpfs /var/lib/postgresql/data -e POSTGRES_HOST_AUTH_METHOD=trust ${compose.services.db.image}`,
+    '--network \"container:${UPGRADE_DB}\"',
+    'ONEHR_TEST_POSTGRES_URL=postgresql://postgres@127.0.0.1:5432/postgres',
+    'ONEHR_TEST_REQUIRE_POSTGRES=1',
+    '\"$PROOF_IMAGE\" node --test --test-reporter=tap tests/deploy/db-upgrade.test.js',
+    "grep -Eqx '# skip(ped)? 0'",
+  ]) {
+    assert.ok(script.includes(needle), `script includes ${needle}`);
+  }
+  const removals = script.split('\n').filter((line) => line.includes('docker rm -f -v \"$UPGRADE_DB\"'));
+  assert.ok(removals.length >= 2, 'the throwaway database and its volumes are removed at start and on exit');
+  assert.ok(!/docker run[^\n]*\s(-p|--publish)[\s=]/.test(script), 'no docker run publishes a port');
+});
+
+test('tests/deploy/db-upgrade.test.js: ONEHR_TEST_REQUIRE_POSTGRES=1 fails without a server', {
+  skip: fs.existsSync('/usr/lib/postgresql') ? 'local PostgreSQL binaries installed' : false,
+}, () => {
+  const emptyPath = fs.mkdtempSync(path.join(os.tmpdir(), 'onehr-no-pg-'));
+  try {
+    const result = spawnSync(process.execPath, [path.join(ROOT, 'tests', 'deploy', 'db-upgrade.test.js')], {
+      cwd: ROOT,
+      encoding: 'utf8',
+      env: { PATH: emptyPath, ONEHR_TEST_REQUIRE_POSTGRES: '1' },
+    });
+    assert.notEqual(result.status, 0, 'a missing server must fail, not skip');
+    assert.match(`${result.stdout}${result.stderr}`, /ONEHR_TEST_REQUIRE_POSTGRES=1 but no PostgreSQL server/);
+  } finally {
+    fs.rmSync(emptyPath, { recursive: true, force: true });
   }
 });
 
