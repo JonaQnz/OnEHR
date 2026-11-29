@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import FormBuilders, { ReactFormBuilder, FormElementsEdit } from 'react-form-builder2';
-import { IntlProvider } from 'react-intl';
+import FormBuilders, { ReactFormBuilder } from 'react-form-builder2';
 import { useDrag } from 'react-dnd';
 import 'react-form-builder2/dist/app.css';
 import '../styles/builder-theme.css';
@@ -9,7 +8,6 @@ import '../styles/workbench.css';
 import { getElementText, hydrateCustomBuilderElements } from '../adapters/formBuilderAdapter';
 import { adoptAppliedTemplate, canvasToCanonical, canonicalToCanvas, normalizeCanvasItems, readCanvasLayout } from '../designer/formCanvasAdapter';
 import { canvasStore } from '../designer/formCanvasStore';
-import { DESIGNER_LOCALE, designerMessages } from '../designer/designerLocale';
 import { createDesignerHistory } from '../designer/designerHistory';
 import { getOpenEhrFormOptions, withOpenEhrFormOptions } from 'openehr-engine';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
@@ -29,6 +27,12 @@ import {
   type FormSaveStatus,
 } from '../designer/formSaveCoordinator';
 import { SaveStatusBanner } from '../designer/SaveStatusBanner';
+import { InspectorScopeHeader } from '../designer/inspector/InspectorScopeHeader';
+import { FieldInspectorHeader } from '../designer/inspector/FieldInspectorHeader';
+import { FieldPropertiesEditor } from '../designer/inspector/FieldPropertiesEditor';
+import { FieldJsonSection } from '../designer/inspector/FieldJsonSection';
+import { FormSubmissionSection } from '../designer/inspector/FormSubmissionSection';
+import { FormExportSection } from '../designer/inspector/FormExportSection';
 import { createDebouncedDraftSave } from '../integration/debouncedDraftSave';
 import { resendLocalDraftAfterConflict } from '../integration/resendLocalDraftAfterConflict';
 import type { FormSessionRuntimeContext } from 'core';
@@ -2584,20 +2588,7 @@ function FormBuilderContent() {
             {/* Right Panel: Scoped Inspector */}
             <div className="workbench-panel right">
               {/* Scope Header Toggle */}
-              <div className="inspector-scope-header">
-                <button 
-                  className={`scope-tab ${inspectorScope === 'field' ? 'active' : ''}`}
-                  onClick={() => setInspectorScope('field')}
-                >
-                  Field Config
-                </button>
-                <button 
-                  className={`scope-tab ${inspectorScope === 'form' ? 'active' : ''}`}
-                  onClick={() => setInspectorScope('form')}
-                >
-                  Form Settings
-                </button>
-              </div>
+              <InspectorScopeHeader scope={inspectorScope} onScopeChange={setInspectorScope} />
               <PluginHost slot="designer" title="Plugin Designer" context={{ formId: id, form: form.canonical_json, data: form.canonical_json }} />
               <ExtensionSlot name="designer:inspector" context={{ documentId: String(id || ''), kind: 'clinical-form', activeElementId: activeEditElement?.id || null, scope: inspectorScope }} />
 
@@ -2618,78 +2609,18 @@ function FormBuilderContent() {
                   <div className="panel-content">
                     {activeEditElement ? (
                       <div className="inspector-tab-content">
-                        {/* Element name at top */}
-                        <div className="inspector-element-name" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', fontStyle: 'italic', color: '#64748b', fontWeight: 500, fontSize: '0.78rem' }}>
-                            <i className={(() => {
-                              const el = activeEditElement.element;
-                              if (el === 'FieldSet') return 'fas fa-folder';
-                              if (el === 'TextInput') return 'fas fa-font';
-                              if (el === 'NumberInput') return 'fas fa-hashtag';
-                              if (el === 'Dropdown') return 'fas fa-chevron-down';
-                              if (el === 'DatePicker') return 'fas fa-calendar-alt';
-                              if (el === 'Checkboxes') return 'fas fa-check-square';
-                              if (el === 'RadioButtons') return 'fas fa-dot-circle';
-                              if (el === 'TextArea') return 'fas fa-align-left';
-                              if (el === 'Paragraph') return 'fas fa-paragraph';
-                              if (el === 'Header') return 'fas fa-heading';
-                              if (el === 'LineBreak') return 'fas fa-arrows-alt-h';
-                              if (el === 'Button') return 'fas fa-bolt';
-                              if (el?.includes?.('Column')) return 'fas fa-columns';
-                              return 'fas fa-cog';
-                            })()} style={{ fontSize: '0.75rem' }}></i>
-                            {(() => {
-                              const el = activeEditElement.element;
-                              if (el === 'FieldSet') return 'Group';
-                              if (el === 'TextInput') return 'Text';
-                              if (el === 'NumberInput') return 'Number';
-                              if (el === 'Dropdown') return 'Select';
-                              if (el === 'DatePicker') return 'Date';
-                              if (el === 'Checkboxes') return 'Checkbox';
-                              if (el === 'RadioButtons') return 'Radio';
-                              if (el === 'TextArea') return 'Textarea';
-                              if (el === 'Paragraph') return 'Paragraph';
-                              if (el === 'Header') return 'Header';
-                              if (el === 'LineBreak') return 'Divider';
-                              if (el === 'Button') return 'Button';
-                              if (el?.includes?.('Column')) return 'Layout';
-                              return el || '';
-                            })()}:
-                          </span>
-                          <span style={{ fontWeight: 700 }}>
-                            {(() => {
-                              const raw = activeEditElement.label || activeEditElement.text || activeEditElement.element || '';
-                              const match = raw.match(/^(Group|Text|Number|Select|Date|Checkbox|Radio|Textarea|Paragraph|Header|Layout|Divider):\s*(.*)$/);
-                              return match ? match[2] : raw;
-                            })()}
-                          </span>
-                          {activeEditElement.custom_metadata?.binding && (
-                            <span style={{ fontSize: '0.65rem', color: '#7c3aed', background: '#f5f3ff', padding: '0.1rem 0.35rem', borderRadius: '3px', fontFamily: 'monospace', fontWeight: 600 }}>
-                              {activeEditElement.custom_metadata.binding.rmType}
-                            </span>
-                          )}
-                          {activeEditElement.custom_metadata?.repeatable && (
-                            <span style={{ fontSize: '0.65rem', color: '#0891b2', background: '#ecfeff', padding: '0.1rem 0.35rem', borderRadius: '3px', fontFamily: 'monospace', fontWeight: 600 }}>
-                              ↻ {activeEditElement.custom_metadata.repeatMin ?? 0}..{(activeEditElement.custom_metadata.repeatMax ?? 1) === -1 ? '*' : activeEditElement.custom_metadata.repeatMax}
-                            </span>
-                          )}
-                        </div>
+                        <FieldInspectorHeader element={activeEditElement} />
                         {/* PROPERTIES TAB */}
                         {rightTab === 'properties' && (
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                            <IntlProvider locale={DESIGNER_LOCALE} messages={designerMessages}>
-                              <FormElementsEdit
-                                key={activeEditElement.id}
-                                element={activeEditElement}
-                                updateElement={(updated: any) => {
-                                  updateElementFnRef.current?.(updated);
-                                  setActiveEditElement({ ...updated });
-                                }}
-                                preview={{ state: { data: builderItems } }}
-                                showCorrectColumn={false}
-                                files={[]}
-                              />
-                            </IntlProvider>
+                            <FieldPropertiesEditor
+                              element={activeEditElement}
+                              items={builderItems}
+                              onUpdate={(updated) => {
+                                updateElementFnRef.current?.(updated);
+                                setActiveEditElement({ ...updated });
+                              }}
+                            />
 
                             {/* CUSTOM LAYOUT PROPERTIES */}
                             {['FieldSet', 'TwoColumnRow', 'ThreeColumnRow', 'MultiColumnRow'].includes(activeEditElement.element) && (
@@ -3231,14 +3162,7 @@ function FormBuilderContent() {
                         )}
 
                         {/* JSON TAB */}
-                        {rightTab === 'json' && (
-                          <div>
-                            <h4>Canonical Field JSON</h4>
-                            <pre style={{ background: '#0f172a', color: '#e2e8f0', padding: '0.75rem', borderRadius: '6px', fontSize: '0.75rem', overflow: 'auto', maxHeight: '350px' }}>
-                              {JSON.stringify(activeEditElement, null, 2)}
-                            </pre>
-                          </div>
-                        )}
+                        {rightTab === 'json' && <FieldJsonSection element={activeEditElement} />}
                       </div>
                     ) : (
                       <p style={{ color: '#64748b', fontSize: '0.85rem' }}>Select a field in the canvas to configure it.</p>
@@ -3578,81 +3502,25 @@ function FormBuilderContent() {
 
 
                       {formTab === 'submission' && (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                          <h4>Submission Routing</h4>
-                          <p style={{ color: '#64748b', fontSize: '0.82rem', margin: 0 }}>
-                            Standardmäßig sendet die Runtime direkt an EHRbase. n8n kann einzelne Lade-, Speicher- und Validierungsphasen synchron erweitern; der Submit-Webhook ist optional und wird nur bei aktivierter Submit-Route verwendet.
-                          </p>
-                          <div className="inspector-read-only-box">
-                            <div className="inspector-read-only-row">
-                              <span className="inspector-read-only-label">Aktueller Modus:</span>
-                              <span className="inspector-read-only-value">
-                                {form.canonical_json.settings?.submission?.mode === 'workflow'
-                                  ? `Workflow (${form.canonical_json.settings.submission.workflow?.engine || 'unbekannt'})`
-                                  // A form's submission ROUTE (mode/providerId) and its lifecycle
-                                  // hooks are independent - a form can submit straight to EHRbase
-                                  // while beforeSave/afterSave/etc. still fire through n8n (see
-                                  // registerHook's own `workflow.engine !== 'n8n'` gate, decoupled
-                                  // from mode/providerId on purpose). Showing plain "Direkt EHRbase"
-                                  // here for that case hid real, active integration behavior -
-                                  // confirmed live on "Diagnose (Basis)" (submit off, 4 lifecycle
-                                  // hooks on).
-                                  : form.canonical_json.settings?.submission?.workflow?.engine === 'n8n'
-                                    ? 'Direkt EHRbase (+ n8n Lifecycle-Hooks aktiv)'
-                                    : 'Direkt EHRbase'}
-                              </span>
-                            </div>
-                            {(form.canonical_json.settings?.submission?.workflow?.publicWebhookUrl || form.canonical_json.settings?.submission?.workflow?.webhookUrl) && <div className="inspector-read-only-row"><span className="inspector-read-only-label">Webhook:</span><span className="inspector-read-only-value" style={{ wordBreak: 'break-all' }}>{form.canonical_json.settings.submission.workflow.publicWebhookUrl || form.canonical_json.settings.submission.workflow.webhookUrl}</span></div>}
-                          </div>
-                          <PluginHost
-                            slot="settings"
-                            scope="form"
-                            title="Submission Plugins"
-                            context={{ formId: id, form: form.canonical_json, data: form.canonical_json.settings?.submission || {} }}
-                            onResult={(result) => {
-                              if (!result.data || !formRef.current) return;
-                              const updated = { ...formRef.current, canonical_json: result.data };
-                              formRef.current = updated;
-                              setForm(updated);
-                              setTimeout(() => handleSave(builderItems), 0);
-                            }}
-                          />
-                        </div>
+                        <FormSubmissionSection
+                          formId={String(id)}
+                          canonical={form.canonical_json}
+                          onPluginCanonical={(canonical) => {
+                            if (!formRef.current) return;
+                            const updated = { ...formRef.current, canonical_json: canonical };
+                            formRef.current = updated;
+                            setForm(updated);
+                            setTimeout(() => handleSave(builderItems), 0);
+                          }}
+                        />
                       )}
                       {formTab === 'export' && (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                          <h4>Validation & Export</h4>
-                          
-                          <div className="inspector-read-only-box">
-                            <div className="inspector-read-only-row">
-                              <span className="inspector-read-only-label">Validation Status:</span>
-                              <span className={`bottom-stat-status ${isFormValid ? 'ok' : 'warning'}`} style={{ color: 'white', display: 'inline-block' }}>
-                                {isFormValid ? '✓ Valid' : 'Warnings'}
-                              </span>
-                            </div>
-                            <div className="inspector-read-only-row">
-                              <span className="inspector-read-only-label">Total warnings:</span>
-                              <span className="inspector-read-only-value" style={{ fontFamily: 'sans-serif' }}>{warnings.length} items</span>
-                            </div>
-                          </div>
-
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginTop: '1rem' }}>
-                            <button 
-                              className="btn-workbench success" 
-                              style={{ width: '100%', padding: '0.6rem' }}
-                              onClick={() => handleSave(builderItems)}
-                            >
-                              💾 Save All Settings
-                            </button>
-                            <button 
-                              className="btn-workbench secondary" 
-                              style={{ width: '100%', padding: '0.6rem' }}
-                              onClick={() => navigate(`/forms/${id}/export`)}
-                            >
-                              Export Cambio Form ↗
-                            </button>
-                          </div>
-                        </div>
+                        <FormExportSection
+                          isValid={isFormValid}
+                          warningCount={warnings.length}
+                          onSaveAll={() => handleSave(builderItems)}
+                          onExport={() => navigate(`/forms/${id}/export`)}
+                        />
                       )}
                     </div>
                   </div>
