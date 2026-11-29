@@ -24,8 +24,9 @@
 // final schema check failed, 1 usage or pre-write tooling error.
 
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
@@ -116,17 +117,15 @@ function operationLabel(args) {
 // exit failure: 1 for read-only/pre-write tooling, 3 for a command that can
 // have changed the target. Diagnostics carry the fixed operation label and a
 // numeric status only; child output, argv and spawn errors are withheld.
-function prisma(args, databaseUrl, { failureExitCode = 1 } = {}) {
+function prisma(args, databaseUrl, { failureExitCode = 1, extraEnv } = {}) {
   const operation = operationLabel(args);
   if (!fs.existsSync(PRISMA_CLI)) {
     throw new Rejected(`Prisma CLI not found at ${path.relative(ROOT, PRISMA_CLI)}`, failureExitCode);
   }
-  const env = { ...process.env };
-  if (databaseUrl) env.DATABASE_URL = databaseUrl;
   const result = spawnSync(process.execPath, [PRISMA_CLI, ...args], {
     cwd: ROOT,
     encoding: 'utf8',
-    env,
+    env: { ...process.env, DATABASE_URL: databaseUrl, ...extraEnv },
   });
   if (result.error) {
     throw new Rejected(`prisma ${operation} could not be started`, failureExitCode);
@@ -146,27 +145,87 @@ function prisma(args, databaseUrl, { failureExitCode = 1 } = {}) {
   return result.stdout || '';
 }
 
-function schemaDiff(databaseUrl, targetSchemaPath, { failureExitCode = 1 } = {}) {
+function schemaDiff(
+  databaseUrl,
+  { destination = ['--to-schema-datamodel', SCHEMA_PATH], failureExitCode = 1, extraEnv } = {},
+) {
   // The comparison reads the connection URL from DATABASE_URL through
   // schema.prisma; the URL never appears in the child's arguments.
   const script = prisma(
-    [
-      'migrate',
-      'diff',
-      '--from-schema-datasource',
-      SCHEMA_PATH,
-      '--to-schema-datamodel',
-      targetSchemaPath,
-      '--script',
-    ],
+    ['migrate', 'diff', '--from-schema-datasource', SCHEMA_PATH, ...destination, '--script'],
     databaseUrl,
-    { failureExitCode },
+    { failureExitCode, extraEnv },
   );
   const statements = script
     .split('\n')
     .map((line) => line.trim())
     .filter((line) => line.length > 0 && !line.startsWith('--'));
   return { equal: statements.length === 0, script };
+}
+
+async function replayPrefix(client, databaseUrl, applied) {
+  const name = `onehr_upgrade_ref_${randomUUID().replaceAll('-', '')}`;
+  const identifier = client.escapeIdentifier(name);
+  const referenceUrl = new URL(databaseUrl);
+  referenceUrl.pathname = `/${name}`;
+
+  let dir;
+  let created = false;
+  try {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'onehr-upgrade-ref-'));
+    const migrations = path.join(dir, 'migrations');
+    fs.mkdirSync(migrations);
+    fs.copyFileSync(
+      path.join(MIGRATIONS_DIR, 'migration_lock.toml'),
+      path.join(migrations, 'migration_lock.toml'),
+    );
+    for (const migration of applied) {
+      fs.cpSync(path.join(MIGRATIONS_DIR, migration), path.join(migrations, migration), {
+        recursive: true,
+      });
+    }
+
+    const schema = path.join(dir, 'schema.prisma');
+    const comparisonSchema = path.join(dir, 'reference.prisma');
+    const datasource = `datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+`;
+    fs.writeFileSync(schema, datasource);
+    fs.writeFileSync(comparisonSchema, datasource.replace('DATABASE_URL', 'ONEHR_UPGRADE_REFERENCE_URL'));
+
+    try {
+      await client.query(`CREATE DATABASE ${identifier} TEMPLATE template0`);
+    } catch (error) {
+      const reason = error.code === '42501' ? 'permission denied for CREATE DATABASE' : 'CREATE DATABASE failed';
+      throw new Rejected(reason, 1);
+    }
+    created = true;
+
+    prisma(['migrate', 'deploy', '--schema', schema], referenceUrl.href);
+    return schemaDiff(databaseUrl, {
+      destination: ['--to-schema-datasource', comparisonSchema],
+      extraEnv: { ONEHR_UPGRADE_REFERENCE_URL: referenceUrl.href },
+    });
+  } catch (error) {
+    const reason = error instanceof Rejected ? error.message : 'could not prepare migration files';
+    throw new Rejected(`scratch reference: ${reason}`, 1);
+  } finally {
+    try {
+      if (created) await client.query(`DROP DATABASE ${identifier}`);
+    } catch {
+      throw new Rejected(`scratch reference: could not drop database ${name}`, 1);
+    } finally {
+      if (dir) {
+        try {
+          fs.rmSync(dir, { recursive: true, force: true });
+        } catch {
+          throw new Rejected('scratch reference: could not remove temporary migration files', 1);
+        }
+      }
+    }
+  }
 }
 
 async function connect(databaseUrl) {
@@ -269,37 +328,29 @@ async function inspect(databaseUrl, manifest) {
     const tracked = await hasMigrationTable(client);
 
     if (tracked) {
-      const history = describeHistory(await migrationRows(client), manifest);
-      if (history.state === 'TRACKED') {
-        const current = schemaDiff(databaseUrl, SCHEMA_PATH);
-        if (history.pending.length === 0 && !current.equal) {
-          return {
-            ...history,
-            state: 'UNKNOWN',
-            hasHistory: true,
-            tables,
-            reason:
-              'schema drift after a completed migration history: database still differs from schema.prisma',
-            pending: [],
-          };
-        }
-        // A schema that already equals schema.prisma while migrations are
-        // still pending cannot be a valid prefix position. This is the
-        // "db push after a partial history" drift case; never deploy over it.
-        if (history.pending.length > 0 && current.equal) {
-          return {
-            ...history,
-            state: 'UNKNOWN',
-            hasHistory: true,
-            tables,
-            reason:
-              'schema is ahead of the recorded migration history (drift): ' +
-              `${history.pending.length} migration(s) are still pending`,
-            pending: [],
-          };
-        }
+      const history = { ...describeHistory(await migrationRows(client), manifest), hasHistory: true, tables };
+      if (history.state === 'UNKNOWN') return history;
+
+      const complete = history.pending.length === 0;
+      let comparison;
+      if (complete) {
+        comparison = schemaDiff(databaseUrl);
+      } else if (history.applied.length === 0) {
+        // Prisma omits its own migration metadata from schema diffs.
+        comparison = schemaDiff(databaseUrl, { destination: ['--to-empty'] });
+      } else {
+        comparison = await replayPrefix(client, databaseUrl, history.applied);
       }
-      return { ...history, hasHistory: true, tables };
+      if (comparison.equal) return history;
+
+      return {
+        ...history,
+        state: 'UNKNOWN',
+        reason: complete
+          ? 'schema drift after a completed migration history: database still differs from schema.prisma'
+          : 'schema drift for the recorded migration history: database differs from the applied migration prefix',
+        pending: [],
+      };
     }
 
     if (tables.length === 0) {
@@ -312,7 +363,7 @@ async function inspect(databaseUrl, manifest) {
       };
     }
 
-    const current = schemaDiff(databaseUrl, SCHEMA_PATH);
+    const current = schemaDiff(databaseUrl);
     if (current.equal) {
       return {
         state: 'LEGACY_CURRENT',
@@ -323,7 +374,7 @@ async function inspect(databaseUrl, manifest) {
       };
     }
 
-    const baseline = schemaDiff(databaseUrl, BASELINE_SCHEMA_PATH);
+    const baseline = schemaDiff(databaseUrl, { destination: ['--to-schema-datamodel', BASELINE_SCHEMA_PATH] });
     if (baseline.equal) {
       return {
         state: 'LEGACY_BASELINE',
@@ -364,7 +415,7 @@ async function guardLegacy(databaseUrl, expectedSchema, label) {
     await client.end();
   }
 
-  if (!schemaDiff(databaseUrl, expectedSchema).equal) {
+  if (!schemaDiff(databaseUrl, { destination: ['--to-schema-datamodel', expectedSchema] }).equal) {
     throw new Rejected(
       `schema changed while planning; refusing to mark ${label} (guard before baseline)`,
     );
@@ -439,7 +490,7 @@ async function apply(databaseUrl, manifest, inspection, { startup = false } = {}
 
   // A failed comparison after a write attempt is an unverified outcome (3); a
   // failed equality check always is (3). Never restore or retry automatically.
-  if (!schemaDiff(databaseUrl, SCHEMA_PATH, { failureExitCode: EXIT_VERIFY_FAILED }).equal) {
+  if (!schemaDiff(databaseUrl, { failureExitCode: EXIT_VERIFY_FAILED }).equal) {
     throw new Rejected(
       'verification failed: database schema still differs from schema.prisma after the upgrade' +
         (writeAttempted
