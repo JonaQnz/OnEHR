@@ -19,6 +19,9 @@ const path = require('node:path');
 const ROOT = path.join(__dirname, '..', '..');
 const START_SCRIPT = path.join(ROOT, 'scripts', 'start-app.sh');
 const DATABASE_URL = 'postgresql://onehr:onehr-internal@db:5432/onehr?schema=public';
+// The one upgrade invocation the image's start script may use: --startup keeps
+// a legacy database a deployment failure instead of an implicit adoption.
+const UPGRADE_COMMAND = `scripts/db-upgrade.mjs apply --startup --database-url ${DATABASE_URL}`;
 
 function read(relativePath) {
   return fs.readFileSync(path.join(ROOT, relativePath), 'utf8');
@@ -107,10 +110,32 @@ test('a failed upgrade stops the start before the API starts', () => {
     const run = start({ DATABASE_URL, ONEHR_STUB_UPGRADE_EXIT: String(exitCode) });
     try {
       assert.equal(run.result.status, exitCode, run.result.stderr);
-      assert.deepEqual(run.calls, [`scripts/db-upgrade.mjs apply --database-url ${DATABASE_URL}`]);
+      assert.deepEqual(run.calls, [UPGRADE_COMMAND]);
+      assert.doesNotMatch(
+        run.calls.join('\n'),
+        /dist\/index\.js/,
+        `the API must not start after an upgrade exit ${exitCode}`,
+      );
     } finally {
       run.cleanup();
     }
+  }
+});
+
+// Startup must go through the --startup path: plain `apply` is the deliberate
+// one-shot adoption of a legacy (db push) database and would silently mark the
+// versioned history applied. The image must instead get exit 2 from startup.
+test('the upgrade runs in --startup mode so legacy adoption is never implicit', () => {
+  const run = start({ DATABASE_URL });
+  try {
+    assert.equal(run.result.status, 0, run.result.stderr);
+    assert.match(
+      run.calls[0] ?? '',
+      /^scripts\/db-upgrade\.mjs apply --startup --database-url \S+$/,
+      'startup must run apply with --startup before --database-url',
+    );
+  } finally {
+    run.cleanup();
   }
 });
 
@@ -118,10 +143,7 @@ test('the versioned upgrade runs first and the API starts after it', () => {
   const run = start({ DATABASE_URL });
   try {
     assert.equal(run.result.status, 0, run.result.stderr);
-    assert.deepEqual(run.calls, [
-      `scripts/db-upgrade.mjs apply --database-url ${DATABASE_URL}`,
-      'dist/index.js',
-    ]);
+    assert.deepEqual(run.calls, [UPGRADE_COMMAND, 'dist/index.js']);
   } finally {
     run.cleanup();
   }
