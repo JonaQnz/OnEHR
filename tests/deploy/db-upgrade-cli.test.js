@@ -59,7 +59,27 @@ class Client {
     if (/_prisma_migrations/.test(sql)) {
       return { rows: state.migrationRows || [] };
     }
-    throw new Error('unexpected query in pg stub');
+    if (/^\s*CREATE\s+DATABASE/i.test(sql)) {
+      if (state.scratchCreateFails) {
+        const error = new Error('permission denied to create database');
+        error.code = '42501';
+        throw error;
+      }
+      return { rows: [] };
+    }
+    if (/^\s*DROP\s+DATABASE/i.test(sql)) {
+      if (state.scratchDropFails) throw new Error('synthetic drop database failure');
+      return { rows: [] };
+    }
+    // Reference-replay helpers may issue additional bookkeeping queries; they
+    // never need rows from this in-memory stub.
+    return { rows: [] };
+  }
+
+  // The script must quote generated identifiers itself; provide the standard
+  // helper in case it asks the client to do so.
+  escapeIdentifier(value) {
+    return '"' + String(value).replace(/"/g, '""') + '"';
   }
 
   async end() {
@@ -82,9 +102,25 @@ const databaseUrl = process.env.DATABASE_URL || '';
 const shownArgs = args.map(function (arg) {
   return databaseUrl && arg.indexOf(databaseUrl) !== -1 ? '<database-url>' : arg;
 });
+// A reference comparison plays the recorded prefix into a scratch database;
+// it is recognised by the destination datasource (or --to-empty), never by a
+// URL. The --from-schema-datasource flag alone is also used by the normal
+// schema comparison, so it is not a reference marker.
+const reference =
+  args.indexOf('--to-schema-datasource') !== -1 || args.indexOf('--to-empty') !== -1;
+const schemaIndex = args.indexOf('--schema');
+const schemaPath = schemaIndex === -1 ? '' : args[schemaIndex + 1];
+const destination = /[\\/]apps[\\/]api[\\/]prisma[\\/]schema\.prisma$/.test(schemaPath)
+  ? 'target'
+  : 'scratch';
 fs.appendFileSync(
   path.join(stubDir, 'prisma.log'),
-  JSON.stringify({ operation: operation, args: shownArgs }) + '\n',
+  JSON.stringify({
+    operation: operation,
+    args: shownArgs,
+    reference: reference,
+    destination: destination,
+  }) + '\n',
 );
 
 if (operation === 'migrate diff') {
@@ -92,6 +128,13 @@ if (operation === 'migrate diff') {
     process.stderr.write('Error: cannot connect to ' + control.fakeUrl + '\n');
     process.stderr.write('credential used: ' + control.decodedMarker + '\n');
     process.exit(1);
+  }
+  if (reference) {
+    const equal = args.indexOf('--to-empty') !== -1
+      ? control.emptyReferenceEqual !== false
+      : control.referenceEqual !== false;
+    process.stdout.write(equal ? '' : 'ALTER TABLE "synthetic" ADD COLUMN "drift" text;\n');
+    process.exit(0);
   }
   const targetIndex = args.indexOf('--to-schema-datamodel');
   const target = targetIndex === -1 ? '' : args[targetIndex + 1];
@@ -102,7 +145,11 @@ if (operation === 'migrate diff') {
 }
 
 if (operation === 'migrate deploy') {
-  if (control.deployFails) {
+  if (destination === 'scratch' && control.scratchDeployFails) {
+    process.stderr.write('Error: scratch migrate deploy failed\n');
+    process.exit(1);
+  }
+  if (destination === 'target' && control.deployFails) {
     process.stderr.write('Error: migrate deploy failed\n');
     process.exit(1);
   }
@@ -176,6 +223,13 @@ function fixture(control) {
     mutatingCalls() {
       return this.prismaCalls().filter(
         (call) => call.operation === 'migrate resolve' || call.operation === 'migrate deploy',
+      );
+    },
+    deployCalls(destination) {
+      return this.prismaCalls().filter(
+        (call) =>
+          call.operation === 'migrate deploy' &&
+          (!destination || call.destination === destination),
       );
     },
     cleanup() {
@@ -295,6 +349,104 @@ test('plan still classifies a supported legacy schema without writing', () => {
     const report = JSON.parse(result.stdout.trim().split('\n').pop());
     assert.equal(report.state, 'LEGACY_CURRENT');
     assert.equal(box.mutatingCalls().length, 0, 'plan never mutates');
+  } finally {
+    box.cleanup();
+  }
+});
+
+// A checksum-verified history prefix must only be accepted after its physical
+// schema equals a replay of exactly that prefix. A prefix can legitimately
+// differ from schema.prisma (pending migrations), so comparing only against the
+// final datamodel hides drift that a later deploy would build upon.
+function trackedPrefixRows(count) {
+  const manifest = JSON.parse(
+    fs.readFileSync(path.join(PRISMA_DIR, 'upgrade-manifest.json'), 'utf8'),
+  );
+  return manifest.migrations.slice(0, count).map((entry) => ({
+    migration_name: entry.name,
+    checksum: entry.checksum,
+    finished_at: '2026-01-01T00:00:00Z',
+    rolled_back_at: null,
+  }));
+}
+
+function assertNoUrlArguments(box) {
+  for (const call of box.prismaCalls()) {
+    assert.ok(
+      !call.args.some((arg) => /postgres(?:ql)?:\/\//.test(arg)),
+      `prisma ${call.operation} must not carry a database URL in its arguments`,
+    );
+  }
+}
+
+test('a drifted tracked prefix is rejected by plan and apply before any target migration', () => {
+  const box = fixture({
+    hasMigrationTable: true,
+    tables: ['_prisma_migrations', 'forms'],
+    migrationRows: trackedPrefixRows(2),
+    // A proper prefix differs from the final datamodel because migrations are
+    // still pending; that nonempty comparator diff must not hide drift.
+    currentEqual: false,
+    // The target differs from a replay of the two recorded migrations.
+    referenceEqual: false,
+  });
+  try {
+    const plan = box.run(['plan', '--json', '--database-url', DATABASE_URL]);
+    assert.equal(plan.status, 2, output(plan));
+    const planReport = JSON.parse(plan.stdout.trim().split('\n').pop());
+    assert.equal(planReport.state, 'UNKNOWN');
+    assert.match(planReport.reason, /drift|replay/i);
+
+    const apply = box.run(['apply', '--json', '--database-url', DATABASE_URL]);
+    assert.equal(apply.status, 2, output(apply));
+    const applyReport = JSON.parse(apply.stdout.trim().split('\n').pop());
+    assert.equal(applyReport.state, 'UNKNOWN');
+    assert.match(applyReport.reason, /drift|replay/i);
+
+    assert.equal(
+      box.deployCalls('target').length,
+      0,
+      'a drifted prefix must never receive the pending migrations',
+    );
+    assert.equal(
+      box.mutatingCalls().filter((call) => call.destination === 'target').length,
+      0,
+      'no migrate resolve/deploy may touch the target',
+    );
+    assert.ok(
+      box.deployCalls('scratch').length >= 1,
+      'the recorded prefix is replayed into a scratch database before deciding',
+    );
+    assertNoUrlArguments(box);
+  } finally {
+    box.cleanup();
+  }
+});
+
+test('a failed scratch reference blocks the target mutation (pre-write exit 1)', () => {
+  const box = fixture({
+    hasMigrationTable: true,
+    tables: ['_prisma_migrations', 'forms'],
+    migrationRows: trackedPrefixRows(2),
+    currentEqual: false,
+    referenceEqual: true,
+    scratchCreateFails: true,
+  });
+  try {
+    const result = box.run(['apply', '--database-url', DATABASE_URL]);
+
+    assert.equal(result.status, 1, output(result));
+    assert.equal(
+      box.deployCalls('target').length,
+      0,
+      'scratch tooling failure is a pre-write failure: the target is never migrated',
+    );
+    assert.equal(
+      box.mutatingCalls().filter((call) => call.destination === 'target').length,
+      0,
+      'no migrate resolve/deploy may touch the target',
+    );
+    assert.ok(!output(result).includes('synth-pass'), 'the URL password is never printed');
   } finally {
     box.cleanup();
   }

@@ -285,6 +285,12 @@ test('legacy database at the current schema is baselined and keeps its rows', { 
   await query(url, SEED_SQL);
   await query(url, EXTRA_CURRENT_SQL);
 
+  const startup = run(['apply', '--startup', '--database-url', url]);
+  assert.equal(startup.status, 2, startup.stderr);
+  assert.deepEqual(await query(url, "SELECT to_regclass('public._prisma_migrations') AS table"), [
+    { table: null },
+  ]);
+
   const applied = runJson(['apply', '--database-url', url]);
   assert.equal(applied.state, 'LEGACY_CURRENT');
   assert.equal(applied.verification, 'PASS');
@@ -301,7 +307,7 @@ test('legacy database at the current schema is baselined and keeps its rows', { 
   const logs = await query(url, "SELECT form_id, session_id FROM integration_call_logs WHERE id = 'log-1'");
   assert.deepEqual(logs, [{ form_id: 'form-1', session_id: 'session-1' }]);
 
-  const again = runJson(['apply', '--database-url', url]);
+  const again = runJson(['apply', '--startup', '--database-url', url]);
   assert.equal(again.state, 'TRACKED');
   assert.deepEqual(again.actions, ['no pending migrations']);
 });
@@ -311,6 +317,12 @@ test('legacy database at the baseline schema applies the history and keeps its r
   const push = prisma(['db', 'push', '--skip-generate', '--schema', BASELINE_SCHEMA], url);
   assert.equal(push.status, 0, `${push.stdout}${push.stderr}`);
   await query(url, SEED_SQL);
+
+  const startup = run(['apply', '--startup', '--database-url', url]);
+  assert.equal(startup.status, 2, startup.stderr);
+  assert.deepEqual(await query(url, "SELECT to_regclass('public._prisma_migrations') AS table"), [
+    { table: null },
+  ]);
 
   const applied = runJson(['apply', '--database-url', url]);
   assert.equal(applied.state, 'LEGACY_BASELINE');
@@ -330,6 +342,10 @@ test('legacy database at the baseline schema applies the history and keeps its r
     "SELECT mode::text AS mode, child_session_groups FROM composition_sessions WHERE id = 'composition-1'",
   );
   assert.deepEqual(composition, [{ mode: 'create', child_session_groups: {} }]);
+
+  const again = runJson(['apply', '--startup', '--database-url', url]);
+  assert.equal(again.state, 'TRACKED');
+  assert.deepEqual(again.actions, ['no pending migrations']);
 });
 
 test('unknown existing schema is rejected before any baseline is written', { skip: NO_POSTGRES }, async () => {
@@ -395,4 +411,89 @@ test('schema drift after a completed upgrade is rejected, not marked as success'
 
   const plan = run(['plan', '--database-url', url, '--json']);
   assert.equal(plan.status, 2, plan.stdout);
+});
+
+async function seedTrackedPrefix(url) {
+  const manifest = runJson(['manifest']);
+  const migrations = manifest.migrations.map((entry) => entry.name);
+  for (const name of migrations.slice(0, 2)) {
+    const sql = fs.readFileSync(path.join(path.dirname(SCHEMA), 'migrations', name, 'migration.sql'), 'utf8');
+    await query(url, sql);
+    const resolve = prisma(['migrate', 'resolve', '--applied', name, '--schema', SCHEMA], url);
+    assert.equal(resolve.status, 0, resolve.stderr);
+  }
+  return migrations;
+}
+
+const READ_HISTORY = 'SELECT * FROM "_prisma_migrations" ORDER BY migration_name';
+const LIST_DATABASES = 'SELECT datname FROM pg_database ORDER BY datname';
+
+test('a matching tracked prefix plans without changing history and startup completes it', { skip: NO_POSTGRES }, async () => {
+  const { url } = await createDatabase('tracked_prefix');
+  const migrations = await seedTrackedPrefix(url);
+  const before = await query(url, READ_HISTORY);
+
+  const plan = runJson(['plan', '--database-url', url]);
+  assert.equal(plan.state, 'TRACKED');
+  assert.deepEqual(plan.applied, migrations.slice(0, 2));
+  assert.deepEqual(plan.pending, migrations.slice(2));
+  assert.deepEqual(await query(url, READ_HISTORY), before);
+
+  const applied = runJson(['apply', '--startup', '--database-url', url]);
+  assert.equal(applied.state, 'TRACKED');
+  assert.equal(applied.verification, 'PASS');
+  assert.deepEqual(applied.actions, [`deploy ${migrations.length - 2} pending migration(s)`]);
+  const completed = await query(url, READ_HISTORY);
+  assert.deepEqual(completed.map((row) => row.migration_name), migrations);
+  assert.deepEqual(completed.slice(0, 2), before);
+  assertSchemaMatchesCurrent(url);
+
+  const again = runJson(['apply', '--startup', '--database-url', url]);
+  assert.deepEqual(again.actions, ['no pending migrations']);
+  assert.deepEqual(await query(url, READ_HISTORY), completed);
+});
+
+test('a drifted tracked prefix keeps its schema and history and leaves no reference databases', { skip: NO_POSTGRES }, async () => {
+  const { url } = await createDatabase('tracked_prefix_drift');
+  await seedTrackedPrefix(url);
+  await query(url, 'ALTER TABLE "forms" ADD COLUMN "drifted_column" TEXT');
+  const beforeHistory = await query(url, READ_HISTORY);
+  const beforeDatabases = await query(cluster.adminUrl, LIST_DATABASES);
+
+  for (const command of ['plan', 'apply']) {
+    const report = runJson([command, '--database-url', url], 2);
+    assert.equal(report.state, 'UNKNOWN');
+    assert.match(report.reason, /schema drift/);
+    assert.deepEqual(await query(url, READ_HISTORY), beforeHistory);
+    const marker = await query(
+      url,
+      `SELECT column_name FROM information_schema.columns
+       WHERE table_schema = 'public' AND table_name = 'forms' AND column_name = 'drifted_column'`,
+    );
+    assert.deepEqual(marker, [{ column_name: 'drifted_column' }]);
+    assert.deepEqual(await query(cluster.adminUrl, LIST_DATABASES), beforeDatabases);
+  }
+});
+
+test('an empty migration history accepts Prisma metadata and rejects other schema objects', { skip: NO_POSTGRES }, async () => {
+  const { url } = await createDatabase('tracked_empty');
+  const { baseline } = runJson(['manifest']);
+  const resolve = prisma(['migrate', 'resolve', '--applied', baseline, '--schema', SCHEMA], url);
+  assert.equal(resolve.status, 0, resolve.stderr);
+  await query(url, 'TRUNCATE TABLE "_prisma_migrations"');
+
+  const empty = runJson(['plan', '--database-url', url]);
+  assert.equal(empty.state, 'TRACKED');
+  assert.deepEqual(empty.applied, []);
+  await query(url, 'CREATE TYPE "drifted_enum" AS ENUM (\'marker\')');
+
+  for (const command of ['plan', 'apply']) {
+    const report = runJson([command, '--database-url', url], 2);
+    assert.equal(report.state, 'UNKNOWN');
+    assert.match(report.reason, /schema drift/);
+    assert.equal(await countMigrations(url), 0);
+    assert.deepEqual(await query(url, "SELECT to_regclass('public.forms') AS table"), [
+      { table: null },
+    ]);
+  }
 });
