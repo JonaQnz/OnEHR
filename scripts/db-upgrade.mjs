@@ -12,9 +12,16 @@
 //   node scripts/db-upgrade.mjs manifest [--json]
 //   node scripts/db-upgrade.mjs plan  --database-url <url> [--json]
 //   node scripts/db-upgrade.mjs apply --database-url <url> [--json]
+//   node scripts/db-upgrade.mjs apply --startup --database-url <url> [--json]
 //
-// Exit codes: 0 supported/applied, 2 rejected (unknown state), 3 verification
-// failed, 1 usage or tooling error.
+// `apply` without --startup is the deliberate one-time adoption operation for
+// a legacy (db push) database. `apply --startup` runs from the application
+// start script and refuses legacy states, pointing at that adoption step in
+// docs/deployment.md instead.
+//
+// Exit codes: 0 supported/applied, 2 rejected (unknown or legacy-in-startup
+// state), 3 upgrade outcome unverified after a write was attempted or the
+// final schema check failed, 1 usage or pre-write tooling error.
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -96,9 +103,23 @@ function loadManifest() {
   return manifest;
 }
 
-function prisma(args, databaseUrl) {
+const PRISMA_OPERATIONS = ['migrate diff', 'migrate deploy', 'migrate resolve'];
+
+// Fixed label for diagnostics: only the known command words, never argument
+// values (a connection URL or a migration name may carry a secret).
+function operationLabel(args) {
+  const candidate = args.slice(0, 2).join(' ');
+  return PRISMA_OPERATIONS.includes(candidate) ? candidate : 'unknown operation';
+}
+
+// Run the Prisma CLI. `failureExitCode` is the typed disposition of a spawn or
+// exit failure: 1 for read-only/pre-write tooling, 3 for a command that can
+// have changed the target. Diagnostics carry the fixed operation label and a
+// numeric status only; child output, argv and spawn errors are withheld.
+function prisma(args, databaseUrl, { failureExitCode = 1 } = {}) {
+  const operation = operationLabel(args);
   if (!fs.existsSync(PRISMA_CLI)) {
-    throw new Rejected(`Prisma CLI not found at ${path.relative(ROOT, PRISMA_CLI)}`, 1);
+    throw new Rejected(`Prisma CLI not found at ${path.relative(ROOT, PRISMA_CLI)}`, failureExitCode);
   }
   const env = { ...process.env };
   if (databaseUrl) env.DATABASE_URL = databaseUrl;
@@ -107,33 +128,39 @@ function prisma(args, databaseUrl) {
     encoding: 'utf8',
     env,
   });
-  if (result.error) throw new Rejected(`could not run Prisma: ${result.error.message}`, 1);
+  if (result.error) {
+    throw new Rejected(`prisma ${operation} could not be started`, failureExitCode);
+  }
   if (result.status !== 0) {
-    const detail = `${result.stdout || ''}${result.stderr || ''}`.trim();
-    throw new Rejected(
-      `prisma ${args.join(' ')} failed (exit ${result.status}): ${redact(detail, databaseUrl)}`,
-      1,
-    );
+    const status = Number.isInteger(result.status) ? result.status : -1;
+    const message = `prisma ${operation} failed (exit ${status})`;
+    if (failureExitCode === EXIT_VERIFY_FAILED) {
+      throw new Rejected(
+        `${message}: the upgrade outcome is unverified - inspect the database and follow ` +
+          'the recovery steps in docs/deployment.md before restarting',
+        failureExitCode,
+      );
+    }
+    throw new Rejected(message, failureExitCode);
   }
   return result.stdout || '';
 }
 
-function redact(text, databaseUrl) {
-  return databaseUrl ? String(text).split(databaseUrl).join('<database-url>') : String(text);
-}
-
-function schemaDiff(databaseUrl, targetSchemaPath) {
+function schemaDiff(databaseUrl, targetSchemaPath, { failureExitCode = 1 } = {}) {
+  // The comparison reads the connection URL from DATABASE_URL through
+  // schema.prisma; the URL never appears in the child's arguments.
   const script = prisma(
     [
       'migrate',
       'diff',
-      '--from-url',
-      databaseUrl,
+      '--from-schema-datasource',
+      SCHEMA_PATH,
       '--to-schema-datamodel',
       targetSchemaPath,
       '--script',
     ],
     databaseUrl,
+    { failureExitCode },
   );
   const statements = script
     .split('\n')
@@ -331,7 +358,7 @@ async function guardLegacy(databaseUrl, expectedSchema, label) {
       );
     }
     if ((await publicTables(client)).length === 0) {
-      throw new Rejected('database became empty while planning; re-run plan', EXIT_VERIFY_FAILED);
+      throw new Rejected('database became empty while planning; re-run plan');
     }
   } finally {
     await client.end();
@@ -348,31 +375,53 @@ function resolveApplied(databaseUrl, name) {
   prisma(
     ['migrate', 'resolve', '--applied', name, '--schema', SCHEMA_PATH],
     databaseUrl,
+    { failureExitCode: EXIT_VERIFY_FAILED },
   );
 }
 
 function deploy(databaseUrl) {
-  return prisma(['migrate', 'deploy', '--schema', SCHEMA_PATH], databaseUrl);
+  return prisma(['migrate', 'deploy', '--schema', SCHEMA_PATH], databaseUrl, {
+    failureExitCode: EXIT_VERIFY_FAILED,
+  });
 }
 
-async function apply(databaseUrl, manifest, inspection) {
+async function apply(databaseUrl, manifest, inspection, { startup = false } = {}) {
   const actions = [];
+
+  // A legacy database is only ever adopted by the deliberate one-shot
+  // `apply --database-url <url>` documented in docs/deployment.md. Startup must
+  // refuse it before the baseline guard runs and before any Prisma write.
+  if (
+    startup &&
+    (inspection.state === 'LEGACY_CURRENT' || inspection.state === 'LEGACY_BASELINE')
+  ) {
+    throw new Rejected(
+      `database is in legacy state ${inspection.state}: startup never adopts a legacy schema. ` +
+        'Run the one-time adoption first: node scripts/db-upgrade.mjs apply --database-url <url> ' +
+        '(see docs/deployment.md), then restart',
+    );
+  }
 
   if (inspection.state === 'UNKNOWN') {
     throw new Rejected(`unknown database state, refusing to change anything: ${inspection.reason}`);
   }
 
+  let writeAttempted = false;
+
   if (inspection.state === 'EMPTY') {
     actions.push('apply full versioned history');
+    writeAttempted = true;
     deploy(databaseUrl);
   } else if (inspection.state === 'LEGACY_BASELINE') {
     actions.push(`guard baseline state, mark ${manifest.baseline} applied, deploy the rest`);
     await guardLegacy(databaseUrl, BASELINE_SCHEMA_PATH, 'baseline');
+    writeAttempted = true;
     resolveApplied(databaseUrl, manifest.baseline);
     deploy(databaseUrl);
   } else if (inspection.state === 'LEGACY_CURRENT') {
     actions.push('guard current legacy schema, mark the whole versioned history applied');
     await guardLegacy(databaseUrl, SCHEMA_PATH, 'the versioned history');
+    writeAttempted = true;
     for (const entry of manifest.migrations) {
       resolveApplied(databaseUrl, entry.name);
     }
@@ -381,15 +430,21 @@ async function apply(databaseUrl, manifest, inspection) {
       actions.push('no pending migrations');
     } else {
       actions.push(`deploy ${inspection.pending.length} pending migration(s)`);
+      writeAttempted = true;
       deploy(databaseUrl);
     }
   } else {
     throw new Rejected(`unsupported state: ${inspection.state}`, 1);
   }
 
-  if (!schemaDiff(databaseUrl, SCHEMA_PATH).equal) {
+  // A failed comparison after a write attempt is an unverified outcome (3); a
+  // failed equality check always is (3). Never restore or retry automatically.
+  if (!schemaDiff(databaseUrl, SCHEMA_PATH, { failureExitCode: EXIT_VERIFY_FAILED }).equal) {
     throw new Rejected(
-      'verification failed: database schema still differs from schema.prisma after the upgrade',
+      'verification failed: database schema still differs from schema.prisma after the upgrade' +
+        (writeAttempted
+          ? ' - inspect the database and follow the recovery steps in docs/deployment.md before restarting'
+          : ''),
       EXIT_VERIFY_FAILED,
     );
   }
@@ -398,18 +453,24 @@ async function apply(databaseUrl, manifest, inspection) {
 }
 
 function parseArgs(argv) {
-  const options = { command: argv[0], json: false, databaseUrl: undefined };
+  const options = { command: argv[0], json: false, startup: false, databaseUrl: undefined };
   for (let index = 1; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === '--json') {
       options.json = true;
+    } else if (arg === '--startup') {
+      options.startup = true;
     } else if (arg === '--database-url') {
       options.databaseUrl = argv[index + 1];
       index += 1;
     } else if (arg.startsWith('--database-url=')) {
       options.databaseUrl = arg.slice('--database-url='.length);
     } else {
-      throw new Rejected(`unknown argument: ${arg}`, 1);
+      // Never echo the token: an unknown argument may itself be a credential.
+      throw new Rejected(
+        'unknown argument; supported: --json, --startup, --database-url <url>',
+        1,
+      );
     }
   }
   return options;
@@ -440,6 +501,9 @@ function printInspection(inspection, json) {
 
 async function main() {
   const options = parseArgs(process.argv.slice(2));
+  if (options.startup && options.command !== 'apply') {
+    throw new Rejected('--startup is only valid with apply', 1);
+  }
   const manifest = loadManifest();
 
   if (options.command === 'manifest') {
@@ -476,7 +540,7 @@ async function main() {
     throw new Rejected(`unknown database state, refusing to change anything: ${inspection.reason}`);
   }
 
-  const actions = await apply(databaseUrl, manifest, inspection);
+  const actions = await apply(databaseUrl, manifest, inspection, { startup: options.startup });
   const report = {
     ...inspection,
     verification: 'PASS',
@@ -493,7 +557,15 @@ async function main() {
 }
 
 main().catch((error) => {
-  const message = error instanceof Error ? error.message : String(error);
-  process.stderr.write(`db-upgrade: ${message}\n`);
-  process.exit(error && error.exitCode ? error.exitCode : 1);
+  if (error instanceof Rejected) {
+    process.stderr.write(`db-upgrade: ${error.message}\n`);
+    process.exit(error.exitCode);
+  }
+  // Unexpected errors (a raw pg error, for example) may carry the connection
+  // URL or a credential; keep the diagnostic generic and actionable.
+  process.stderr.write(
+    'db-upgrade: unexpected internal error (details withheld); ' +
+      'run plan again and inspect the database before restarting\n',
+  );
+  process.exit(1);
 });

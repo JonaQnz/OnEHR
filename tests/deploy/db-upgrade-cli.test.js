@@ -1,0 +1,301 @@
+'use strict';
+
+// CLI safety regression tests for scripts/db-upgrade.mjs.
+//
+// Each case runs the real CLI from a throwaway checkout: scripts/db-upgrade.mjs
+// and the checked-in apps/api/prisma directory are copied, the Prisma CLI child
+// is replaced by a stub that records operations and exits with a controlled
+// status, and pg.Client is replaced by an in-memory stub. Nothing here needs a
+// PostgreSQL server, Docker or a network connection.
+//
+// Stub control and call logs live only in the temp directory and are removed in
+// finally blocks. Synthetic credentials never reach the test output.
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const ROOT = path.join(__dirname, '..', '..');
+const SCRIPT = path.join(ROOT, 'scripts', 'db-upgrade.mjs');
+const PRISMA_DIR = path.join(ROOT, 'apps', 'api', 'prisma');
+
+// Clearly synthetic values; never a real database or credential.
+const DATABASE_URL = 'postgresql://onehr_synth:synth-pass@127.0.0.1:5432/onehr_synth?schema=public';
+
+const PG_STUB = String.raw`'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+
+const stubDir = process.env.ONEHR_TEST_STUB_DIR;
+
+function control() {
+  return JSON.parse(fs.readFileSync(path.join(stubDir, 'control.json'), 'utf8'));
+}
+
+function log(line) {
+  fs.appendFileSync(path.join(stubDir, 'pg.log'), line + '\n');
+}
+
+class Client {
+  constructor(config) {
+    this.config = config;
+  }
+
+  async connect() {
+    log('connect');
+  }
+
+  async query(sql) {
+    const state = control();
+    if (/to_regclass/.test(sql)) {
+      return { rows: [{ table: state.hasMigrationTable ? '_prisma_migrations' : null }] };
+    }
+    if (/information_schema\.tables/.test(sql)) {
+      return { rows: (state.tables || []).map(function (name) { return { table_name: name }; }) };
+    }
+    if (/_prisma_migrations/.test(sql)) {
+      return { rows: state.migrationRows || [] };
+    }
+    throw new Error('unexpected query in pg stub');
+  }
+
+  async end() {
+    log('end');
+  }
+}
+
+module.exports = { Client: Client };
+`;
+
+const PRISMA_STUB = String.raw`'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+
+const stubDir = process.env.ONEHR_TEST_STUB_DIR;
+const control = JSON.parse(fs.readFileSync(path.join(stubDir, 'control.json'), 'utf8'));
+const args = process.argv.slice(2);
+const operation = args.slice(0, 2).join(' ');
+const databaseUrl = process.env.DATABASE_URL || '';
+const shownArgs = args.map(function (arg) {
+  return databaseUrl && arg.indexOf(databaseUrl) !== -1 ? '<database-url>' : arg;
+});
+fs.appendFileSync(
+  path.join(stubDir, 'prisma.log'),
+  JSON.stringify({ operation: operation, args: shownArgs }) + '\n',
+);
+
+if (operation === 'migrate diff') {
+  if (control.diffFails) {
+    process.stderr.write('Error: cannot connect to ' + control.fakeUrl + '\n');
+    process.stderr.write('credential used: ' + control.decodedMarker + '\n');
+    process.exit(1);
+  }
+  const targetIndex = args.indexOf('--to-schema-datamodel');
+  const target = targetIndex === -1 ? '' : args[targetIndex + 1];
+  const isBaseline = /(^|[\/])baseline[\/]schema\.prisma$/.test(target);
+  const equal = isBaseline ? control.baselineEqual !== false : control.currentEqual !== false;
+  process.stdout.write(equal ? '' : 'ALTER TABLE "synthetic" ADD COLUMN "drift" text;\n');
+  process.exit(0);
+}
+
+if (operation === 'migrate deploy') {
+  if (control.deployFails) {
+    process.stderr.write('Error: migrate deploy failed\n');
+    process.exit(1);
+  }
+  process.exit(0);
+}
+
+if (operation === 'migrate resolve') {
+  if (control.resolveFails) {
+    process.stderr.write('Error: migrate resolve failed\n');
+    process.exit(1);
+  }
+  process.exit(0);
+}
+
+process.stderr.write('stub: unexpected operation ' + operation + '\n');
+process.exit(42);
+`;
+
+// A throwaway checkout shaped like the repository (scripts/ plus the checked-in
+// prisma directory) with stub `pg` and Prisma CLI modules. The control object
+// drives both stubs; call logs record which operations ran.
+function fixture(control) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'onehr-db-upgrade-cli-'));
+
+  fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
+  fs.copyFileSync(SCRIPT, path.join(dir, 'scripts', 'db-upgrade.mjs'));
+  fs.cpSync(PRISMA_DIR, path.join(dir, 'apps', 'api', 'prisma'), { recursive: true });
+
+  const stubDir = path.join(dir, 'stub');
+  fs.mkdirSync(stubDir);
+  fs.writeFileSync(path.join(stubDir, 'control.json'), JSON.stringify(control));
+  fs.writeFileSync(path.join(stubDir, 'prisma.log'), '');
+  fs.writeFileSync(path.join(stubDir, 'pg.log'), '');
+
+  const pgDir = path.join(dir, 'node_modules', 'pg');
+  fs.mkdirSync(pgDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(pgDir, 'package.json'),
+    JSON.stringify({ name: 'pg', version: '0.0.0', main: 'index.js' }),
+  );
+  fs.writeFileSync(path.join(pgDir, 'index.js'), PG_STUB);
+
+  const prismaBuild = path.join(dir, 'node_modules', 'prisma', 'build');
+  fs.mkdirSync(prismaBuild, { recursive: true });
+  fs.writeFileSync(
+    path.join(dir, 'node_modules', 'prisma', 'package.json'),
+    JSON.stringify({ name: 'prisma', version: '0.0.0', main: 'build/index.js' }),
+  );
+  fs.writeFileSync(path.join(prismaBuild, 'index.js'), PRISMA_STUB);
+
+  function readLog(name) {
+    return fs
+      .readFileSync(path.join(stubDir, name), 'utf8')
+      .split('\n')
+      .filter(Boolean);
+  }
+
+  return {
+    dir,
+    stubDir,
+    run(args) {
+      return spawnSync(process.execPath, [path.join(dir, 'scripts', 'db-upgrade.mjs'), ...args], {
+        cwd: dir,
+        encoding: 'utf8',
+        env: { ...process.env, ONEHR_TEST_STUB_DIR: stubDir },
+      });
+    },
+    prismaCalls() {
+      return readLog('prisma.log').map((line) => JSON.parse(line));
+    },
+    mutatingCalls() {
+      return this.prismaCalls().filter(
+        (call) => call.operation === 'migrate resolve' || call.operation === 'migrate deploy',
+      );
+    },
+    cleanup() {
+      fs.rmSync(dir, { recursive: true, force: true });
+    },
+  };
+}
+
+function output(result) {
+  return `${result.stdout || ''}${result.stderr || ''}`;
+}
+
+// A legacy database that already equals the target schema is adopted by a
+// plain `apply`, but startup must refuse it and point to the one-time adoption.
+for (const legacy of [
+  { name: 'LEGACY_CURRENT', control: { currentEqual: true, baselineEqual: false } },
+  { name: 'LEGACY_BASELINE', control: { currentEqual: false, baselineEqual: true } },
+]) {
+  test(`apply --startup refuses a ${legacy.name} database before any Prisma write`, () => {
+    const box = fixture({ hasMigrationTable: false, tables: ['forms'], ...legacy.control });
+    try {
+      const result = box.run(['apply', '--startup', '--database-url', DATABASE_URL]);
+      assert.equal(result.status, 2, 'startup must reject a legacy state with exit 2');
+      assert.match(result.stderr, /docs\/deployment\.md/, 'message points to the adoption docs');
+      assert.match(result.stderr, /one[- ]time|adopt/i, 'message names the one-time adoption');
+      assert.equal(box.mutatingCalls().length, 0, 'no migrate resolve/deploy before rejection');
+      assert.ok(!output(result).includes('synth-pass'), 'the URL password is never printed');
+    } finally {
+      box.cleanup();
+    }
+  });
+}
+
+test('a failed schema comparison exits 1 with safe diagnostics and no URL in its arguments', () => {
+  const fakeUrl = 'postgresql://synth_user:synth%2Dsecret@127.0.0.1:59999/synth_db';
+  const decodedMarker = 'synth-decoded-credential-marker';
+  const box = fixture({
+    hasMigrationTable: false,
+    tables: ['forms'],
+    diffFails: true,
+    fakeUrl,
+    decodedMarker,
+  });
+  try {
+    const result = box.run(['apply', '--database-url', DATABASE_URL]);
+    const text = output(result);
+
+    assert.equal(result.status, 1, 'a pre-write tooling error must exit 1');
+    assert.match(result.stderr, /migrate diff/, 'diagnostics name the fixed operation');
+    assert.match(result.stderr, /(?:exit|status)[^0-9]*1\b/i, 'diagnostics carry the numeric status');
+
+    const secrets = [DATABASE_URL, 'synth-pass', fakeUrl, 'synth%2Dsecret', decodedMarker];
+    secrets.forEach((secret, index) => {
+      assert.ok(!text.includes(secret), `diagnostics must not include synthetic secret #${index}`);
+    });
+
+    const diffCall = box.prismaCalls().find((call) => call.operation === 'migrate diff');
+    assert.ok(diffCall, 'the schema comparison must have run');
+    assert.ok(
+      !diffCall.args.includes('<database-url>'),
+      'failed comparison arguments must not carry the URL',
+    );
+    assert.ok(
+      !diffCall.args.some((arg) => /postgres(?:ql)?:\/\//.test(arg)),
+      'failed comparison arguments must not carry a postgres URL',
+    );
+    assert.equal(box.mutatingCalls().length, 0, 'a failed comparison precedes any write');
+  } finally {
+    box.cleanup();
+  }
+});
+
+test('a mutation whose Prisma child fails is an unverified upgrade (exit 3)', () => {
+  const box = fixture({ hasMigrationTable: false, tables: [], deployFails: true });
+  try {
+    const result = box.run(['apply', '--database-url', DATABASE_URL]);
+
+    assert.equal(result.status, 3, 'a failed write attempt leaves the outcome unverified');
+    const mutations = box.mutatingCalls();
+    assert.ok(mutations.length > 0, 'a mutating Prisma operation must have been attempted');
+    assert.ok(
+      mutations.some((call) => call.operation === 'migrate deploy'),
+      'the deploy was attempted before the failure',
+    );
+    assert.match(result.stderr, /inspect/i, 'message tells the reader to inspect the database');
+    assert.match(result.stderr, /recover/i, 'message tells the reader to follow recovery');
+    assert.ok(!output(result).includes('synth-pass'), 'the URL password is never printed');
+  } finally {
+    box.cleanup();
+  }
+});
+
+test('plain apply keeps adopting a legacy current database in one shot', () => {
+  const box = fixture({ hasMigrationTable: false, tables: ['forms'], currentEqual: true });
+  try {
+    const result = box.run(['apply', '--database-url', DATABASE_URL]);
+
+    assert.equal(result.status, 0, 'plain apply is the deliberate adoption operation');
+    const mutations = box.mutatingCalls();
+    assert.ok(mutations.length > 0, 'plain apply must still mark the history applied');
+    assert.ok(
+      mutations.every((call) => call.operation === 'migrate resolve'),
+      'the legacy current adoption only resolves, it does not deploy DDL',
+    );
+    assert.match(result.stdout, /verification: PASS/);
+  } finally {
+    box.cleanup();
+  }
+});
+
+test('plan still classifies a supported legacy schema without writing', () => {
+  const box = fixture({ hasMigrationTable: false, tables: ['forms'], currentEqual: true });
+  try {
+    const result = box.run(['plan', '--json', '--database-url', DATABASE_URL]);
+
+    assert.equal(result.status, 0, 'plan classifies a supported schema with exit 0');
+    const report = JSON.parse(result.stdout.trim().split('\n').pop());
+    assert.equal(report.state, 'LEGACY_CURRENT');
+    assert.equal(box.mutatingCalls().length, 0, 'plan never mutates');
+  } finally {
+    box.cleanup();
+  }
+});
