@@ -143,10 +143,20 @@ test('docs/deployment.md documents the deploy conventions and host proof', () =>
     'SMOKE_WAIT_S',
     'reports/integration-smoke.txt',
     'POST /api/forms',
+    'ONEHR_TEST_POSTGRES_URL',
+    'ONEHR_TEST_REQUIRE_POSTGRES=1',
+    'postgres:15-alpine',
+    '== db upgrade proof',
+    'docker rm -f -v',
+    'triggers',
   ]) {
     assert.ok(
       deployment.includes(expected),
       `docs/deployment.md must mention ${expected}`,
     );
   }
+  assert.ok(
+    !deployment.includes('Result on 2026-11-29'),
+    'the one-off local result line is replaced by the host proof',
+  );
 });
