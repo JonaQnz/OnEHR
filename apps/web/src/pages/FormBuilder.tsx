@@ -1,14 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import FormBuilders, { ReactFormBuilder, FormElementsEdit } from 'react-form-builder2';
-const ElementStore = FormBuilders.ElementStore;
 import { IntlProvider } from 'react-intl';
-import enMessages from '../../../../packages/react-form-builder2/src/language-provider/locales/en-us.json';
 import { useDrag } from 'react-dnd';
 import 'react-form-builder2/dist/app.css';
 import '../styles/builder-theme.css';
 import '../styles/workbench.css';
-import { canonicalToFormBuilder, formBuilderToCanonical, getElementText, hydrateCustomBuilderElements } from '../adapters/formBuilderAdapter';
+import { getElementText, hydrateCustomBuilderElements } from '../adapters/formBuilderAdapter';
+import { adoptAppliedTemplate, canvasToCanonical, canonicalToCanvas, normalizeCanvasItems, readCanvasLayout } from '../designer/formCanvasAdapter';
+import { canvasStore } from '../designer/formCanvasStore';
+import { DESIGNER_LOCALE, designerMessages } from '../designer/designerLocale';
+import { createDesignerHistory } from '../designer/designerHistory';
 import { getOpenEhrFormOptions, withOpenEhrFormOptions } from 'openehr-engine';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { validateForm, exportToOpenEhrFlatJson, getInstanceTitle } from '../utils/formStateHelper';
@@ -309,7 +311,7 @@ function LiveJsonEditor({ form, onDraftChange, onValidChange }: {
     try {
       const parsed = JSON.parse(val);
       setError(null);
-      const items = canonicalToFormBuilder(parsed);
+      const items = canonicalToCanvas(parsed);
       const newForm = { ...form, canonical_json: parsed };
       // Local draft first, so a mapping/canvas save queued while the JSON
       // debounce is still open cannot send the old canonical definition.
@@ -344,7 +346,7 @@ function LiveJsonEditor({ form, onDraftChange, onValidChange }: {
 }
 
 function getUniqueFieldName(baseName: string, usedNames?: Set<string>): string {
-  const data = (ElementStore as any).state?.data || [];
+  const data = canvasStore.getData();
   let name = baseName;
   let counter = 1;
   const isUsed = (n: string) => (usedNames && usedNames.has(n)) || data.some((item: any) => item.field_name === n);
@@ -546,7 +548,7 @@ function DraggableFolderHeader({
           setTimeout(() => {
             console.log('DRAG DROP FOLDER:', groupName);
             console.log('DRAG DROP FOLDER: childFields count:', childFields.length);
-            console.log('DRAG DROP FOLDER: ElementStore data count:', (ElementStore as any).state?.data?.length);
+            console.log('DRAG DROP FOLDER: canvasStore data count:', canvasStore.getData().length);
 
             const newItems: any[] = [];
             const usedNames = new Set<string>();
@@ -612,14 +614,14 @@ function DraggableFolderHeader({
 
             if (newItems.length > 0) {
               const childIds = newItems.map(item => item.id);
-              const updatedData = (ElementStore as any).state.data.map((item: any) => {
+              const updatedData = canvasStore.getData().map((item: any) => {
                 if (item.id === parentId) {
                   return { ...item, childItems: childIds };
                 }
                 return item;
               });
               const finalData = [...updatedData, ...newItems];
-              (ElementStore as any).dispatch('setData', finalData, true);
+              canvasStore.setData(finalData, true);
               if (onSave) {
                 onSave(finalData);
               }
@@ -883,7 +885,7 @@ function FormBuilderContent() {
   const handleJsonDraftChange = (newForm: any, items: any[]) => {
     formRef.current = newForm;
     setBuilderItems(items);
-    (ElementStore as any).dispatch('setData', [...items], false);
+    canvasStore.setData([...items], false);
     const coordinator = saveCoordinatorRef.current;
     if (!coordinator || coordinator.isClosed || coordinator.formId !== String(id)) return;
     jsonDraftSequenceRef.current = coordinator.adoptLocalDraft(newForm.canonical_json);
@@ -943,12 +945,11 @@ function FormBuilderContent() {
   // react-form-builder2's onPost (saveAlways={true}) - so that's the only
   // place history needs to be captured; see handleSave below. Snapshots are
   // full builderItems arrays (the flat, already-proven "resync the canvas"
-  // shape - see the existing `ElementStore.dispatch('setData', ...)` call
-  // inside handleSave), not diffs - forms are small enough that this is
-  // cheap, and it avoids inventing a patch format for a tree whose shape
-  // comes from a vendored library we don't fully control.
-  const undoStackRef = React.useRef<any[][]>([]);
-  const redoStackRef = React.useRef<any[][]>([]);
+  // shape - see the existing `canvasStore.setData(...)` call inside
+  // handleSave), not diffs - forms are small enough that this is cheap, and it
+  // avoids inventing a patch format for a tree whose shape comes from a
+  // vendored library we don't fully control.
+  const historyRef = React.useRef(createDesignerHistory<any[]>(50));
   // Guards the history-restoring writeback itself from being mistaken for a
   // new user edit - defensive (applyHistorySnapshot doesn't call handleSave,
   // so nothing currently re-enters the push-to-history branch), kept in
@@ -959,7 +960,7 @@ function FormBuilderContent() {
   // contents don't need to trigger renders on their own.
   const [historyVersion, setHistoryVersion] = useState(0);
   // Confirmed live: patching a restored (many-item) snapshot into the
-  // canvas via `ElementStore.dispatch('setData', ...)` - the same call
+  // canvas via `canvasStore.setData(...)` - the same call
   // handleSave itself already makes for a normal single-field edit's own
   // resync - hangs indefinitely here when *every* item in the array is a
   // new object reference at once (a full undo/redo snapshot, not one
@@ -1494,7 +1495,7 @@ function FormBuilderContent() {
         // write the older server snapshot over the visible form.
         if (coordinator.hasPendingDraft()) return;
         setForm(data);
-        const items = canonicalToFormBuilder(data.canonical_json);
+        const items = canonicalToCanvas(data.canonical_json);
         setBuilderItems(items);
         initializeRepeatInstances(data.canonical_json);
 
@@ -1625,8 +1626,6 @@ function FormBuilderContent() {
 
 
 
-  const HISTORY_LIMIT = 50;
-
   const handleSave = (postData: any) => {
     if (!formRef.current) return;
     if (exclusiveActionRef.current || idRef.current !== String(id)) return;
@@ -1640,47 +1639,20 @@ function FormBuilderContent() {
     // on the edit itself. Skipped entirely while replaying a snapshot
     // (isApplyingHistoryRef) and for no-op saves (identical to current
     // builderItems) so Undo never lands on a dead end.
-    if (!isApplyingHistoryRef.current && JSON.stringify(items) !== JSON.stringify(builderItems)) {
-      undoStackRef.current.push(builderItems);
-      if (undoStackRef.current.length > HISTORY_LIMIT) undoStackRef.current.shift();
-      redoStackRef.current = [];
-      setHistoryVersion((v) => v + 1);
-    }
+    if (!isApplyingHistoryRef.current && historyRef.current.record(builderItems, items)) setHistoryVersion((v) => v + 1);
 
-    let changed = false;
-    items.forEach((item: any) => {
-      // 1. Maintain the "Type: Name" prefix format in item.text (shown on canvas badges)
-      // while keeping item.label clean (used for Cambio export & locales)
-      const cleanLabelVal = item.label || item.text || '';
-      const targetText = getElementText(item.element, cleanLabelVal);
-      if (item.text !== targetText) {
-        item.text = targetText;
-        changed = true;
-      }
-
-      // 2. Clean up FieldSet childItems to ensure only one trailing null (dropzone) is present
-      if (item.element === 'FieldSet' && Array.isArray(item.childItems)) {
-        const activeChildren = item.childItems.filter((x: any) => x !== null && x !== undefined);
-        const targetChildItems = [...activeChildren, null];
-        const isDifferent = item.childItems.length !== targetChildItems.length ||
-                            item.childItems.some((x: any, idx: number) => x !== targetChildItems[idx]);
-        if (isDifferent) {
-          item.childItems = targetChildItems;
-          changed = true;
-        }
-      }
-    });
+    const changed = normalizeCanvasItems(items);
 
     if (changed && !(window as any).isCurrentlyDragging) {
       // Dispatch setData back to the store so the canvas UI remains perfectly in sync.
       // We pass false to prevent triggers that would loop back into handleSave.
-      (ElementStore as any).dispatch('setData', [...items], false);
+      canvasStore.setData([...items], false);
     }
 
     // Update local state immediately so stats, validations, and previews are fully live
     setBuilderItems(items);
 
-    const updatedCanonical = formBuilderToCanonical(items, formRef.current.canonical_json);
+    const updatedCanonical = canvasToCanonical(items, formRef.current.canonical_json);
     // Publish the local draft through formRef/setForm *before* queueing the
     // PUT. A mapping/JSON save queued while this request is still open then
     // builds on this definition instead of the previous server snapshot.
@@ -1694,7 +1666,7 @@ function FormBuilderContent() {
   // (via canvasGeneration in its key prop) so it re-mounts fresh from the
   // new builderItems through its own onLoad, the same clean path every
   // normal page load already takes reliably - see canvasGeneration's own
-  // comment above for why a live ElementStore resync isn't used here.
+  // comment above for why a live canvas-store resync isn't used here.
   // Deliberately doesn't go through handleSave, so this never re-enters the
   // history-push branch.
   const applyHistorySnapshot = (items: any[]) => {
@@ -1705,7 +1677,7 @@ function FormBuilderContent() {
       // Let the canvas remount from the restored snapshot immediately; the
       // save below is only the persistence side of the same local state.
       setCanvasGeneration((g) => g + 1);
-      const updatedCanonical = formBuilderToCanonical(items, formRef.current.canonical_json);
+      const updatedCanonical = canvasToCanonical(items, formRef.current.canonical_json);
       adoptLocalCanonical(updatedCanonical);
       void persistCanonical(updatedCanonical);
     } finally {
@@ -1714,26 +1686,23 @@ function FormBuilderContent() {
   };
 
   const performUndo = () => {
-    const previous = undoStackRef.current.pop();
+    const previous = historyRef.current.undo(builderItems);
     if (!previous) return;
-    redoStackRef.current.push(builderItems);
-    setHistoryVersion((v) => v + 1);
+    setHistoryVersion(v => v + 1);
     applyHistorySnapshot(previous);
   };
 
   const performRedo = () => {
-    const next = redoStackRef.current.pop();
+    const next = historyRef.current.redo(builderItems);
     if (!next) return;
-    undoStackRef.current.push(builderItems);
-    setHistoryVersion((v) => v + 1);
+    setHistoryVersion(v => v + 1);
     applyHistorySnapshot(next);
   };
 
   // Reset history when navigating to a different form - an undo must never
   // apply a snapshot belonging to the form previously open in this tab.
   useEffect(() => {
-    undoStackRef.current = [];
-    redoStackRef.current = [];
+    historyRef.current.reset();
     setHistoryVersion((v) => v + 1);
   }, [id]);
 
@@ -1805,12 +1774,12 @@ function FormBuilderContent() {
       }
 
       if (saveCoordinatorRef.current !== coordinator || coordinator.isClosed) return;
-      const serverForm = (result.value as any)?.form ?? result.value;
+      const { form: serverForm, items: templateItems } = adoptAppliedTemplate(result.value as any);
       // The exclusive action owns the definition while it runs, so adopting
       // its result here is safe; no newer local draft can be queued.
       setForm(serverForm);
       formRef.current = serverForm;
-      setBuilderItems(canonicalToFormBuilder(serverForm.canonical_json));
+      setBuilderItems(templateItems);
       setCanvasGeneration((generation) => generation + 1);
       setSaveStatus('idle');
       setSaveError(null);
@@ -2079,8 +2048,8 @@ function FormBuilderContent() {
   // computation re-runs (and the Undo/Redo buttons' disabled state stays
   // correct) on every history push/pop, since the stacks themselves live in
   // refs and don't trigger renders on their own.
-  const canUndo = historyVersion >= 0 && undoStackRef.current.length > 0;
-  const canRedo = historyVersion >= 0 && redoStackRef.current.length > 0;
+  const canUndo = historyVersion >= 0 && historyRef.current.canUndo();
+  const canRedo = historyVersion >= 0 && historyRef.current.canRedo();
 
   const templateId = form.canonical_json.sourceTemplates?.[0]?.id || '';
 
@@ -2582,25 +2551,7 @@ function FormBuilderContent() {
                   </div>
                 )}
                 {(() => {
-                  const sanitizedLayout = (() => {
-                    let layoutData = form.canonical_json?.layout || [];
-                    if (typeof layoutData === 'string') {
-                      try {
-                        layoutData = JSON.parse(layoutData);
-                      } catch (e) {
-                        layoutData = [];
-                      }
-                    }
-                    if (!Array.isArray(layoutData)) {
-                      layoutData = [];
-                    }
-                    return layoutData.map((item: any) => {
-                      if (item.element === 'IframeField') {
-                        return { ...item, element: 'CustomElement', type: 'custom', custom: true };
-                      }
-                      return item;
-                    });
-                  })();
+                  const sanitizedLayout = readCanvasLayout(form.canonical_json);
 
                   const UnsafeReactFormBuilder = ReactFormBuilder as unknown as React.ComponentType<Record<string, unknown>>;
                   return (
@@ -2726,7 +2677,7 @@ function FormBuilderContent() {
                         {/* PROPERTIES TAB */}
                         {rightTab === 'properties' && (
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                            <IntlProvider locale="en" messages={enMessages}>
+                            <IntlProvider locale={DESIGNER_LOCALE} messages={designerMessages}>
                               <FormElementsEdit
                                 key={activeEditElement.id}
                                 element={activeEditElement}
