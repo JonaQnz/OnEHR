@@ -55,6 +55,100 @@ dropping data. If the push fails, the container exits and the deployment is
 considered failed: roll back to the previous image (the platform keeps the
 last 3 artifacts) instead of forcing the migration.
 
+## Versioned database upgrades
+
+This section defines how a database moves onto the versioned Prisma history
+(`apps/api/prisma/migrations`). **Startup is unchanged in this package**: the
+container still runs `prisma db push` as described above. The upgrade path is
+explicit, guarded and proven with a throwaway Postgres; a later change may
+switch startup to `prisma migrate deploy` once every environment has been
+adopted.
+
+### Effective history and prerequisites
+
+`apps/api/prisma/upgrade-manifest.json` (version 1) pins the effective order
+and a SHA-256 checksum per `migration.sql`. Only top-level migration folders
+with a direct `migration.sql` are effective. The nested duplicate
+`20260901000000_integration_call_logs/20260901000000_integration_call_logs/`
+is not read by Prisma and is not part of the history.
+
+| Migration | Prerequisite / effect |
+| --- | --- |
+| `20260730000000_baseline` | Creates `forms`, `templates`, `composition_sessions`, `form_sessions` (with `mode`/`status` as `TEXT`) and `patients`; creates `CompositionSessionStatus` and `PatientOrigin`. Generated from `apps/api/prisma/baseline/schema.prisma`. |
+| `20260731000000_form_session_enums` | Requires the baseline `form_sessions` with text `mode`/`status`; creates `FormSessionMode`/`FormSessionStatus` and converts the columns. |
+| `20260801000000_aql_function_context` | Requires `form_sessions`; adds `runtime_context`, creates `aql_functions`. |
+| `20260801010000_code_functions` | Creates `code_functions`. |
+| `20260802000000_application_auth` | Creates the auth tables and `UserStatus`/`ApplicationRole`. |
+| `20260805000000_data_widgets` | Creates `data_widgets`. |
+| `20260825000000_clinical_editing_lifecycle` | Requires `form_sessions`; adds lifecycle/change columns and enums, backfills existing sessions. |
+| `20260826000000_composition_version_history` | Creates `composition_version_events`. |
+| `20260826010000_clinical_transactions` | Creates `clinical_transactions` and `clinical_transaction_operations`. |
+| `20260827000000_clinical_transaction_atomic_fallback` | Requires `clinical_transactions`; adds the `partial` enum value and `atomic`. |
+| `20260831000000_composition_repeatable_blocks` | Requires `composition_sessions`; adds `child_session_groups`. |
+| `20260901000000_integration_call_logs` | Creates `integration_call_logs` and `IntegrationProtocol`. |
+| `20260903000000_fhir_debug_verification` | Requires `patients` and `integration_call_logs`; adds `fhir_patient_id`, `form_id`, `session_id`. |
+| `20260904000000_schema_parity` | Requires `aql_functions`, `composition_sessions`, `clinical_transactions`; guarded reconciliation of objects that only ever existed via `db push`: `aql_functions.ehrbase_version`, the `composition_sessions.mode` enum conversion and the full unique-index name. |
+
+New migrations must be added to the manifest (name order plus
+`sha256sum` checksum). `node scripts/db-upgrade.mjs manifest` fails when a
+folder and the manifest disagree.
+
+### Supported states
+
+`node scripts/db-upgrade.mjs plan|apply --database-url <url>` recognises:
+
+| State | Detection | Action |
+| --- | --- | --- |
+| `EMPTY` | No tables in `public` | Apply baseline plus every migration. |
+| `LEGACY_BASELINE` | No `_prisma_migrations`; schema diff to `baseline/schema.prisma` is empty | Guard, mark the baseline applied, deploy the remaining history. |
+| `LEGACY_CURRENT` | No `_prisma_migrations`; schema diff to `schema.prisma` is empty (a `db push` deployment) | Guard, then mark the whole history applied without executing DDL. |
+| `TRACKED` | `_prisma_migrations` is a checksum-verified prefix of the manifest, with no unfinished or rolled-back rows | Deploy only the pending migrations; a completed history must match `schema.prisma` exactly. |
+| `UNKNOWN` | Partial, divergent or reordered history, checksum drift, schema that is neither baseline nor current, or schema drift/ahead of the history | Reject with exit code 2 and change nothing. |
+
+The baseline guard runs immediately before any `prisma migrate resolve
+--applied`: it re-checks that `_prisma_migrations` is still absent and that
+the schema still equals the expected target. The only credentials accepted
+are the explicit `--database-url` argument; there is no fallback to
+`DATABASE_URL` or an environment file, and the URL is never printed. Never
+point it at `onehr-test` or `onehr-prod`.
+
+`apps/api/prisma/baseline/schema.prisma` and the baseline migration are frozen
+inputs. A legacy database that matches neither that baseline nor the current
+schema is deliberately `UNKNOWN`; let the unchanged startup `db push` bring it
+to the current schema first, then adopt it as `LEGACY_CURRENT`.
+
+Exit codes: `0` supported/applied, `2` rejected (unknown state), `3`
+post-upgrade verification failed, `1` usage or tooling error. After every
+apply the script runs `prisma migrate diff` against `schema.prisma`; a
+remaining difference is a failure, not a success.
+
+### Reproducible proof
+
+`tests/deploy/db-upgrade.test.js` starts a throwaway PostgreSQL cluster in a
+temporary directory (never an existing database), then proves:
+
+- an empty database applies the full history and a second run is a no-op;
+- a `db push` database at the current schema is baselined with synthetic rows
+  in `forms`, `templates`, `patients`, `composition_sessions`,
+  `form_sessions`, `application_users`, `aql_functions` and
+  `integration_call_logs` intact;
+- a `db push` database at the baseline schema applies the history with rows
+  intact and the expected backfill;
+- an unknown extra-table schema, a divergent history entry, an unfinished
+  (partial) history entry and post-upgrade schema drift are rejected.
+
+Run it with local server binaries (or skip it when they are absent):
+
+```bash
+ONEHR_TEST_POSTGRES_BIN=/usr/lib/postgresql/16/bin \
+  node --test tests/deploy/db-upgrade.test.js
+```
+
+Result on 2026-11-29 with PostgreSQL 16.15: 8 tests, 8 passed, 0 failed.
+Without local `initdb`/`pg_ctl`/`postgres` the Postgres cases report
+`SKIPPED`; the upgrade path is then not proven, and only the manifest check
+runs.
+
 ## Backup and restore
 
 ```bash
