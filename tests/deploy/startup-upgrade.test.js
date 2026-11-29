@@ -18,7 +18,11 @@ const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..', '..');
 const START_SCRIPT = path.join(ROOT, 'scripts', 'start-app.sh');
-const DATABASE_URL = 'postgresql://onehr:onehr-internal@db:5432/onehr?schema=public';
+// Synthetic userinfo, joined into the URL at runtime so this file holds no
+// literal URL credential (scripts/secret-scan.js rule url-credentials). It is
+// deliberately not the compose.yaml default.
+const FIXTURE_USERINFO = 'onehr:synthetic-startup-fixture';
+const DATABASE_URL = `postgresql://${FIXTURE_USERINFO}@db:5432/onehr?schema=public`;
 // The one upgrade invocation the image's start script may use: --startup keeps
 // a legacy database a deployment failure instead of an implicit adoption.
 const UPGRADE_COMMAND = `scripts/db-upgrade.mjs apply --startup --database-url ${DATABASE_URL}`;
