@@ -63,7 +63,7 @@ test('connection plugins keep no-auth requests credential-free and isolate Basic
 });
 
 test('parseAdminAllowlist normalizes a comma-separated env value: trims, lowercases, drops blanks', () => {
-  assert.deepEqual(parseAdminAllowlist('Jona.Kunze@VitaGroup.ag, another@example.com ,, '), ['jona.kunze@vitagroup.ag', 'another@example.com']);
+  assert.deepEqual(parseAdminAllowlist('Admin@Example.com, another@example.com ,, '), ['admin@example.com', 'another@example.com']);
   assert.deepEqual(parseAdminAllowlist(undefined), []);
   assert.deepEqual(parseAdminAllowlist(''), []);
   assert.deepEqual(parseAdminAllowlist('   '), []);

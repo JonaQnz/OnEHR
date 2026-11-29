@@ -7,7 +7,7 @@ function jsonResponse(status, body, headers = {}) {
 }
 
 function config() {
-  return { baseUrl: 'http://forms.test', username: 'jona.kunze@vitagroup.ag', password: 'secret' };
+  return { baseUrl: 'http://forms.test', username: 'admin@example.com', password: 'secret' };
 }
 
 test('logs in once, reuses the session cookie across subsequent calls', async () => {

@@ -49,16 +49,22 @@ export interface BootstrapAdminInput { username: string; password: string; displ
  * create the account with, or a thrown UserAuthError for a production policy
  * violation. Does not know whether an admin already exists - that DB check
  * stays in `ensureBootstrapAdmin`. */
-export function resolveBootstrapAdminInput(config: AppConfig, isProduction: boolean): BootstrapAdminInput | null {
-  const username = config.bootstrapAdminUsername || config.localUsername;
-  const password = config.bootstrapAdminPassword || config.localPassword;
+export const TEST_DEFAULT_ADMIN_PASSWORD = 'admin';
+
+/** `appEnv` is the deployment environment (APP_ENV). Only the TEST environment
+ * gets a known default password and skips the production length policy; PROD
+ * still requires an explicitly configured password of at least 12 characters. */
+export function resolveBootstrapAdminInput(config: AppConfig, isProduction: boolean, appEnv?: string): BootstrapAdminInput | null {
+  const isTestEnv = appEnv === 'test';
+  const username = config.bootstrapAdminUsername || config.localUsername || (isTestEnv ? 'admin' : '');
+  const password = config.bootstrapAdminPassword || config.localPassword || (isTestEnv ? TEST_DEFAULT_ADMIN_PASSWORD : '');
   if (!username || !password) return null;
-  if (password.length < 12 && isProduction) throw new UserAuthError(400, 'A production bootstrap administrator password must contain at least 12 characters');
+  if (password.length < 12 && isProduction && !isTestEnv) throw new UserAuthError(400, 'A production bootstrap administrator password must contain at least 12 characters');
   return { username, password, displayName: config.bootstrapAdminDisplayName || username, ...(config.bootstrapAdminEmail ? { email: config.bootstrapAdminEmail } : {}), allowWeakPassword: password.length < 12 };
 }
 
 export async function ensureBootstrapAdmin(): Promise<void> {
-  const input = resolveBootstrapAdminInput(getConfig(), process.env.NODE_ENV === 'production');
+  const input = resolveBootstrapAdminInput(getConfig(), process.env.NODE_ENV === 'production', process.env.APP_ENV);
   if (!input) return;
   const admins = await prisma.roleAssignment.count({ where: { role: 'ADMIN' } });
   if (admins > 0) return;

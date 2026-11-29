@@ -149,16 +149,16 @@ services:
       # First-start admin bootstrap: creates one ADMIN account if (and only if)
       # no ADMIN role exists yet. Safe to leave set after that - it becomes a
       # no-op. Set FORMS_BOOTSTRAP_ADMIN_PASSWORD in a .env file next to this
-      # compose file (gitignored); never hardcode a real password here.
-      - FORMS_BOOTSTRAP_ADMIN_USERNAME=${FORMS_BOOTSTRAP_ADMIN_USERNAME:-jona.kunze}
-      - FORMS_BOOTSTRAP_ADMIN_PASSWORD=${FORMS_BOOTSTRAP_ADMIN_PASSWORD:?Set FORMS_BOOTSTRAP_ADMIN_PASSWORD (12+ chars) in a .env file next to docker-compose.yml before first start}
-      - FORMS_BOOTSTRAP_ADMIN_DISPLAY_NAME=${FORMS_BOOTSTRAP_ADMIN_DISPLAY_NAME:-Jona Kunze}
-      - FORMS_BOOTSTRAP_ADMIN_EMAIL=${FORMS_BOOTSTRAP_ADMIN_EMAIL:-jona.kunze@vitagroup.ag}
+      # compose file (gitignored). Dev default is "admin" - override it for any shared or production deployment.
+      - FORMS_BOOTSTRAP_ADMIN_USERNAME=${FORMS_BOOTSTRAP_ADMIN_USERNAME:-admin}
+      - FORMS_BOOTSTRAP_ADMIN_PASSWORD=${FORMS_BOOTSTRAP_ADMIN_PASSWORD:-admin}
+      - FORMS_BOOTSTRAP_ADMIN_DISPLAY_NAME=${FORMS_BOOTSTRAP_ADMIN_DISPLAY_NAME:-Administrator}
+      - FORMS_BOOTSTRAP_ADMIN_EMAIL=${FORMS_BOOTSTRAP_ADMIN_EMAIL:-}
       # HIP / Keycloak login admin override: comma-separated emails (or Keycloak
       # subjects/usernames) that always become ADMIN on HIP login, regardless of
       # what the Keycloak token's own role claims say. Applies (and re-syncs)
       # on every HIP login, not just account creation.
-      - FORMS_HIP_ADMIN_EMAILS=${FORMS_HIP_ADMIN_EMAILS:-jona.kunze@vitagroup.ag}
+      - FORMS_HIP_ADMIN_EMAILS=${FORMS_HIP_ADMIN_EMAILS:-}
     depends_on:
       db:
         condition: service_healthy

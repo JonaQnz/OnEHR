@@ -22,8 +22,8 @@ test('determineHipAdminAccess grants admin from a matching realm or client role,
 
 test('determineHipAdminAccess grants admin via the FORMS_HIP_ADMIN_EMAILS allowlist independent of token roles', () => {
   const result = determineHipAdminAccess({
-    realmRoles: [], clientRoles: [], email: 'jona.kunze@vitagroup.ag', subject: 'sub-1', username: 'jona.kunze',
-    allowlist: ['jona.kunze@vitagroup.ag'],
+    realmRoles: [], clientRoles: [], email: 'admin@example.com', subject: 'sub-1', username: 'admin',
+    allowlist: ['admin@example.com'],
   });
   assert.equal(result.isAdmin, true);
   assert.equal(result.allowlistGrantsAdmin, true);
@@ -31,9 +31,9 @@ test('determineHipAdminAccess grants admin via the FORMS_HIP_ADMIN_EMAILS allowl
 });
 
 test('determineHipAdminAccess allowlist match is case-insensitive and also matches subject/username', () => {
-  assert.equal(determineHipAdminAccess({ realmRoles: [], clientRoles: [], email: 'Jona.Kunze@VitaGroup.ag', subject: 'sub-1', username: 'jona.kunze', allowlist: ['jona.kunze@vitagroup.ag'] }).isAdmin, true);
+  assert.equal(determineHipAdminAccess({ realmRoles: [], clientRoles: [], email: 'Admin@Example.com', subject: 'sub-1', username: 'admin', allowlist: ['admin@example.com'] }).isAdmin, true);
   assert.equal(determineHipAdminAccess({ realmRoles: [], clientRoles: [], email: undefined, subject: 'known-subject', username: 'someone', allowlist: ['known-subject'] }).isAdmin, true);
-  assert.equal(determineHipAdminAccess({ realmRoles: [], clientRoles: [], email: undefined, subject: 'sub-1', username: 'jona.kunze', allowlist: ['jona.kunze'] }).isAdmin, true);
+  assert.equal(determineHipAdminAccess({ realmRoles: [], clientRoles: [], email: undefined, subject: 'sub-1', username: 'admin', allowlist: ['admin'] }).isAdmin, true);
 });
 
 test('determineHipAdminAccess denies admin when nothing matches, including an empty allowlist', () => {

@@ -39,9 +39,9 @@ test('resolveBootstrapAdminInput does nothing when no bootstrap credentials are 
 
 test('resolveBootstrapAdminInput normalizes username/password/displayName/email sources', () => {
   const input = resolveBootstrapAdminInput({
-    bootstrapAdminUsername: 'jona.kunze', bootstrapAdminPassword: 'a-long-unique-password', bootstrapAdminEmail: 'jona.kunze@vitagroup.ag',
+    bootstrapAdminUsername: 'admin', bootstrapAdminPassword: 'a-long-unique-password', bootstrapAdminEmail: 'admin@example.com',
   }, false);
-  assert.deepEqual(input, { username: 'jona.kunze', password: 'a-long-unique-password', displayName: 'jona.kunze', email: 'jona.kunze@vitagroup.ag', allowWeakPassword: false });
+  assert.deepEqual(input, { username: 'admin', password: 'a-long-unique-password', displayName: 'admin', email: 'admin@example.com', allowWeakPassword: false });
 });
 
 test('resolveBootstrapAdminInput falls back to the username as the display name and omits email when unset', () => {
@@ -65,4 +65,15 @@ test('resolveBootstrapAdminInput rejects a short password in production', () => 
 test('resolveBootstrapAdminInput accepts the legacy LOCAL_AUTH_* fallback source', () => {
   const input = resolveBootstrapAdminInput({ localUsername: 'legacy-admin', localPassword: 'a-long-unique-password' }, false);
   assert.equal(input.username, 'legacy-admin');
+});
+
+test('resolveBootstrapAdminInput gives only the TEST environment a default admin/admin account', () => {
+  assert.deepEqual(resolveBootstrapAdminInput({}, true, 'test'), { username: 'admin', password: 'admin', displayName: 'admin', allowWeakPassword: true });
+  assert.equal(resolveBootstrapAdminInput({}, true, 'prod'), null);
+  assert.equal(resolveBootstrapAdminInput({}, true), null);
+});
+
+test('resolveBootstrapAdminInput keeps the 12-character production policy outside TEST', () => {
+  assert.throws(() => resolveBootstrapAdminInput({ bootstrapAdminUsername: 'admin', bootstrapAdminPassword: 'admin' }, true, 'prod'), /at least 12 characters/);
+  assert.equal(resolveBootstrapAdminInput({ bootstrapAdminUsername: 'admin', bootstrapAdminPassword: 'admin' }, true, 'test').password, 'admin');
 });

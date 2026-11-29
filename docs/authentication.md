@@ -23,7 +23,7 @@ In `USER_AUTH_MODE=hip`, Forms accounts are shadow users created from a successf
 2. **`FORMS_HIP_ADMIN_EMAILS`** - a comma-separated, case-insensitive allowlist of emails (or Keycloak subjects/usernames) that are always granted ADMIN on HIP login, regardless of what the token itself claims:
 
 ```text
-FORMS_HIP_ADMIN_EMAILS=jona.kunze@vitagroup.ag,another-admin@example.com
+FORMS_HIP_ADMIN_EMAILS=admin@example.com,another-admin@example.com
 ```
 
 Roles are re-synced from these two sources on every login, so removing an identity from the allowlist (and it having no admin token role) demotes it back to USER on its next login. Both the decoded claim summary (subject, email, realm/client roles, and which mechanism granted ADMIN) and role changes are logged - role changes as `user.role-changed` audit events with `source: "hip-keycloak-login"`, claim details as `[AUTH][HIP] Keycloak login` API log lines - so the actual token shape for a given IdP is visible without guessing.

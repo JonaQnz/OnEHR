@@ -23,7 +23,7 @@ The dev stack (`Dockerfile.api` + `docker-compose.yml`) is unchanged and unrelat
 | `WEB_ORIGIN` | Allowed browser origin (CORS) | empty |
 | `EHRBASE_URL` | EHRbase base URL | empty |
 | `FORMS_BOOTSTRAP_ADMIN_USERNAME` | Initial admin username | `admin` |
-| `FORMS_BOOTSTRAP_ADMIN_PASSWORD` | Initial admin password (secret) | empty |
+| `FORMS_BOOTSTRAP_ADMIN_PASSWORD` | Initial admin password (secret) | empty (TEST only: `admin`; PROD requires 12+ characters) |
 | `AID_NOTIFY_TOKEN` | AI Dev Home notification token (secret) | empty |
 | `OPENROUTER_API_KEY` | OpenRouter key for app LLM calls (secret) | empty |
 
