@@ -125,7 +125,8 @@ test('Dockerfile: single image builds web assets and reports APP_VERSION', () =>
   assert.match(dockerfile, /ARG APP_VERSION/);
   assert.match(dockerfile, /VITE_API_URL=\//);
   assert.match(dockerfile, /WEB_DIST_DIR=\/app\/apps\/web\/dist/);
-  assert.match(dockerfile, /prisma db push/);
+  assert.match(dockerfile, /^CMD \["sh", "scripts\/start-app\.sh"\]$/m);
+  assert.doesNotMatch(dockerfile, /prisma db push/);
   assert.doesNotMatch(dockerfile, /accept-data-loss/);
 });
 

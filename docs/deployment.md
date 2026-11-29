@@ -49,20 +49,33 @@ deploys require approval (`requires_approval: true`).
 
 ## Migration policy
 
-On start the container runs `prisma db push --skip-generate` **without**
-`--accept-data-loss`. The schema is applied only if it does not require
-dropping data. If the push fails, the container exits and the deployment is
-considered failed: roll back to the previous image (the platform keeps the
-last 3 artifacts) instead of forcing the migration.
+On start the container runs `scripts/start-app.sh`: it first applies the
+versioned upgrade (`node scripts/db-upgrade.mjs apply --database-url
+"$DATABASE_URL"`) and only then starts the API (`node dist/index.js`). The
+upgrade is manifest-checked, guarded and verified against `schema.prisma`
+after every apply (see below). Schema pushes are no longer part of startup.
+
+The script uses `set -e`, so every upgrade failure ends the container before
+the API starts: a rejected state (exit `2`), a failed verification (exit `3`),
+a tooling error (exit `1`) or a missing `DATABASE_URL`. Compose therefore never
+serves traffic from a container whose database state is unknown or
+half-migrated; the deployment fails and the platform keeps the previous image
+(the last 3 artifacts are kept for a rollback). Compose restarts the container
+(`restart: unless-stopped`), but it fails at the same point every time until the
+state is fixed or the platform rolls back - the API never starts in that loop.
 
 ## Versioned database upgrades
 
 This section defines how a database moves onto the versioned Prisma history
-(`apps/api/prisma/migrations`). **Startup is unchanged in this package**: the
-container still runs `prisma db push` as described above. The upgrade path is
-explicit, guarded and proven with a throwaway Postgres; a later change may
-switch startup to `prisma migrate deploy` once every environment has been
-adopted.
+(`apps/api/prisma/migrations`). Startup uses this path in every environment;
+existing `db push` instances need the one-time rollout described at the end of
+this section. The upgrade path is explicit, guarded and proven with a
+throwaway Postgres.
+
+The dev split stack (`Dockerfile.api` + `docker-compose.yml`) keeps its
+`prisma db push` startup: it runs against a disposable local database and is
+not the platform deployment. Only the production image (`Dockerfile` +
+`compose.yaml`) takes the versioned start.
 
 ### Effective history and prerequisites
 
@@ -109,13 +122,17 @@ The baseline guard runs immediately before any `prisma migrate resolve
 --applied`: it re-checks that `_prisma_migrations` is still absent and that
 the schema still equals the expected target. The only credentials accepted
 are the explicit `--database-url` argument; there is no fallback to
-`DATABASE_URL` or an environment file, and the URL is never printed. Never
-point it at `onehr-test` or `onehr-prod`.
+`DATABASE_URL` or an environment file, and the URL is never printed. The start
+script passes the container's `DATABASE_URL` as that explicit argument. Never
+point `plan`/`apply` at `onehr-test` or `onehr-prod` by hand.
 
 `apps/api/prisma/baseline/schema.prisma` and the baseline migration are frozen
 inputs. A legacy database that matches neither that baseline nor the current
-schema is deliberately `UNKNOWN`; let the unchanged startup `db push` bring it
-to the current schema first, then adopt it as `LEGACY_CURRENT`.
+schema is deliberately `UNKNOWN`; startup refuses it and changes nothing. That
+is the state of an instance whose last `db push` came from an older image than
+the one being rolled out: bring it to the current schema once with the
+one-time bridge in the rollout section below, then start the new image so it
+is adopted as `LEGACY_CURRENT`.
 
 Exit codes: `0` supported/applied, `2` rejected (unknown state), `3`
 post-upgrade verification failed, `1` usage or tooling error. After every
@@ -148,6 +165,124 @@ Result on 2026-11-29 with PostgreSQL 16.15: 8 tests, 8 passed, 0 failed.
 Without local `initdb`/`pg_ctl`/`postgres` the Postgres cases report
 `SKIPPED`; the upgrade path is then not proven, and only the manifest check
 runs.
+
+### One-time rollout for existing instances
+
+A database created by `db push` has no `_prisma_migrations` history. The first
+start of the new image adopts it once (baseline), and every later start deploys
+only pending migrations. Do this once per instance (TEST and PROD separately),
+in a maintenance window: the app is down between the bridge step and the
+successful start.
+
+#### Prerequisites
+
+1. The image of this commit is built and its tag is known.
+2. The previously deployed image tag is known; the platform keeps the last 3
+   artifacts for a rollback.
+3. A verified backup exists from step 1. Without it, stop.
+4. The database state was validated on a restored copy (step 2), never guessed
+   on the live database.
+5. PROD only: the release is approved (`requires_approval: true`).
+
+#### Step 1 - Backup
+
+```bash
+STAMP=$(date -u +%Y%m%dT%H%M%SZ)
+docker compose -p onehr-prod exec -T db pg_dump -U onehr onehr > "onehr-prod-${STAMP}.sql"
+test -s "onehr-prod-${STAMP}.sql"
+```
+
+Swap `onehr-prod` for `onehr-test` in TEST. Keep the dump outside the
+repository; it contains patient data.
+
+#### Step 2 - Validate on a restored copy
+
+Never point the upgrade script at `onehr-test` or `onehr-prod`. The copy runs
+in a throwaway container with a placeholder password (`changeme`) that only
+exists for this local validation and is never a production credential.
+
+```bash
+# throwaway PostgreSQL with the backup loaded, loopback only
+docker run --rm -d --name onehr-adoption-check \
+  -e POSTGRES_PASSWORD=changeme -e POSTGRES_DB=onehr \
+  -p 127.0.0.1:55432:5432 postgres:15-alpine
+docker exec -i onehr-adoption-check psql -U postgres -d onehr < "onehr-prod-${STAMP}.sql"
+
+# classify the copy (repository checkout, dependencies installed with npm ci)
+node scripts/db-upgrade.mjs plan \
+  --database-url 'postgresql://postgres:changeme@127.0.0.1:55432/onehr'
+
+# optional rehearsal: apply against the copy, then throw it away
+node scripts/db-upgrade.mjs apply \
+  --database-url 'postgresql://postgres:changeme@127.0.0.1:55432/onehr'
+docker rm -f onehr-adoption-check
+```
+
+Expected for an instance that is current: `state: LEGACY_CURRENT`,
+`supported: yes`, and after the rehearsal `verification: PASS`. `LEGACY_BASELINE`
+(the very first deployed schema) is also supported. `UNKNOWN` means stop and
+follow the error path in step 5.
+
+#### Step 3 - Bridge an older schema (only if `UNKNOWN`)
+
+An instance whose last `db push` came from an older image matches neither the
+baseline nor the current schema. Bring it to the current schema once with a
+one-shot command from the new image (never part of startup, never with
+`--accept-data-loss`):
+
+```bash
+IMAGE=onehr:<sha> HOST_PORT=18115 APP_ENV=production \
+  docker compose -f compose.yaml -p onehr-prod run --rm --no-deps app \
+  sh -c 'cd apps/api && npx prisma db push --skip-generate --schema=prisma/schema.prisma'
+```
+
+The push fails instead of dropping data; that is the intended error path. The
+stack's `db` service must be running (the app is still stopped). Take a fresh
+backup afterwards and repeat step 2 on the copy - it must now report
+`LEGACY_CURRENT`.
+
+#### Step 4 - Start and verify
+
+```bash
+IMAGE=onehr:<sha> HOST_PORT=18115 APP_ENV=production \
+  docker compose -f compose.yaml -p onehr-prod up -d
+
+docker compose -p onehr-prod logs --tail=50 app
+```
+
+The log shows the adopted state and the applied actions, then
+`verification: PASS (schema matches schema.prisma)`, and only then does the
+API start. Check the baselined history:
+
+```bash
+docker compose -p onehr-prod exec -T db psql -U onehr -d onehr \
+  -c 'SELECT count(*) FROM "_prisma_migrations";'
+```
+
+The count equals the number of migrations listed by
+`node scripts/db-upgrade.mjs manifest`. `/api/health/ready` answers `200`
+(the platform healthcheck). Later starts report `state: TRACKED` and
+`action: no pending migrations`.
+
+#### Step 5 - Error path and restart
+
+- Exit `2` (`UNKNOWN`): the script changed nothing and the API never started.
+  Fix the classification (bridge in step 3, or investigate the drift),
+  re-validate on a fresh backup copy, then start again.
+- Exit `3` (verification failed): the schema still differs after the apply. Do
+  not start; restore the backup, report the failure and roll back to the
+  previous image.
+- Exit `1` (usage or tooling): the container is misconfigured (for example a
+  missing `DATABASE_URL`); fix the CI/CD environment and redeploy. No database
+  change is attempted.
+- A migration that fails while running leaves an unfinished (partial) entry;
+  `plan` then rejects it with `unfinished (partial) entry`. Restore the backup
+  and start again - never resolve it by hand.
+- Restart after a fixed state: start the image again. `apply` is idempotent
+  (`no pending migrations`) and verifies the schema on every start.
+- Rolling back the image: the platform keeps the last 3 artifacts. If the
+  database was already baselined, roll back the image **and** restore the
+  pre-rollout backup when the old schema state is needed.
 
 ## Backup and restore
 

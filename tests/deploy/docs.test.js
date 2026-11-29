@@ -20,6 +20,35 @@ function read(relativePath) {
   return fs.readFileSync(path.join(ROOT, relativePath), 'utf8');
 }
 
+test('docs/deployment.md documents the versioned startup and its one-time rollout', () => {
+  const deployment = read('docs/deployment.md');
+
+  for (const expected of [
+    'scripts/start-app.sh',
+    'db-upgrade.mjs apply',
+    'db-upgrade.mjs plan',
+    '## One-time rollout for existing instances',
+    '### Prerequisites',
+    'pg_dump',
+    'LEGACY_CURRENT',
+    'verification: PASS',
+    'UNKNOWN',
+    'roll back',
+    'previous image',
+    'Dockerfile.api',
+  ]) {
+    assert.ok(
+      deployment.includes(expected),
+      `docs/deployment.md must mention ${expected}`,
+    );
+  }
+
+  assert.ok(
+    !deployment.includes('Startup is unchanged in this package'),
+    'docs/deployment.md must not claim startup still uses db push',
+  );
+});
+
 test('docs/deployment.md documents the deploy conventions and host proof', () => {
   const deployment = read('docs/deployment.md');
   for (const expected of [

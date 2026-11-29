@@ -31,6 +31,9 @@ ENV APP_VERSION=$APP_VERSION \
     DATA_DIR=/app/data
 RUN mkdir -p /app/data
 EXPOSE 3001
-# Schema pushes that would drop data must fail and trigger a rollback
-# instead of silently destroying data, so no destructive flag is passed.
-CMD ["sh", "-c", "cd apps/api && npx prisma db push --skip-generate --schema=prisma/schema.prisma && node dist/index.js"]
+# Startup applies the versioned upgrade path (scripts/db-upgrade.mjs apply,
+# manifest-checked and guarded) before the API starts. A migration that is
+# rejected or does not verify aborts the container before the API starts, so
+# the platform rolls back to the previous image instead of running against a
+# half-migrated database. Schema pushes are gone from startup.
+CMD ["sh", "scripts/start-app.sh"]
