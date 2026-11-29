@@ -354,6 +354,21 @@ async function inspect(databaseUrl, manifest) {
     }
 
     if (tables.length === 0) {
+      // No tables does not mean empty: a leftover enum (the baseline migration
+      // creates enums) would collide with the history after a write. Only a
+      // schema that equals an empty one receives the full history.
+      if (!schemaDiff(databaseUrl, { destination: ['--to-empty'] }).equal) {
+        return {
+          state: 'UNKNOWN',
+          hasHistory: false,
+          tables,
+          reason:
+            'no tables and no migration history, but the schema is not empty ' +
+            '(it differs from an empty schema, for example a leftover enum)',
+          applied: [],
+          pending: [],
+        };
+      }
       return {
         state: 'EMPTY',
         hasHistory: false,

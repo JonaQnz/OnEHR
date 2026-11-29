@@ -121,11 +121,11 @@ The script has three entry points, all with an explicit `--database-url <url>`:
 
 | State | Detection | Action |
 | --- | --- | --- |
-| `EMPTY` | No tables in `public` | Apply baseline plus every migration. |
+| `EMPTY` | No `_prisma_migrations`, no tables in `public`, and the schema diff to an empty schema is empty (no leftover enum) | Apply baseline plus every migration. |
 | `LEGACY_BASELINE` | No `_prisma_migrations`; schema diff to `baseline/schema.prisma` is empty | One-shot `apply` only: guard, mark the baseline applied, deploy the remaining history. `apply --startup` rejects with exit `2`. |
 | `LEGACY_CURRENT` | No `_prisma_migrations`; schema diff to `schema.prisma` is empty (a `db push` deployment) | One-shot `apply` only: guard, then mark the whole history applied without executing DDL. `apply --startup` rejects with exit `2`. |
 | `TRACKED` | `_prisma_migrations` is an exact, checksum-verified prefix of the manifest, with no unfinished or rolled-back rows | Deploy only the pending migrations; a completed history must match `schema.prisma` exactly. |
-| `UNKNOWN` | Partial, divergent or reordered history, checksum drift, schema that is neither baseline nor current, or schema drift/ahead of the history | Reject with exit code 2 and change nothing. |
+| `UNKNOWN` | Partial, divergent or reordered history, checksum drift, schema that is neither baseline nor current, or schema drift/ahead of the history, or a table-free schema without history that still holds objects such as an enum | Reject with exit code 2 and change nothing. |
 
 Before deploying pending migrations of a nonempty `TRACKED` prefix, the
 preflight verifies that history: the reference replays only the applied prefix
@@ -182,9 +182,7 @@ It proves:
 - a matching tracked prefix plans without changing history and startup
   deploys the rest; a drifted prefix is rejected before any target write and
   leaves no reference database behind;
-- an unknown extra-table schema, a divergent history entry, an unfinished
-  (partial) history entry, schema objects next to an empty history and
-  post-upgrade schema drift are rejected.
+- an unknown extra-table schema, a divergent history entry, an unfinished (partial) history entry, schema objects next to an empty history, an enum in a table-free database without history (plan, `apply --startup` and `apply` exit `2` and leave the enum and the missing history untouched) and post-upgrade schema drift are rejected.
 
 The host proof (see "Host proof (test.integration)" below) runs these cases
 on every integration head inside the freshly built image against a throwaway
