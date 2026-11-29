@@ -166,30 +166,50 @@ failure, not a success.
 
 ### Reproducible proof
 
-`tests/deploy/db-upgrade.test.js` starts a throwaway PostgreSQL cluster in a
-temporary directory (never an existing database), then proves:
+`tests/deploy/db-upgrade.test.js` runs against a throwaway PostgreSQL server
+only, never an existing database: a cluster it starts from local server
+binaries in a temporary directory, or the server named by
+`ONEHR_TEST_POSTGRES_URL` (an admin URL whose user may `CREATE DATABASE`).
+It proves:
 
 - an empty database applies the full history and a second run is a no-op;
-- a `db push` database at the current schema is baselined with synthetic rows
-  in `forms`, `templates`, `patients`, `composition_sessions`,
-  `form_sessions`, `application_users`, `aql_functions` and
-  `integration_call_logs` intact;
-- a `db push` database at the baseline schema applies the history with rows
-  intact and the expected backfill;
+- a `db push` database at the current schema is refused by `apply --startup`,
+  then adopted by the one-shot `apply` with synthetic rows in `forms`,
+  `templates`, `patients`, `composition_sessions`, `form_sessions`,
+  `application_users`, `aql_functions` and `integration_call_logs` intact;
+- a `db push` database at the baseline schema is refused by `apply --startup`,
+  then applies the history with rows intact and the expected backfill;
+- a matching tracked prefix plans without changing history and startup
+  deploys the rest; a drifted prefix is rejected before any target write and
+  leaves no reference database behind;
 - an unknown extra-table schema, a divergent history entry, an unfinished
-  (partial) history entry and post-upgrade schema drift are rejected.
+  (partial) history entry, schema objects next to an empty history and
+  post-upgrade schema drift are rejected.
 
-Run it with local server binaries (or skip it when they are absent):
+The host proof (see "Host proof (test.integration)" below) runs these cases
+on every integration head inside the freshly built image against a throwaway
+`postgres:15-alpine` container, the `db` image of `compose.yaml`, with
+`ONEHR_TEST_REQUIRE_POSTGRES=1`. A missing server or a skipped case fails
+the proof, and the TAP result is kept under `== db upgrade proof` in
+`reports/integration-smoke.txt`.
+
+To run them yourself against local server binaries or a throwaway server:
 
 ```bash
 ONEHR_TEST_POSTGRES_BIN=/usr/lib/postgresql/16/bin \
   node --test tests/deploy/db-upgrade.test.js
+ONEHR_TEST_POSTGRES_URL=postgresql://postgres@127.0.0.1:5432/postgres \
+  ONEHR_TEST_REQUIRE_POSTGRES=1 node --test tests/deploy/db-upgrade.test.js
 ```
 
-Result on 2026-11-29 with PostgreSQL 16.15: 8 tests, 8 passed, 0 failed.
-Without local `initdb`/`pg_ctl`/`postgres` the Postgres cases report
-`SKIPPED`; the upgrade path is then not proven, and only the manifest check
-runs.
+Without either variable the Postgres cases report `SKIPPED` and only the
+manifest check runs; the upgrade path is then not proven.
+
+Drift detection compares what `prisma migrate diff` models: tables, columns,
+enums, indexes, primary, unique and foreign keys. Objects outside the Prisma
+schema (triggers, functions, views, check constraints, row-level policies)
+are not compared. The versioned migrations create none of them; a migration
+that adds one must first extend the check in `scripts/db-upgrade.mjs`.
 
 ### One-time rollout for existing instances
 
@@ -414,7 +434,14 @@ Node >= 18.
   printed and is redacted from the report.
 - It runs the smoke flow with `SMOKE_EXPECT_VERSION=<sha12>` and
   `SMOKE_WAIT_S=180`.
-- It always removes the stack with `docker compose -p onehr-proof down -v`
-  and the image tag.
+- It then runs `tests/deploy/db-upgrade.test.js` inside that image against a
+  throwaway `postgres:15-alpine` container (`onehr-proof-upgrade-db`) without
+  network and with its data on tmpfs. The test container shares its loopback
+  only, and no port is published. `ONEHR_TEST_REQUIRE_POSTGRES=1` is set and
+  the step fails when a case is skipped, so every Postgres case must run and
+  pass.
+- It always removes the stack with `docker compose -p onehr-proof down -v`,
+  the throwaway database container with its volumes (`docker rm -f -v`) and
+  the image tag.
 - It writes `reports/integration-smoke.txt` (commit, result, step lines). The
   platform keeps that file, so `reports/` must never be git-ignored.
