@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "baseline": "20260730000000_baseline",
+  "states": {
+    "EMPTY": "no tables in schema public: apply baseline plus every migration",
+    "LEGACY_BASELINE": "no migration history and schema equals baseline/schema.prisma: mark the baseline applied, then deploy the rest",
+    "LEGACY_CURRENT": "no migration history and schema equals schema.prisma: mark the whole history applied after the guard",
+    "TRACKED": "migration history is a checksum-verified prefix of this list: deploy only the pending migrations",
+    "UNKNOWN": "anything else (partial, divergent or drifted history/schema): reject, change nothing"
+  },
+  "migrations": [
+    {
+      "name": "20260730000000_baseline",
+      "checksum": "0e4fed9bed0d5bd4048621e561fd56ea4865f080f3c672604c80f20d684b06d3"
+    },
+    {
+      "name": "20260731000000_form_session_enums",
+      "checksum": "28ccc2ad6024082cb0dc5ef14bb89a5dda3b7ec97f7e8d6dd3eda9698d7d1feb"
+    },
+    {
+      "name": "20260801000000_aql_function_context",
+      "checksum": "f9fa23ba10a9095eedcf1eafe6a23c370c84f4da23587da6795e5d196a7e4698"
+    },
+    {
+      "name": "20260801010000_code_functions",
+      "checksum": "f58eb95444d3dbaef7bdf7a273c75361133dc99b90350a2e26247559bc754276"
+    },
+    {
+      "name": "20260802000000_application_auth",
+      "checksum": "6293cddb9e17c0ef62657128aa20935b940f835ab1aa98b38c6f10a2f110fbff"
+    },
+    {
+      "name": "20260805000000_data_widgets",
+      "checksum": "05c6d961f02de5b79d05a200d0b82b4b51f590334768c112b58781ff69514860"
+    },
+    {
+      "name": "20260825000000_clinical_editing_lifecycle",
+      "checksum": "1719767c085dc4d8ad77c41d1089fb5e53dcb18ab849493104348ad87a5d8b73"
+    },
+    {
+      "name": "20260826000000_composition_version_history",
+      "checksum": "ed1c7d15d9ec3e980e2099a92f3d9a3dc2d39551b3d9d33001f4791c1bc52a7f"
+    },
+    {
+      "name": "20260826010000_clinical_transactions",
+      "checksum": "f156fca4ece0b50235af6acd2c827d39211266e1827566b302c5e4332424b1d3"
+    },
+    {
+      "name": "20260827000000_clinical_transaction_atomic_fallback",
+      "checksum": "d5b5ef8b1b64157ab6edc0fdbf97de38634c01bbcb593352751abf2dfba1d23f"
+    },
+    {
+      "name": "20260831000000_composition_repeatable_blocks",
+      "checksum": "5171caa67b75f190660ab344c551a9a141e7889bce3915b12bedc4a1db3b1992"
+    },
+    {
+      "name": "20260901000000_integration_call_logs",
+      "checksum": "0dfd7214fbb6fe71fcc2e79b9452629c4faad8393fe3fa86f0fa38b83cfed5a5"
+    },
+    {
+      "name": "20260903000000_fhir_debug_verification",
+      "checksum": "c60dc509a5eca001b828e7ee58b90a5c43b67f6108d5b016cb9d277168371d40"
+    },
+    {
+      "name": "20260904000000_schema_parity",
+      "checksum": "4533b60b0bc9fc30f05a0b64ca67176cd987bbcd98ddb01a4dd64f5301944ab7"
+    }
+  ]
+}
