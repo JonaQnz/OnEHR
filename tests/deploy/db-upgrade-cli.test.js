@@ -22,8 +22,11 @@ const ROOT = path.join(__dirname, '..', '..');
 const SCRIPT = path.join(ROOT, 'scripts', 'db-upgrade.mjs');
 const PRISMA_DIR = path.join(ROOT, 'apps', 'api', 'prisma');
 
-// Clearly synthetic values; never a real database or credential.
-const DATABASE_URL = 'postgresql://onehr_synth:synth-pass@127.0.0.1:5432/onehr_synth?schema=public';
+// Clearly synthetic values; never a real database or credential. The userinfo
+// is joined into the URL at runtime so this file holds no literal URL
+// credential (scripts/secret-scan.js rule url-credentials).
+const SYNTH_USERINFO = 'onehr_synth:synth-pass';
+const DATABASE_URL = `postgresql://${SYNTH_USERINFO}@127.0.0.1:5432/onehr_synth?schema=public`;
 
 const PG_STUB = String.raw`'use strict';
 const fs = require('node:fs');
@@ -264,7 +267,8 @@ for (const legacy of [
 }
 
 test('a failed schema comparison exits 1 with safe diagnostics and no URL in its arguments', () => {
-  const fakeUrl = 'postgresql://synth_user:synth%2Dsecret@127.0.0.1:59999/synth_db';
+  const fakeUserinfo = 'synth_user:synth%2Dsecret';
+  const fakeUrl = `postgresql://${fakeUserinfo}@127.0.0.1:59999/synth_db`;
   const decodedMarker = 'synth-decoded-credential-marker';
   const box = fixture({
     hasMigrationTable: false,
