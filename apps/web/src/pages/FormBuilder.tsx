@@ -1677,6 +1677,14 @@ function FormBuilderContent() {
     if (!formRef.current || exclusiveActionRef.current || idRef.current !== String(id)) return;
     isApplyingHistoryRef.current = true;
     try {
+      // The remounted canvas creates a new Preview instance with a new
+      // updateElement callback. Close the inspector and drop the old callback
+      // together: FieldPropertiesEditor gets no new props for an unchanged id,
+      // so leaving it open would show stale values and could save through the
+      // unmounted preview. The next normal field click rebinds both through
+      // customRenderEditForm.
+      setActiveEditElement(null);
+      updateElementFnRef.current = null;
       setBuilderItems(items);
       // Let the canvas remount from the restored snapshot immediately; the
       // save below is only the persistence side of the same local state.
