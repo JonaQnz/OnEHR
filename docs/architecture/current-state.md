@@ -44,7 +44,9 @@ npm workspaces (`apps/*`, `packages/*`):
   Form-Script-integrated functionality now (`packages/core/src/aql-runtime`,
   `field(id).prefill(...)`), see `docs/features/aql-prefill.md`.
 - **`packages/react-form-builder2`** - vendored/forked drag-and-drop form
-  designer library the Form Builder canvas is built on.
+  designer library the Form Builder canvas is built on. Whether packages get
+  their own releases is decided in
+  `docs/architecture/release-split-assessment.md`.
 
 ## Core domain model
 
