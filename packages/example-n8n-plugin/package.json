@@ -6,7 +6,8 @@
   "types": "dist/index.d.ts",
   "scripts": {
     "build": "tsc",
-    "test": "npm run build --workspace=core && npm run build --workspace=openehr-engine && npm run build --workspace=plugin-api && npm run build && node --test tests/*.test.js"
+    "test:unit": "node --test tests/*.test.js",
+    "test": "npm run build --workspace=core && npm run build --workspace=openehr-engine && npm run build --workspace=plugin-api && npm run build && npm run test:unit"
   },
   "license": "ISC",
   "dependencies": {
