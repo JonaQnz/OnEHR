@@ -160,3 +160,10 @@ test('docs/deployment.md documents the deploy conventions and host proof', () =>
     'the one-off local result line is replaced by the host proof',
   );
 });
+
+test('the credential audit records the redacted finding and rotation path', () => {
+  const audit = read('docs/security/credential-audit.md');
+  assert.match(audit, /apps\/data\/config\.json` \| `json-secret-field` \| `9638743c65` \| none/);
+  assert.match(audit, /Rotate the EHRbase credential or confirm it is retired/);
+  assert.match(audit, /Settings → EHRbase Connections/);
+});

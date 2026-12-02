@@ -155,6 +155,9 @@ test('README uses the current commands', () => {
   const readme = read('README.md');
   assert.ok(!readme.includes('prisma migrate dev'), 'README must not document prisma migrate dev');
   assert.ok(!readme.includes('docker-compose up'), 'README must not document docker-compose up');
+  assert.match(readme, /^\s*docker compose -f docker-compose\.yml up --build$/m);
+  assert.doesNotMatch(readme, /^\s*docker compose up --build$/m);
+  assert.doesNotMatch(readme, /no migrations directory/i);
 });
 
 test('the product is named OnEHR, not WatEHR', () => {

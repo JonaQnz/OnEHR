@@ -57,8 +57,8 @@ Tree scan of the tracked files at `6bfa752`, after the allowlist:
 
 Total: 24 findings in 10 path/rule pairs. 0 unclassified after the allowlist - proven by
 `apps/api/tests/secret-scan-tree.test.js`, which re-runs the tree scan and the allowlist on
-every test run. `compose.yaml` reports nothing, i.e. the deployment stack has no literal
-credential in the tree.
+every test run. The deployment stack reads credentials from environment variables.
+See [deployment configuration](../deployment.md#environment-variables) for defaults.
 
 Limitation: the allowlist matches by path + rule, not by line or group. A new credential
 added to an already-allowlisted path with an already-allowlisted rule would be hidden, so
@@ -67,26 +67,25 @@ covers `compose.yaml`, runtime config (`apps/data/`, `.data/`), env files or thi
 
 ## Git history
 
-History was not scanned here. The audit worker ran in a one-commit snapshot of develop, so
-`git log --all` sees no real history and no history row would be evidence. History is
-therefore PENDING: run the command above in a full clone (output is redacted) and add the
-`path | rule | commits | newest | oldest | groups | class` rows from it.
+The release coach ran the redacted scanner in a full worktree at `ed8982e` on
+2026-12-02. The tracked tree had zero findings after the allowlist. Git history
+had 23 matches across 13 path/rule pairs. One match in a former runtime config
+needs operator follow-up.
 
-Until that run exists, no history finding is claimed clean, and any former secret value is
-treated as EXPOSED for the purpose of the operator actions below.
+| Path | Rule | Commit | Same-value group | Action |
+| --- | --- | --- | --- | --- |
+| `apps/data/config.json` | `json-secret-field` | `9638743c65` | none | Rotate the EHRbase credential or confirm it is retired. |
 
 ## Former runtime config files
 
-Both former runtime config files are absent from the tree at `6bfa752` and git-ignored;
-their content was never part of this audit.
+Both former runtime config files are absent from the tracked tree and git-ignored.
 
 - `apps/data/config.json`: added in commit `9638743`, untracked by commit `3d86825`
-  (task #157). Its history rows are PENDING with the history scan.
+  (task #157).
 - `apps/data/config.json`, field `ehrbasePass` (rule json-secret-field) verdict:
-  UNVERIFIED - treated as EXPOSED until the history scan shows its group also occurs on a
-  `docker-compose*.yml` finding.
+  Treat as exposed. The redacted scan found no same-value match in the Compose defaults.
 - `.data/config.json`: added in commit `6f87688`; also absent from the tree and git-ignored.
-  Its history rows are PENDING with the history scan. No tree findings.
+  The scanner reported zero matches for this path in the tree and history.
 
 ## Build context and images
 
@@ -129,25 +128,19 @@ Runtime `data/config.json` and `.env` files are untracked and git-ignored.
 
 ## Operator actions
 
-0. In a full clone, run the history scan:
-   `node scripts/secret-scan.js --history --allowlist scripts/secret-scan-allowlist.json`.
-   If the `apps/data/config.json` json-secret-field row lists only groups that also appear
-   on a `docker-compose*.yml` row, that field is a dev default and needs no rotation.
-   Otherwise treat it as EXPOSED and rotate it as described next.
-
-For `ehrbasePass` (currently unverified, treated as EXPOSED):
+If the EHRbase account is still in use, rotate `ehrbasePass` before release.
 
 1. In the EHRbase server your local `apps/data/config.json` points to (`ehrbaseUrl`), change
    the basic-auth password of the `ehrbaseUser` account. For an EHRbase container that is
    its `SECURITY_AUTHPASSWORD` environment setting; restart the container afterwards.
 2. Put the new value only into the untracked local `apps/data/config.json` (`ehrbasePass`)
-   or the `EHRBASE_PASS` environment variable of each deployment that uses that server.
+   or the deployment settings of each instance that uses that server. In OnEHR, open
+   **Settings → EHRbase Connections**, update **Service password**, and select
+   **Save Configuration**.
    Never put it into git or a chat.
 
 For any other row the history scan marks EXPOSED: change the credential in the issuing
 service, then set it through the matching environment variable in the deployment settings.
-
-If the history scan shows nothing EXPOSED, then: No rotation needed.
 
 No history rewrite was performed. Rewriting history needs the operator's explicit
 authorization.

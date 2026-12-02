@@ -12,6 +12,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 const yaml = require('js-yaml');
 
 const ROOT = path.join(__dirname, '..', '..');
@@ -128,6 +129,37 @@ test('Dockerfile: single image builds web assets and reports APP_VERSION', () =>
   assert.match(dockerfile, /^CMD \["sh", "scripts\/start-app\.sh"\]$/m);
   assert.doesNotMatch(dockerfile, /prisma db push/);
   assert.doesNotMatch(dockerfile, /accept-data-loss/);
+});
+
+test('Dockerfile: app health probe requires the contract status on the runtime port', async () => {
+  const dockerfile = read('Dockerfile');
+  const { healthcheck } = loadYaml('project.yaml');
+  const probe = dockerfile.match(/^HEALTHCHECK .+\\\n\s+CMD (\[[^\n]+\])$/m);
+  assert.ok(probe, 'Dockerfile defines an app health check');
+  const [command, flag, source] = JSON.parse(probe[1]);
+  assert.deepEqual([command, flag], ['node', '-e']);
+
+  const cases = [
+    { status: healthcheck.expect_status, port: '3100', expectedExit: 0 },
+    { status: healthcheck.expect_status, expectedExit: 0 },
+    { status: 302, expectedExit: 1 },
+    { status: 503, expectedExit: 1 },
+    { status: null, expectedExit: 1 },
+  ];
+  for (const { status, port, expectedExit } of cases) {
+    let exitCode;
+    let request;
+    await vm.runInNewContext(source, {
+      fetch: async (url, options) => {
+        request = { url, redirect: options.redirect };
+        if (status === null) throw new Error('Connection refused');
+        return { status };
+      },
+      process: { env: { PORT: port }, exit: (code) => { exitCode = code; } },
+    });
+    assert.deepEqual(request, { url: `http://127.0.0.1:${port || 3001}${healthcheck.path}`, redirect: 'manual' });
+    assert.equal(exitCode, expectedExit, `readiness status ${status}`);
+  }
 });
 
 test('compose.yaml: no admin password literal', () => {

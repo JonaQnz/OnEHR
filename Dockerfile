@@ -1,8 +1,8 @@
 # syntax=docker/dockerfile:1.7
 
 # Single production image for OnEHR: the API serves the built SPA from
-# WEB_DIST_DIR, so one image backs both apps. The dev stack keeps using
-# Dockerfile.api, Dockerfile.web and docker-compose.yml unchanged.
+# WEB_DIST_DIR, so one image backs both apps. The dev stack uses
+# Dockerfile.api and docker-compose.yml.
 
 # Base stage: shared Node 22 + openssl for Prisma.
 FROM node:22-slim AS base
@@ -31,6 +31,8 @@ ENV APP_VERSION=$APP_VERSION \
     DATA_DIR=/app/data
 RUN mkdir -p /app/data
 EXPOSE 3001
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+  CMD ["node", "-e", "const port = process.env.PORT || 3001; fetch('http://127.0.0.1:' + port + '/api/health/ready', { redirect: 'manual' }).then(response => process.exit(response.status === 200 ? 0 : 1), () => process.exit(1))"]
 # Startup applies the versioned upgrade path (scripts/db-upgrade.mjs apply,
 # manifest-checked and guarded) before the API starts. A migration that is
 # rejected or does not verify aborts the container before the API starts, so

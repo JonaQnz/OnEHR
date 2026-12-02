@@ -204,11 +204,11 @@ Ensure you have the following installed on your machine:
    cd OnEHR
    ```
 
-2. Provide the secrets in a root `.env` file (git-ignored - never commit it). The dev stack needs at least `FORMS_BOOTSTRAP_ADMIN_PASSWORD` for the first administrator; all other variables are listed in `apps/api/.env.example` and `apps/data/config.example.json`.
+2. Set `FORMS_BOOTSTRAP_ADMIN_PASSWORD` in a git-ignored root `.env` file to choose a password for the first administrator. The local Compose stack reads this file. See `apps/api/.env.example` and `apps/data/config.example.json` for API configuration options.
 
 3. Start all services (Database, API, Web):
    ```bash
-   docker compose up --build
+   docker compose -f docker-compose.yml up --build
    ```
 
 4. Access the applications:
@@ -245,15 +245,15 @@ Ensure you have the following installed on your machine:
 
    **Configuration & secrets**: credentials are never committed. The API reads them from environment variables (all listed in `apps/api/.env.example`) or from an untracked runtime `config.json` in `DATA_DIR` (Docker Compose mounts `./data`). For local development copy the template and fill in your own values: `cp apps/data/config.example.json apps/data/config.json`. `config.json` and `.env` files are git-ignored - never commit them.
 
-   Run the Prisma schema push (there is no migrations directory; the schema is applied directly):
+   Apply the Prisma schema to your local development database:
    ```bash
    cd apps/api
    npx prisma db push --schema=prisma/schema.prisma
    cd ../..
    ```
 
-4. **Bootstrap the first administrator** (local auth mode):
-   ```bash
+4. **Bootstrap the first administrator** (local auth mode). Set these variables in `apps/api/.env` before starting the API:
+   ```dotenv
    FORMS_BOOTSTRAP_ADMIN_USERNAME=admin-name
    FORMS_BOOTSTRAP_ADMIN_PASSWORD=a-long-unique-password-of-at-least-12-characters
    FORMS_BOOTSTRAP_ADMIN_DISPLAY_NAME=Forms Administrator
@@ -272,6 +272,8 @@ Ensure you have the following installed on your machine:
      cd apps/web
      npm run dev
      ```
+
+After signing in, use the Dashboard to create a Form Section or open a draft with **Edit Draft**. Use **Designer** to edit the form and **Preview** to try it. See [deployment instructions](docs/deployment.md) for TEST and PROD setup.
 
 ---
 

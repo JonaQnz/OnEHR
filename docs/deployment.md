@@ -12,6 +12,8 @@ IMAGE=onehr:<sha> HOST_PORT=18114 APP_ENV=test \
 
 The dev stack (`Dockerfile.api` + `docker-compose.yml`) is unchanged and unrelated to deployment.
 
+The app image checks `GET /api/health/ready` on its internal `PORT`. The probe requires HTTP 200, which means the API is accepting requests and can query PostgreSQL. Docker allows a 60-second startup grace period for database upgrades.
+
 ## Environment variables
 
 | Variable | Purpose | Default |
