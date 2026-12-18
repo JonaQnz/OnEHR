@@ -573,6 +573,97 @@ describe('useCanvasBridge', () => {
   });
 });
 
+describe('useCanvasBridge transient dirty flag', () => {
+  it('(a) strips dirty from items posted by the canvas before storing or saving', async () => {
+    const onSave = vi.fn();
+    let latestBridge: CanvasBridge | null = null;
+    const initial = [field('field-1', 'Original')];
+
+    function Harness() {
+      const [builderItems, setBuilderItems] = useState<AnyItem[]>(() => deepClone(initial));
+      const bridge = useCanvasBridge({
+        builderItems,
+        setBuilderItems,
+        hydratedItems: builderItems,
+        onSave,
+        canSave: () => true,
+      });
+      latestBridge = bridge;
+      return <div />;
+    }
+
+    render(<Harness />);
+    const bridge = latestBridge as CanvasBridge | null;
+    if (!bridge) throw new Error('Hook did not render');
+
+    await act(async () => {
+      bridge.onPost({ task_data: [{ id: 'f1', label: 'x', dirty: true }] });
+    });
+
+    expect(Object.prototype.hasOwnProperty.call(bridge.builderItemsRef.current[0], 'dirty')).toBe(false);
+    expect(onSave).toHaveBeenCalledTimes(1);
+    const savedItems = onSave.mock.calls[0][0] as AnyItem[];
+    expect(Object.prototype.hasOwnProperty.call(savedItems[0], 'dirty')).toBe(false);
+  });
+
+  it('(b) strips dirty from hydrated items returned by onLoad', async () => {
+    const onSave = vi.fn();
+    let latestBridge: CanvasBridge | null = null;
+
+    function Harness() {
+      const bridge = useCanvasBridge({
+        builderItems: [],
+        setBuilderItems: () => undefined,
+        hydratedItems: [{ id: 'f1', label: 'x', dirty: true }],
+        onSave,
+        canSave: () => true,
+      });
+      latestBridge = bridge;
+      return <div />;
+    }
+
+    render(<Harness />);
+    const bridge = latestBridge as CanvasBridge | null;
+    if (!bridge) throw new Error('Hook did not render');
+
+    let loaded: AnyItem[] = [];
+    await act(async () => {
+      loaded = await bridge.onLoad();
+    });
+
+    expect(loaded).toHaveLength(1);
+    expect(Object.prototype.hasOwnProperty.call(loaded[0], 'dirty')).toBe(false);
+  });
+
+  it('(c) bindEditor clears a truthy dirty flag on the element it receives', async () => {
+    const onSave = vi.fn();
+    let latestBridge: CanvasBridge | null = null;
+
+    function Harness() {
+      const bridge = useCanvasBridge({
+        builderItems: [],
+        setBuilderItems: () => undefined,
+        hydratedItems: [],
+        onSave,
+        canSave: () => true,
+      });
+      latestBridge = bridge;
+      return <div />;
+    }
+
+    render(<Harness />);
+    const bridge = latestBridge as CanvasBridge | null;
+    if (!bridge) throw new Error('Hook did not render');
+
+    const element: AnyItem = { id: 'f1', label: 'x', dirty: true };
+    await act(async () => {
+      bridge.bindEditor(() => undefined, element);
+    });
+
+    expect(element.dirty).toBeFalsy();
+  });
+});
+
 describe('old wiring reproduces the bug', () => {
   it('(a) undo jumps back to the mount-time list instead of the first edit', async () => {
     const api = renderOldHarness([field('field-1', 'Original'), field('field-2', 'Other')]);

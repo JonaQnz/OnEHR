@@ -169,4 +169,25 @@ describe('FieldPropertiesEditor label edits / designer history', () => {
     const afterSecondUndo = history.undo(afterFirstUndo) as Field[];
     expect(afterSecondUndo[0].label).toBe('Original');
   });
+
+  it('never hands an object with a dirty property to onUpdate', async () => {
+    vi.doMock('react-form-builder2', mutateOnEditFork);
+    const { FieldPropertiesEditor } = await import('./FieldPropertiesEditor');
+
+    type DirtyField = Field & { dirty?: boolean };
+    const original: DirtyField = { id: 'field-1', element: 'TextInput', label: 'Original', dirty: true };
+    const updates: DirtyField[] = [];
+    const onUpdate = (updated: DirtyField) => {
+      updates.push(updated);
+    };
+
+    render(<FieldPropertiesEditor element={original} items={[original]} onUpdate={onUpdate} />);
+    const user = userEvent.setup();
+
+    await editLabel(user, 'Geaendert');
+
+    expect(updates).toHaveLength(1);
+    expect(updates[0].label).toBe('Geaendert');
+    expect(Object.prototype.hasOwnProperty.call(updates[0], 'dirty')).toBe(false);
+  });
 });
