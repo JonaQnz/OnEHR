@@ -17,6 +17,7 @@ RUN npx prisma generate --schema=apps/api/prisma/schema.prisma
 RUN npm run build --workspace=core
 RUN npm run build:lib --workspace=react-form-builder2
 RUN npm run build:packages
+RUN npm run build --workspace=openehr-architect-mcp && npm run build --workspace=formbuilder-mcp-server
 RUN cd apps/api && npm run build
 RUN VITE_API_URL=/ npm run build --workspace=web
 

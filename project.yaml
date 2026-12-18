@@ -39,3 +39,20 @@ docs:
   readme: README.md
   agents: AGENTS.md
   claude: CLAUDE.md
+# Claude's app tools (AI Dev Home agent_tools): run via docker exec -i inside the
+# running TEST app container only, never against production.
+agent_tools:
+- name: formbuilder
+  service: app
+  command: [node, packages/mcp-server/dist/index.js]
+  env:
+    FORMBUILDER_API_URL: http://127.0.0.1:3001
+    FORMBUILDER_MCP_USERNAME: admin
+    FORMBUILDER_MCP_PASSWORD: admin  # documented TEST-only default account (apps/api user-auth), not a secret
+  description: Formulare, Templates, Patienten, Form-Sessions auf TEST.
+- name: openehr-architect
+  service: app
+  command: [node, packages/openehr-architect-mcp/dist/index.js]
+  env:
+    EHRBASE_URL: http://ehrbase:8080/ehrbase/rest/openehr/v1
+  description: openEHR-Templates (OPT/Webtemplate) im TEST-EHRbase.
