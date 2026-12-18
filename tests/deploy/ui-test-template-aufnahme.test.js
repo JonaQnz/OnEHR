@@ -101,6 +101,20 @@ test('ui_test_aufnahme.v1 OPT content has exactly one EVALUATION ui_test_admissi
   }
 });
 
+test('ui_test_aufnahme.v1 OPT archetype_id values match the OPT archetype id pattern', () => {
+  const template = parseOpt(readOpt());
+  const archetypeIds = findAll(template, (node) => node.name === 'archetype_id');
+  assert.ok(archetypeIds.length > 0, 'at least one archetype_id is present');
+  for (const archetypeId of archetypeIds) {
+    const value = childText(archetypeId, 'value');
+    assert.match(
+      value,
+      /^openEHR-EHR-[A-Z_]+\.[a-z0-9_]+(-[a-z0-9_]+)?\.v\d+$/,
+      `archetype_id ${value} matches OPT pattern`,
+    );
+  }
+});
+
 test('ui_test_aufnahme.v1 OPT includes the required rm_type_name values', () => {
   const template = parseOpt(readOpt());
   const rmTypes = findAll(template, (node) => node.name === 'rm_type_name').map((node) =>
