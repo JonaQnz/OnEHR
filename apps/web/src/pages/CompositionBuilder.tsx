@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useDrag } from 'react-dnd';
 import { Link, useParams } from 'react-router-dom';
@@ -28,6 +28,7 @@ import {
 } from '../designer/formSaveCoordinator';
 import { SaveStatusBanner } from '../designer/SaveStatusBanner';
 import { useCompositionHistory } from '../designer/useCompositionHistory';
+import { useUnsavedChangesGuard } from '../designer/useUnsavedChangesGuard';
 import { resendLocalDraftAfterConflict } from '../integration/resendLocalDraftAfterConflict';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import '../styles/workbench.css';
@@ -83,7 +84,10 @@ export default function CompositionBuilder() {
   const [saveStatus, setSaveStatus] = useState<FormSaveStatus>('idle');
   const [saveError, setSaveError] = useState<string | null>(null);
   const [workspace, setWorkspace] = useState<'designer' | 'script'>('designer');
+  const savedSnapshotRef = useRef('');
   const { apply, beginTextEdit, commitTextEdit, undo, redo, canUndo, canRedo, reset } = useCompositionHistory(composition, setComposition);
+  const dirty = Boolean(record) && JSON.stringify(composition) !== savedSnapshotRef.current;
+  const { confirmLeave } = useUnsavedChangesGuard(dirty);
 
   useEffect(() => {
     if (!compositionId) return;
@@ -97,7 +101,7 @@ export default function CompositionBuilder() {
     ]).then(([form, allForms, functions, packages]) => {
       coordinator.adoptServerForm(form);
       const value = getCompositionDefinition(form.canonical_json.extensions) || defaultComposition();
-      setRecord(form); setComposition(value); reset(); setForms(allForms.filter((candidate) => candidate.id !== form.id && candidate.status === 'published'));
+      setRecord(form); setComposition(value); savedSnapshotRef.current = JSON.stringify(value); reset(); setForms(allForms.filter((candidate) => candidate.id !== form.id && candidate.status === 'published'));
       setAqlFunctions((functions.functions || []).filter((candidate) => candidate.enabled));
       setWidgetPackages((packages.packages || []).filter((candidate) => candidate.available));
       value.pages.flatMap((page) => page.blocks).forEach((block) => { if (block.type === 'form') void loadFields(block.formId); });
@@ -177,6 +181,7 @@ export default function CompositionBuilder() {
       // is kept as the local draft until the server confirms it.
       const result = await coordinator.save(canonical);
       if (result.status === 'saved' && result.saved) {
+        savedSnapshotRef.current = JSON.stringify(composition);
         setRecord(result.saved); setSaveStatus('idle'); setNotice('Form gespeichert. Im Dashboard wie gewohnt veröffentlichen.');
       } else if (result.status === 'conflict') {
         setSaveStatus('conflict');
@@ -198,6 +203,7 @@ export default function CompositionBuilder() {
     setSaveStatus('saving'); setSaveError(null);
     const result = await resendLocalDraftAfterConflict(coordinator, fetch, API_BASE_URL);
     if (result.status === 'saved' && result.saved) {
+      savedSnapshotRef.current = JSON.stringify(composition);
       setRecord(result.saved); setSaveStatus('idle'); setSaveError(null);
     } else if (result.status === 'conflict') {
       setSaveStatus('conflict'); setSaveError(result.error ?? null);
@@ -211,7 +217,7 @@ export default function CompositionBuilder() {
 
   return <DesignerShell kind="composition" dragAndDrop><div style={{ minHeight: '100vh', background: '#f8fafc', color: '#0f172a' }}>
     <header style={{ height: 62, background: '#fff', borderBottom: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 1.25rem', position: 'sticky', top: 0, zIndex: 5 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '.8rem' }}><Link to="/" style={{ color: '#475569' }}><ArrowLeft size={19} /></Link><div><strong>{record.name}</strong><span style={{ marginLeft: '.6rem', fontSize: '.75rem', color: '#64748b' }}>COMPOSITION</span></div></div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '.8rem' }}><Link to="/" style={{ color: '#475569' }} onClick={(event) => { if (!confirmLeave()) event.preventDefault(); }}><ArrowLeft size={19} /></Link><div><strong>{record.name}</strong><span style={{ marginLeft: '.6rem', fontSize: '.75rem', color: '#64748b' }}>COMPOSITION</span>{dirty && <span data-testid="unsaved-changes" style={{ marginLeft: '.6rem', fontSize: '.75rem', color: '#b45309' }}>Ungespeicherte Änderungen</span>}</div></div>
       <div style={{ display: 'flex', alignItems: 'center', gap: '.8rem' }}><ExtensionSlot name="designer:toolbar" context={{ documentId: record.id, kind: 'composition' }} /><SaveStatusBanner status={saveStatus} error={saveError} onResend={() => void resendComposition()} busy={saving} />{notice && <span style={{ color: '#166534', fontSize: '.82rem' }}>{notice}</span>}{error && <span style={{ color: '#b91c1c', fontSize: '.82rem' }}>{error}</span>}<button className="btn btn-secondary" onClick={() => setWorkspace(workspace === 'designer' ? 'script' : 'designer')}>{workspace === 'designer' ? 'Script' : 'Designer'}</button><button type="button" className="btn btn-secondary" onClick={undo} disabled={!canUndo} title="Rückgängig (Cmd/Ctrl+Z)" aria-label="Rückgängig"><Undo2 size={16} /></button><button type="button" className="btn btn-secondary" onClick={redo} disabled={!canRedo} title="Wiederholen (Cmd/Ctrl+Shift+Z)" aria-label="Wiederholen"><Redo2 size={16} /></button><button className="btn" onClick={() => void save()} disabled={saving}><Save size={16} /> {saving ? 'Speichert…' : 'Speichern'}</button></div>
     </header>
     {workspace === 'script' ? <CompositionScriptEditor compositionId={record.id} definition={record.canonical_json} onClose={() => setWorkspace('designer')} onSaved={(updated) => setRecord((current) => current ? { ...current, canonical_json: updated.canonical_json } : current)} /> : <div className="workbench-panels" style={{ minHeight: 'calc(100vh - 62px)' }}>

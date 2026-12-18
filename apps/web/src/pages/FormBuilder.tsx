@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { Link, useParams, useNavigate } from 'react-router-dom';
 import FormBuilders, { ReactFormBuilder } from 'react-form-builder2';
 import { useDrag } from 'react-dnd';
 import 'react-form-builder2/dist/app.css';
@@ -27,6 +27,7 @@ import {
   type FormSaveStatus,
 } from '../designer/formSaveCoordinator';
 import { SaveStatusBanner } from '../designer/SaveStatusBanner';
+import { isSaveDirty, useUnsavedChangesGuard } from '../designer/useUnsavedChangesGuard';
 import { InspectorScopeHeader } from '../designer/inspector/InspectorScopeHeader';
 import { FieldInspectorHeader } from '../designer/inspector/FieldInspectorHeader';
 import { FieldPropertiesEditor } from '../designer/inspector/FieldPropertiesEditor';
@@ -37,7 +38,7 @@ import { createDebouncedDraftSave } from '../integration/debouncedDraftSave';
 import { resendLocalDraftAfterConflict } from '../integration/resendLocalDraftAfterConflict';
 import type { FormSessionRuntimeContext } from 'core';
 import { resolveFolderPath, compileValidationPattern } from 'core';
-import { Undo2, Redo2, Search, X, ChevronUp, ChevronDown } from 'lucide-react';
+import { ArrowLeft, Undo2, Redo2, Search, X, ChevronUp, ChevronDown } from 'lucide-react';
 
 interface JsonDraftSaveTarget {
   formId: string;
@@ -773,6 +774,8 @@ function FormBuilderContent() {
   const saveCoordinatorRef = React.useRef<FormSaveCoordinator | null>(null);
   const [saveStatus, setSaveStatus] = useState<FormSaveStatus>('idle');
   const [saveError, setSaveError] = useState<string | null>(null);
+  const saveDirty = isSaveDirty(saveStatus);
+  const { confirmLeave } = useUnsavedChangesGuard(saveDirty);
   const [exclusiveActionRunning, setExclusiveActionRunning] = useState(false);
   const idRef = React.useRef(String(id));
   idRef.current = String(id);
@@ -2068,6 +2071,7 @@ function FormBuilderContent() {
       <header className="workbench-header">
         <div className="workbench-title-area">
           <div className="workbench-title-row">
+            <Link to="/" aria-label="Zurück" style={{ color: '#475569', display: 'inline-flex', alignItems: 'center' }} onClick={(event) => { if (!confirmLeave()) event.preventDefault(); }}><ArrowLeft size={19} /></Link>
             <h2>{form.name}</h2>
             <span className={`workbench-badge ${isFormValid ? 'valid' : 'draft'}`}>
               {isFormValid ? '✓ Valid' : 'Draft'}
