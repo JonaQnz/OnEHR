@@ -273,6 +273,97 @@ describe('useCompositionHistory', () => {
   });
 });
 
+describe('useCompositionHistory coalesced steps', () => {
+  type ApplyWithOptions = (
+    updater: (current: CompositionDefinition) => CompositionDefinition,
+    options?: { coalesceKey?: string },
+  ) => void;
+
+  const addFormBlock = (current: CompositionDefinition): CompositionDefinition => ({
+    ...current,
+    pages: current.pages.map((page, index) => index === 0
+      ? {
+          ...page,
+          blocks: [...page.blocks, { id: 'block-x', type: 'form', formId: 'form-a', title: 'Form A' }],
+          layout: [...page.layout, { id: 'layout-x', element: 'block', blockId: 'block-x' }],
+        }
+      : page),
+  });
+
+  const setFormId = (formId: string) => (current: CompositionDefinition): CompositionDefinition => ({
+    ...current,
+    pages: current.pages.map((page) => ({
+      ...page,
+      blocks: page.blocks.map((block) => block.id === 'block-x' && block.type === 'form'
+        ? { ...block, formId, title: formId === 'form-b' ? 'Form B' : 'Form A' }
+        : block),
+    })),
+  });
+
+  function applyWith(harness: ReturnType<typeof renderHistory>, updater: (current: CompositionDefinition) => CompositionDefinition, options?: { coalesceKey?: string }) {
+    act(() => {
+      (harness.api.apply as ApplyWithOptions)(updater, options);
+    });
+  }
+
+  it('undoes adding a block and picking its form in one step and redoes both', () => {
+    const initial = baseComposition();
+    const harness = renderHistory(initial);
+
+    applyWith(harness, addFormBlock, { coalesceKey: 'block:block-x' });
+    applyWith(harness, setFormId('form-b'), { coalesceKey: 'block:block-x' });
+
+    expect(harness.composition.pages[0].blocks.find((block) => block.id === 'block-x')).toMatchObject({ formId: 'form-b' });
+
+    act(() => harness.api.undo());
+    expect(harness.composition).toEqual(initial);
+    expect(harness.api.canUndo).toBe(false);
+
+    act(() => harness.api.redo());
+    expect(harness.composition.pages[0].blocks.find((block) => block.id === 'block-x')).toMatchObject({ formId: 'form-b' });
+    expect(harness.api.canUndo).toBe(true);
+    expect(harness.api.canRedo).toBe(false);
+  });
+
+  it('does not coalesce a pick with the add when an unrelated apply happened in between', () => {
+    const initial = baseComposition();
+    const harness = renderHistory(initial);
+
+    applyWith(harness, addFormBlock, { coalesceKey: 'block:block-x' });
+    act(() => harness.api.apply((current) => ({ ...current, viewMode: 'stacked' })));
+    applyWith(harness, setFormId('form-b'), { coalesceKey: 'block:block-x' });
+
+    act(() => harness.api.undo());
+    const afterUndo = harness.composition;
+    expect(afterUndo.viewMode).toBe('stacked');
+    expect(afterUndo.pages[0].blocks.find((block) => block.id === 'block-x')).toMatchObject({ formId: 'form-a' });
+    expect(harness.api.canUndo).toBe(true);
+
+    act(() => harness.api.undo());
+    expect(harness.composition.viewMode).toBeUndefined();
+    expect(harness.composition.pages[0].blocks.find((block) => block.id === 'block-x')).toMatchObject({ formId: 'form-a' });
+
+    act(() => harness.api.undo());
+    expect(harness.composition).toEqual(initial);
+  });
+
+  it('records a new step when the same key is applied again after an undo', () => {
+    const initial = baseComposition();
+    const harness = renderHistory(initial);
+
+    applyWith(harness, addFormBlock, { coalesceKey: 'block:block-x' });
+    act(() => harness.api.undo());
+    expect(harness.composition).toEqual(initial);
+    expect(harness.api.canUndo).toBe(false);
+
+    applyWith(harness, addFormBlock, { coalesceKey: 'block:block-x' });
+    expect(harness.api.canUndo).toBe(true);
+
+    act(() => harness.api.undo());
+    expect(harness.composition).toEqual(initial);
+  });
+});
+
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
