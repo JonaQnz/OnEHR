@@ -57,22 +57,6 @@ test.describe('Form Builder + Form Sections (UI)', () => {
       );
       await expect.poll(async () => leafFieldCards.count(), { timeout: 15_000 }).toBe(baselineLeaves.length);
 
-      // At 390 px only steps (a) and (f)'s reload persistence are required.
-      if (isMobile) {
-        await saveDraftAndWait(page, formId);
-        await page.reload();
-        await expect(workspace, 'Workspace missing after reload at mobile viewport').toBeVisible();
-        await expect(
-          page.getByRole('heading', { name: 'Select a WebTemplate from EHRbase' }),
-          'Template selection was not persisted after reload at mobile viewport',
-        ).toHaveCount(0);
-        const reloadedCanonical = await getForm(request, formId);
-        expect(reloadedCanonical?.sourceTemplates?.[0]?.id, 'Template id lost after reload').toBe(templateId);
-        assertBindingsPreserved(baselineBindings, collectBindings(reloadedCanonical), templateId);
-        await expect.poll(async () => leafFieldCards.count(), { timeout: 15_000 }).toBe(baselineLeaves.length);
-        return;
-      }
-
       const needsCondition = templateId === 'ui_test_aufnahme.v1';
       const optionalIndex = baselineLeaves.findIndex((leaf) => !leaf.required && (!needsCondition || leaf.type === 'input-text'));
       const anyOptionalIndex = baselineLeaves.findIndex((leaf) => !leaf.required);
@@ -112,6 +96,54 @@ test.describe('Form Builder + Form Sections (UI)', () => {
           `Inspector did not switch to the canvas field labelled "${expectedLabel}"`,
         ).toHaveValue(expectedLabel);
       };
+
+      // At 390 px steps (a), one optional-field edit (label + mandatory) and
+      // the reload persistence checks for both are required.
+      if (isMobile) {
+        const mobileLabel = `UI-Test Mobile ${uniqueSuffix}`;
+        const mobileCard = leafFieldCards.nth(field1Index);
+        await openCard(mobileCard, baselineLeaves[field1Index].label);
+        await setFieldLabel(page, mobileLabel);
+        await expect(titleText(page, mobileLabel), `Canvas did not show mobile label "${mobileLabel}"`).toBeVisible();
+        const mobileRequired = requiredCheckbox(page);
+        await expect(mobileRequired, 'Required checkbox missing for bound field at mobile viewport').not.toBeChecked();
+        await mobileRequired.check();
+        await expect(mobileRequired, 'Required checkbox did not become checked at mobile viewport').toBeChecked();
+        await expect(
+          mobileCard.locator('.label-required'),
+          'Mandatory field did not show its Required badge on the canvas at mobile viewport',
+        ).toBeVisible();
+
+        await saveDraftAndWait(page, formId);
+        await page.reload();
+        await expect(workspace, 'Workspace missing after reload at mobile viewport').toBeVisible();
+        await expect(
+          page.getByRole('heading', { name: 'Select a WebTemplate from EHRbase' }),
+          'Template selection was not persisted after reload at mobile viewport',
+        ).toHaveCount(0);
+        const reloadedCanonical = await getForm(request, formId);
+        expect(reloadedCanonical?.sourceTemplates?.[0]?.id, 'Template id lost after reload').toBe(templateId);
+        assertBindingsPreserved(baselineBindings, collectBindings(reloadedCanonical), templateId);
+        await expect.poll(async () => leafFieldCards.count(), { timeout: 15_000 }).toBe(baselineLeaves.length);
+        const reloadedLeaf = collectValueLeaves(reloadedCanonical).find((leaf) => leaf.label === mobileLabel);
+        expect(
+          reloadedLeaf,
+          `Mobile label edit "${mobileLabel}" was not persisted in canonical_json.layout`,
+        ).toBeTruthy();
+        expect(
+          reloadedLeaf?.required,
+          `Mobile mandatory toggle for "${mobileLabel}" was not persisted`,
+        ).toBe(true);
+        await expect(
+          titleText(page, mobileLabel),
+          `Mobile label "${mobileLabel}" is not visible on the canvas after reload`,
+        ).toBeVisible();
+        await expect(
+          leafFieldCards.nth(field1Index).locator('.label-required'),
+          `Required badge for "${mobileLabel}" is missing on the canvas after reload at mobile viewport`,
+        ).toBeVisible();
+        return;
+      }
 
       // ── (c) edit label/help/mandatory/condition, preview repeatable group ─
       const field1Card = leafFieldCards.nth(field1Index);
@@ -274,7 +306,7 @@ test.describe('Form Builder + Form Sections (UI)', () => {
       assertBindingsPreserved(baselineBindings, collectBindings(reloadedCanonical), templateId);
 
       // ── (g) publish, new draft via UI, change label, publish again ───────
-      await publishViaDashboard(page, formName);
+      await publishViaDashboard(page, formName, 'form');
       await expect.poll(async () => (await getForm(request, formId))?.status, { timeout: 15_000 }).toBe('published');
       const firstVersion = String((await getForm(request, formId))?.version || '');
       expect(firstVersion, `First published version is not a published semver: "${firstVersion}"`).toMatch(/^[1-9]\d*\.\d+\.\d+/);
@@ -301,7 +333,7 @@ test.describe('Form Builder + Form Sections (UI)', () => {
       }, { timeout: 30_000 }).toBe(true);
       await saveDraftAndWait(page, draftId);
 
-      await publishViaDashboard(page, formName);
+      await publishViaDashboard(page, formName, 'form');
       await expect.poll(async () => (await getForm(request, draftId))?.status, { timeout: 15_000 }).toBe('published');
       const secondCanonical = await getForm(request, draftId);
       const secondVersion = String(secondCanonical?.version || '');
@@ -472,9 +504,16 @@ function formRow(page: Page, formName: string): Locator {
   return page.locator('li').filter({ hasText: formName }).first();
 }
 
-async function publishViaDashboard(page: Page, formName: string): Promise<void> {
+async function publishViaDashboard(
+  page: Page,
+  formName: string,
+  kind: 'form' | 'composition' = 'form',
+): Promise<void> {
   await page.goto('/');
   await expect(page.getByRole('link', { name: 'Bibliothek' }), 'Dashboard (Bibliothek) did not load').toBeVisible();
+  // The default 'Forms' tab lists only compositions (Dashboard.tsx:235-238);
+  // Form Sections live under the 'Form Sections' tab, so switch before searching.
+  await page.getByRole('button', { name: kind === 'form' ? 'Form Sections' : 'Forms', exact: true }).click();
   const row = formRow(page, formName);
   await expect(row, `Form row for "${formName}" not found in Bibliothek`).toBeVisible();
   const publishButton = row.getByTitle('Publish Form');
