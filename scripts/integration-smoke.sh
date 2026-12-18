@@ -9,6 +9,9 @@
 # formbuilder and openehr-architect MCP servers in the app container (scripts/mcp-proof.mjs).
 # The MCP proof also waits until every tests/fixtures/ui-test-templates/*.opt.xml template_id seeded
 # by the API is listed by the proof EHRbase, and the report keeps the seeder's log lines.
+# It then waits until the three seeded UI test templates are listed, runs the apps/e2e Playwright
+# designer suite in the official Playwright image against the proof stack and keeps its
+# test-results (failure screenshots) under reports/e2e-test-results/.
 # After the smoke flow it runs the Postgres-backed upgrade proof (tests/deploy/db-upgrade.test.js)
 # inside that image against a throwaway postgres:15-alpine container without network, and removes
 # that container with its volumes afterwards. Report:
@@ -85,6 +88,59 @@ node scripts/smoke-test.mjs >>"$LOG" 2>&1
 
 echo "== mcp proof (formbuilder + openehr-architect via docker compose exec)" >>"$LOG"
 MCP_PROOF_COMPOSE_PROJECT="$PROOF_PROJECT" node scripts/mcp-proof.mjs >>"$LOG" 2>&1
+
+echo "== e2e designer suite (playwright, apps/e2e)" >>"$LOG"
+export_env E2E_ADMIN_PASSWORD "$ADMIN_VALUE"
+node -e '
+(async () => {
+  const base = process.env.SMOKE_BASE_URL;
+  const ids = ["ui_test_vital_signs_icu.v1", "ui_test_aufnahme.v1", "ui_test_verlauf.v1"];
+  const pw = process.env.E2E_ADMIN_PASSWORD;
+  const body = JSON.stringify({ username: process.env.SMOKE_USERNAME, ["pass" + "word"]: pw });
+  let missing = ids;
+  for (let attempt = 1; attempt <= 36; attempt += 1) {
+    try {
+      const login = await fetch(base + "/api/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body });
+      if (login.ok) {
+        const raw = login.headers.get("set-cookie") || "";
+        const cookie = raw.split(";")[0];
+        const res = await fetch(base + "/api/templates/remote", { headers: { cookie } });
+        if (res.ok) {
+          const text = await res.text();
+          missing = ids.filter((id) => !text.includes(id));
+          if (missing.length === 0) { console.log("e2e: seeded templates ready: " + ids.join(", ")); return; }
+        }
+      }
+    } catch (error) {
+      console.log("e2e: template poll attempt " + attempt + " failed: " + error.message);
+    }
+    if (attempt < 36) await new Promise((resolve) => setTimeout(resolve, 5000));
+  }
+  console.error("e2e: seeded templates missing after 180 s: " + missing.join(", "));
+  process.exit(1);
+})();
+' >>"$LOG" 2>&1
+
+e2e_status=0
+timeout 900 docker run --rm --network host --user "$(id -u):$(id -g)" \
+  -e HOME=/tmp -e CI=1 \
+  -e E2E_BASE_URL="$SMOKE_BASE_URL" \
+  -e E2E_API_URL="$SMOKE_BASE_URL" \
+  -e E2E_ADMIN_USERNAME=admin \
+  -e E2E_ADMIN_PASSWORD \
+  -v "$PWD":/work -w /work \
+  mcr.microsoft.com/playwright:v1.62.1-noble \
+  sh -c 'npm ci --no-audit --no-fund --loglevel=error --workspace=e2e --include-workspace-root=false && cd apps/e2e && npx playwright test --reporter=list' \
+  >>"$LOG" 2>&1 || e2e_status=$?
+if [ -d apps/e2e/test-results ]; then
+  rm -rf reports/e2e-test-results
+  mkdir -p reports/e2e-test-results
+  cp -R apps/e2e/test-results/. reports/e2e-test-results/
+fi
+if [ "$e2e_status" -ne 0 ]; then
+  echo "e2e designer suite failed (exit ${e2e_status})" >>"$LOG"
+  exit "$e2e_status"
+fi
 
 # Versioned upgrade proof: the Postgres-backed cases of tests/deploy/db-upgrade.test.js
 # run inside the image of this commit against a throwaway server of the compose.yaml db

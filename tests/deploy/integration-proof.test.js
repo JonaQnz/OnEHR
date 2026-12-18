@@ -124,6 +124,40 @@ test('tests/deploy/db-upgrade.test.js: ONEHR_TEST_REQUIRE_POSTGRES=1 fails witho
   }
 });
 
+test('scripts/integration-smoke.sh: runs the e2e designer suite after the MCP proof and before the db upgrade proof', () => {
+  const script = read(SCRIPT);
+  for (const needle of [
+    'mcr.microsoft.com/playwright:v1.62.1-noble',
+    '--network host',
+    'npx playwright test',
+    'E2E_BASE_URL',
+    'E2E_API_URL',
+    'E2E_ADMIN_USERNAME=admin',
+    'export_env E2E_ADMIN_PASSWORD "$ADMIN_VALUE"',
+  ]) {
+    assert.ok(script.includes(needle), `script includes ${needle}`);
+  }
+  const mcpIndex = script.indexOf('node scripts/mcp-proof.mjs');
+  const e2eIndex = script.indexOf('mcr.microsoft.com/playwright:v1.62.1-noble');
+  const dbIndex = script.lastIndexOf('tests/deploy/db-upgrade.test.js');
+  assert.ok(mcpIndex >= 0, 'runs the MCP proof');
+  assert.ok(e2eIndex > mcpIndex, 'runs the e2e suite after the MCP proof');
+  assert.ok(dbIndex > e2eIndex, 'runs the e2e suite before the db upgrade proof');
+  assert.ok(
+    script.includes('echo "== e2e designer suite (playwright, apps/e2e)" >>"$LOG"'),
+    'logs the e2e suite step',
+  );
+  const echoed = script
+    .split('\n')
+    .filter((line) => /echo|printf/.test(line))
+    .filter((line) => /\$\{?ADMIN_VALUE\}?/.test(line));
+  assert.deepEqual(echoed, [], 'the literal ADMIN_VALUE is never echoed');
+  assert.ok(
+    !script.includes('E2E_ADMIN_PASSWORD='),
+    'E2E_ADMIN_PASSWORD is exported by name via export_env, never assigned a literal value',
+  );
+});
+
 test('scripts/integration-smoke.sh: random bootstrap admin value is never printed', () => {
   const script = read(SCRIPT);
   const generated = script
