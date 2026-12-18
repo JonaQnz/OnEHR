@@ -5,6 +5,7 @@ import { initConfig } from './services/configService';
 import { loadConfiguredPlugins } from './plugins/pluginRegistry';
 import { ensureDefaultFunctionLibrary } from './services/functionLibraryBootstrap';
 import { ensureBootstrapAdmin } from './services/userAuthService';
+import { seedTestTemplates } from './services/testTemplateSeeder';
 import { createApp } from './app';
 
 // Backend plugins run in-process via require() with no sandbox (see
@@ -68,6 +69,7 @@ async function start() {
   app.listen(port, () => {
     console.log(`API Server running at http://localhost:${port}`);
   });
+  void seedTestTemplates().catch(() => undefined);
 }
 
 void start().catch((error) => {
