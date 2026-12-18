@@ -158,6 +158,19 @@ test('scripts/integration-smoke.sh: runs the e2e designer suite after the MCP pr
   );
 });
 
+test('scripts/integration-smoke.sh: runs the e2e designer suite three times and stops at the first failure', () => {
+  const script = read(SCRIPT);
+  const loop = script.match(/for run in 1 2 3; do([\s\S]*?)\ndone/);
+  assert.ok(loop, 'runs the e2e suite in a 1..3 loop');
+  assert.ok(
+    loop[1].includes('echo "== e2e designer suite run ${run}/3" >>"$LOG"'),
+    'logs the run number',
+  );
+  assert.ok(loop[1].includes('|| e2e_status=$?'), 'captures the failing exit code');
+  assert.ok(loop[1].includes('break'), 'stops at the first failing run');
+  assert.ok(script.includes('APP_ENV=test'), 'keeps APP_ENV=test for the TEST-only EHRbase');
+});
+
 test('scripts/integration-smoke.sh: random bootstrap admin value is never printed', () => {
   const script = read(SCRIPT);
   const generated = script

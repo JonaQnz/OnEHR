@@ -14,7 +14,7 @@ test.describe('Form Builder + Form Sections: Composition (UI)', () => {
     }
     const vitalSigns = requiredSection(sections, 'ui_test_vital_signs_icu.v1');
     const aufnahme = requiredSection(sections, 'ui_test_aufnahme.v1');
-    const verlauf = requiredSection(sections, 'ui_test_verlauf.v1');
+    const verlauf = requiredSection(sections, 'ui_test_verlauf.v2');
 
     // ── create composition and open its builder ────────────────────────────
     const compositionName = uiTestName('composition');
