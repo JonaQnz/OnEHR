@@ -70,9 +70,10 @@ export async function seedTestTemplates(options: SeedTestTemplatesOptions = {}):
         }
 
         try {
+          // EHRbase answers 406 on this endpoint unless Accept is application/xml (as packages/openehr-architect-mcp/src/ehrbaseClient.ts uploadTemplate).
           const response = await fetchImpl(url, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/xml', Accept: 'application/json' },
+            headers: { 'Content-Type': 'application/xml', Accept: 'application/xml' },
             body,
           });
           const status = response.status;
