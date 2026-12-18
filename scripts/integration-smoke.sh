@@ -4,10 +4,12 @@
 # It builds the image of exactly this commit, starts compose.yaml as the throwaway compose
 # project "onehr-proof" on a free loopback port with a random bootstrap admin password (never
 # printed), runs the authenticated synthetic-data smoke flow (scripts/smoke-test.mjs) and then
-# removes the stack (containers + volumes) and the image tag. After the smoke flow it runs the
-# Postgres-backed upgrade proof (tests/deploy/db-upgrade.test.js) inside that image against a
-# throwaway postgres:15-alpine container without network, and removes that container with its
-# volumes afterwards. Report:
+# removes the stack (containers + volumes) and the image tag. The proof stack runs with
+# APP_ENV=test so it includes the TEST-only EHRbase, and after the smoke flow it also drives the
+# formbuilder and openehr-architect MCP servers in the app container (scripts/mcp-proof.mjs).
+# After the smoke flow it runs the Postgres-backed upgrade proof (tests/deploy/db-upgrade.test.js)
+# inside that image against a throwaway postgres:15-alpine container without network, and removes
+# that container with its volumes afterwards. Report:
 # reports/integration-smoke.txt (kept by the platform - never git-ignore it).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -27,7 +29,7 @@ export_env() { export "$1=$2"; }
 
 HOST_PORT="$(node -e "const s=require('net').createServer();s.listen(0,'127.0.0.1',()=>{process.stdout.write(String(s.address().port));s.close()})")"
 ADMIN_VALUE="$(node -e "process.stdout.write(require('crypto').randomBytes(24).toString('hex'))")"
-export IMAGE="$PROOF_IMAGE" HOST_PORT APP_ENV=proof
+export IMAGE="$PROOF_IMAGE" HOST_PORT APP_ENV=test
 export_env FORMS_BOOTSTRAP_ADMIN_USERNAME admin
 export_env FORMS_BOOTSTRAP_ADMIN_PASSWORD "$ADMIN_VALUE"
 
@@ -38,6 +40,7 @@ cleanup() {
   local status=$?
   if [ "$status" -ne 0 ]; then
     compose logs --no-color --tail=100 app 2>&1 | redact >>"$LOG" || true
+    compose logs --no-color --tail=50 ehrbase 2>&1 | redact >>"$LOG" || true
     docker logs --tail=30 "$UPGRADE_DB" >>"$LOG" 2>&1 || true
   fi
   compose down -v --remove-orphans >/dev/null 2>&1 || true
@@ -75,6 +78,9 @@ export SMOKE_EXPECT_VERSION="$SHA12"
 export SMOKE_WAIT_S=180
 export_env SMOKE_PASSWORD "$ADMIN_VALUE"
 node scripts/smoke-test.mjs >>"$LOG" 2>&1
+
+echo "== mcp proof (formbuilder + openehr-architect via docker compose exec)" >>"$LOG"
+MCP_PROOF_COMPOSE_PROJECT="$PROOF_PROJECT" node scripts/mcp-proof.mjs >>"$LOG" 2>&1
 
 # Versioned upgrade proof: the Postgres-backed cases of tests/deploy/db-upgrade.test.js
 # run inside the image of this commit against a throwaway server of the compose.yaml db
