@@ -71,3 +71,79 @@ test('scripts/integration-smoke.sh: the proof stack runs with APP_ENV=test', () 
   assert.ok(script.includes('APP_ENV=test'), 'contains APP_ENV=test');
   assert.ok(!script.includes('APP_ENV=proof'), 'does not contain APP_ENV=proof');
 });
+
+test('seededTemplateIds: reads every seeded *.opt.xml fixture template_id', async () => {
+  const { seededTemplateIds } = await loadProof();
+  const dir = path.join(ROOT, 'tests', 'fixtures', 'ui-test-templates');
+  const files = fs.readdirSync(dir).filter((file) => file.endsWith('.opt.xml'));
+  const ids = seededTemplateIds(dir);
+  assert.equal(ids.length, files.length);
+  assert.ok(ids.includes('ui_test_vital_signs_icu.v1'), 'includes ui_test_vital_signs_icu.v1');
+  assert.ok(ids.includes('ui_test_aufnahme.v1'), 'includes ui_test_aufnahme.v1');
+});
+
+test('missingTemplateIds: reports ids not present in the listed text', async () => {
+  const { missingTemplateIds } = await loadProof();
+  assert.deepEqual(
+    missingTemplateIds(['a.v1', 'b.v1'], '[{"template_id":"a.v1"}]'),
+    ['b.v1'],
+  );
+  assert.deepEqual(missingTemplateIds(['a.v1', 'b.v1'], undefined), ['a.v1', 'b.v1']);
+});
+
+test('waitForSeededTemplates: resolves once every seeded id is listed', async () => {
+  const { waitForSeededTemplates } = await loadProof();
+  let calls = 0;
+  const text = await waitForSeededTemplates(
+    async () => {
+      calls += 1;
+      return calls === 1 ? '[]' : '{"template_id":"a.v1"} {"template_id":"b.v1"}';
+    },
+    ['a.v1', 'b.v1'],
+    { attempts: 3, delayMs: 0 },
+  );
+  assert.equal(calls, 2);
+  assert.ok(text.includes('a.v1'));
+  assert.ok(text.includes('b.v1'));
+});
+
+test('waitForSeededTemplates: rejects after all attempts when seeded ids never appear', async () => {
+  const { waitForSeededTemplates } = await loadProof();
+  let calls = 0;
+  await assert.rejects(
+    () =>
+      waitForSeededTemplates(
+        async () => {
+          calls += 1;
+          return '[]';
+        },
+        ['a.v1', 'b.v1'],
+        { attempts: 3, delayMs: 0 },
+      ),
+    (error) => {
+      assert.match(error.message, /seeded templates missing after 3 attempts/);
+      assert.match(error.message, /b\.v1/);
+      return true;
+    },
+  );
+  assert.equal(calls, 3);
+});
+
+test('scripts/integration-smoke.sh: cleanup appends the test template seed lines', () => {
+  const script = fs.readFileSync(SMOKE, 'utf8');
+  const cleanupStart = script.indexOf('cleanup() {');
+  const trapIndex = script.indexOf('trap cleanup EXIT');
+  const seedIndex = script.indexOf("grep -F '[TEST TEMPLATE SEED]'");
+  assert.ok(cleanupStart >= 0, 'has cleanup()');
+  assert.ok(seedIndex > cleanupStart, 'grep for [TEST TEMPLATE SEED] is in cleanup()');
+  assert.ok(seedIndex < trapIndex, 'grep for [TEST TEMPLATE SEED] is before trap cleanup EXIT');
+});
+
+test('scripts/mcp-proof.mjs: waits for seeded templates before the vg_Diagnosis upload', () => {
+  const source = fs.readFileSync(SCRIPT, 'utf8');
+  const waitIndex = source.indexOf('waitForSeededTemplates(listOnce');
+  const fixtureIndex = source.indexOf('vg_Diagnosis.v1.1.1.opt.xml');
+  assert.ok(waitIndex >= 0, 'main() waits for seeded templates');
+  assert.ok(fixtureIndex >= 0, 'main() uploads vg_Diagnosis');
+  assert.ok(waitIndex < fixtureIndex, 'waits for seeded templates before vg_Diagnosis');
+});
