@@ -14,7 +14,7 @@ export function uiTestName(kind: string): string {
 export const UI_TEST_TEMPLATES = [
   'ui_test_vital_signs_icu.v1',
   'ui_test_aufnahme.v1',
-  'ui_test_verlauf.v1',
+  'ui_test_verlauf.v2',
 ] as const;
 
 export interface TestPatient {

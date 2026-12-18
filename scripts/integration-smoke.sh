@@ -94,7 +94,7 @@ export_env E2E_ADMIN_PASSWORD "$ADMIN_VALUE"
 node -e '
 (async () => {
   const base = process.env.SMOKE_BASE_URL;
-  const ids = ["ui_test_vital_signs_icu.v1", "ui_test_aufnahme.v1", "ui_test_verlauf.v1"];
+  const ids = ["ui_test_vital_signs_icu.v1", "ui_test_aufnahme.v1", "ui_test_verlauf.v2"];
   const pw = process.env.E2E_ADMIN_PASSWORD;
   const body = JSON.stringify({ username: process.env.SMOKE_USERNAME, ["pass" + "word"]: pw });
   let missing = ids;
@@ -122,16 +122,23 @@ node -e '
 ' >>"$LOG" 2>&1
 
 e2e_status=0
-timeout 900 docker run --rm --network host --user "$(id -u):$(id -g)" \
-  -e HOME=/tmp -e CI=1 \
-  -e E2E_BASE_URL="$SMOKE_BASE_URL" \
-  -e E2E_API_URL="$SMOKE_BASE_URL" \
-  -e E2E_ADMIN_USERNAME=admin \
-  -e E2E_ADMIN_PASSWORD \
-  -v "$PWD":/work -w /work \
-  mcr.microsoft.com/playwright:v1.62.1-noble \
-  sh -c 'npm ci --no-audit --no-fund --loglevel=error --workspace=e2e --include-workspace-root=false && cd apps/e2e && npx playwright test --reporter=list' \
-  >>"$LOG" 2>&1 || e2e_status=$?
+for run in 1 2 3; do
+  echo "== e2e designer suite run ${run}/3" >>"$LOG"
+  rm -rf apps/e2e/test-results
+  timeout 900 docker run --rm --network host --user "$(id -u):$(id -g)" \
+    -e HOME=/tmp -e CI=1 \
+    -e E2E_BASE_URL="$SMOKE_BASE_URL" \
+    -e E2E_API_URL="$SMOKE_BASE_URL" \
+    -e E2E_ADMIN_USERNAME=admin \
+    -e E2E_ADMIN_PASSWORD \
+    -v "$PWD":/work -w /work \
+    mcr.microsoft.com/playwright:v1.62.1-noble \
+    sh -c 'npm ci --no-audit --no-fund --loglevel=error --workspace=e2e --include-workspace-root=false && cd apps/e2e && npx playwright test --reporter=list' \
+    >>"$LOG" 2>&1 || e2e_status=$?
+  if [ "$e2e_status" -ne 0 ]; then
+    break
+  fi
+done
 if [ -d apps/e2e/test-results ]; then
   rm -rf reports/e2e-test-results
   mkdir -p reports/e2e-test-results
