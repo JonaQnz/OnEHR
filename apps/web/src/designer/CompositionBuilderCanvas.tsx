@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useDrop } from 'react-dnd';
 import FormBuilders, { ReactFormBuilder } from 'react-form-builder2';
 import 'react-form-builder2/dist/app.css';
@@ -86,10 +86,26 @@ function fromBuilder(items: BuilderItem[], previous: CompositionDefinition, acti
   return { ...previous, pages: previous.pages.map((candidate) => candidate.id === activePageId ? page : candidate) };
 }
 
+function pageSignature(definition: CompositionDefinition, pageId: string): string {
+  const page = definition.pages.find((candidate) => candidate.id === pageId);
+  if (!page) return '';
+  return JSON.stringify({ blocks: page.blocks, layout: page.layout });
+}
+
 export function CompositionBuilderCanvas({ definition, activePageId, onChange, onSelect }: { definition: CompositionDefinition; activePageId: string; onChange(next: CompositionDefinition): void; onSelect(id: string | null): void }) {
   useEffect(register, []);
   const data = useMemo(() => toBuilder(definition, activePageId, onSelect), [definition, activePageId, onSelect]);
   const Builder = ReactFormBuilder as unknown as React.ComponentType<Record<string, unknown>>;
+  const definitionRef = useRef(definition);
+  definitionRef.current = definition;
+  const activePageIdRef = useRef(activePageId);
+  activePageIdRef.current = activePageId;
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+  const dataRef = useRef(data);
+  dataRef.current = data;
+  const canvasSignatureRef = useRef(pageSignature(definition, activePageId));
+  const lastPageIdRef = useRef(activePageId);
   // react-form-builder2's own <Preview> only ever reads `data`/`onLoad` once,
   // at mount (`this.state = { data: props.data || [] }` in preview.jsx, with
   // no componentDidUpdate/getDerivedStateFromProps syncing it afterward) -
@@ -121,6 +137,26 @@ export function CompositionBuilderCanvas({ definition, activePageId, onChange, o
   // end handling first, then remounts on a clean stack.
   const [dropGeneration, setDropGeneration] = useState(0);
   const scheduleRemount = () => { setTimeout(() => setDropGeneration((generation) => generation + 1), 0); };
+  useEffect(() => {
+    const signature = pageSignature(definition, activePageId);
+    if (signature === canvasSignatureRef.current) {
+      lastPageIdRef.current = activePageId;
+      return;
+    }
+    canvasSignatureRef.current = signature;
+    if (lastPageIdRef.current !== activePageId) {
+      lastPageIdRef.current = activePageId;
+      return;
+    }
+    scheduleRemount();
+  }, [definition, activePageId]);
+  const handlePost = useCallback((post: unknown) => {
+    const items = Array.isArray(post) ? post as BuilderItem[] : ((post as any)?.task_data || dataRef.current);
+    const next = fromBuilder(items, definitionRef.current, activePageIdRef.current);
+    canvasSignatureRef.current = pageSignature(next, activePageIdRef.current);
+    onChangeRef.current(next);
+  }, []);
+  const handleLoad = useCallback(async () => dataRef.current, []);
   const [{ isOver }, drop] = useDrop(() => ({
     accept: 'card',
     drop: (item: any, monitor) => {
@@ -133,7 +169,6 @@ export function CompositionBuilderCanvas({ definition, activePageId, onChange, o
         // insertion. Nested containers keep handling their own drops.
         onChange(insertCompositionBlock(definition, page.id, block, page.blocks.length));
         onSelect(`layout/${page.id}/${block.id}`);
-        scheduleRemount();
         return { destination: 'composition-canvas' };
       }
       const created = typeof item.onCreate === 'function' ? item.onCreate(item.data) : item.data;
@@ -141,10 +176,9 @@ export function CompositionBuilderCanvas({ definition, activePageId, onChange, o
       if (!created?.id || !element || !['FieldSet', 'TwoColumnRow', 'ThreeColumnRow', 'Header', 'Label', 'Paragraph', 'LineBreak', 'HyperLink'].includes(element)) return undefined;
       onChange({ ...definition, pages: definition.pages.map((candidate) => candidate.id === page.id ? { ...candidate, layout: [...candidate.layout, { id: created.id, element, ...(created.label ? { label: created.label } : {}), ...(created.content || created.text ? { content: created.content || created.text } : {}) }] } : candidate) });
       onSelect(created.id);
-      scheduleRemount();
       return { destination: 'composition-canvas' };
     },
     collect: (monitor) => ({ isOver: monitor.isOver({ shallow: true }) }),
   }), [definition, activePageId, onChange, onSelect]);
-  return <div ref={drop} className="composition-builder-canvas" style={{ outline: isOver ? '2px solid #60a5fa' : undefined, outlineOffset: 6, minHeight: 180 }}><Builder key={`builder:${activePageId}:${dropGeneration}`} data={data} onLoad={async () => data} onPost={(post: unknown) => onChange(fromBuilder(Array.isArray(post) ? post as BuilderItem[] : ((post as any)?.task_data || data), definition, activePageId))} hideToolbar wrapDnd={false} renderEditForm={(props: any) => { onSelect(props.element?.id || null); return null; }} files={[]} /></div>;
+  return <div ref={drop} className="composition-builder-canvas" style={{ outline: isOver ? '2px solid #60a5fa' : undefined, outlineOffset: 6, minHeight: 180 }}><Builder key={`builder:${activePageId}:${dropGeneration}`} data={data} onLoad={handleLoad} onPost={handlePost} hideToolbar wrapDnd={false} renderEditForm={(props: any) => { onSelect(props.element?.id || null); return null; }} files={[]} /></div>;
 }
