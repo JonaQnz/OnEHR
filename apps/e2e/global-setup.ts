@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const STORAGE_STATE_PATH = path.resolve(here, '.auth/storage-state.json');
-const API_BASE_URL = process.env.E2E_API_URL || 'http://localhost:3001';
+const API_BASE_URL = process.env.E2E_API_URL || process.env.E2E_BASE_URL || 'http://localhost:3001';
 
 /** Logs in once via POST /api/auth/login - the same non-interactive,
  * password-based session-cookie login packages/mcp-server/src/apiClient.ts
