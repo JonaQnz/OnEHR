@@ -149,6 +149,7 @@ test('seedTestTemplates uploads every *.opt.xml sorted as application/xml and tr
     for (const call of calls) {
       assert.equal(String(call.init.method).toUpperCase(), 'POST');
       assert.equal(headerValue(call.init, 'content-type'), 'application/xml');
+      assert.equal(headerValue(call.init, 'accept'), 'application/xml');
     }
     assert.equal(calls[0].init.body, aContent);
     assert.equal(calls[1].init.body, bContent);
@@ -156,6 +157,32 @@ test('seedTestTemplates uploads every *.opt.xml sorted as application/xml and tr
     assert.ok(logs.includes('[TEST TEMPLATE SEED] uploaded=1 existing=1 failed=0'));
   } finally {
     removeDir(dir);
+  }
+});
+
+test('seedTestTemplates reads the bundled UI-test fixtures by default', async () => {
+  const FIXTURE_DIR = path.join(__dirname, '..', '..', '..', 'tests', 'fixtures', 'ui-test-templates');
+  const expected = fs.readdirSync(FIXTURE_DIR).filter((f) => f.endsWith('.opt.xml'));
+  const calls = [];
+
+  const result = await seedTestTemplates({
+    env: { APP_ENV: 'test', ONEHR_TEST_EHRBASE_URL: 'http://ehrbase:8080' },
+    fetchImpl: async (url, init) => {
+      calls.push({ url: String(url), init });
+      return fakeResponse(201, '');
+    },
+    log: () => {},
+    retryDelayMs: 0,
+  });
+
+  assert.equal(result.skipped, false);
+  assert.deepEqual(result.failed, []);
+  assert.equal(calls.length, expected.length);
+  assert.ok(result.uploaded.includes('ui_test_vital_signs_icu.v1'));
+  assert.ok(result.uploaded.includes('ui_test_aufnahme.v1'));
+  for (const call of calls) {
+    assert.equal(headerValue(call.init, 'accept'), 'application/xml');
+    assert.equal(headerValue(call.init, 'content-type'), 'application/xml');
   }
 });
 
