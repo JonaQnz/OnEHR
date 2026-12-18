@@ -8,7 +8,7 @@ import '../styles/workbench.css';
 import { getElementText, hydrateCustomBuilderElements } from '../adapters/formBuilderAdapter';
 import { adoptAppliedTemplate, canvasToCanonical, canonicalToCanvas, normalizeCanvasItems, readCanvasLayout } from '../designer/formCanvasAdapter';
 import { canvasStore } from '../designer/formCanvasStore';
-import { createDesignerHistory } from '../designer/designerHistory';
+import { useCanvasBridge } from '../designer/useCanvasBridge';
 import { getOpenEhrFormOptions, withOpenEhrFormOptions } from 'openehr-engine';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { validateForm, exportToOpenEhrFlatJson, getInstanceTitle } from '../utils/formStateHelper';
@@ -379,6 +379,14 @@ function fieldBinding(field: any) {
     ...(field.rmVersion ? { rmVersion: field.rmVersion } : {}),
     ...(field.templateId ? { templateId: field.templateId } : {}),
   };
+}
+
+// Calls onUnmount when the Designer canvas goes away (tab switch, route change
+// or generation-key remount), so stale inspector bindings never write into an
+// unmounted Preview.
+function CanvasUnmountBoundary({ onUnmount, children }: { onUnmount: () => void; children: React.ReactNode }) {
+  useEffect(() => () => onUnmount(), [onUnmount]);
+  return <>{children}</>;
 }
 
 // Draggable node for openEHR Template tree fields
@@ -944,25 +952,8 @@ function FormBuilderContent() {
     [builderItems, customFields],
   );
 
-  // Designer-canvas undo/redo. Every add/delete/move/reorder/property-panel
-  // edit already funnels through one choke point - handleSave, called as
-  // react-form-builder2's onPost (saveAlways={true}) - so that's the only
-  // place history needs to be captured; see handleSave below. Snapshots are
-  // full builderItems arrays (the flat, already-proven "resync the canvas"
-  // shape - see the existing `canvasStore.setData(...)` call inside
-  // handleSave), not diffs - forms are small enough that this is cheap, and it
-  // avoids inventing a patch format for a tree whose shape comes from a
-  // vendored library we don't fully control.
-  const historyRef = React.useRef(createDesignerHistory<any[]>(50));
-  // Guards the history-restoring writeback itself from being mistaken for a
-  // new user edit - defensive (applyHistorySnapshot doesn't call handleSave,
-  // so nothing currently re-enters the push-to-history branch), kept in
-  // case that ever changes.
-  const isApplyingHistoryRef = React.useRef(false);
-  // Bumped on every push/pop so the Undo/Redo buttons' disabled state
-  // re-renders - the stacks themselves live in refs, not state, since their
-  // contents don't need to trigger renders on their own.
-  const [historyVersion, setHistoryVersion] = useState(0);
+  // Designer-canvas undo/redo history and stable canvas callbacks live in
+  // useCanvasBridge (see below, next to handleSave).
   // Confirmed live: patching a restored (many-item) snapshot into the
   // canvas via `canvasStore.setData(...)` - the same call
   // handleSave itself already makes for a normal single-field edit's own
@@ -1008,10 +999,8 @@ function FormBuilderContent() {
   const [expertMode, setExpertMode] = useState(false);
   const [filterMenuOpen, setFilterMenuOpen] = useState(false);
 
-  // Active element editing state from react-form-builder2
-  const [activeEditElement, setActiveEditElement] = useState<any | null>(null);
-  // Store the library's updateElement fn (used to propagate changes back into the canvas store)
-  const updateElementFnRef = React.useRef<((elem: any) => void) | null>(null);
+  // Active element editing state and the canvas updateElement fn are provided
+  // by useCanvasBridge below.
 
   // One integrated workbench per form: Designer | Preview | TypeScript | Logs | Live JSON
   const [previewMode, setPreviewMode] = useState<'edit' | 'runtime' | 'typescript' | 'logs' | 'clinical' | 'export' | 'json' | 'fhirDebug'>('edit');
@@ -1633,17 +1622,8 @@ function FormBuilderContent() {
   const handleSave = (postData: any) => {
     if (!formRef.current) return;
     if (exclusiveActionRef.current || idRef.current !== String(id)) return;
-    let items = Array.isArray(postData) ? postData : (postData?.task_data || builderItems);
-
-    // Undo/redo history: capture the pre-edit state once per genuine user
-    // edit, before it's overwritten below. A drag operation can plausibly
-    // fire onPost more than once (react-form-builder2's own live-reorder
-    // events) - if that turns out to fragment one visual drag into several
-    // undo steps in practice, the fix is a short debounce on this push, not
-    // on the edit itself. Skipped entirely while replaying a snapshot
-    // (isApplyingHistoryRef) and for no-op saves (identical to current
-    // builderItems) so Undo never lands on a dead end.
-    if (!isApplyingHistoryRef.current && historyRef.current.record(builderItems, items)) setHistoryVersion((v) => v + 1);
+    const items = Array.isArray(postData) ? postData : postData?.task_data;
+    if (!Array.isArray(items)) return;
 
     const changed = normalizeCanvasItems(items);
 
@@ -1665,6 +1645,28 @@ function FormBuilderContent() {
     void persistCanonical(updatedCanonical);
   };
 
+  // Undo/redo + stable canvas callbacks. history.record happens in onPost only
+  // after the same guards handleSave uses, so refused saves leave no undo step
+  // or state behind. The canvas gets referentially stable onPost/onLoad that
+  // read only refs, never this render's builderItems.
+  const bridge = useCanvasBridge({
+    builderItems,
+    setBuilderItems,
+    hydratedItems: hydratedBuilderItems,
+    onSave: handleSave,
+    canSave: () => !!formRef.current && !exclusiveActionRef.current && idRef.current === String(id),
+  });
+  const {
+    builderItemsRef,
+    history,
+    historyVersion,
+    bindEditor,
+    activeEditElement,
+    setActiveEditElement,
+    updateElementFnRef,
+    onCanvasUnmount,
+  } = bridge;
+
   // Shared restore path for both undo and redo - writes a past builderItems
   // snapshot back to the backend, then forces <ReactFormBuilder> to remount
   // (via canvasGeneration in its key prop) so it re-mounts fresh from the
@@ -1675,48 +1677,40 @@ function FormBuilderContent() {
   // history-push branch.
   const applyHistorySnapshot = (items: any[]) => {
     if (!formRef.current || exclusiveActionRef.current || idRef.current !== String(id)) return;
-    isApplyingHistoryRef.current = true;
-    try {
-      // The remounted canvas creates a new Preview instance with a new
-      // updateElement callback. Close the inspector and drop the old callback
-      // together: FieldPropertiesEditor gets no new props for an unchanged id,
-      // so leaving it open would show stale values and could save through the
-      // unmounted preview. The next normal field click rebinds both through
-      // customRenderEditForm.
-      setActiveEditElement(null);
-      updateElementFnRef.current = null;
-      setBuilderItems(items);
-      // Let the canvas remount from the restored snapshot immediately; the
-      // save below is only the persistence side of the same local state.
-      setCanvasGeneration((g) => g + 1);
-      const updatedCanonical = canvasToCanonical(items, formRef.current.canonical_json);
-      adoptLocalCanonical(updatedCanonical);
-      void persistCanonical(updatedCanonical);
-    } finally {
-      isApplyingHistoryRef.current = false;
-    }
+    // The remounted canvas creates a new Preview instance with a new
+    // updateElement callback. Close the inspector and drop the old callback
+    // together: FieldPropertiesEditor gets no new props for an unchanged id,
+    // so leaving it open would show stale values and could save through the
+    // unmounted preview. The next normal field click rebinds both through
+    // customRenderEditForm.
+    onCanvasUnmount();
+    builderItemsRef.current = items;
+    setBuilderItems(items);
+    // Let the canvas remount from the restored snapshot immediately; the
+    // save below is only the persistence side of the same local state.
+    setCanvasGeneration((g) => g + 1);
+    const updatedCanonical = canvasToCanonical(items, formRef.current.canonical_json);
+    adoptLocalCanonical(updatedCanonical);
+    void persistCanonical(updatedCanonical);
   };
 
   const performUndo = () => {
-    const previous = historyRef.current.undo(builderItems);
+    const previous = history.undo(builderItemsRef.current);
     if (!previous) return;
-    setHistoryVersion(v => v + 1);
     applyHistorySnapshot(previous);
   };
 
   const performRedo = () => {
-    const next = historyRef.current.redo(builderItems);
+    const next = history.redo(builderItemsRef.current);
     if (!next) return;
-    setHistoryVersion(v => v + 1);
     applyHistorySnapshot(next);
   };
 
   // Reset history when navigating to a different form - an undo must never
   // apply a snapshot belonging to the form previously open in this tab.
   useEffect(() => {
-    historyRef.current.reset();
-    setHistoryVersion((v) => v + 1);
-  }, [id]);
+    history.reset();
+  }, [id, history]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -1954,12 +1948,12 @@ function FormBuilderContent() {
 
   // Intercept react-form-builder2 properties panel and redirect to our Right Sidebar
   const customRenderEditForm = (editProps: any) => {
-    // Always keep the ref fresh (no stale closure)
-    updateElementFnRef.current = editProps.updateElement;
+    // Keep the fork's updateElement callback and active element in sync via the
+    // bridge (deferred state update, guarded against an unmounted canvas).
+    bindEditor(editProps.updateElement, editProps.element);
     if (activeEditElement?.id !== editProps.element?.id) {
       // Defer state updates to run after render phase completes
       setTimeout(() => {
-        setActiveEditElement(editProps.element);
         setRightTab('properties');
         setInspectorScope('field');
       }, 0);
@@ -2060,8 +2054,8 @@ function FormBuilderContent() {
   // computation re-runs (and the Undo/Redo buttons' disabled state stays
   // correct) on every history push/pop, since the stacks themselves live in
   // refs and don't trigger renders on their own.
-  const canUndo = historyVersion >= 0 && historyRef.current.canUndo();
-  const canRedo = historyVersion >= 0 && historyRef.current.canRedo();
+  const canUndo = historyVersion >= 0 && history.canUndo();
+  const canRedo = historyVersion >= 0 && history.canRedo();
 
   const templateId = form.canonical_json.sourceTemplates?.[0]?.id || '';
 
@@ -2567,26 +2561,30 @@ function FormBuilderContent() {
 
                   const UnsafeReactFormBuilder = ReactFormBuilder as unknown as React.ComponentType<Record<string, unknown>>;
                   return (
-                    <UnsafeReactFormBuilder
+                    <CanvasUnmountBoundary
                       key={`builder:${canvasGeneration}:${customFields.map((field) => field.key).sort().join('|')}`}
-                      data={sanitizedLayout}
-                      onPost={handleSave}
-                      onLoad={async () => hydratedBuilderItems}
-                      saveAlways={true}
-                      hideToolbar={true}
-                      wrapDnd={false}
-                      renderEditForm={customRenderEditForm}
-                      files={[]}
-                      // react-form-builder2's Preview._onChange does
-                      // `this.props.variables[item.variableKey]` unconditionally
-                      // for every item with readOnly:true, with no defaultProps
-                      // fallback - omitting this prop throws "Cannot read
-                      // properties of undefined (reading 'undefined')" and aborts
-                      // the whole canvas render the moment ANY readOnly field is
-                      // loaded. We don't use the library's variable-substitution
-                      // feature, so an empty object is enough to satisfy it.
-                      variables={{}}
-                    />
+                      onUnmount={onCanvasUnmount}
+                    >
+                      <UnsafeReactFormBuilder
+                        data={sanitizedLayout}
+                        onPost={bridge.onPost}
+                        onLoad={bridge.onLoad}
+                        saveAlways={true}
+                        hideToolbar={true}
+                        wrapDnd={false}
+                        renderEditForm={customRenderEditForm}
+                        files={[]}
+                        // react-form-builder2's Preview._onChange does
+                        // `this.props.variables[item.variableKey]` unconditionally
+                        // for every item with readOnly:true, with no defaultProps
+                        // fallback - omitting this prop throws "Cannot read
+                        // properties of undefined (reading 'undefined')" and aborts
+                        // the whole canvas render the moment ANY readOnly field is
+                        // loaded. We don't use the library's variable-substitution
+                        // feature, so an empty object is enough to satisfy it.
+                        variables={{}}
+                      />
+                    </CanvasUnmountBoundary>
                   );
                 })()}
                 <ExtensionSlot name="designer:canvas" context={{ documentId: String(id || ''), kind: 'clinical-form', activeElementId: activeEditElement?.id || null }} />
