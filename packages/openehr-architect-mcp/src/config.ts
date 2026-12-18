@@ -9,6 +9,7 @@ import path from 'node:path';
  * Mirrors apps/api/src/services/configService.ts's own candidate-file search
  * (DATA_DIR env, then a few repo-relative fallbacks) so this works the same
  * whether run on the host or inside the api container.
+ * In TEST (APP_ENV=test with ONEHR_TEST_EHRBASE_URL) it prefers the bundled TEST EHRbase over persisted config, whose localhost URL is unreachable from the container.
  */
 export type EhrbaseAuthPluginId = 'none' | 'basic' | 'hip-keycloak';
 
@@ -63,7 +64,21 @@ function legacyConnectionFromEnv(): EhrbaseConnection | undefined {
   };
 }
 
+function bundledTestConnection(): EhrbaseConnection | undefined {
+  if (process.env.APP_ENV !== 'test') return undefined;
+  const base = process.env.ONEHR_TEST_EHRBASE_URL?.trim().replace(/\/+$/, '');
+  if (!base) return undefined;
+  return {
+    id: 'test-ehrbase',
+    name: 'TEST-EHRbase (Compose)',
+    url: `${base}/ehrbase/rest/openehr/v1`,
+    authPlugin: 'none',
+  };
+}
+
 export function getActiveEhrbaseConnection(): EhrbaseConnection {
+  const bundled = bundledTestConnection();
+  if (bundled) return bundled;
   const config = loadAppConfig();
   const connections = Array.isArray(config.ehrbaseConnections) ? config.ehrbaseConnections as EhrbaseConnection[] : [];
   const activeId = typeof config.activeEhrbaseConnectionId === 'string' ? config.activeEhrbaseConnectionId : undefined;
