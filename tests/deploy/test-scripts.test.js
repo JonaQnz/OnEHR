@@ -28,6 +28,15 @@ test('root test starts with build:packages, which builds the n8n plugin', () => 
   assert.ok(rootPackage.scripts['build:packages'].includes('formbuilder-example-n8n-plugin'));
 });
 
+test('build:packages builds the vendored react-form-builder2 that apps/web imports', () => {
+  // apps/web imports react-form-builder2 (main: lib/index.js) and
+  // react-form-builder2/dist/app.css. Both are gitignored build output of
+  // build:lib, so the root `npm test` must build them before the web suite.
+  assert.ok(
+    rootPackage.scripts['build:packages'].includes('npm run build:lib --workspace=react-form-builder2'),
+  );
+});
+
 test('root test runs the n8n unit suite via test:unit', () => {
   assert.ok(
     rootPackage.scripts.test.includes(
