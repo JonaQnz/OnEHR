@@ -1,8 +1,36 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 
-const { getConfig, getSafeConfig, parseAdminAllowlist } = require('../dist/services/configService');
+const {
+  getActiveEhrbaseConnection,
+  getConfig,
+  getEhrbaseConnections,
+  getSafeConfig,
+  parseAdminAllowlist,
+  saveConfig,
+} = require('../dist/services/configService');
 const { getEhrbaseRequestConfig } = require('../dist/services/ehrbaseConnectionPlugins');
+
+const CONNECTION_ENV_KEYS = [
+  'APP_ENV',
+  'ONEHR_TEST_EHRBASE_URL',
+  'DEBUG_EHRBASE_URL',
+  'DEBUG_EHRBASE_ACTIVE',
+];
+
+function snapshotEnv(keys) {
+  return Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+}
+
+function restoreEnv(snapshot) {
+  for (const [key, value] of Object.entries(snapshot)) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+}
 
 test('configuration never falls back to a source-code EHRbase password', () => {
   const previous = process.env.EHRBASE_PASS;
@@ -83,4 +111,117 @@ test('autosave and atomic-commit defaults preserve the pre-existing hardcoded be
 test('patientCockpitFormParentId defaults to empty (legacy name match)', () => {
   assert.equal(getConfig().patientCockpitFormParentId, '');
   assert.equal(getSafeConfig().patientCockpitFormParentId, '');
+});
+
+test('TEST-only compose EHRbase is active when APP_ENV=test and ONEHR_TEST_EHRBASE_URL is set', () => {
+  const previous = snapshotEnv(CONNECTION_ENV_KEYS);
+  process.env.APP_ENV = 'test';
+  process.env.ONEHR_TEST_EHRBASE_URL = 'http://ehrbase:8080/';
+  delete process.env.DEBUG_EHRBASE_URL;
+  delete process.env.DEBUG_EHRBASE_ACTIVE;
+
+  try {
+    const active = getActiveEhrbaseConnection();
+    assert.equal(active.id, 'test-ehrbase');
+    assert.equal(active.name, 'TEST-EHRbase (Compose)');
+    assert.equal(active.url, 'http://ehrbase:8080/ehrbase/rest/openehr/v1');
+    assert.equal(active.authPlugin, 'none');
+    assert.equal(active.subjectNamespace, 'default');
+    assert.ok(getEhrbaseConnections().some((connection) => connection.id === 'test-ehrbase'));
+  } finally {
+    restoreEnv(previous);
+  }
+});
+
+test('TEST-only compose EHRbase is absent outside APP_ENV=test', () => {
+  const previous = snapshotEnv(CONNECTION_ENV_KEYS);
+  process.env.APP_ENV = 'production';
+  process.env.ONEHR_TEST_EHRBASE_URL = 'http://ehrbase:8080/';
+  delete process.env.DEBUG_EHRBASE_URL;
+  delete process.env.DEBUG_EHRBASE_ACTIVE;
+
+  try {
+    assert.equal(getEhrbaseConnections().some((connection) => connection.id === 'test-ehrbase'), false);
+    assert.notEqual(getActiveEhrbaseConnection().id, 'test-ehrbase');
+  } finally {
+    restoreEnv(previous);
+  }
+});
+
+test('TEST-only compose EHRbase is absent when ONEHR_TEST_EHRBASE_URL is empty', () => {
+  const previous = snapshotEnv(CONNECTION_ENV_KEYS);
+  process.env.APP_ENV = 'test';
+  delete process.env.ONEHR_TEST_EHRBASE_URL;
+  delete process.env.DEBUG_EHRBASE_URL;
+  delete process.env.DEBUG_EHRBASE_ACTIVE;
+
+  try {
+    assert.equal(getEhrbaseConnections().some((connection) => connection.id === 'test-ehrbase'), false);
+    assert.notEqual(getActiveEhrbaseConnection().id, 'test-ehrbase');
+  } finally {
+    restoreEnv(previous);
+  }
+});
+
+test('debug-active connection wins over TEST-only compose EHRbase', () => {
+  const previous = snapshotEnv(CONNECTION_ENV_KEYS);
+  process.env.APP_ENV = 'test';
+  process.env.ONEHR_TEST_EHRBASE_URL = 'http://ehrbase:8080';
+  process.env.DEBUG_EHRBASE_URL = 'http://debug-ehrbase:8080';
+  process.env.DEBUG_EHRBASE_ACTIVE = 'true';
+
+  try {
+    const connections = getEhrbaseConnections();
+    assert.ok(connections.some((connection) => connection.id === 'debug-ehrbase'));
+    assert.ok(connections.some((connection) => connection.id === 'test-ehrbase'));
+    assert.equal(getActiveEhrbaseConnection().id, 'debug-ehrbase');
+  } finally {
+    restoreEnv(previous);
+  }
+});
+
+test('TEST-only compose EHRbase is runtime-only and never persisted or counted in saved connections', () => {
+  const previous = snapshotEnv([...CONNECTION_ENV_KEYS, 'DATA_DIR']);
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'onehr-config-test-'));
+  process.env.DATA_DIR = tempDir;
+  process.env.APP_ENV = 'test';
+  process.env.ONEHR_TEST_EHRBASE_URL = 'http://ehrbase:8080';
+  delete process.env.DEBUG_EHRBASE_URL;
+  delete process.env.DEBUG_EHRBASE_ACTIVE;
+
+  try {
+    assert.throws(
+      () => saveConfig({
+        ehrbaseConnections: [
+          { id: 'test-ehrbase', name: 'TEST-EHRbase (Compose)', url: 'http://ehrbase:8080/ehrbase/rest/openehr/v1', authPlugin: 'none' },
+        ],
+      }),
+      /Configure one or two EHRbase connections/,
+    );
+
+    saveConfig({
+      ehrbaseConnections: [
+        { id: 'persisted-a', name: 'Persisted A', url: 'http://a.test/ehrbase/rest/openehr/v1', authPlugin: 'none' },
+        { id: 'persisted-b', name: 'Persisted B', url: 'http://b.test/ehrbase/rest/openehr/v1', authPlugin: 'basic', username: 'u', password: 'p' },
+        { id: 'test-ehrbase', name: 'TEST-EHRbase (Compose)', url: 'http://ehrbase:8080/ehrbase/rest/openehr/v1', authPlugin: 'none' },
+      ],
+    });
+
+    const connections = getEhrbaseConnections();
+    assert.deepEqual(
+      connections.filter((connection) => connection.id.startsWith('persisted-')).map((connection) => connection.id),
+      ['persisted-a', 'persisted-b'],
+    );
+    assert.equal(connections.filter((connection) => connection.id === 'test-ehrbase').length, 1);
+    assert.equal(getActiveEhrbaseConnection().id, 'test-ehrbase');
+
+    const saved = JSON.parse(fs.readFileSync(path.join(tempDir, 'config.json'), 'utf8'));
+    assert.deepEqual(
+      saved.ehrbaseConnections.map((connection) => connection.id),
+      ['persisted-a', 'persisted-b'],
+    );
+  } finally {
+    restoreEnv(previous);
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
 });

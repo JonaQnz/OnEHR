@@ -214,18 +214,38 @@ function legacyConnection(): EhrbaseConnection {
   };
 }
 
+function bundledTestConnection(): EhrbaseConnection | undefined {
+  // TEST-only compose EHRbase, injected at runtime and never persisted.
+  if (process.env.APP_ENV !== 'test') return undefined;
+  const testUrl = process.env.ONEHR_TEST_EHRBASE_URL?.trim().replace(/\/$/, '');
+  if (!testUrl) return undefined;
+  return {
+    id: 'test-ehrbase',
+    name: 'TEST-EHRbase (Compose)',
+    url: `${testUrl}/ehrbase/rest/openehr/v1`,
+    authPlugin: 'none',
+    subjectNamespace: 'default',
+  };
+}
+
 /** Returns saved connections, while presenting a legacy installation as one
  * HIP/Basic/no-auth connection until it is first saved from the new settings UI. */
 export function getEhrbaseConnections(): EhrbaseConnection[] {
   const saved = Array.isArray(persistedConfig.ehrbaseConnections)
     ? persistedConfig.ehrbaseConnections.map(normalizeConnection).filter((value): value is EhrbaseConnection => Boolean(value))
     : [];
-  const configured = saved.length ? saved : [legacyConnection()];
+  const configured = [...(saved.length ? saved : [legacyConnection()])];
   // Debug EHRbase is injected only while the explicit development profile is
   // active. It is never written into the operator-managed config file.
   const debugUrl = process.env.DEBUG_EHRBASE_URL?.trim().replace(/\/$/, '');
-  if (!debugUrl || configured.some((connection) => connection.id === 'debug-ehrbase')) return configured;
-  return [...configured, { id: 'debug-ehrbase', name: 'Lokale Debug-EHRbase', url: `${debugUrl}/ehrbase/rest/openehr/v1`, authPlugin: 'none', subjectNamespace: 'debug' }];
+  if (debugUrl && !configured.some((connection) => connection.id === 'debug-ehrbase')) {
+    configured.push({ id: 'debug-ehrbase', name: 'Lokale Debug-EHRbase', url: `${debugUrl}/ehrbase/rest/openehr/v1`, authPlugin: 'none', subjectNamespace: 'debug' });
+  }
+  const testConnection = bundledTestConnection();
+  if (testConnection && !configured.some((connection) => connection.id === 'test-ehrbase')) {
+    configured.push(testConnection);
+  }
+  return configured;
 }
 
 export function getActiveEhrbaseConnection(): EhrbaseConnection {
@@ -234,14 +254,19 @@ export function getActiveEhrbaseConnection(): EhrbaseConnection {
     const debug = connections.find((connection) => connection.id === 'debug-ehrbase');
     if (debug) return debug;
   }
+  const testConnection = connections.find((connection) => connection.id === 'test-ehrbase');
+  if (testConnection) return testConnection;
   return connections.find((connection) => connection.id === persistedConfig.activeEhrbaseConnectionId) || connections[0];
 }
 
 function mergeMaskedConnections(updates: unknown): EhrbaseConnection[] | undefined {
   if (!Array.isArray(updates)) return undefined;
-  // The injected debug connection is runtime-only and must never consume one
-  // of the two persisted operator connection slots.
-  const persistedUpdates = updates.filter((entry) => (entry as Record<string, unknown>)?.id !== 'debug-ehrbase');
+  // The injected debug and TEST connections are runtime-only and must never
+  // consume one of the two persisted operator connection slots.
+  const persistedUpdates = updates.filter((entry) => {
+    const id = (entry as Record<string, unknown>)?.id;
+    return id !== 'debug-ehrbase' && id !== 'test-ehrbase';
+  });
   if (persistedUpdates.length === 0 || persistedUpdates.length > 2) throw new Error('Configure one or two EHRbase connections');
   const existing = new Map(getEhrbaseConnections().map((connection) => [connection.id, connection]));
   const ids = new Set<string>();
