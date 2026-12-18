@@ -29,6 +29,9 @@ export default class Preview extends React.Component {
       answer_data: {},
     };
     this.seq = 0;
+    this._unmounted = false;
+    this._unsubscribe = null;
+    this._onStoreUpdate = state => this._onUpdate(state.data);
 
     this._onUpdate = this._onChange.bind(this);
     this.getDataById = this.getDataById.bind(this);
@@ -42,12 +45,29 @@ export default class Preview extends React.Component {
 
   componentDidMount() {
     const { data, url, saveUrl, saveAlways } = this.props;
-    store.subscribe(state => this._onUpdate(state.data));
+    const subscribed = store.subscribe(this._onStoreUpdate);
+    if (typeof subscribed === 'function') {
+      this._unsubscribe = subscribed;
+    } else {
+      // beedle 0.8.1's subscribe() returns true, not an unsubscribe function.
+      // Remove this listener directly from its subscriber list instead.
+      this._unsubscribe = () => {
+        const callbacks = store.callbacks;
+        if (!Array.isArray(callbacks)) return;
+        const index = callbacks.indexOf(this._onStoreUpdate);
+        if (index !== -1) callbacks.splice(index, 1);
+      };
+    }
     store.dispatch('load', { loadUrl: url, saveUrl, data: data || [], saveAlways });
     document.addEventListener('mousedown', this.editModeOff);
   }
 
   componentWillUnmount() {
+    this._unmounted = true;
+    if (this._unsubscribe) {
+      this._unsubscribe();
+      this._unsubscribe = null;
+    }
     document.removeEventListener('mousedown', this.editModeOff);
   }
 
@@ -71,6 +91,7 @@ export default class Preview extends React.Component {
   }
 
   updateElement(element) {
+    if (this._unmounted) return;
     const { data } = this.state;
     let found = false;
 
