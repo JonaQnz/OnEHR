@@ -7,6 +7,8 @@
 # removes the stack (containers + volumes) and the image tag. The proof stack runs with
 # APP_ENV=test so it includes the TEST-only EHRbase, and after the smoke flow it also drives the
 # formbuilder and openehr-architect MCP servers in the app container (scripts/mcp-proof.mjs).
+# The MCP proof also waits until every tests/fixtures/ui-test-templates/*.opt.xml template_id seeded
+# by the API is listed by the proof EHRbase, and the report keeps the seeder's log lines.
 # After the smoke flow it runs the Postgres-backed upgrade proof (tests/deploy/db-upgrade.test.js)
 # inside that image against a throwaway postgres:15-alpine container without network, and removes
 # that container with its volumes afterwards. Report:
@@ -38,6 +40,8 @@ redact() { sed "s/${ADMIN_VALUE}/<redacted>/g"; }
 
 cleanup() {
   local status=$?
+  echo "== test template seed (app log)" >>"$LOG"
+  compose logs --no-color app 2>&1 | grep -F '[TEST TEMPLATE SEED]' | redact >>"$LOG" || true
   if [ "$status" -ne 0 ]; then
     compose logs --no-color --tail=100 app 2>&1 | redact >>"$LOG" || true
     compose logs --no-color --tail=50 ehrbase 2>&1 | redact >>"$LOG" || true

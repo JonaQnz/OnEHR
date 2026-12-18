@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { spawn } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
+import { readdirSync, readFileSync } from 'node:fs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export async function runMcpSession(argv, calls, { timeoutMs = 120000 } = {}) {
   if (!Array.isArray(argv) || argv.length === 0) {
@@ -165,6 +165,38 @@ export async function runMcpSession(argv, calls, { timeoutMs = 120000 } = {}) {
   }
 }
 
+export function seededTemplateIds(dir) {
+  const files = readdirSync(dir)
+    .filter((file) => file.endsWith('.opt.xml'))
+    .sort();
+  return files.map((file) => {
+    const xml = readFileSync(`${dir}/${file}`, 'utf8');
+    const match = xml.match(/<template_id>\s*<value>([^<]+)<\/value>/);
+    if (!match) {
+      throw new Error(`seeded fixture without template_id: ${file}`);
+    }
+    return match[1].trim();
+  });
+}
+
+export function missingTemplateIds(expected, listedText) {
+  return expected.filter((id) => !String(listedText ?? '').includes(id));
+}
+
+export async function waitForSeededTemplates(listOnce, expected, { attempts = 24, delayMs = 5000 } = {}) {
+  let text = '';
+  let missing = [];
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    text = await listOnce();
+    missing = missingTemplateIds(expected, text);
+    if (missing.length === 0) return text;
+    if (attempt !== attempts) await new Promise((resolve) => setTimeout(resolve, delayMs));
+  }
+  throw new Error(
+    `architect: seeded templates missing after ${attempts} attempts: ${missing.join(', ')} (got ${preview(text) || 'empty result'})`,
+  );
+}
+
 function resultText(result) {
   if (!result || typeof result !== 'object' || !Array.isArray(result.content)) return '';
   return result.content
@@ -215,6 +247,25 @@ async function main() {
   console.log(`mcp-proof: formbuilder tools/list ok (${formbuilder.tools.length} tools)`);
   assertNoError(formbuilder.results[0], 'formbuilder list_forms');
   console.log('mcp-proof: list_forms ok');
+
+  const seedDir = fileURLToPath(new URL('../tests/fixtures/ui-test-templates/', import.meta.url));
+  const seeded = seededTemplateIds(seedDir);
+  if (seeded.length === 0) {
+    throw new Error('architect: no seeded fixtures found');
+  }
+  const listOnce = async () => {
+    const s = await runMcpSession(
+      [...prefix, 'app', 'node', 'packages/openehr-architect-mcp/dist/index.js'],
+      [{ name: 'list_ehrbase_templates', arguments: {} }],
+      { timeoutMs },
+    );
+    assertNoError(s.results[0], 'architect list_ehrbase_templates (seeded)');
+    return resultText(s.results[0]);
+  };
+  await waitForSeededTemplates(listOnce, seeded);
+  for (const id of seeded) {
+    console.log(`mcp-proof: seeded ${id} listed`);
+  }
 
   const fixtureUrl = new URL(
     '../packages/openehr-engine/tests/fixtures/vg_Diagnosis.v1.1.1.opt.xml',
