@@ -47,14 +47,25 @@ export function FieldPropertiesEditor({
   // mutate this object, so it must never be the canvas/history object itself.
   // Keyed by the element reference (not its value), so typing does not remount
   // the editor; a changed id still gets a fresh fork instance.
-  const editorElement = useMemo(() => copyField(element), [element]);
+  // Drop `dirty`: preview.jsx manualEditModeOff re-writes an editElement with
+  // truthy `dirty` on the next outside mousedown, replaying stale data.
+  const editorElement = useMemo(() => {
+    const copy = copyField(element);
+    delete copy.dirty;
+    return copy;
+  }, [element]);
 
   // Copy on the way out: the fork hands back its own live state object, which
   // it keeps mutating on the next keystroke. Each update must be an
   // independent snapshot so repeated edits in the same open editor become
   // separate history entries.
   const handleUpdate = useCallback(
-    (updated: any) => onUpdate(copyField(updated)),
+    (updated: any) => {
+      const copy = copyField(updated);
+      // preview.jsx manualEditModeOff writes editElement back when dirty is truthy.
+      delete copy.dirty;
+      onUpdate(copy);
+    },
     [onUpdate],
   );
 

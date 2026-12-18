@@ -61,6 +61,17 @@ function cloneDeep<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }
 
+// preview.jsx:80-86 (manualEditModeOff) writes a captured editElement back into
+// the canvas when its `dirty` flag is truthy; never store that transient flag.
+function stripTransientFlags(items: any[]): any[] {
+  items.forEach((item) => {
+    if (item !== null && item !== undefined && typeof item === 'object') {
+      delete item.dirty;
+    }
+  });
+  return items;
+}
+
 export function useCanvasBridge(opts: UseCanvasBridgeOptions): CanvasBridge {
   const {
     builderItems,
@@ -129,7 +140,7 @@ export function useCanvasBridge(opts: UseCanvasBridgeOptions): CanvasBridge {
     if (!Array.isArray(rawItems)) return;
 
     // Clone before storing: the fork mutates its data array/elements in place.
-    const items = cloneDeep(rawItems);
+    const items = stripTransientFlags(cloneDeep(rawItems));
     const before = builderItemsRef.current;
     const recorded = historyRef.current?.record(before, items) ?? false;
     if (recorded) setHistoryVersion((version) => version + 1);
@@ -139,12 +150,18 @@ export function useCanvasBridge(opts: UseCanvasBridgeOptions): CanvasBridge {
     onSaveRef.current(items, before);
   }, []);
 
-  const onLoad = useCallback(async () => cloneDeep(hydratedItemsRef.current), []);
+  const onLoad = useCallback(async () => stripTransientFlags(cloneDeep(hydratedItemsRef.current)), []);
 
   const bindEditor = useCallback((updateElement: (element: any) => void, element: any) => {
     updateElementFnRef.current = updateElement;
     if (element === null || element === undefined) return;
+    // preview.jsx:80-86: manualEditModeOff checks this live editElement's
+    // `dirty` flag and would write it back after a canvas remount.
+    if (typeof element === 'object' && element.dirty) {
+      element.dirty = false;
+    }
     const cloned = cloneDeep(element);
+    delete cloned.dirty;
     // The fork invokes renderEditForm during render; defer the parent state
     // update, and only apply it while this binding is still the active one.
     setTimeout(() => {
