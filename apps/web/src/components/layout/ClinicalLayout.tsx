@@ -2,7 +2,7 @@ import type { CSSProperties, ReactNode } from 'react';
 
 /** Shared presentational primitives; domain runtimes supply their own blocks. */
 export function ClinicalGrid({ columns = 1, children, style }: { columns?: 1 | 2 | 3; children: ReactNode; style?: CSSProperties }) {
-  return <div style={{ display: 'grid', gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gap: '1rem', alignItems: 'start', ...style }}>{children}</div>;
+  return <div className="clinical-grid" style={{ display: 'grid', gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gap: '1rem', alignItems: 'start', ...style }}>{children}</div>;
 }
 
 export function ClinicalTabs({ tabs, activeId, onSelect }: { tabs: Array<{ id: string; label: string }>; activeId: string; onSelect: (id: string) => void }) {

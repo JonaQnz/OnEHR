@@ -142,7 +142,11 @@ test('edit turns a stale version into a conflict instead of creating a second co
   assert.equal(calls.filter((call) => call.method === 'POST' && /\/composition$/.test(call.url)).length, 0);
 });
 
-test('create and prefill submit new compositions even when given an old reference', async () => {
+test('create and prefill submit new compositions even when given an old reference', async t => {
+  const logged = [];
+  for (const level of ['debug', 'info', 'log', 'warn', 'error']) {
+    t.mock.method(console, level, (...args) => logged.push(JSON.stringify(args)));
+  }
   for (const mode of ['create', 'prefill']) {
     const calls = [];
     const http = {
@@ -163,6 +167,8 @@ test('create and prefill submit new compositions even when given an old referenc
     await provider.submit({ context: { patientId: 'patient-1', patientNamespace: 'demo', userId: 'alice', mode }, form: { id: 'form-1', version: '1.0.0', definition: definition() }, reference: '44444444-4444-4444-4444-444444444444::vitals.v1::1', values: { name: 'Grace' } });
     assert.equal(calls.filter((call) => call.method === 'POST' && /\/composition$/.test(call.url)).length, 1, `${mode} creates a composition`);
   }
+  assert.ok(logged.some(line => line.includes('Composition accepted')));
+  assert.doesNotMatch(logged.join(' '), /Grace|patient-1|ehr-1|new-version|alice/);
 });
 
 test('draft creates on first write and updates the same composition on subsequent writes', async () => {

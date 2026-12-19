@@ -133,7 +133,7 @@ export async function fileCompositionIntoFolder(ehrId: string, resolvedPath: str
         responseBody: error?.response?.data, statusCode: status, success: false,
         errorMessage: error instanceof Error ? error.message : String(error), ehrId,
       });
-      console.warn('[ehrDirectoryService] Could not file composition into folder (best-effort, submit itself already succeeded):', error instanceof Error ? error.message : error);
+      console.warn('[ehrDirectoryService] Could not file composition into folder (best-effort, submit itself already succeeded)');
       return;
     }
   }

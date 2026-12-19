@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import PatientDetail from './PatientDetail';
@@ -156,4 +156,93 @@ describe('PatientDetail cockpit gating on runtime-defaults', () => {
     expect(screen.getByRole('tab', { name: 'Formulare und Dokumente' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('tabpanel')).not.toBeEmptyDOMElement();
   });
+});
+
+it('distinguishes a new composition from resuming the selected patient draft', async () => {
+  const config = deferred();
+  stubBackend(config);
+  const previous = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (input, init) => {
+    if (String(input).includes('/composition-sessions?')) return jsonResponse([{
+      id: 'chosen', compositionFormId: LINE_B.id, compositionVersion: '1', mode: 'create',
+      patientId: PATIENT.patientId, ehrId: PATIENT.ehrId, status: 'draft',
+      progress: { total: 1, started: 1, ready: 0, submitted: 0 }, updatedAt: PATIENT.createdAt,
+    }]);
+    return previous(input, init);
+  });
+  renderPage();
+  fireEvent.click(await screen.findByText('Cockpit B'));
+  expect(screen.getByText('Fortsetzen').closest('a')?.search).toContain('sessionId=chosen');
+  fireEvent.click(screen.getByText('Neues Formular'));
+  const link = screen.getAllByText('Cockpit B').map(item => item.closest('a')).find(Boolean);
+  expect(link?.search).toContain('forceNew=true');
+});
+
+it('embeds the published host for a KIS action and keeps it mounted while switching tabs', async () => {
+  const config = deferred();
+  stubBackend(config);
+  const previous = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (input, init) => {
+    if (String(input).endsWith('/forms')) return jsonResponse([
+      { ...LINE_B, canonical_json: { extensions: { 'watehr.composition': {
+        schemaVersion: '1.0', pages: [{ id: 'one', title: 'Labor', blocks: [
+          { type: 'form', id: 'lab', formId: 'section', title: 'Auftrag' },
+        ] }],
+      } } } },
+      { ...form('section', 'section', 'Formularteil'), canonical_json: { sourceTemplates: [{ id: 'vg_ServiceRequest.v1.1.1' }] } },
+    ]);
+    return previous(input, init);
+  });
+  renderPage();
+  fireEvent.click(await screen.findByRole('tab', { name: 'KIS-Arbeitsplatz' }));
+  fireEvent.click(await screen.findByText('Cockpit B öffnen'));
+  const host = await screen.findByTestId('cockpit-runtime');
+  expect(host).toHaveTextContent(LINE_B.id);
+  fireEvent.click(screen.getByRole('tab', { name: 'Formulare und Dokumente' }));
+  expect(host).not.toBeVisible();
+  fireEvent.click(screen.getByRole('tab', { name: 'KIS-Arbeitsplatz' }));
+  expect(host).toBeVisible();
+  expect(mounted).not.toContain('section');
+});
+
+it('groups only attached sessions, keeping independent drafts and repeated sections distinct', async () => {
+  stubBackend(deferred());
+  const previous = vi.mocked(fetch).getMockImplementation()!;
+  const rows = ['one', 'two', 'three', 'separate'].map(id => ({
+    id, patientId: PATIENT.patientId, patientNamespace: 'clinic-a', formId: 'vitals', formVersion: '1', status: 'in_progress',
+    updatedAt: id === 'two' ? '2026-03-01T00:00:00Z' : '2026-02-01T00:00:00Z',
+  }));
+  vi.mocked(fetch).mockImplementation(async (input, init) => {
+    const url = String(input);
+    if (url.endsWith('/patients/pat-1')) return jsonResponse({ ...PATIENT, patientNamespace: 'clinic-a' });
+    if (url.endsWith('/forms')) return jsonResponse([LINE_B, form('vitals', 'line-v', 'Vitalwerte')]);
+    if (url.includes('/form-sessions?')) return jsonResponse(rows);
+    if (url.includes('/composition-sessions?')) return jsonResponse([{
+      id: 'chosen', compositionFormId: LINE_B.id, compositionVersion: '1', mode: 'create',
+      patientId: PATIENT.patientId, patientNamespace: 'clinic-a', ehrId: PATIENT.ehrId, status: 'draft', updatedAt: PATIENT.createdAt,
+      children: rows.slice(0, 3).map((row, i) => ({
+        sessionId: row.id, blockId: i ? 'repeat' : 'primary', formId: row.formId, instanceIndex: i || undefined,
+      })),
+    }]);
+    return previous(input, init);
+  });
+  renderPage();
+  await screen.findByText('2 Dokumente');
+  expect(screen.getAllByRole('article')).toHaveLength(2);
+  expect(screen.getAllByRole('article')[0]).toHaveTextContent('Cockpit B');
+  expect(screen.getAllByText('Vitalwerte')).toHaveLength(1);
+  fireEvent.click(screen.getByText('Cockpit B'));
+  expect(screen.getByRole('list', { name: 'Formularteile' })).toHaveTextContent('Vitalwerte #2');
+  const links = screen.getAllByRole('link', { name: 'Weiter bearbeiten' });
+  expect(links).toHaveLength(3);
+  const target = new URL((links[2] as HTMLAnchorElement).href);
+  const requests = vi.mocked(fetch).mock.calls.map(([url]) => String(url)).filter(url => url.includes('-sessions?'));
+  expect(requests).toHaveLength(2);
+  expect(requests.every(url => url.includes('patientNamespace=clinic-a'))).toBe(true);
+  expect(target.searchParams.get('patientNamespace')).toBe('clinic-a');
+  expect(target.pathname).toBe('/compositions/' + LINE_B.id);
+  expect(target.searchParams.get('sessionId')).toBe('chosen');
+  expect(target.searchParams.get('blockId')).toBe('repeat');
+  expect(target.searchParams.get('childSessionId')).toBe('three');
+  expect(target.searchParams.has('forceNew')).toBe(false);
 });

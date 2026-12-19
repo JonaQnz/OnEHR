@@ -42,20 +42,43 @@ async function compositionFor(id: string, publishedOnly = false) {
   const form = await prisma.form.findUnique({ where: { id } });
   if (!form) throw new HttpError(404, 'Composition not found');
   if (publishedOnly && form.status !== 'published') throw new HttpError(409, 'Only published compositions can be run');
+  return { form, expected: expectedChildren(form) };
+}
+
+function expectedChildren(form: { canonical_json: unknown }) {
   const definition = getCompositionDefinition((form.canonical_json as any).extensions || {});
   if (!definition) throw new HttpError(422, 'Form is not a Composition');
   const expected: ExpectedChild[] = definition.pages.flatMap((page) => page.blocks).filter((block) => block.type === 'form').map((block) => ({ blockId: block.id, formId: block.formId, manualAdd: block.manualAdd === true, requireAtLeastOne: block.requireAtLeastOne === true }));
-  return { form, expected };
+  return expected;
+}
+
+function childLinks(record: { childSessions: unknown; childSessionGroups?: unknown }) {
+  const childSessions: ChildMap = isMap(record.childSessions) ? record.childSessions : {};
+  const childSessionGroups: ChildGroupMap = isGroupMap(record.childSessionGroups) ? record.childSessionGroups : {};
+  const ids = [...Object.values(childSessions), ...Object.values(childSessionGroups).flat()];
+  return { childSessions, childSessionGroups, ids };
+}
+
+async function childIndex(ids: string[]) {
+  const rows = ids.length ? await prisma.formSession.findMany({
+    where: { id: { in: [...new Set(ids)] } },
+    select: { id: true, status: true, validation: true },
+  }) : [];
+  return new Map(rows.map(row => [row.id, row]));
 }
 
 async function publicSession(record: any, actor: CompositionSessionActor): Promise<PublicCompositionSession> {
+  owner(record, actor);
   const { expected } = await compositionFor(record.compositionFormId);
-  const childSessions: ChildMap = isMap(record.childSessions) ? record.childSessions : {};
-  const childSessionGroups: ChildGroupMap = isGroupMap(record.childSessionGroups) ? record.childSessionGroups : {};
-  const ids: string[] = [...Object.values(childSessions), ...Object.values(childSessionGroups).flat()];
-  const rows = ids.length ? await prisma.formSession.findMany({ where: { id: { in: ids } }, select: { id: true, formId: true, status: true, validation: true } }) : [];
+  const links = childLinks(record);
+  return summarizeSession(record, expected, links, await childIndex(links.ids));
+}
+
+function summarizeSession(record: any, expected: ExpectedChild[], links: ReturnType<typeof childLinks>,
+  rows: Awaited<ReturnType<typeof childIndex>>): PublicCompositionSession {
+  const { childSessions, childSessionGroups } = links;
   const summarize = (expectedChild: ExpectedChild, sessionId: string | undefined, instanceIndex?: number): ChildSummary => {
-    const session = sessionId ? rows.find((row) => row.id === sessionId) : undefined;
+    const session = sessionId ? rows.get(sessionId) : undefined;
     const issues = session && Array.isArray(session.validation) ? session.validation as any : [];
     // `valid: false` reads as "checked and found invalid" - only report it
     // once that's actually true. A freshly-attached or since-edited block
@@ -93,8 +116,9 @@ async function publicSession(record: any, actor: CompositionSessionActor): Promi
     return instanceIds.map((sessionId: string, index: number) => summarize(expectedChild, sessionId, index + 1));
   });
   const { progress, status: nextStatus } = summarizeCompositionSession(children);
-  const persisted = record.status === nextStatus ? record : await prisma.compositionSession.update({ where: { id: record.id }, data: { status: nextStatus, revision: { increment: 1 } } });
-  return { id: persisted.id, compositionFormId: persisted.compositionFormId, compositionVersion: persisted.compositionVersion, patientId: persisted.patientId, ...(persisted.patientNamespace ? { patientNamespace: persisted.patientNamespace } : {}), ...(persisted.ehrId ? { ehrId: persisted.ehrId } : {}), mode: persisted.mode as FormRuntimeMode, status: persisted.status, childSessions, childSessionGroups, children, progress, revision: persisted.revision, createdAt: persisted.createdAt.toISOString(), updatedAt: persisted.updatedAt.toISOString() };
+  // Read models derive current progress without mutating revision or timestamps.
+  const status = record.status === 'cancelled' ? 'cancelled' : nextStatus;
+  return { id: record.id, compositionFormId: record.compositionFormId, compositionVersion: record.compositionVersion, patientId: record.patientId, ...(record.patientNamespace ? { patientNamespace: record.patientNamespace } : {}), ...(record.ehrId ? { ehrId: record.ehrId } : {}), mode: record.mode as FormRuntimeMode, status, childSessions, childSessionGroups, children, progress, revision: record.revision, createdAt: record.createdAt.toISOString(), updatedAt: record.updatedAt.toISOString() };
 }
 
 export async function startCompositionSession(input: { compositionFormId: string; patientId: string; patientNamespace?: string; ehrId?: string; mode?: FormRuntimeMode; forceNew?: boolean }, actor: CompositionSessionActor): Promise<PublicCompositionSession> {
@@ -122,26 +146,44 @@ export async function startCompositionSession(input: { compositionFormId: string
   const alwaysNew = resolveSessionAlwaysNew(getOpenEhrFormOptions(form.canonical_json as any).storageStrategy, getConfig().sessionReuseDefault);
   if (!input.forceNew && !alwaysNew) {
     const reusable = await prisma.compositionSession.findFirst({ where: { compositionFormId, patientId, patientNamespace: patientNamespace || null, userId: actor.userId, mode, status: { in: ['draft', 'in_progress', 'ready', 'failed'] } }, orderBy: { updatedAt: 'desc' } });
-    if (reusable) return publicSession(reusable, actor);
+    if (reusable) {
+      const current = await publicSession(reusable, actor);
+      if (current.status !== 'submitted') return current;
+    }
   }
   const created = await prisma.compositionSession.create({ data: { compositionFormId, compositionVersion: form.version, patientId, patientNamespace: patientNamespace || null, ehrId: ehrId || null, userId: actor.userId, authMode: actor.authMode, mode, status: 'draft', childSessions: {} } });
   return publicSession(created, actor);
 }
 
-export async function getCompositionSessionsForPatient(patientId: string, actor: CompositionSessionActor): Promise<PublicCompositionSession[]> {
+export async function getCompositionSessionsForPatient(patientId: string, actor: CompositionSessionActor, patientNamespace?: string): Promise<PublicCompositionSession[]> {
   const patient = text(patientId, 'patientId');
   const records = await prisma.compositionSession.findMany({
     where: {
       patientId: patient,
+      ...(patientNamespace ? { patientNamespace } : {}),
       userId: actor.userId === 'anonymous' ? undefined : actor.userId,
     },
     orderBy: { createdAt: 'desc' },
   });
-  const results = await Promise.allSettled(records.map(r => publicSession(r, actor)));
-  results.forEach((result, index) => {
-    if (result.status === 'rejected') console.warn(`[compositionSessionService] Dropping composition session ${records[index]?.id} from patient ${patient}'s list - it failed to resolve:`, result.reason instanceof Error ? result.reason.message : result.reason);
+  if (!records.length) return [];
+  const links = records.map(childLinks);
+  const formIds = [...new Set(records.map(row => row.compositionFormId))];
+  const [forms, children] = await Promise.all([
+    prisma.form.findMany({ where: { id: { in: formIds } }, select: { id: true, canonical_json: true } }),
+    childIndex(links.flatMap(link => link.ids)),
+  ]);
+  const definitions = new Map<string, ExpectedChild[]>();
+  for (const form of forms) {
+    try {
+      definitions.set(form.id, expectedChildren(form));
+    } catch {
+      console.warn('[compositionSessionService] Invalid composition definition');
+    }
+  }
+  return records.flatMap((record, index) => {
+    const expected = definitions.get(record.compositionFormId);
+    return expected ? [summarizeSession(record, expected, links[index], children)] : [];
   });
-  return results.filter((r): r is PromiseFulfilledResult<PublicCompositionSession> => r.status === 'fulfilled').map(r => r.value);
 }
 
 export async function getCompositionSession(id: string, actor: CompositionSessionActor): Promise<PublicCompositionSession> {

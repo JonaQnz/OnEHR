@@ -180,13 +180,13 @@ export class N8nDataProvider implements FormDataProvider {
     if (workflowResult) {
       if (workflowResult.protocol !== 'formbuilder.plugin-hook.v1') {
         const message = 'n8n Workflow antwortete ohne standardisiertes Form-Builder-Ergebnis.';
-        console.error('[N8N PROVIDER RESULT]', JSON.stringify({ status: response.status, errors: [{ severity: 'error', code: 'N8N_INVALID_WORKFLOW_RESULT', message }], stop: true }));
+        console.error('[N8N PROVIDER RESULT]', JSON.stringify({ status: response.status, errors: [{ severity: 'error', code: 'N8N_INVALID_WORKFLOW_RESULT' }], stop: true }));
         throw new N8nProviderError(message, 'N8N_INVALID_WORKFLOW_RESULT', 502, [{ severity: 'error', code: 'N8N_INVALID_WORKFLOW_RESULT', message }]);
       }
       const errors = Array.isArray(workflowResult.errors) ? workflowResult.errors : [];
       if (workflowResult.stop === true || errors.length > 0) {
         const first = errors.find((item: any) => item && typeof item.message === 'string');
-        console.info('[N8N PROVIDER RESULT]', JSON.stringify({ status: response.status, notices: workflowResult.notices || [], errors, stop: workflowResult.stop === true, ...(typeof workflowResult.message === 'string' ? { message: workflowResult.message } : {}) }));
+        console.info('[N8N PROVIDER RESULT]', { status: response.status, errors: errors.length, stop: workflowResult.stop === true });
         const notices = Array.isArray(workflowResult.notices) ? workflowResult.notices : [];
         const details = [...errors, ...notices].map((item: any) => typeof item?.message === 'string' ? item.message : '').filter(Boolean).join('; ');
         const resultMessages: ProviderMessage[] = [...errors, ...notices].filter((item: any) => item && typeof item.message === 'string').map((item: any) => ({ severity: item.severity === 'error' || item.severity === 'warning' ? item.severity : 'info', ...(typeof item.code === 'string' ? { code: item.code } : {}), ...(typeof item.path === 'string' ? { path: item.path } : {}), message: item.message }));

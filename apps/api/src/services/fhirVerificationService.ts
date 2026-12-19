@@ -57,7 +57,7 @@ export async function verifyFhirForSubmission(
       form: { id: stored.id, version: stored.version, definition },
     });
   } catch (error) {
-    console.warn('[fhirVerificationService] Could not load composition context alongside FHIR verification:', error instanceof Error ? error.message : error);
+    console.warn('[fhirVerificationService] Could not load composition context alongside FHIR verification');
   }
 
   return { status: 'ok', resourceType: mapping.resourceType, bundle, ...(composition ? { composition } : {}) };

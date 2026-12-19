@@ -13,7 +13,8 @@ router.get('/', asyncHandler(async (req, res) => {
   if (!patientId) {
     return res.status(400).json({ error: 'patientId query parameter is required' });
   }
-  res.json(await getCompositionSessionsForPatient(patientId, actor(req)));
+  const namespace = typeof req.query.patientNamespace === 'string' ? req.query.patientNamespace.trim() : undefined;
+  res.json(await getCompositionSessionsForPatient(patientId, actor(req), namespace));
 }));
 
 router.post('/', asyncHandler(async (req, res) => res.status(201).json(await startCompositionSession(req.body || {}, actor(req)))));

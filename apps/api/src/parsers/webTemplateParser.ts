@@ -799,7 +799,7 @@ export function parseWebTemplate(webTemplate: any): {
     }
     layoutChildren.forEach(flagFreeText);
   } catch (error) {
-    console.warn('[webTemplateParser] OPT constraint model enrichment failed (non-fatal, import continues without it):', error instanceof Error ? error.message : error);
+    console.warn('[webTemplateParser] OPT constraint model enrichment failed (non-fatal, import continues without it)');
   }
 
   return {

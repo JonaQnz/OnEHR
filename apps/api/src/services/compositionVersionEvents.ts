@@ -56,6 +56,6 @@ export async function recordCompositionVersionEvent(input: CompositionVersionEve
   try {
     await recordCompositionVersionEventInTransaction(prisma, input);
   } catch (error) {
-    console.warn('[compositionVersionEvents] Could not record version event (history for this version will fall back to CDR defaults):', error instanceof Error ? error.message : error);
+    console.warn('[compositionVersionEvents] Could not record version event (history for this version will fall back to CDR defaults)');
   }
 }

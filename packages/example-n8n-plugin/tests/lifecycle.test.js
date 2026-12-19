@@ -5,7 +5,8 @@ const plugin = require('../dist').default;
 
 const silentLogger = { debug() {}, info() {}, warn() {}, error() {} };
 
-test('lifecycle-only n8n workflow runs while EHRbase remains the submission provider', async () => {
+test('lifecycle-only n8n workflow runs while EHRbase remains the submission provider', async t => {
+  const log = t.mock.method(console, 'info', () => {});
   const requests = [];
   const originalFetch = global.fetch;
   global.fetch = async (url, options) => {
@@ -13,7 +14,7 @@ test('lifecycle-only n8n workflow runs while EHRbase remains the submission prov
     return {
       ok: true,
       status: 200,
-      text: async () => JSON.stringify({ protocol: 'formbuilder.plugin-hook.v1', data: { checked: true }, notices: [], errors: [] }),
+      text: async () => JSON.stringify({ protocol: 'formbuilder.plugin-hook.v1', data: { checked: true }, notices: [], errors: [], message: 'synthetic-private-marker' }),
     };
   };
 
@@ -40,6 +41,8 @@ test('lifecycle-only n8n workflow runs while EHRbase remains the submission prov
       userId: 'alice',
     });
 
+    assert.ok(log.mock.calls.some(call => call.arguments[0].includes('N8N HOOK RESULT')));
+    assert.doesNotMatch(JSON.stringify(log.mock.calls.map(call => call.arguments)), /synthetic-private-marker/);
     assert.deepEqual(result.data, { checked: true });
     assert.equal(result.errors.length, 0);
     assert.equal(requests.length, 1);

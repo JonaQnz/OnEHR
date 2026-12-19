@@ -1,5 +1,6 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import '../clinicalRuntime.css';
 import { API_BASE_URL } from '../../integration/apiBaseUrl';
 import {
   Activity,
@@ -15,8 +16,7 @@ import {
   History,
   Plus,
 } from 'lucide-react';
-import { formEmbedUrl, isFormEmbedEvent, launchEmbeddedForm } from '../../integration/formLaunch';
-import type { FormLaunchLoadPolicy, FormRuntimeMode } from 'core';
+import { getCompositionDefinition, type FormRuntimeMode, type JsonValue } from 'core';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 import { useDebugMode } from '../../hooks/useDebugMode';
 import { useAuth } from '../../App';
@@ -34,6 +34,7 @@ interface PatientRecord {
   id: string;
   patientId: string;
   namespace?: string;
+  patientNamespace?: string;
   firstName: string;
   lastName: string;
   birthDate?: string | null;
@@ -72,6 +73,7 @@ interface CompositionSessionRecord {
   id: string;
   compositionFormId: string;
   compositionVersion: string;
+  children?: { sessionId?: string; blockId: string; formId: string; instanceIndex?: number }[];
   patientId: string;
   patientNamespace?: string;
   ehrId?: string;
@@ -188,19 +190,18 @@ interface KisWorkflow {
   detail: string;
   templateId: string;
   mode: FormRuntimeMode;
-  load: FormLaunchLoadPolicy;
 }
 
 const KIS_WORKFLOWS: KisWorkflow[] = [
-  { id: 'service-request', title: 'Laborauftrag', detail: 'Neuen Auftrag für das Labor anlegen.', templateId: 'vg_ServiceRequest.v1.1.1', mode: 'create', load: 'never' },
-  { id: 'specimen', title: 'Probe erfassen', detail: 'Neue Probe im Kontext eines Auftrags dokumentieren.', templateId: 'vg_Specimen.v1.0.0', mode: 'create', load: 'never' },
-  { id: 'observation-lab', title: 'Laborwerte übernehmen', detail: 'Vorhandene Laborwerte laden und ergänzen.', templateId: 'vg_ObservationLab.v1.2.0', mode: 'prefill', load: 'provider' },
-  { id: 'diagnostic-report', title: 'Laborbefund', detail: 'Neuen diagnostischen Laborbericht dokumentieren.', templateId: 'vg_DiagnosticReportLab.v1.1.2', mode: 'create', load: 'never' },
-  { id: 'diagnosis', title: 'Diagnose', detail: 'Bestehende Diagnose laden und versioniert bearbeiten.', templateId: 'vg_Diagnosis.v1.1.1', mode: 'edit', load: 'provider' },
-  { id: 'procedure', title: 'Prozedur', detail: 'Neue Prozedur dokumentieren.', templateId: 'vg_Procedure.v1.1.0', mode: 'create', load: 'never' },
-  { id: 'medication-administration', title: 'Medikamentengabe', detail: 'Neue Medikamentengabe erfassen.', templateId: 'vg_MedicationAdministration.v1.0.2', mode: 'create', load: 'never' },
-  { id: 'medication-statement', title: 'Medikationsplan', detail: 'Bestehenden Medikationsplan laden und versionieren.', templateId: 'vg_MedicationStatement.v1.1.0', mode: 'edit', load: 'provider' },
-  { id: 'person', title: 'Stammdaten', detail: 'Personendaten aus der bestehenden Composition bearbeiten.', templateId: 'vg_Person.v1.1.1', mode: 'edit', load: 'provider' },
+  { id: 'service-request', title: 'Laborauftrag', detail: 'Neuen Auftrag für das Labor anlegen.', templateId: 'vg_ServiceRequest.v1.1.1', mode: 'create' },
+  { id: 'specimen', title: 'Probe erfassen', detail: 'Neue Probe im Kontext eines Auftrags dokumentieren.', templateId: 'vg_Specimen.v1.0.0', mode: 'create' },
+  { id: 'observation-lab', title: 'Laborwerte übernehmen', detail: 'Vorhandene Laborwerte laden und ergänzen.', templateId: 'vg_ObservationLab.v1.2.0', mode: 'prefill' },
+  { id: 'diagnostic-report', title: 'Laborbefund', detail: 'Neuen diagnostischen Laborbericht dokumentieren.', templateId: 'vg_DiagnosticReportLab.v1.1.2', mode: 'create' },
+  { id: 'diagnosis', title: 'Diagnose', detail: 'Bestehende Diagnose laden und versioniert bearbeiten.', templateId: 'vg_Diagnosis.v1.1.1', mode: 'edit' },
+  { id: 'procedure', title: 'Prozedur', detail: 'Neue Prozedur dokumentieren.', templateId: 'vg_Procedure.v1.1.0', mode: 'create' },
+  { id: 'medication-administration', title: 'Medikamentengabe', detail: 'Neue Medikamentengabe erfassen.', templateId: 'vg_MedicationAdministration.v1.0.2', mode: 'create' },
+  { id: 'medication-statement', title: 'Medikationsplan', detail: 'Bestehenden Medikationsplan laden und versionieren.', templateId: 'vg_MedicationStatement.v1.1.0', mode: 'edit' },
+  { id: 'person', title: 'Stammdaten', detail: 'Personendaten aus der bestehenden Composition bearbeiten.', templateId: 'vg_Person.v1.1.1', mode: 'edit' },
 ];
 
 const STATUS_LABELS: Record<SessionStatus, string> = {
@@ -245,28 +246,34 @@ function isCompositionForm(form: StoredForm): boolean {
   return Boolean(form.canonical_json?.extensions?.['watehr.composition']);
 }
 
-function patientFormUrl(form: StoredForm, patient: PatientRecord, returnUrl: string): string {
-  // Never forceNew here: this is the general "open this form for this
-  // patient" launcher (the "Formular auswählen" picker), not a "start a
-  // distinct new one" action - the server's own reuse logic already
-  // decides correctly per mode (a plain create-mode form always gets a
-  // fresh session either way; a Composition, or a form whose own default
-  // mode is edit/prefill, correctly resumes an already-open session
-  // instead). Forcing a new session on every click here used to spawn a
-  // whole new empty Composition session - and a fresh empty child form
-  // session per block - every time someone reopened the same in-progress
-  // Composition, since there was previously no other reliable way back in.
-  const parameters = new URLSearchParams({
+function sessionQuery(patient: PatientRecord) {
+  const params = new URLSearchParams({ patientId: patient.patientId });
+  const namespace = patient.patientNamespace || patient.namespace;
+  if (namespace) params.set('patientNamespace', namespace);
+  return params;
+}
+
+function compositionUrl(item: CompositionSessionRecord, patient: PatientRecord, returnUrl: string, part?: { blockId: string; id: string }) {
+  const params = new URLSearchParams({
     patientId: patient.patientId,
+    patientNamespace: item.patientNamespace || patient.namespace || '',
+    ehrId: item.ehrId || patient.ehrId || '',
+    sessionId: item.id,
+    mode: item.mode,
     returnUrl,
   });
-  if (patient.namespace) parameters.set('patientNamespace', patient.namespace);
-  if (patient.ehrId) parameters.set('ehrId', patient.ehrId);
-
-  if (isCompositionForm(form)) {
-    return `/compositions/${form.id}?${parameters.toString()}`;
+  if (part) {
+    params.set('blockId', part.blockId);
+    params.set('childSessionId', part.id);
   }
-  return `/live/${form.parent_id || form.id}?${parameters.toString()}`;
+  return `/compositions/${encodeURIComponent(item.compositionFormId)}?${params}`;
+}
+
+function patientFormUrl(form: StoredForm, patient: PatientRecord, returnUrl: string): string {
+  const params = new URLSearchParams({ patientId: patient.patientId, forceNew: 'true', returnUrl });
+  if (patient.namespace) params.set('patientNamespace', patient.namespace);
+  if (patient.ehrId) params.set('ehrId', patient.ehrId);
+  return `/compositions/${encodeURIComponent(form.id)}?${params}`;
 }
 
 function collectFieldDescriptors(
@@ -362,8 +369,7 @@ export default function PatientDetail() {
   const [activeTab, setActiveTab] = useState<PatientTab>('documents');
   const [expandedSessionId, setExpandedSessionId] = useState<string | null>(null);
   const [selectedDataSessionId, setSelectedDataSessionId] = useState('');
-  const [embeddedLaunch, setEmbeddedLaunch] = useState<{ url: string; title: string } | null>(null);
-  const [launchingWorkflow, setLaunchingWorkflow] = useState<string | null>(null);
+  const [workflowForm, setWorkflowForm] = useState<{ id: string; mode: FormRuntimeMode } | null>(null);
   const [callLogs, setCallLogs] = useState<IntegrationCallLogRow[]>([]);
   const [callLogsLoading, setCallLogsLoading] = useState(false);
   const [callLogsError, setCallLogsError] = useState('');
@@ -380,6 +386,7 @@ export default function PatientDetail() {
   useEffect(() => {
     if (!id) return;
     const controller = new AbortController();
+    setWorkflowForm(null);
 
     const load = async () => {
       setLoading(true);
@@ -389,14 +396,15 @@ export default function PatientDetail() {
           `/patients/${encodeURIComponent(id)}`,
           controller.signal,
         );
+        const query = sessionQuery(patientData);
         const [formData, sessionData, compSessionData, compSessionData2] = await Promise.all([
           request<StoredForm[]>('/forms', controller.signal),
           request<FormSessionRecord[]>(
-            `/form-sessions?patientId=${encodeURIComponent(patientData.patientId)}`,
+            `/form-sessions?${query}`,
             controller.signal,
           ),
           request<CompositionSessionRecord[]>(
-            `/composition-sessions?patientId=${encodeURIComponent(patientData.patientId)}`,
+            `/composition-sessions?${query}`,
             controller.signal,
           ),
           request<any[]>(
@@ -404,7 +412,7 @@ export default function PatientDetail() {
             controller.signal,
           ),
         ]);
-        setPatient(patientData);
+        setPatient({ ...patientData, namespace: patientData.patientNamespace || patientData.namespace });
         setForms(formData);
         setSessions(sessionData);
         setCompositionSessions(compSessionData);
@@ -539,11 +547,29 @@ export default function PatientDetail() {
   );
 
   const allSessions = useMemo(() => {
+    // A form definition may occur in multiple documents or on its own.
+    // Only group the exact instances attached to this patient's compositions.
+    const byId = new Map(sessions.map(row => [row.id, row]));
+    const attached = new Set<string>();
+    const documents = compositionSessions.map(parent => {
+      let updatedAt = parent.updatedAt;
+      const parts = (parent.children || []).flatMap(child => {
+        const row = child.sessionId && byId.get(child.sessionId);
+        if (!row || row.patientId !== parent.patientId || (row.patientNamespace || '') !== (parent.patientNamespace || '')) return [];
+        attached.add(row.id);
+        if (Date.parse(row.updatedAt) > Date.parse(updatedAt)) updatedAt = row.updatedAt;
+        return [{ ...row, blockId: child.blockId, instanceIndex: child.instanceIndex }];
+      });
+      return { ...parent, type: 'composition' as const, parts, updatedAt,
+        title: formsById.get(parent.compositionFormId)?.name || 'Zusammengesetztes Formular' };
+    });
     return [
-      ...sessions.map((s) => ({ ...s, type: 'form' as const })),
-      ...compositionSessions.map((s) => ({ ...s, type: 'composition' as const })),
-    ].sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
-  }, [sessions, compositionSessions]);
+      ...sessions.filter(row => !attached.has(row.id)).map(row => ({
+        ...row, type: 'form' as const, title: formsById.get(row.formId)?.name || 'Unbekanntes Formular',
+      })),
+      ...documents,
+    ].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+  }, [sessions, compositionSessions, formsById]);
 
   const publishedForms = useMemo(() => {
     const grouped = new Map<string, StoredForm>();
@@ -621,54 +647,67 @@ export default function PatientDetail() {
     (session) => session.id === selectedDataSessionId,
   ) || sessionsWithData[0];
 
-  const submittedCount = sessions.filter((session) => session.status === 'submitted').length;
-  const openCount = sessions.filter((session) => ['draft', 'in_progress', 'ready'].includes(session.status)).length;
-  const distinctFormCount = new Set(sessions.map((session) => session.formId)).size;
-  const latestSession = sessions[0];
+  const submittedCount = allSessions.filter((session) => session.status === 'submitted').length;
+  const openCount = allSessions.filter((session) => ['draft', 'in_progress', 'ready'].includes(session.status)).length;
+  const distinctFormCount = new Set(allSessions.map(session => session.type === 'form' ? session.formId : session.compositionFormId)).size;
+  const latestSession = allSessions[0];
 
   const formName = (session: FormSessionRecord) => formsById.get(session.formId)?.name || 'Unbekanntes Formular';
 
-  const formForTemplate = (templateId: string) => publishedForms.find(
-    (form) => form.canonical_json?.sourceTemplates?.some((template) => template.id === templateId),
-  );
-
-  const launchKisWorkflow = async (workflow: KisWorkflow) => {
-    if (!patient) return;
-    const form = formForTemplate(workflow.templateId);
-    if (!form) return;
-    setLaunchingWorkflow(workflow.id);
-    setError('');
-    try {
-      const launch = await launchEmbeddedForm({
-        formId: form.id,
-        patient: { id: patient.patientId, ...(patient.namespace ? { namespace: patient.namespace } : {}) },
-        mode: workflow.mode,
-        load: workflow.load,
-        launchId: `${workflow.id}-${Date.now()}`,
-      });
-      setEmbeddedLaunch({ url: formEmbedUrl(launch.launchUrl), title: workflow.title });
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Formular konnte nicht gestartet werden.');
-    } finally {
-      setLaunchingWorkflow(null);
-    }
-  };
-
-  useEffect(() => {
-    if (!embeddedLaunch || !patient) return undefined;
-    const receiveEmbedEvent = (event: MessageEvent) => {
-      if (event.origin !== window.location.origin || !isFormEmbedEvent(event.data)) return;
-      if (event.data.event === 'error' && event.data.message) setError(event.data.message);
-      if (event.data.event === 'submitted') {
-        setEmbeddedLaunch(null);
-        void request<FormSessionRecord[]>(`/form-sessions?patientId=${encodeURIComponent(patient.patientId)}`)
-          .then(setSessions)
-          .catch(() => undefined);
+  // Resolve template links once per catalog update. A section can belong to
+  // several published forms, so the operator chooses which host to open.
+  const workflowForms = useMemo(() => {
+    const byTemplate = new Map<string, Set<StoredForm>>();
+    const byLine = new Map(publishedForms.map(form => [form.parent_id || form.id, form]));
+    for (const form of launchableForms) {
+      let definition;
+      try {
+        definition = getCompositionDefinition(form.canonical_json?.extensions as Record<string, JsonValue>);
+      } catch {
+        // An invalid legacy definition cannot serve as a workflow host.
+        continue;
       }
-    };
-    window.addEventListener('message', receiveEmbedEvent);
-    return () => window.removeEventListener('message', receiveEmbedEvent);
-  }, [embeddedLaunch, patient]);
+      for (const page of definition?.pages || []) {
+        for (const block of page.blocks) {
+          if (block.type !== 'form') continue;
+          const section = formsById.get(block.formId);
+          const published = byLine.get(section?.parent_id || block.formId) || section;
+          for (const template of published?.canonical_json?.sourceTemplates || []) {
+            if (!template.id) continue;
+            const matches = byTemplate.get(template.id) || new Set<StoredForm>();
+            matches.add(form);
+            byTemplate.set(template.id, matches);
+          }
+        }
+      }
+    }
+    return byTemplate;
+  }, [launchableForms, formsById, publishedForms]);
+
+  const [listError, setListError] = useState('');
+  const loadedPatient = useRef<PatientRecord | null>(null);
+  useEffect(() => {
+    if (loadedPatient.current !== patient) {
+      loadedPatient.current = patient;
+      setListError('');
+      return; // the initial patient request already included both lists
+    }
+    if (!patient || (activeTab === 'kis' && workflowForm) || (activeTab !== 'kis' && activeTab !== 'documents')) return;
+    const controller = new AbortController();
+    const query = sessionQuery(patient);
+    void Promise.all([
+      request<FormSessionRecord[]>(`/form-sessions?${query}`, controller.signal),
+      request<CompositionSessionRecord[]>(`/composition-sessions?${query}`, controller.signal),
+    ]).then(([forms, compositions]) => {
+      if (controller.signal.aborted) return;
+      setSessions(forms);
+      setCompositionSessions(compositions);
+      setListError('');
+    }).catch(() => {
+      if (!controller.signal.aborted) setListError('Dokumentliste konnte nicht aktualisiert werden.');
+    });
+    return () => controller.abort();
+  }, [patient, workflowForm, activeTab]);
 
   const sessionEntries = (session: FormSessionRecord) => {
     const descriptors = collectFieldDescriptors(formsById.get(session.formId)?.canonical_json?.layout);
@@ -702,6 +741,7 @@ export default function PatientDetail() {
   const renderCockpit = (form: StoredForm) => (
     <Suspense fallback={<div className="card" style={{ padding: '2rem', color: 'var(--text-muted)' }}>Klinisches Cockpit wird geladen…</div>}>
       <CompositionRuntime
+        key={patient.id + ':' + form.id}
         formId={form.id}
         initialPatientId={patient.patientId}
         initialNamespace={patient.namespace}
@@ -722,10 +762,16 @@ export default function PatientDetail() {
       ) : (
         <div>
           <div style={{ padding: '1rem 1.25rem', borderBottom: '1px solid var(--border)', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
-            {allSessions.length} {allSessions.length === 1 ? 'Session' : 'Sessions'}
+            {allSessions.length} {allSessions.length === 1 ? 'Dokument' : 'Dokumente'}
           </div>
           {allSessions.map((session) => {
             const expanded = expandedSessionId === session.id;
+            const context = new URLSearchParams({
+              patientId: patient.patientId,
+              patientNamespace: session.patientNamespace || patient.namespace || '',
+              ehrId: session.ehrId || patient.ehrId || '',
+              returnUrl: `/patients/${id}`,
+            });
             const entries = session.type === 'form' ? sessionEntries(session as FormSessionRecord) : [];
             return (
               <article key={session.id} style={{ borderBottom: '1px solid var(--border)' }}>
@@ -750,9 +796,10 @@ export default function PatientDetail() {
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', minWidth: 0 }}>
                     <FileText size={21} color="var(--primary)" style={{ flexShrink: 0 }} />
                     <div style={{ minWidth: 0 }}>
-                      <strong style={{ display: 'block' }}>{session.type === 'form' ? formName(session as FormSessionRecord) : formsById.get((session as CompositionSessionRecord).compositionFormId)?.name || 'Composition'}</strong>
+                      <strong style={{ display: 'block', overflowWrap: 'anywhere' }}>{session.title}</strong>
                       <span style={{ color: 'var(--text-muted)', fontSize: '0.82rem' }}>
-                        Version {session.type === 'form' ? (session as FormSessionRecord).formVersion : (session as CompositionSessionRecord).compositionVersion} · geändert {formatDateTime(session.updatedAt)}
+                        Version {session.type === 'form' ? session.formVersion : session.compositionVersion}
+                        {session.type === 'composition' && session.parts.length > 0 && ` · ${session.parts.length} ${session.parts.length === 1 ? 'Formularteil' : 'Formularteile'}`} · geändert {formatDateTime(session.updatedAt)}
                       </span>
                     </div>
                   </div>
@@ -763,12 +810,12 @@ export default function PatientDetail() {
                 </button>
                 {expanded && (
                   <div style={{ padding: '0 1.25rem 1.25rem 3.35rem' }}>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem 1.5rem', color: 'var(--text-muted)', fontSize: '0.82rem', marginBottom: entries.length ? '1rem' : 0 }}>
-                      <span>Session: <code>{session.id}</code></span>
-                      {session.type === 'form' && <span>Revision: {(session as FormSessionRecord).revision}</span>}
-                      <span>{entries.length} ausgefüllte Felder</span>
-                      {session.ehrId && <span>EHR: <code>{session.ehrId}</code></span>}
-                    </div>
+                    {session.type === 'form' && (
+                      <p style={{ color: 'var(--text-muted)', fontSize: '.82rem' }}>
+                        {entries.length} ausgefüllte Felder
+                        {showDebugTab && <span> · Session {session.id} · Revision {session.revision} · EHR {session.ehrId}</span>}
+                      </p>
+                    )}
                     {entries.length > 0 && (
                       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(180px, 0.8fr) minmax(220px, 1.2fr)', border: '1px solid var(--border)', borderRadius: '6px', overflow: 'hidden' }}>
                         {entries.map((entry) => (
@@ -784,41 +831,55 @@ export default function PatientDetail() {
                       </div>
                     )}
                     {session.type === 'composition' && (
-                      <div style={{ display: 'flex', gap: '1rem', marginTop: '0.9rem', flexWrap: 'wrap' }}>
-                        <Link
-                          to={`/compositions/${(session as CompositionSessionRecord).compositionFormId}?patientId=${encodeURIComponent(patient.patientId)}&ehrId=${encodeURIComponent(session.ehrId || '')}`}
-                          style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', color: 'var(--primary)', fontSize: '0.82rem', fontWeight: 500 }}
-                        >
-                          Fortsetzen
-                        </Link>
-                      </div>
+                      <>
+                        {session.status !== 'cancelled' && (
+                          <Link to={compositionUrl(session, patient, `/patients/${id}`)}>
+                            {session.status === 'submitted' || session.mode === 'view' ? 'Ansehen' : 'Fortsetzen'}
+                          </Link>
+                        )}
+                        {session.parts.length > 0 && (
+                          <ul className="document-parts" aria-label="Formularteile">
+                            {session.parts.map(part => {
+                              const title = formName(part) + (part.instanceIndex ? ` #${part.instanceIndex}` : '');
+                              const readOnly = session.mode === 'view' || session.status === 'submitted' || part.status === 'submitted';
+                              return (
+                                <li key={part.id}>
+                                  <strong>{title}</strong>
+                                  <span>{STATUS_LABELS[part.status]}</span>
+                                  {session.status !== 'cancelled' && part.status !== 'cancelled' && (
+                                    <Link to={compositionUrl(session, patient, `/patients/${id}`, part)}>
+                                      {readOnly ? 'Ansehen' : 'Weiter bearbeiten'}
+                                    </Link>
+                                  )}
+                                  {part.status === 'submitted' && part.providerReference && (
+                                    <>
+                                      {(['edit', 'prefill'] as const).map(mode => {
+                                        const query = new URLSearchParams(context);
+                                        query.set('mode', mode);
+                                        query.set('reference', part.providerReference!);
+                                        query.set('compositionSessionId', session.id);
+                                        query.set('blockId', part.blockId);
+                                        query.set('exactVersion', 'true');
+                                        query.set('forceNew', 'true');
+                                        return <Link key={mode} to={`/live/${part.formId}?${query}`}>
+                                          {mode === 'edit' ? 'Bearbeiten' : 'Als Vorlage verwenden'}
+                                        </Link>;
+                                      })}
+                                    </>
+                                  )}
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        )}
+                      </>
                     )}
-                    {session.type === 'form' && (session as FormSessionRecord).providerReference && (
-                      <div style={{ display: 'flex', gap: '1rem', marginTop: '0.9rem', flexWrap: 'wrap' }}>
-                        <a
-                          href={`/live/${(session as FormSessionRecord).formId}?patientId=${encodeURIComponent(patient.patientId)}&reference=${encodeURIComponent((session as FormSessionRecord).providerReference!)}&mode=view&exactVersion=true`}
-                          target="_blank"
-                          rel="noreferrer"
-                          style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', color: 'var(--primary)', fontSize: '0.82rem', fontWeight: 500 }}
-                        >
-                          Ansehen
-                        </a>
-                        <a
-                          href={`/live/${(session as FormSessionRecord).formId}?patientId=${encodeURIComponent(patient.patientId)}&reference=${encodeURIComponent((session as FormSessionRecord).providerReference!)}&mode=edit&exactVersion=true`}
-                          target="_blank"
-                          rel="noreferrer"
-                          style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', color: 'var(--primary)', fontSize: '0.82rem', fontWeight: 500 }}
-                        >
-                          Bearbeiten
-                        </a>
-                        <a
-                          href={`/live/${(session as FormSessionRecord).formId}?patientId=${encodeURIComponent(patient.patientId)}&reference=${encodeURIComponent((session as FormSessionRecord).providerReference!)}&mode=prefill&exactVersion=true`}
-                          target="_blank"
-                          rel="noreferrer"
-                          style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', color: 'var(--primary)', fontSize: '0.82rem', fontWeight: 500 }}
-                        >
-                          Werte übernehmen
-                        </a>
+                    {session.type === 'form' && session.status !== 'cancelled' && (
+                      <div style={{ display: 'flex', gap: '1rem', marginTop: '.9rem', flexWrap: 'wrap' }}>
+                        <Link to={`/live/${session.formId}?${context}&sessionId=${encodeURIComponent(session.id)}`}>
+                          {session.status === 'submitted' ? 'Ansehen' : 'Fortsetzen'}
+                        </Link>
+                        {showDebugTab && session.providerReference && (
                         <a
                           href={(session as FormSessionRecord).providerReference!}
                           target="_blank"
@@ -827,6 +888,7 @@ export default function PatientDetail() {
                         >
                           Rohdaten ansehen <ExternalLink size={13} />
                         </a>
+                        )}
                       </div>
                     )}
                   </div>
@@ -886,7 +948,7 @@ export default function PatientDetail() {
           { label: 'Formulare', value: distinctFormCount, icon: <FileText size={19} /> },
           { label: 'Abgesendet', value: submittedCount, icon: <CheckCircle2 size={19} /> },
           { label: 'Offen', value: openCount, icon: <Clock3 size={19} /> },
-          { label: 'Sessions gesamt', value: sessions.length, icon: <History size={19} /> },
+          { label: 'Dokumente gesamt', value: allSessions.length, icon: <History size={19} /> },
         ].map((metric) => (
           <div key={metric.label} className="card" style={{ padding: '1.1rem 1.25rem' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--text-muted)', fontSize: '0.82rem' }}>
@@ -941,12 +1003,12 @@ export default function PatientDetail() {
       )}
       <div className="card">
         <h3 style={{ marginTop: 0 }}>Letzte Aktivitäten</h3>
-        {sessions.length === 0 ? (
+        {allSessions.length === 0 ? (
           <span style={{ color: 'var(--text-muted)' }}>Noch keine Aktivitäten vorhanden.</span>
-        ) : sessions.slice(0, 5).map((session) => (
+        ) : allSessions.slice(0, 5).map((session) => (
           <div key={session.id} style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', padding: '0.75rem 0', borderTop: '1px solid var(--border)' }}>
             <div>
-              <strong>{formName(session)}</strong>
+              <strong>{session.title}</strong>
               <div style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>{formatDateTime(session.updatedAt)}</div>
             </div>
             {statusBadge(session.status)}
@@ -1015,67 +1077,59 @@ export default function PatientDetail() {
     );
   };
 
-  const renderKis = () => (
-    <div style={{ display: 'grid', gap: '1.25rem' }}>
-      <div className="card" style={{ background: 'linear-gradient(135deg, #eff6ff, #fff)', borderColor: '#bfdbfe' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap', alignItems: 'flex-start' }}>
-          <div><span style={{ color: 'var(--primary)', fontSize: '.78rem', fontWeight: 700, letterSpacing: '.08em' }}>KIS · PATIENTENKONTEXT</span><h3 style={{ margin: '.35rem 0' }}>{patient.firstName} {patient.lastName}</h3><span style={{ color: 'var(--text-muted)', fontSize: '.85rem' }}>{patient.patientId} · {patient.ehrId ? `EHR ${patient.ehrId.slice(0, 8)}…` : 'EHR wird aufgelöst'}</span></div>
-          <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}><span className="badge badge-published">{openCount} offene Arbeit{openCount === 1 ? '' : 'en'}</span><span className="badge badge-published" style={{ background: '#f1f5f9', color: '#475569' }}>{submittedCount} dokumentiert</span></div>
-        </div>
-        <p style={{ margin: '1rem 0 0', color: 'var(--text-muted)' }}>Die Aktionen starten Formulare über die öffentliche Launch-Schnittstelle mit Patienten-ID, Namespace, EHR-Kontext, Modus und Ladepolitik. Die Zuordnung erfolgt über Template-ID statt über fest kodierte Formular-IDs.</p>
-      </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(260px, .8fr) minmax(420px, 1.6fr)', gap: '1.25rem', alignItems: 'start' }}>
-        <div className="card">
-          <h3 style={{ marginTop: 0, fontSize: '1rem' }}>Arbeitsliste</h3>
-          {sessions.filter((session) => ['draft', 'in_progress', 'ready', 'failed'].includes(session.status)).length === 0 ? <span style={{ color: 'var(--text-muted)', fontSize: '.85rem' }}>Keine offenen Formularvorgänge.</span> : sessions.filter((session) => ['draft', 'in_progress', 'ready', 'failed'].includes(session.status)).slice(0, 5).map((session) => <div key={session.id} style={{ padding: '.7rem 0', borderTop: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', gap: '.5rem' }}><div><strong style={{ display: 'block', fontSize: '.88rem' }}>{formName(session)}</strong><span style={{ fontSize: '.75rem', color: 'var(--text-muted)' }}>{formatDateTime(session.updatedAt)}</span></div>{statusBadge(session.status)}</div>)}
-          <button className="btn btn-secondary" style={{ width: '100%', justifyContent: 'center', marginTop: '1rem' }} onClick={() => selectTab('documents')}>Vorgänge öffnen</button>
-        </div>
-        <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-          <div style={{ padding: '1rem 1.25rem', borderBottom: '1px solid var(--border)' }}><strong>Formular-Integration</strong><div style={{ color: 'var(--text-muted)', fontSize: '.8rem', marginTop: '.25rem' }}>Einbettung im KIS, Create/Edit/Prefill und Provider-Laden</div></div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '.75rem', padding: '1rem' }}>
-            {KIS_WORKFLOWS.filter((workflow) => ['service-request', 'observation-lab', 'diagnosis', 'person'].includes(workflow.id)).map((workflow) => {
-              const form = formForTemplate(workflow.templateId); const starting = launchingWorkflow === workflow.id;
-              return <article key={workflow.id} style={{ border: '1px solid var(--border)', borderRadius: 8, padding: '.85rem', display: 'flex', flexDirection: 'column', gap: '.55rem' }}><strong>{workflow.title}</strong><span style={{ color: 'var(--text-muted)', fontSize: '.78rem', minHeight: '2.3rem' }}>{workflow.detail}</span><span style={{ fontSize: '.72rem', color: 'var(--text-muted)' }}>{workflow.mode} · {workflow.load === 'provider' ? 'bestehende Daten laden' : 'neuer Vorgang'}</span>{form ? <button className="btn" disabled={starting} onClick={() => void launchKisWorkflow(workflow)}><FileText size={15} /> {starting ? 'Starte…' : 'Im KIS öffnen'}</button> : <span style={{ color: '#a16207', fontSize: '.78rem' }}>Kein publiziertes Formular</span>}</article>;
-            })}
-          </div>
-        </div>
-      </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '1rem' }}>
-        {KIS_WORKFLOWS.map((workflow) => {
-          const form = formForTemplate(workflow.templateId);
-          const starting = launchingWorkflow === workflow.id;
-          return (
-            <article key={workflow.id} className="card" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-              <div>
-                <strong style={{ display: 'block', marginBottom: '0.3rem' }}>{workflow.title}</strong>
-                <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>{workflow.detail}</span>
+  const renderKis = () => {
+    if (workflowForm) {
+      return (
+        <Suspense fallback={<p>Formular wird geladen…</p>}>
+          <CompositionRuntime
+            key={patient.id + ':' + workflowForm.id}
+            formId={workflowForm.id}
+            initialMode={workflowForm.mode}
+            initialPatientId={patient.patientId}
+            initialNamespace={patient.namespace}
+            initialEhrId={patient.ehrId || undefined}
+            forceNew={workflowForm.mode === 'create'}
+            embedded
+            onClose={() => setWorkflowForm(null)}
+          />
+        </Suspense>
+      );
+    }
+    const open = compositionSessions.filter(item => !['submitted', 'cancelled'].includes(item.status));
+    return (
+      <>
+        {open.length > 0 && (
+          <section className="card">
+            <h3 style={{ marginTop: 0 }}>Offene Dokumente</h3>
+            {open.slice(0, 5).map(item => (
+              <div key={item.id} style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', padding: '.6rem 0' }}>
+                <span>{formsById.get(item.compositionFormId)?.name} · {formatDateTime(item.updatedAt)}</span>
+                <Link to={compositionUrl(item, patient, `/patients/${id}`)}>Fortsetzen</Link>
               </div>
-              <code style={{ color: 'var(--text-muted)', fontSize: '0.72rem', overflowWrap: 'anywhere' }}>{workflow.templateId}</code>
-              {form ? (
-                <>
-                  <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{form.name} · {workflow.mode}{workflow.load === 'provider' ? ' · Provider laden' : ''}</span>
-                  <button className="btn" disabled={starting} onClick={() => void launchKisWorkflow(workflow)}>
-                    <FileText size={16} /> {starting ? 'Starte…' : 'Formular öffnen'}
+            ))}
+          </section>
+        )}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', gap: '1rem' }}>
+          {KIS_WORKFLOWS.map(workflow => {
+            const matches = Array.from(workflowForms.get(workflow.templateId) || []);
+            return (
+              <article key={workflow.id} className="card" style={{ display: 'flex', flexDirection: 'column', gap: '.75rem', margin: 0 }}>
+                <strong>{workflow.title}</strong>
+                <span style={{ fontSize: '.85rem', color: 'var(--text-muted)' }}>{workflow.detail}</span>
+                {matches.map(form => (
+                  <button className="btn btn-secondary" key={form.id}
+                    onClick={() => setWorkflowForm({ id: form.id, mode: workflow.mode })}>
+                    <FileText size={16} /> {form.name} öffnen
                   </button>
-                </>
-              ) : (
-                <span style={{ color: '#a16207', fontSize: '0.82rem' }}>Kein veröffentlichtes Formular für dieses Template zugeordnet.</span>
-              )}
-            </article>
-          );
-        })}
-      </div>
-      {embeddedLaunch && (
-        <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-          <div style={{ padding: '0.85rem 1rem', display: 'flex', justifyContent: 'space-between', gap: '1rem', alignItems: 'center', borderBottom: '1px solid var(--border)' }}>
-            <strong>{embeddedLaunch.title}</strong>
-            <button className="btn btn-secondary" onClick={() => setEmbeddedLaunch(null)}>Schließen</button>
-          </div>
-          <iframe title={embeddedLaunch.title} src={embeddedLaunch.url} style={{ width: '100%', minHeight: '760px', border: 0, display: 'block', background: '#f8fafc' }} />
+                ))}
+                {!matches.length && <span style={{ color: 'var(--text-muted)', fontSize: '.8rem' }}>Kein Formular zugeordnet</span>}
+              </article>
+            );
+          })}
         </div>
-      )}
-    </div>
-  );
+      </>
+    );
+  };
 
   const renderVersions = () => (
     <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
@@ -1264,7 +1318,7 @@ export default function PatientDetail() {
   );
 
   return (
-    <div style={{ padding: '2rem', maxWidth: '1100px', margin: '0 auto' }}>
+    <div className="clinical-patient">
       <Link
         to="/patients"
         style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', color: 'var(--text-muted)', textDecoration: 'none', marginBottom: '1.5rem' }}
@@ -1275,7 +1329,7 @@ export default function PatientDetail() {
       <div className="card" style={{ marginBottom: '2rem' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '1rem', flexWrap: 'wrap' }}>
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.5rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '0.5rem' }}>
               <h1 style={{ margin: 0 }}>{patient.firstName} {patient.lastName}</h1>
               {patient.origin === 'imported' ? (
                 <span className="badge" style={{ background: '#fffbeb', color: '#a16207', borderColor: '#fde68a' }} title="Auf EHRbase gefunden, noch kein Formular in Forms erfasst">Importiert</span>
@@ -1335,13 +1389,14 @@ export default function PatientDetail() {
       </div>
 
       <div role="tabpanel">
-        {activeTab === 'cockpit' && cockpitForm && renderCockpit(cockpitForm)}
+        {listError && <p role="alert">{listError}</p>}
+        {cockpitForm && <div hidden={activeTab !== 'cockpit'}>{renderCockpit(cockpitForm)}</div>}
         {activeTab === 'documents' && renderDocuments()}
         {activeTab === 'overview' && renderOverview()}
         {activeTab === 'data' && renderData()}
         {activeTab === 'versions' && renderVersions()}
         {activeTab === 'clinicalCompositions' && renderClinicalCompositions()}
-        {activeTab === 'kis' && renderKis()}
+        {(activeTab === 'kis' || workflowForm) && <div hidden={activeTab !== 'kis'}>{renderKis()}</div>}
         {activeTab === 'debug' && showDebugTab && renderDebug()}
       </div>
 

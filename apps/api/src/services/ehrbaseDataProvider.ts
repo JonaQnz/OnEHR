@@ -1,3 +1,4 @@
+import { safeStatus } from '../middleware/diagnostics';
 import axios, { type AxiosInstance } from 'axios';
 import type {
   CanonicalForm,
@@ -306,7 +307,7 @@ async function getWebTemplateTree(tplId: string): Promise<any> {
     throw new EhrbaseProviderError(`WebTemplate '${tplId}' does not contain a tree`, 'TEMPLATE_INVALID', 422);
   } catch (err: any) {
     if (err instanceof EhrbaseProviderError) throw err;
-    console.warn(`[EhrbaseDataProvider] Could not fetch WebTemplate for ${tplId}:`, err.message);
+    console.warn('[EhrbaseDataProvider] WebTemplate request failed');
     const status = err.response?.status || 500;
     throw new EhrbaseProviderError(`Failed to fetch WebTemplate '${tplId}': ${err.message}`, 'TEMPLATE_NOT_FOUND', status);
   }
@@ -368,7 +369,6 @@ export class EhrbaseDataProvider implements FormDataProvider {
     const explicitEhrId = text(context.ehrId);
     if (explicitEhrId) {
       console.info('[EhrbaseDataProvider] Target EHR resolved', {
-        ehrId: explicitEhrId,
         source: 'patient-registry',
       });
       return explicitEhrId;
@@ -388,7 +388,6 @@ export class EhrbaseDataProvider implements FormDataProvider {
         const ehrId = extractEhrId(response.data);
         if (ehrId) {
           console.info('[EhrbaseDataProvider] Target EHR resolved', {
-            ehrId,
             source: 'subject-reference',
           });
           return ehrId;
@@ -405,7 +404,6 @@ export class EhrbaseDataProvider implements FormDataProvider {
             ...(await this.requestOptions()),
           });
           console.info('[EhrbaseDataProvider] Target EHR resolved', {
-            ehrId: rawId,
             source: 'explicit-ehr-id',
           });
           return rawId;
@@ -418,7 +416,6 @@ export class EhrbaseDataProvider implements FormDataProvider {
     if (!rawId && this.config.defaultEhrId?.trim()) {
       const ehrId = this.config.defaultEhrId.trim();
       console.info('[EhrbaseDataProvider] Target EHR resolved', {
-        ehrId,
         source: 'default',
       });
       return ehrId;
@@ -441,7 +438,7 @@ export class EhrbaseDataProvider implements FormDataProvider {
     } else if ((error as any)?.message) {
       detail = `: ${(error as any).message}`;
     }
-    console.error('[EhrbaseDataProvider] Request failed:', status, detail, (error as any)?.stack);
+    console.error('[EhrbaseDataProvider] Request failed', safeStatus(status));
     throw new EhrbaseProviderError(`EHRbase request failed${status ? ` (${status})` : ''}${detail}`, 'EHRBASE_REQUEST_FAILED', status || 502);
   }
 
@@ -570,7 +567,7 @@ export class EhrbaseDataProvider implements FormDataProvider {
       // whether this connection actually applies the headers at all.
       if (!lifecycleConfirmed) {
         lifecycleHeaderSupport.set(url, false);
-        console.warn('[EhrbaseDataProvider] CDR did not apply requested lifecycle/change-type via audit headers; caching as unsupported for this connection', { url, requested: { lifecycleState: input.desiredLifecycleState, changeType: input.desiredChangeType }, actual: metadata });
+        console.warn('[EhrbaseDataProvider] CDR did not apply requested lifecycle/change-type via audit headers; caching as unsupported for this connection');
       }
     }
 
@@ -975,7 +972,7 @@ export class EhrbaseDataProvider implements FormDataProvider {
         changeTypeCode: text(response.data?.commit_audit?.change_type?.value),
       };
     } catch (error) {
-      console.warn('[EhrbaseDataProvider] Could not read back version metadata for lifecycle verification:', (error as any)?.message);
+      console.warn('[EhrbaseDataProvider] Could not read back version metadata for lifecycle verification');
       return undefined;
     }
   }
@@ -1023,7 +1020,7 @@ export class EhrbaseDataProvider implements FormDataProvider {
       if (updatesExistingComposition && !versionUid) versionUid = await this.findLatestCompositionVersion(ehrId, id);
       const canonical = buildCanonicalComposition(input.form.definition, input.values as unknown as RuntimeValues, wtTree, { composerName: input.context.userId });
       console.info('[EhrbaseDataProvider] Submitting composition via Contribution (canonical JSON - codeMappings present, FLAT cannot carry TERM_MAPPING)', {
-        ehrId, templateId: id, operation: versionUid ? 'update-existing' : 'create-new',
+        operation: versionUid ? 'update-existing' : 'create-new',
       });
       const contribution = await this.commitContribution({
         context: input.context,
@@ -1054,12 +1051,9 @@ export class EhrbaseDataProvider implements FormDataProvider {
     if (extra?.auditHeaders) options.headers = { ...options.headers, ...extra.auditHeaders };
 
     console.info(`[EhrbaseDataProvider] ${label === 'draft' ? 'Autosaving draft composition' : 'Submitting composition'}`, {
-      ehrId,
-      templateId: id,
       fieldCount: Object.keys(flatBody).filter((key) => !key.startsWith('ctx/')).length,
       operation: updatesExistingComposition ? 'update-existing' : 'create-new',
     });
-    console.info('[EhrbaseDataProvider] Generated flat composition body:\n', JSON.stringify(flatBody, null, 2));
 
     try {
       if (updatesExistingComposition) {
@@ -1117,10 +1111,7 @@ export class EhrbaseDataProvider implements FormDataProvider {
     }
     const reference = referenceFrom(response);
     console.info('[EhrbaseDataProvider] Composition accepted', {
-      ehrId,
-      templateId: id,
-      status: response.status,
-      reference,
+      status: safeStatus(response.status),
     });
     logIntegrationCall({
       protocol: 'openehr', resourceType: id, operation: 'commit-flat', method: updatesExistingComposition ? 'PUT' : 'POST',

@@ -1,3 +1,4 @@
+import { requestDiagnostics } from './middleware/diagnostics';
 import express, { type Express } from 'express';
 import cors from 'cors';
 import path from 'path';
@@ -36,16 +37,11 @@ import prisma from './db/prisma';
  */
 export function createApp(): Express {
   const app = express();
+  app.use(requestDiagnostics);
   app.use('/api', attachAuth);
 
   app.use(cors({ origin: process.env.WEB_ORIGIN || 'http://localhost:3000', credentials: true, exposedHeaders: ['ETag'] }));
   app.use(express.json());
-
-  // Incoming request logger middleware
-  app.use((req, res, next) => {
-    console.log(`\n📥 [API INCOMING] ${req.method} ${req.url}`);
-    next();
-  });
 
   app.use('/api/auth', authRoutes);
   app.get('/api/health', (req, res) => {

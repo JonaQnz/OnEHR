@@ -246,3 +246,14 @@ test('a Form Section from a genuinely different lineage is still rejected, even 
     );
   } finally { prisma.form.findUnique = originalFindUnique; store.restore(); }
 });
+
+test('a section cannot use the composition context of a different patient', async () => {
+  const store = installStore();
+  try {
+    const parent = await compositions.startCompositionSession({ compositionFormId: 'discharge-composition', patientId: 'patient-1' }, actor);
+    await assert.rejects(formSessions.createFormSession({
+      formId: 'vitals-form-section', patientId: 'patient-2',
+      compositionContext: { compositionSessionId: parent.id, blockId: 'vitals-block' },
+    }, actor), { status: 422, message: 'Patient does not match the composition session' });
+  } finally { store.restore(); }
+});

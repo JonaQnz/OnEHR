@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { requirePermission } from '../middleware/auth';
 import { asyncHandler } from '../middleware/errorHandler';
 import { createDataWidget, deleteDataWidget, executeDataWidget, listDataWidgets, updateDataWidget } from '../services/dataWidgetService';
-import { resolvePatientReference } from '../services/patientService';
+import { resolveWidgetPatient } from '../services/patientService';
 
 const router = Router();
 router.get('/', requirePermission('form.design'), asyncHandler(async (_req, res) => res.json({ widgets: await listDataWidgets() })));
@@ -12,14 +12,7 @@ router.delete('/:id', requirePermission('form.design'), asyncHandler(async (req,
 // Resolve ehrId server-side from the patient record instead of trusting the
 // client-supplied value directly - see formRoutes.ts composition-data for why.
 router.post('/:id/query', requirePermission('form.execute'), asyncHandler(async (req, res) => {
-  const patientId = String(req.body?.patientId || '');
-  const requestedNamespace = typeof req.body?.patientNamespace === 'string' && req.body.patientNamespace.trim() ? req.body.patientNamespace.trim() : undefined;
-  const patient = patientId ? await resolvePatientReference(patientId, requestedNamespace) : null;
-  const ehrId = patient?.ehrId || (typeof req.body?.ehrId === 'string' ? req.body.ehrId : undefined);
-  res.json(await executeDataWidget(String(req.params.id), {
-    patientId,
-    ...(patient?.patientNamespace || requestedNamespace ? { patientNamespace: patient?.patientNamespace || requestedNamespace } : {}),
-    ...(ehrId ? { ehrId } : {}),
-  }));
+  const patient = await resolveWidgetPatient(req.body?.patientId, req.body?.patientNamespace);
+  res.json(await executeDataWidget(String(req.params.id), patient));
 }));
 export default router;

@@ -147,11 +147,11 @@ router.post('/settings/:pluginId', requirePermission('plugin.configure'), (req, 
 router.post('/actions/:pluginId/:actionId', requirePermission('form.execute'), asyncHandler(async (req, res) => {
   const pluginId = typeof req.params.pluginId === 'string' ? req.params.pluginId : '';
   const actionId = typeof req.params.actionId === 'string' ? req.params.actionId : '';
-  console.log(`[PluginRoutes] POST /actions/${pluginId}/${actionId} received`);
+  console.log('[PluginRoutes] Action received');
 
   const contribution = pluginRegistry.getContributions().find((item) => item.pluginId === pluginId && ['settings', 'runtime', 'form'].includes(item.extensionPoint) && (item as any).actionId === actionId);
   if (!contribution) {
-    console.warn(`[PluginRoutes] Action not declared for ${pluginId}:${actionId}`);
+    console.warn('[PluginRoutes] Undeclared action');
     return res.status(404).json({ error: 'Plugin action is not declared' });
   }
 
@@ -183,13 +183,13 @@ router.post('/actions/:pluginId/:actionId', requirePermission('form.execute'), a
     }
     const result = await pluginRegistry.runAction(contribution.pluginId, actionId, context);
     if (result.errors && result.errors.length > 0) {
-      console.warn(`[PluginRoutes] Action ${contribution.pluginId}:${actionId} returned errors:`, result.errors);
+      console.warn('[PluginRoutes] Action returned errors');
       return res.status(422).json(result);
     }
     return res.json(result);
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unable to execute plugin action';
-    console.error(`[PluginRoutes] Action ${contribution.pluginId}:${actionId} threw exception:`, message);
+    console.error('[PluginRoutes] Action failed');
     return res.status(400).json({ error: message });
   }
 }));

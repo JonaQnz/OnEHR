@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AlertTriangle, ArrowLeft, CheckCircle2, FileText, LayoutGrid, Loader2, Maximize2, Minimize2, Plus, Rows3, RefreshCw, Save, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, CheckCircle2, ChevronDown, ListChecks, FileText, LayoutGrid, Loader2, Maximize2, Minimize2, Plus, Rows3, RefreshCw, Save, X } from 'lucide-react';
 import { COMPOSITION_SCRIPTING_EXTENSION_KEY, getCompositionDefinition, normalizeCompositionScript, summarizeRuntimeValues, type CompositionBlock, type CompositionDataBlock, type CompositionDefinition, type CompositionPage, type FormDefinitionV1, type RuntimeValues } from 'core';
-import { formEmbedUrl, isFormEmbedEvent, launchEmbeddedForm } from '../integration/formLaunch';
+import './clinicalRuntime.css';
+import { launchEmbeddedForm } from '../integration/formLaunch';
+import { LiveSession, type SectionHandle } from './LiveForm';
 import { ClinicalGrid, ClinicalStack, ClinicalTabs } from '../components/layout/ClinicalLayout';
 import { CompositionScriptClient } from '../scripting/runtime/CompositionScriptClient';
 import { WidgetDataCard, type WidgetDataState } from '../components/WidgetDataCard';
@@ -15,12 +17,11 @@ const API = API_BASE_URL;
 export type Mode = 'create' | 'edit' | 'view' | 'prefill';
 type ViewMode = 'tabs' | 'stacked';
 type FormRecord = { id: string; name: string; canonical_json: FormDefinitionV1 };
-type Launch = { url?: string; error?: string; loading?: boolean };
+type Launch = { sessionId?: string; error?: string; loading?: boolean };
 type Child = { blockId: string; sessionId?: string; formId: string; status: string; valid?: boolean; issues?: Array<{ path: string; code: string; message: string }>; manualAdd?: boolean; instanceIndex?: number };
-type CompositionSession = { id: string; patientId: string; patientNamespace?: string; ehrId?: string; mode: Mode; status: string; childSessions: Record<string, string>; childSessionGroups: Record<string, string[]>; children: Child[]; progress: { total: number; started: number; ready: number; submitted: number } };
+type CompositionSession = { id: string; compositionFormId: string; patientId: string; patientNamespace?: string; ehrId?: string; mode: Mode; status: string; childSessions: Record<string, string>; childSessionGroups: Record<string, string[]>; children: Child[]; progress: { total: number; started: number; ready: number; submitted: number } };
 type DataState = WidgetDataState;
 type PatientOption = { id: string; patientId: string; patientNamespace?: string; namespace?: string; ehrId?: string | null; firstName?: string; lastName?: string };
-type SaveOutcome = { status: 'pending' | 'ok' | 'error'; message?: string };
 // Epic 4: one grouped save across the composition's child forms, via a real
 // openEHR CONTRIBUTION - see clinicalTransactionService.ts. Deliberately
 // never called "Contribution" in this UI (that term stays for developer/
@@ -51,17 +52,15 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   return body as T;
 }
 
-const CHILD_STATUS_COLORS: Record<string, { background: string; color: string; border: string; label: string }> = {
-  not_started: { background: '#f8fafc', color: 'var(--text-muted)', border: 'var(--border)', label: 'Nicht gestartet' },
-  in_progress: { background: '#eff6ff', color: '#1d4ed8', border: '#bfdbfe', label: 'In Bearbeitung' },
-  ready: { background: '#fefce8', color: '#854d0e', border: '#fde68a', label: 'Bereit' },
-  submitted: { background: 'var(--success-light)', color: '#15803d', border: '#bbf7d0', label: 'Abgesendet' },
-  failed: { background: 'var(--danger-light)', color: '#b91c1c', border: '#fecaca', label: 'Fehlgeschlagen' },
+const sectionLabels: Record<string, string> = {
+  not_started: 'Noch offen',
+  draft: 'Entwurf',
+  in_progress: 'In Bearbeitung',
+  ready: 'Geprüft',
+  submitted: 'Abgeschlossen',
+  failed: 'Fehler',
+  cancelled: 'Abgebrochen',
 };
-function childBadge(status?: string) {
-  const info = CHILD_STATUS_COLORS[status || 'not_started'] || CHILD_STATUS_COLORS.not_started;
-  return <span style={{ display: 'inline-flex', alignItems: 'center', padding: '.15rem .5rem', borderRadius: 999, border: `1px solid ${info.border}`, background: info.background, color: info.color, fontSize: '.72rem', fontWeight: 600, whiteSpace: 'nowrap' }}>{info.label}</span>;
-}
 
 // Every bit of context this component needs is passed in as a prop - this
 // component reads neither `useParams` nor `useSearchParams`, so it can be
@@ -72,11 +71,15 @@ function childBadge(status?: string) {
 // through CompositionRuntimeRoute, which owns the URL reads.
 export interface CompositionRuntimeProps {
   formId?: string;
+  sessionId?: string;
+  initialBlockId?: string;
+  initialChildSessionId?: string;
   initialPatientId?: string;
   initialNamespace?: string;
   initialEhrId?: string;
   initialMode?: Mode;
   embedded?: boolean;
+  onClose?: () => void;
   returnUrl?: string;
   forceNew?: boolean;
 }
@@ -95,16 +98,13 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
   const [pageIndex, setPageIndex] = useState(0); const [patientId, setPatientId] = useState(props.initialPatientId ?? ''); const [namespace, setNamespace] = useState(props.initialNamespace ?? ''); const [ehrId, setEhrId] = useState(props.initialEhrId ?? ''); const [mode, setMode] = useState<Mode>(props.initialMode ?? 'create');
   const [launches, setLaunches] = useState<Record<string, Launch>>({}); const [data, setData] = useState<Record<string, DataState>>({}); const [error, setError] = useState(''); const [notice, setNotice] = useState(''); const [checking, setChecking] = useState(false);
   const [patients, setPatients] = useState<PatientOption[]>([]);
-  const [iframeHeights, setIframeHeights] = useState<Record<string, number>>({});
   const [hiddenPageIds, setHiddenPageIds] = useState<Set<string>>(() => new Set()); const [hiddenBlockIds, setHiddenBlockIds] = useState<Set<string>>(() => new Set()); const scriptClient = useRef<CompositionScriptClient | null>(null);
   const [viewMode, setViewModeState] = useState<ViewMode>('tabs');
-  const [saveOutcomes, setSaveOutcomes] = useState<Record<string, SaveOutcome>>({});
   // Patient/EHR context handed in via the URL (the real "live" launch case,
   // same signal LiveForm.tsx already treats as pre-supplied) hides the
   // manual patient-picker entirely - captured once at mount, not
   // re-evaluated as the user later edits patientId/ehrId by hand below.
   const [suppliedContext] = useState(() => Boolean(props.initialPatientId?.trim() && props.initialEhrId?.trim()));
-  const [transaction, setTransaction] = useState<ClinicalTransaction | null>(null);
   const [committing, setCommitting] = useState(false);
   const [transactionError, setTransactionError] = useState('');
   // A stable id for this save attempt - reused across retries of the SAME
@@ -116,7 +116,7 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
   const dataRequestEpoch = useRef(0);
   const dataRequestSeq = useRef<Record<string, number>>({});
   const currentDataScope = useRef<DataRequestScope>({ sessionScope: '', formId: '', patientId: '', namespace: '', ehrId: '' });
-  const iframeRefs = useRef<Record<string, HTMLIFrameElement | null>>({});
+  const sections = useRef(new Map<string, SectionHandle>());
   const returnUrl = useMemo(() => {
     const requested = props.returnUrl;
     return requested && requested.startsWith('/') && !requested.startsWith('//') ? requested : '/';
@@ -127,9 +127,8 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
   // otherwise be redundant nested inside a host page that already has its
   // own back navigation and layout.
   const embedded = props.embedded === true;
-  // Aggregated across every embedded child form's own 'dirty' embed event -
-  // an iframe's own beforeunload guard only ever protects that iframe's own
-  // document, never this page's route change, so the aggregate lives here.
+  // Each repeatable instance owns a separate unsaved state.
+  const [showSections, setShowSections] = useState(false);
   const [dirtyBlocks, setDirtyBlocks] = useState<Set<string>>(() => new Set());
   const anyDirty = dirtyBlocks.size > 0;
   const [pendingNav, setPendingNav] = useState<(() => void) | null>(null);
@@ -143,7 +142,22 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
     window.addEventListener('beforeunload', handler);
     return () => window.removeEventListener('beforeunload', handler);
   }, [anyDirty]);
-  useEffect(() => { if (!id) return; void request<FormRecord>(`/forms/${encodeURIComponent(id)}`).then((form) => { const value = getCompositionDefinition(form.canonical_json.extensions); if (!value) throw new Error('Dieses Formular ist keine Composition.'); setRecord(form); setComposition(value); }).catch((reason: unknown) => setError(reason instanceof Error ? reason.message : 'Composition konnte nicht geladen werden.')); }, [id]);
+  useEffect(() => {
+    if (!id) return;
+    let active = true;
+    void request<FormRecord>(`/forms/${encodeURIComponent(id)}`).then(form => {
+      if (!active) return;
+      const value = getCompositionDefinition(form.canonical_json.extensions);
+      if (!value) throw new Error('Dieses Formular ist keine Composition.');
+      const target = value.pages.findIndex(page => page.blocks.some(block => block.id === props.initialBlockId));
+      setPageIndex(Math.max(0, target));
+      setRecord(form);
+      setComposition(value);
+    }).catch((reason: unknown) => {
+      if (active) setError(reason instanceof Error ? reason.message : 'Composition konnte nicht geladen werden.');
+    });
+    return () => { active = false; };
+  }, [id, props.initialBlockId]);
   useEffect(() => { void request<PatientOption[]>('/patients').then((items) => setPatients(Array.isArray(items) ? items : [])).catch(() => setPatients([])); }, []);
   // Author default from the Composition itself, overridden by whatever this
   // browser last chose for this specific Composition - a display preference,
@@ -156,7 +170,7 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
   const setViewMode = (next: ViewMode) => { setViewModeState(next); if (id) localStorage.setItem(`compositionViewMode:${id}`, next); };
 
   // Compact/full toggle per Form Section block - "hin und her switchen"
-  // between the full embedded iframe and a dense one-line read summary, so
+  // between the full embedded editor and a dense one-line read summary, so
   // a page with several instances of the same Form Section (e.g. Haupt- +
   // mehrere Nebendiagnosen) doesn't force scrolling through every field of
   // every one just to see which is which. A per-browser display
@@ -165,8 +179,19 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
   const [compactBlocks, setCompactBlocksState] = useState<Set<string>>(() => new Set());
   useEffect(() => {
     if (!id) return;
-    try { setCompactBlocksState(new Set(JSON.parse(localStorage.getItem(`compositionCompactBlocks:${id}`) || '[]'))); } catch { setCompactBlocksState(new Set()); }
-  }, [id]);
+    try {
+      const compact = new Set<string>(JSON.parse(localStorage.getItem(`compositionCompactBlocks:${id}`) || '[]'));
+      if (props.initialBlockId) compact.delete(props.initialBlockId);
+      setCompactBlocksState(compact);
+    } catch { setCompactBlocksState(new Set()); }
+  }, [id, props.initialBlockId]);
+  const focusedPart = useRef(false);
+  const focusPart = (node: HTMLDivElement | null) => {
+    if (!node || focusedPart.current) return;
+    focusedPart.current = true;
+    node.focus({ preventScroll: true });
+    node.scrollIntoView?.({ block: 'center' });
+  };
   const toggleCompact = (blockId: string) => {
     setCompactBlocksState((current) => {
       const next = new Set(current);
@@ -175,12 +200,12 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
       return next;
     });
   };
-  // The compact summary needs two things the parent frame doesn't normally
+  // The compact summary needs two things the host doesn't normally
   // have: the child Form Section's own definition (for field labels/
-  // summaryFieldIds) and the child session's current values (the iframe
+  // summaryFieldIds) and the child session's current values (the editor
   // owns those, not this page) - both fetched lazily, only for blocks
   // actually switched to compact, and refreshed whenever the composition
-  // session changes (a save/load/submit in the iframe) so the summary never
+  // session changes (a save/load/submit in the editor) so the summary never
   // shows stale values.
   const [childForms, setChildForms] = useState<Record<string, FormRecord>>({});
   const [childValues, setChildValues] = useState<Record<string, RuntimeValues>>({});
@@ -198,8 +223,16 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
 
   const page = composition?.pages[pageIndex]; const contextReady = patientId.trim().length > 0 && ehrId.trim().length > 0;
   currentDataScope.current = { sessionScope, formId: record?.id || '', patientId: patientId.trim(), namespace: namespace.trim(), ehrId: ehrId.trim() };
-  const reset = () => { dataRequestEpoch.current += 1; dataRequestSeq.current = {}; setSession(null); setLaunches({}); setData({}); setNotice(''); setSaveOutcomes({}); setTransaction(null); setTransactionError(''); transactionClientId.current = crypto.randomUUID(); iframeRefs.current = {}; };
-  const refreshSession = async (sessionId = session?.id) => { if (!sessionId) return; const next = await request<CompositionSession>(`/composition-sessions/${encodeURIComponent(sessionId)}`); setSession(next); return next; };
+  const reset = () => { ensureSessionInFlight.current = null; dataRequestEpoch.current += 1; dataRequestSeq.current = {}; setSession(null); setLaunches({}); setData({}); setNotice(''); setDirtyBlocks(new Set()); setTransactionError(''); transactionClientId.current = crypto.randomUUID(); sections.current.clear(); };
+  const refreshSequence = useRef(0);
+  const refreshSession = async (sessionId = session?.id) => {
+    if (!sessionId) return;
+    const epoch = dataRequestEpoch.current;
+    const sequence = ++refreshSequence.current;
+    const next = await request<CompositionSession>(`/composition-sessions/${encodeURIComponent(sessionId)}`);
+    if (epoch === dataRequestEpoch.current && sequence === refreshSequence.current) setSession(next);
+    return next;
+  };
   // Dedupes concurrent ensureSession() calls for the same (record, patient,
   // mode, ...) identity against one shared in-flight request, keyed so a
   // later call for a genuinely different identity still starts its own.
@@ -214,6 +247,11 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
   // orphaned in the database. Confirmed live (2026-09-02): two
   // "Diagnose (Basis) – Einzelformular" composition sessions were created
   // 2ms apart from a single page load.
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const ensureSessionInFlight = useRef<{ key: string; promise: Promise<CompositionSession | undefined> } | null>(null);
   const ensureSession = async (): Promise<CompositionSession | undefined> => {
     if (!record || !contextReady) return undefined;
@@ -221,8 +259,30 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
     const forceNew = props.forceNew === true;
     const key = [record.id, patientId.trim(), namespace.trim(), ehrId.trim(), mode, forceNew].join('|');
     if (ensureSessionInFlight.current?.key === key) return ensureSessionInFlight.current.promise;
-    const promise = request<CompositionSession>('/composition-sessions', { method: 'POST', body: JSON.stringify({ compositionFormId: record.id, patientId: patientId.trim(), patientNamespace: namespace.trim() || undefined, ehrId: ehrId.trim() || undefined, mode, forceNew }) })
-      .then((next) => { setSession(next); return next; })
+    const opening = props.sessionId
+      ? request<CompositionSession>(`/composition-sessions/${encodeURIComponent(props.sessionId)}`)
+      : request<CompositionSession>('/composition-sessions', {
+          method: 'POST',
+          body: JSON.stringify({ compositionFormId: record.id, patientId: patientId.trim(),
+            patientNamespace: namespace.trim() || undefined, ehrId: ehrId.trim() || undefined, mode, forceNew }),
+        });
+    const promise = opening.then(next => {
+        if (!mounted.current || ensureSessionInFlight.current?.key !== key) return undefined;
+        if (props.sessionId && (next.compositionFormId !== record.id || next.patientId !== patientId.trim()
+          || next.mode !== mode || (next.ehrId && next.ehrId !== ehrId.trim())
+          || (next.patientNamespace || '') !== namespace.trim())) {
+          throw new Error('Der Entwurf gehört zu einem anderen Formular oder Patientenkontext.');
+        }
+        if (!props.sessionId && suppliedContext && !embedded && window.location.pathname.startsWith('/compositions/')) {
+          const url = new URL(window.location.href);
+          url.searchParams.set('sessionId', next.id);
+          url.searchParams.delete('forceNew');
+          if (next.patientNamespace) url.searchParams.set('patientNamespace', next.patientNamespace);
+          window.history.replaceState(window.history.state, '', url);
+        }
+        setSession(next);
+        return next;
+      })
       .finally(() => { if (ensureSessionInFlight.current?.key === key) ensureSessionInFlight.current = null; });
     ensureSessionInFlight.current = { key, promise };
     return promise;
@@ -270,9 +330,16 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
   // Tabs mode calls this with just the active page's blocks; stacked mode
   // calls it with every (non-hidden) page's blocks, since everything is
   // visible - and already-started blocks are skipped, so switching between
-  // modes never re-launches or loses an in-progress iframe.
+  // modes never re-launches or loses an in-progress editor.
+  const launching = useRef(new Set<string>());
   const startBlocks = async (blocks: CompositionBlock[]) => {
     if (!contextReady || !record) return;
+    const epoch = dataRequestEpoch.current;
+    const allBlocks = composition?.pages.flatMap(candidate => candidate.blocks) || [];
+    if (allBlocks.length && !allBlocks.some(block => block.type === 'form')) {
+      refreshData();
+      return;
+    }
     try {
       const parent = await ensureSession(); if (!parent) return;
       // Each block's launch+attach is independent of every other block's -
@@ -291,31 +358,21 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
           // (addManualInstance) attaches a new instance. On (re)load,
           // resume-mount every instance that already exists so a page
           // revisit doesn't lose previously added Diagnose/Befund entries.
-          (parent.childSessionGroups[block.id] || []).forEach((instanceSessionId) => {
+          (parent.childSessionGroups?.[block.id] || []).forEach((instanceSessionId) => {
             const key = `${block.id}:${instanceSessionId}`;
-            if (launches[key]?.url || launches[key]?.loading) return;
-            const resumeQuery = new URLSearchParams({ sessionId: instanceSessionId, launchId: `${parent.id}:${block.id}:${instanceSessionId}` });
-            if (block.hiddenFieldIds?.length) resumeQuery.set('hiddenFieldIds', block.hiddenFieldIds.join(','));
-            if (block.fieldLabelOverrides && Object.keys(block.fieldLabelOverrides).length > 0) resumeQuery.set('fieldLabelOverrides', JSON.stringify(block.fieldLabelOverrides));
-            setLaunches((current) => ({ ...current, [key]: { url: formEmbedUrl(`/embed/forms/${encodeURIComponent(block.formId)}?${resumeQuery.toString()}`) } }));
+            if (launches[key]?.sessionId || launches[key]?.loading) return;
+            setLaunches(current => ({ ...current, [key]: { sessionId: instanceSessionId } }));
           });
           return;
         }
-        if (launches[block.id]?.url || launches[block.id]?.loading) return;
+        const launchKey = `${parent.id}:${block.id}`;
+        if (launches[block.id]?.sessionId || launches[block.id]?.loading || launching.current.has(launchKey)) return;
         const childSessionId = parent.childSessions[block.id];
         if (childSessionId) {
-          // Resuming an already-attached block bypasses launchEmbeddedForm
-          // (no new session to create) - but the host-level per-instance
-          // overrides below still have to reach the iframe by hand here,
-          // exactly like the fresh-launch branch below does via
-          // formLaunchService, or a resumed block would silently render
-          // with its bare Form Section defaults on every page reload.
-          const resumeQuery = new URLSearchParams({ sessionId: childSessionId, launchId: `${parent.id}:${block.id}` });
-          if (block.hiddenFieldIds?.length) resumeQuery.set('hiddenFieldIds', block.hiddenFieldIds.join(','));
-          if (block.fieldLabelOverrides && Object.keys(block.fieldLabelOverrides).length > 0) resumeQuery.set('fieldLabelOverrides', JSON.stringify(block.fieldLabelOverrides));
-          setLaunches((current) => ({ ...current, [block.id]: { url: formEmbedUrl(`/embed/forms/${encodeURIComponent(block.formId)}?${resumeQuery.toString()}`) } }));
+          setLaunches(current => ({ ...current, [block.id]: { sessionId: childSessionId } }));
           return;
         }
+        launching.current.add(launchKey);
         setLaunches((current) => ({ ...current, [block.id]: { loading: true } }));
         try {
           const blockLoad = block.load || (mode === 'create' ? 'never' : 'provider');
@@ -326,6 +383,7 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
           // launched on their own for a patient (see formSessionService's
           // assertFormSectionLaunchAllowed).
           const launch = await launchEmbeddedForm({ formId: block.formId, patient: { id: patientId.trim(), ...(namespace.trim() ? { namespace: namespace.trim() } : {}) }, mode: blockMode, load: blockLoad, hiddenFieldIds: block.hiddenFieldIds, fieldLabelOverrides: block.fieldLabelOverrides, launchId: `${parent.id}:${block.id}`, compositionContext: { compositionSessionId: parent.id, blockId: block.id } });
+          if (epoch !== dataRequestEpoch.current) return;
           // Not applying this call's own returned session snapshot here:
           // when several blocks attach concurrently, whichever PUT resolves
           // last on the client doesn't necessarily reflect every other
@@ -335,14 +393,19 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
           // one. A single refreshSession() after all blocks have settled
           // (below) is the correct, race-free source of truth.
           await request<CompositionSession>(`/composition-sessions/${encodeURIComponent(parent.id)}/blocks/${encodeURIComponent(block.id)}`, { method: 'PUT', body: JSON.stringify({ childSessionId: launch.session.id }) });
-          setLaunches((current) => ({ ...current, [block.id]: { url: formEmbedUrl(launch.launchUrl) } }));
-        } catch (reason) { setLaunches((current) => ({ ...current, [block.id]: { error: reason instanceof Error ? reason.message : 'Formular konnte nicht gestartet werden.' } })); }
+          if (epoch !== dataRequestEpoch.current) return;
+          setLaunches((current) => ({ ...current, [block.id]: { sessionId: launch.session.id } }));
+        } catch (reason) {
+          if (epoch !== dataRequestEpoch.current) return;
+          const error = reason instanceof Error ? reason.message : 'Formular konnte nicht gestartet werden.';
+          setLaunches(current => ({ ...current, [block.id]: { error } }));
+        } finally { launching.current.delete(launchKey); }
       }));
+      if (epoch !== dataRequestEpoch.current) return;
       await refreshSession(parent.id);
       refreshData();
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Form-Vorgang konnte nicht gestartet werden.'); }
   };
-  const startPage = () => (page ? startBlocks(page.blocks) : Promise.resolve());
   const startVisible = () => startBlocks(viewMode === 'stacked' ? (composition?.pages || []).filter((candidate) => !hiddenPageIds.has(candidate.id)).flatMap((candidate) => candidate.blocks) : (page?.blocks || []));
   // "+ <Titel> hinzufügen" - creates one more independent instance of a
   // manualAdd block. Mirrors startBlocks' own fresh-launch branch (same
@@ -359,7 +422,7 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
       const blockMode = mode === 'create' && blockLoad === 'provider' ? 'prefill' : mode;
       const launch = await launchEmbeddedForm({ formId: block.formId, patient: { id: patientId.trim(), ...(namespace.trim() ? { namespace: namespace.trim() } : {}) }, mode: blockMode, load: blockLoad, hiddenFieldIds: block.hiddenFieldIds, fieldLabelOverrides: block.fieldLabelOverrides, launchId: `${parent.id}:${block.id}:${crypto.randomUUID()}`, compositionContext: { compositionSessionId: parent.id, blockId: block.id } });
       await request<CompositionSession>(`/composition-sessions/${encodeURIComponent(parent.id)}/blocks/${encodeURIComponent(block.id)}/instances`, { method: 'POST', body: JSON.stringify({ childSessionId: launch.session.id }) });
-      setLaunches((current) => ({ ...current, [`${block.id}:${launch.session.id}`]: { url: formEmbedUrl(launch.launchUrl) } }));
+      setLaunches((current) => ({ ...current, [`${block.id}:${launch.session.id}`]: { sessionId: launch.session.id } }));
       await refreshSession(parent.id);
     } catch (reason) {
       setNotice(reason instanceof Error ? reason.message : 'Ein weiterer Eintrag konnte nicht hinzugefügt werden.');
@@ -374,6 +437,11 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
     try {
       await request<CompositionSession>(`/composition-sessions/${encodeURIComponent(session.id)}/blocks/${encodeURIComponent(blockId)}/instances/${encodeURIComponent(childSessionId)}`, { method: 'DELETE' });
       setLaunches((current) => { const next = { ...current }; delete next[`${blockId}:${childSessionId}`]; return next; });
+      setDirtyBlocks(current => {
+        const next = new Set(current);
+        next.delete(`${blockId}:${childSessionId}`);
+        return next;
+      });
       await refreshSession();
     } catch (reason) {
       setNotice(reason instanceof Error ? reason.message : 'Eintrag konnte nicht entfernt werden.');
@@ -388,68 +456,118 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
     if (!script.compiled) return;
     setHiddenPageIds(new Set()); setHiddenBlockIds(new Set());
     const status = { currentPage: composition.pages[pageIndex]?.id || composition.pages[0].id, completedBlocks: session?.children.filter((child) => child.status === 'submitted').map((child) => child.blockId) || [], pendingBlocks: session?.children.filter((child) => child.status !== 'submitted').map((child) => child.blockId) || [], state: (session?.status === 'submitted' ? 'submitted' : session ? 'in_progress' : 'draft') as 'draft' | 'in_progress' | 'completed' | 'submitted' };
-    const client = new CompositionScriptClient({ compiled: script.compiled, pageIds: composition.pages.map((candidate) => candidate.id), blockIds: composition.pages.flatMap((candidate) => candidate.blocks.map((block) => block.id)), dataBlockIds: composition.pages.flatMap((candidate) => candidate.blocks.filter((block) => block.type === 'data').map((block) => block.id)), status, onPageVisibility: (blockId, visible) => setHiddenPageIds((current) => { const next = new Set(current); visible ? next.delete(blockId) : next.add(blockId); return next; }), onBlockVisibility: (blockId, visible) => setHiddenBlockIds((current) => { const next = new Set(current); visible ? next.delete(blockId) : next.add(blockId); return next; }), onRefreshData: (blockId) => refreshData(blockId, true), onDataLoading: (blockId, loading) => setData((current) => ({ ...current, [blockId]: { ...current[blockId], loading } })), onNavigate: (target) => setPageIndex(composition.pages.findIndex((candidate) => candidate.id === target)), onNext: () => setPageIndex((current) => Math.min(composition.pages.length - 1, current + 1)), onPrevious: () => setPageIndex((current) => Math.max(0, current - 1)), onError: setNotice,
-      // forms.field(blockId, fieldName).setValue(value) - a trusted,
-      // explicit escape hatch (e.g. "Vorbefund übernehmen" from a
-      // data.onPick handler). Posted straight into that block's own form
-      // iframe, same-origin, mirroring the existing EXTERNAL_FORM_SUBMIT
-      // ad-hoc message convention rather than the versioned iframe->host
-      // FormEmbedEvent protocol (this direction is host->iframe).
-      onSetFormField: (blockId, fieldName, value) => { iframeRefs.current[blockId]?.contentWindow?.postMessage({ type: 'COMPOSITION_SET_FIELD', fieldName, value }, window.location.origin); } });
+    const client = new CompositionScriptClient({ compiled: script.compiled, pageIds: composition.pages.map((candidate) => candidate.id), blockIds: composition.pages.flatMap((candidate) => candidate.blocks.map((block) => block.id)), dataBlockIds: composition.pages.flatMap((candidate) => candidate.blocks.filter((block) => block.type === 'data').map((block) => block.id)), status, onPageVisibility: (blockId, visible) => setHiddenPageIds((current) => { const next = new Set(current); visible ? next.delete(blockId) : next.add(blockId); return next; }), onBlockVisibility: (blockId, visible) => setHiddenBlockIds((current) => { const next = new Set(current); visible ? next.delete(blockId) : next.add(blockId); return next; }), onRefreshData: (blockId) => refreshData(blockId, true), onDataLoading: (blockId, loading) => setData((current) => ({ ...current, [blockId]: { ...current[blockId], loading } })), onNavigate: (target) => void switchView(() => setPageIndex(composition.pages.findIndex((candidate) => candidate.id === target))), onNext: () => void switchView(() => setPageIndex((current) => Math.min(composition.pages.length - 1, current + 1))), onPrevious: () => void switchView(() => setPageIndex((current) => Math.max(0, current - 1))), onError: setNotice,
+      onSetFormField: (blockId, fieldName, value) => sections.current.get(blockId)?.setField(fieldName, value),
+    });
     scriptClient.current = client; return () => { client.destroy(); if (scriptClient.current === client) scriptClient.current = null; };
   }, [record, composition, contextReady, patientId, namespace, ehrId, mode]); // script gets a fresh, scoped patient context
   useEffect(() => { if (!composition || !page) return; scriptClient.current?.updateStatus({ currentPage: page.id, completedBlocks: session?.children.filter((child) => child.status === 'submitted').map((child) => child.blockId) || [], pendingBlocks: session?.children.filter((child) => child.status !== 'submitted').map((child) => child.blockId) || [], state: (session?.status === 'submitted' ? 'submitted' : session ? 'in_progress' : 'draft') }); }, [composition, page, session]);
-  useEffect(() => {
-    const onMessage = (event: MessageEvent) => {
-      if (event.origin !== window.location.origin || !isFormEmbedEvent(event.data) || !session) return;
-      const blockId = event.data.launchId?.split(':')[1];
-      if (event.data.event === 'submitted') {
-        void refreshSession();
-        if (blockId) setSaveOutcomes((current) => ({ ...current, [blockId]: { status: 'ok' } }));
-        if (blockId) setDirtyBlocks((current) => { if (!current.has(blockId)) return current; const next = new Set(current); next.delete(blockId); return next; });
+  const updateDirty = (key: string, dirty: boolean) => {
+    if (dirty) setNotice('');
+    setDirtyBlocks(current => {
+      if (current.has(key) === dirty) return current;
+      const next = new Set(current);
+      if (dirty) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+  };
+
+  const sectionName = (child: Child) => {
+    const block = composition?.pages.flatMap(page => page.blocks).find(item => item.id === child.blockId);
+    const title = block?.title || childForms[child.formId]?.name || 'Formularteil';
+    return child.instanceIndex ? `${title} #${child.instanceIndex}` : title;
+  };
+  const instanceKey = (child: Child) => child.sessionId && (child.manualAdd || session?.childSessionGroups?.[child.blockId]?.includes(child.sessionId))
+    ? `${child.blockId}:${child.sessionId}` : child.blockId;
+
+  const runSections = async (command: 'flush' | 'refresh') => {
+    const results = await Promise.allSettled(Array.from(sections.current, async ([key, section]) => {
+      try {
+        await section[command]();
+      } catch (reason) {
+        const child = session?.children.find(item => instanceKey(item) === key);
+        const title = child ? sectionName(child) : 'Formularteil';
+        throw new Error(`${title}: ${reason instanceof Error ? reason.message : 'Speichern fehlgeschlagen.'}`);
       }
-      if (event.data.event === 'dirty' && blockId) {
-        setDirtyBlocks((current) => {
-          const has = current.has(blockId);
-          if (event.data.dirty === has) return current;
-          const next = new Set(current);
-          event.data.dirty ? next.add(blockId) : next.delete(blockId);
-          return next;
-        });
-      }
-      if (event.data.event === 'loaded') void refreshSession();
-      if (event.data.event === 'error' && event.data.message) {
-        setNotice(event.data.message);
-        // A failed child must not leave the progress panel stale - refresh
-        // even though it's not a success, so the per-child status reflects
-        // reality instead of whatever it was before the attempt.
-        void refreshSession();
-        if (blockId) setSaveOutcomes((current) => ({ ...current, [blockId]: { status: 'error', message: event.data.message } }));
-      }
-      if (event.data.event === 'resize' && event.data.height && blockId) setIframeHeights((current) => ({ ...current, [blockId]: event.data.height! }));
-    };
-    window.addEventListener('message', onMessage); return () => window.removeEventListener('message', onMessage);
-  }, [session]);
-  const validateAll = async () => { if (!session) { await startPage(); return; } setChecking(true); setNotice(''); try { const result = await request<{ session: CompositionSession; valid: boolean }> (`/composition-sessions/${encodeURIComponent(session.id)}/validate`, { method: 'POST' }); setSession(result.session); setNotice(result.valid ? 'Alle gestarteten Formulare sind valide. Nicht abgesendete Formulare können nun einzeln abgeschlossen werden.' : 'Es gibt noch fehlende oder ungültige Formulare. Die Details stehen in der Fortschrittsleiste.'); } catch (reason) { setError(reason instanceof Error ? reason.message : 'Gesamtprüfung fehlgeschlagen.'); } finally { setChecking(false); } };
-  // Epic 4: replaces the old fire-and-forget broadcast (postMessage telling
-  // every child iframe to independently submit itself - exactly the
-  // per-form-saves-independently pattern the grouped save is meant to
-  // replace) with one real openEHR CONTRIBUTION covering every child form
-  // together. prepare re-validates server-side (never trusts stale local
-  // status) and reports exactly which child form is the problem if not
-  // everything is ready yet; commit actually saves. Each child form is
-  // still independently usable on its own (its own autosave/submit inside
-  // the iframe is untouched) - this is only the composition-level action.
-  const commitTransaction = async (): Promise<boolean> => {
-    if (!session) return false;
-    setTransactionError(''); setCommitting(true);
+    }));
+    for (const result of results) {
+      if (result.status === 'rejected') throw result.reason;
+    }
+  };
+  const editingArea = useRef<HTMLDivElement>(null);
+  const processing = checking || committing;
+
+  // Persist every mounted instance before the server reads its session.
+  // Validation itself advances child revisions, including on invalid forms.
+  const withDrafts = async <T,>(action: () => Promise<T>, refresh: boolean) => {
+    const area = editingArea.current;
+    if (!area || area.inert) throw new Error('Vorgang läuft bereits.');
+    area.inert = true;
     try {
-      const prepared = await request<ClinicalTransaction>(`/composition-sessions/${encodeURIComponent(session.id)}/transaction`, { method: 'POST', body: JSON.stringify({ description: record?.name, clientRequestId: transactionClientId.current }) });
-      setTransaction(prepared);
-      const committed = await request<ClinicalTransaction>(`/composition-sessions/transaction/${encodeURIComponent(prepared.id)}/commit`, { method: 'POST' });
-      setTransaction(committed);
-      await refreshSession();
+      if (refresh && Object.values(launches).some(launch => launch.loading || launch.error)) {
+        throw new Error('Zuerst alle Formularteile laden.');
+      }
+      await runSections('flush');
+      try {
+        return await action();
+      } finally {
+        if (refresh) await runSections('refresh');
+      }
+    } finally {
+      area.inert = false;
+    }
+  };
+
+  const switchView = async (change: () => void) => {
+    if (editingArea.current?.inert) return;
+    if (!sections.current.size) { change(); return; }
+    setChecking(true);
+    setTransactionError('');
+    try {
+      await withDrafts(async () => change(), false);
+    } catch (reason) {
+      setTransactionError(reason instanceof Error ? reason.message : 'Entwurf konnte nicht gespeichert werden.');
+    } finally { setChecking(false); }
+  };
+
+  const validateAll = async () => {
+    if (!session || processing) return;
+    setChecking(true);
+    setNotice('');
+    setTransactionError('');
+    try {
+      await withDrafts(async () => {
+        const result = await request<{ session: CompositionSession; valid: boolean }>(
+          `/composition-sessions/${encodeURIComponent(session.id)}/validate`, { method: 'POST' });
+        setSession(result.session);
+        if (result.valid) setNotice('Alle Formulare sind gültig.');
+        else setTransactionError('Bitte fehlende oder ungültige Angaben prüfen.');
+      }, true);
+    } catch (reason) {
+      setTransactionError(reason instanceof Error ? reason.message : 'Gesamtprüfung fehlgeschlagen.');
+    } finally { setChecking(false); }
+  };
+
+  const commitTransaction = async (): Promise<boolean> => {
+    if (!session || processing) return false;
+    setNotice('');
+    setTransactionError('');
+    setCommitting(true);
+    try {
+      const committed = await withDrafts(async () => {
+        const prepared = await request<ClinicalTransaction>(
+          `/composition-sessions/${encodeURIComponent(session.id)}/transaction`, {
+            method: 'POST',
+            body: JSON.stringify({ description: record?.name, clientRequestId: transactionClientId.current }),
+          });
+        const result = await request<ClinicalTransaction>(
+          `/composition-sessions/transaction/${encodeURIComponent(prepared.id)}/commit`, { method: 'POST' });
+        await refreshSession();
+        return result;
+      }, true);
       if (committed.status === 'committed') {
+        refreshData(undefined, true);
         // This attempt genuinely succeeded - a future save is a new
         // attempt, not a retry of this one.
         transactionClientId.current = crypto.randomUUID();
@@ -463,7 +581,7 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
       // under the same id rather than reusing it untouched).
       const committedCount = committed.operations.filter((op) => op.status === 'committed').length;
       setTransactionError(committed.status === 'partial'
-        ? `Nur ${committedCount}/${committed.operations.length} Dokumente konnten gespeichert werden - Details unten. Erneut speichern versucht die restlichen.`
+        ? `Nur ${committedCount}/${committed.operations.length} Dokumente konnten gespeichert werden. Erneut speichern versucht die restlichen.`
         : (committed.errorMessage || 'Keines der Dokumente konnte gespeichert werden.'));
       return false;
     } catch (reason) {
@@ -474,15 +592,40 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
       setCommitting(false);
     }
   };
-  const transactionSummary = useMemo(() => {
-    if (!transaction) return null;
-    const committed = transaction.operations.filter((op) => op.status === 'committed').length;
-    const failed = transaction.operations.filter((op) => op.status === 'failed' || op.status === 'conflict').length;
-    return { total: transaction.operations.length, committed, failed, done: transaction.status === 'committed' };
-  }, [transaction]);
-  if (error && !record) return <div style={{ padding: '2rem', color: 'var(--danger)' }}>{error}</div>;
+  if (error && (!record || !composition)) return <div style={{ padding: '2rem', color: 'var(--danger)' }}>{error}</div>;
   if (!record || !composition || !page) return <div style={{ padding: '2rem', color: 'var(--text-muted)' }}>Form wird geladen…</div>;
   const complete = session?.progress.total === session?.progress.submitted && (session?.progress.total || 0) > 0;
+
+  const visibleChildren = session?.children.filter(child => !hiddenBlockIds.has(child.blockId)
+    && composition.pages.some(item => !hiddenPageIds.has(item.id) && item.blocks.some(block => block.id === child.blockId))) || [];
+  const needsAttention = (child: Child) => child.valid === false || child.status === 'failed' || Boolean(launches[instanceKey(child)]?.error);
+  const issueCount = visibleChildren.filter(needsAttention).length;
+  const sectionStatus = (child: Child) => {
+    if (needsAttention(child)) return 'Bitte prüfen';
+    if (dirtyBlocks.has(instanceKey(child))) return 'Ungespeichert';
+    return sectionLabels[child.status] || 'Offen';
+  };
+
+  const renderSection = (block: Extract<CompositionBlock, { type: 'form' }>, key: string) => {
+    const sessionId = launches[key]?.sessionId;
+    if (!session || !sessionId) return null;
+    const params = new URLSearchParams({ sessionId, patientId: session.patientId });
+    if (block.hiddenFieldIds?.length) params.set('hiddenFieldIds', block.hiddenFieldIds.join(','));
+    if (block.fieldLabelOverrides) params.set('fieldLabelOverrides', JSON.stringify(block.fieldLabelOverrides));
+    return (
+      <div className={block.displayMode === 'fixed' ? 'clinical-fixed-section' : undefined}
+        tabIndex={-1}
+        ref={props.initialBlockId === block.id && props.initialChildSessionId === sessionId ? focusPart : undefined}>
+        <LiveSession key={sessionId} parentId={block.formId} searchParams={params}
+          onDirty={dirty => updateDirty(key, dirty)}
+          ref={handle => {
+            if (handle) sections.current.set(key, handle);
+            else sections.current.delete(key);
+          }}
+        />
+      </div>
+    );
+  };
 
   const renderBlock = (block: CompositionBlock) => {
     const isCompact = block.type === 'form' && compactBlocks.has(block.id);
@@ -504,23 +647,22 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
             </div>
             {instances.map((child, index) => {
               const key = `${block.id}:${child.sessionId}`;
-              const removable = child.status !== 'submitted';
+              const removable = child.status !== 'submitted' && mode !== 'view';
               return (
                 <div key={child.sessionId} className="card" style={{ padding: 0, overflow: 'hidden', borderColor: 'var(--border)' }}>
                   <div style={{ padding: '.6rem .85rem', display: 'flex', alignItems: 'center', gap: '.5rem', borderBottom: '1px solid var(--border)' }}>
                     <strong style={{ fontSize: '.85rem' }}>{block.title || 'Eintrag'} #{child.instanceIndex ?? index + 1}</strong>
-                    {childBadge(child.status)}
                     <button type="button" title={removable ? 'Eintrag entfernen' : 'Bereits abgesendete Einträge können nicht entfernt werden'} disabled={!removable || removingInstance[child.sessionId!]} onClick={() => void removeManualInstance(block.id, child.sessionId!)} style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', border: '1px solid var(--border)', borderRadius: 6, background: 'transparent', color: removable ? 'var(--danger)' : 'var(--text-muted)', cursor: removable ? 'pointer' : 'not-allowed', padding: '.3rem', opacity: removable ? 1 : .5 }}>
                       <X size={14} />
                     </button>
                   </div>
                   {launches[key]?.loading && <div style={{ padding: '2rem', color: 'var(--text-muted)', textAlign: 'center' }}>Formular wird vorbereitet…</div>}
                   {launches[key]?.error && <div style={{ padding: '1rem', color: 'var(--danger)' }}>{launches[key].error}</div>}
-                  {launches[key]?.url && <iframe ref={(node) => { iframeRefs.current[key] = node; }} title={`${block.title || block.id} #${index + 1}`} src={launches[key].url} style={{ border: 0, width: '100%', height: iframeHeights[key] || 300, display: 'block', background: 'var(--bg-body)', transition: 'height .2s' }} scrolling="no" />}
+                  {renderSection(block, key)}
                 </div>
               );
             })}
-            <button type="button" className="btn btn-secondary" style={{ alignSelf: 'flex-start' }} disabled={addingInstance[block.id]} onClick={() => void addManualInstance(block)}>
+            <button type="button" className="btn btn-secondary" style={{ alignSelf: 'flex-start' }} disabled={mode === 'view' || addingInstance[block.id]} onClick={() => void addManualInstance(block)}>
               {addingInstance[block.id] ? <Loader2 size={15} className="lf-spin" /> : <Plus size={15} />} {block.title || 'Eintrag'} hinzufügen
             </button>
           </section>
@@ -534,9 +676,7 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
           <div style={{ padding: '.85rem 1rem', display: 'flex', alignItems: 'center', gap: '.5rem', borderBottom: '1px solid var(--border)' }}>
             <FileText size={17} color="var(--primary)" />
             <strong>{block.title || 'Formular'}</strong>
-            {childBadge(session?.children.find((child) => child.blockId === block.id)?.status)}
             <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '.6rem' }}>
-              <span style={{ color: 'var(--text-muted)', fontSize: '.78rem' }}>Modus: {mode === 'create' ? 'Neu' : mode === 'edit' ? 'Bearbeiten' : mode === 'prefill' ? 'Vorausfüllen' : 'Ansehen'}</span>
               <button type="button" onClick={() => toggleCompact(block.id)} title={isCompact ? 'Vollständig anzeigen' : 'Kompakt anzeigen'} style={{ display: 'flex', alignItems: 'center', border: '1px solid var(--border)', borderRadius: 6, background: 'transparent', color: 'var(--text-muted)', cursor: 'pointer', padding: '.3rem' }}>
                 {isCompact ? <Maximize2 size={14} /> : <Minimize2 size={14} />}
               </button>
@@ -549,12 +689,15 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
             </div>
           )}
           {/* Kept mounted (only visually hidden) rather than unmounted while
-              compact - the iframe's own unsaved edits would otherwise be
+              compact - the editor's own unsaved edits would otherwise be
               lost the instant someone toggles to compact mid-edit. */}
           <div style={{ display: isCompact ? 'none' : 'block' }}>
             {launches[block.id]?.loading && <div style={{ padding: '2rem', color: 'var(--text-muted)', textAlign: 'center' }}>Formular wird vorbereitet…</div>}
-            {launches[block.id]?.error && <div style={{ padding: '1rem', color: 'var(--danger)' }}>{launches[block.id].error}</div>}
-            {launches[block.id]?.url && <iframe ref={(node) => { iframeRefs.current[block.id] = node; }} title={block.title || block.id} src={launches[block.id].url} style={{ border: 0, width: '100%', height: block.displayMode === 'fixed' ? 720 : (iframeHeights[block.id] || 300), display: 'block', background: 'var(--bg-body)', transition: 'height .2s' }} scrolling={block.displayMode === 'fixed' ? 'auto' : 'no'} />}
+            {launches[block.id]?.error && <div role="alert" style={{ padding: '1rem', color: 'var(--danger)' }}>
+              {launches[block.id].error}
+              <button type="button" className="btn btn-secondary" onClick={() => void startBlocks([block])}>Erneut laden</button>
+            </div>}
+            {renderSection(block, block.id)}
           </div>
         </section>
       ) : block.type === 'data' ? (
@@ -567,64 +710,98 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
   };
   const renderPageGrid = (target: CompositionPage) => <ClinicalGrid columns={target.columns || 1}>{target.blocks.filter((block) => !hiddenBlockIds.has(block.id)).map(renderBlock)}</ClinicalGrid>;
 
-  return <div style={{ maxWidth: embedded ? '100%' : 1280, margin: '0 auto', padding: embedded ? 0 : '1.5rem' }}>
+  return <div className="clinical-composition" style={{ maxWidth: embedded ? '100%' : 1280, margin: '0 auto', padding: embedded ? 0 : '1.5rem' }}>
     {!embedded && <a href={returnUrl} onClick={(event) => { event.preventDefault(); guardedNavigate(() => navigate(returnUrl)); }} style={{ display: 'inline-flex', gap: '.4rem', alignItems: 'center', color: 'var(--text-muted)', textDecoration: 'none', marginBottom: '1rem', cursor: 'pointer' }}><ArrowLeft size={16} /> Zurück zur Patientenakte</a>}
-    <div className="card" style={{ marginBottom: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '1rem', flexWrap: 'wrap' }}>
-      <div><h1 style={{ margin: 0 }}>{record.name}</h1><p style={{ color: 'var(--text-muted)', marginBottom: 0 }}>Mehrere Formulare als ein fortsetzbarer klinischer Vorgang.</p></div>
+    <header className="clinical-heading">
+      <div className="clinical-title">
+        <h1>{record.name}</h1>
+        {suppliedContext && !embedded && <span>Patient {patientId}</span>}
+      </div>
+      {visibleChildren.length > 0 && (
+        <button type="button" className="section-toggle" aria-expanded={showSections}
+          onClick={() => setShowSections(open => !open)}>
+          <ListChecks size={17} />
+          {visibleChildren.length === 1 ? '1 Formularteil' : `${visibleChildren.length} Formularteile`}
+          {issueCount > 0 && <span className="section-issues">{issueCount} prüfen</span>}
+          <ChevronDown size={16} aria-hidden />
+        </button>
+      )}
+      {props.onClose && <button className="btn btn-secondary" disabled={processing} onClick={() => guardedNavigate(() => props.onClose?.())}>Schließen</button>}
+      {composition.pages.length > 1 && (
       <div role="group" aria-label="Ansicht" style={{ display: 'inline-flex', border: '1px solid var(--border)', borderRadius: 8, overflow: 'hidden', flexShrink: 0 }}>
-        <button type="button" onClick={() => setViewMode('tabs')} title="Eine Seite nach der anderen, per Tab" style={{ display: 'flex', alignItems: 'center', gap: '.4rem', padding: '.5rem .8rem', border: 0, cursor: 'pointer', background: viewMode === 'tabs' ? 'var(--primary-light)' : 'var(--bg-card)', color: viewMode === 'tabs' ? 'var(--primary)' : 'var(--text-muted)', fontWeight: 600, fontSize: '.82rem' }}><LayoutGrid size={15} /> Tabs</button>
-        <button type="button" onClick={() => setViewMode('stacked')} title="Alle Seiten untereinander" style={{ display: 'flex', alignItems: 'center', gap: '.4rem', padding: '.5rem .8rem', border: 0, borderLeft: '1px solid var(--border)', cursor: 'pointer', background: viewMode === 'stacked' ? 'var(--primary-light)' : 'var(--bg-card)', color: viewMode === 'stacked' ? 'var(--primary)' : 'var(--text-muted)', fontWeight: 600, fontSize: '.82rem' }}><Rows3 size={15} /> Gestapelt</button>
+        <button type="button" onClick={() => void switchView(() => setViewMode('tabs'))} title="Eine Seite nach der anderen, per Tab" style={{ display: 'flex', alignItems: 'center', gap: '.4rem', padding: '.5rem .8rem', border: 0, cursor: 'pointer', background: viewMode === 'tabs' ? 'var(--primary-light)' : 'var(--bg-card)', color: viewMode === 'tabs' ? 'var(--primary)' : 'var(--text-muted)', fontWeight: 600, fontSize: '.82rem' }}><LayoutGrid size={15} /> Tabs</button>
+        <button type="button" onClick={() => void switchView(() => setViewMode('stacked'))} title="Alle Seiten untereinander" style={{ display: 'flex', alignItems: 'center', gap: '.4rem', padding: '.5rem .8rem', border: 0, borderLeft: '1px solid var(--border)', cursor: 'pointer', background: viewMode === 'stacked' ? 'var(--primary-light)' : 'var(--bg-card)', color: viewMode === 'stacked' ? 'var(--primary)' : 'var(--text-muted)', fontWeight: 600, fontSize: '.82rem' }}><Rows3 size={15} /> Gestapelt</button>
       </div>
-    </div>
-    {suppliedContext ? (
-      <div className="card" style={{ display: 'flex', alignItems: 'center', gap: '.75rem', marginBottom: '1rem', color: 'var(--text-muted)', fontSize: '.85rem' }}>
-        <span>Patient: <strong style={{ color: 'var(--text-body, inherit)' }}>{[patients.find((item) => item.patientId === patientId)?.lastName, patients.find((item) => item.patientId === patientId)?.firstName].filter(Boolean).join(', ') || patientId}</strong></span>
-        <span>· Modus: {mode === 'create' ? 'Neu' : mode === 'edit' ? 'Bearbeiten' : mode === 'prefill' ? 'Vorausfüllen' : 'Ansehen'}</span>
-      </div>
-    ) : (
-      <div className="card" style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr auto', gap: '.75rem', alignItems: 'end', marginBottom: '1rem' }}><label className="form-label">Patient<select className="form-input" value={patients.find((item) => item.patientId === patientId)?.id || ''} onChange={(event) => { const selected = patients.find((item) => item.id === event.target.value); if (selected) { setPatientId(selected.patientId); setNamespace(selected.patientNamespace || selected.namespace || ''); setEhrId(selected.ehrId || ''); } else { setPatientId(''); setNamespace(''); setEhrId(''); } reset(); }}><option value="">Patient auswählen…</option>{patients.map((item) => <option key={item.id} value={item.id}>{[item.lastName, item.firstName].filter(Boolean).join(', ') || item.patientId} · {item.patientId}</option>)}</select><input className="form-input" style={{ marginTop: '.4rem' }} value={patientId} onChange={(event) => { setPatientId(event.target.value); reset(); }} placeholder="Patient-ID / EHR-ID" /></label><label className="form-label">Namespace<input className="form-input" value={namespace} onChange={(event) => { setNamespace(event.target.value); reset(); }} /></label><label className="form-label">EHR-ID (optional)<input className="form-input" value={ehrId} onChange={(event) => { setEhrId(event.target.value); reset(); }} /></label><label className="form-label">Modus<select className="form-input" value={mode} onChange={(event) => { setMode(event.target.value as Mode); reset(); }}><option value="create">Neu</option><option value="edit">Bearbeiten</option><option value="prefill">Vorausfüllen</option><option value="view">Ansehen</option></select></label><button className="btn" onClick={() => void startVisible()} disabled={!contextReady}><RefreshCw size={16} /> Öffnen</button></div>
+      )}
+      {showSections && visibleChildren.length > 0 && (
+        <ul className="section-overview" aria-label="Status der Formularteile">
+          {visibleChildren.map(child => {
+            const key = instanceKey(child);
+            const pageTitle = composition.pages.find(item => item.blocks.some(block => block.id === child.blockId))?.title;
+            return (
+              <li key={key}>
+                <span>
+                  {composition.pages.length > 1 && <small>{pageTitle}</small>}
+                  {sectionName(child)}
+                </span>
+                <span className={needsAttention(child) ? 'section-issues' : undefined}>
+                  {child.status === 'submitted' && <CheckCircle2 size={15} />}
+                  {sectionStatus(child)}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </header>
+    {!suppliedContext && (
+      <div className="card" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 150px), 1fr))', gap: '.75rem', alignItems: 'end', marginBottom: '1rem' }}><label className="form-label">Patient<select className="form-input" value={patients.find((item) => item.patientId === patientId)?.id || ''} onChange={(event) => { const selected = patients.find((item) => item.id === event.target.value); if (selected) { setPatientId(selected.patientId); setNamespace(selected.patientNamespace || selected.namespace || ''); setEhrId(selected.ehrId || ''); } else { setPatientId(''); setNamespace(''); setEhrId(''); } reset(); }}><option value="">Patient auswählen…</option>{patients.map((item) => <option key={item.id} value={item.id}>{[item.lastName, item.firstName].filter(Boolean).join(', ') || item.patientId} · {item.patientId}</option>)}</select><input className="form-input" style={{ marginTop: '.4rem' }} value={patientId} onChange={(event) => { setPatientId(event.target.value); reset(); }} placeholder="Patient-ID / EHR-ID" /></label><label className="form-label">Namespace<input className="form-input" value={namespace} onChange={(event) => { setNamespace(event.target.value); reset(); }} /></label><label className="form-label">EHR-ID (optional)<input className="form-input" value={ehrId} onChange={(event) => { setEhrId(event.target.value); reset(); }} /></label><label className="form-label">Modus<select className="form-input" value={mode} onChange={(event) => { setMode(event.target.value as Mode); reset(); }}><option value="create">Neu</option><option value="edit">Bearbeiten</option><option value="prefill">Vorausfüllen</option><option value="view">Ansehen</option></select></label><button className="btn" onClick={() => void startVisible()} disabled={!contextReady}><RefreshCw size={16} /> Öffnen</button></div>
     )}
-    {session && <section className="card" style={{ marginBottom: '1rem', borderColor: complete ? 'var(--success)' : 'var(--primary-light)' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap', alignItems: 'center' }}>
-        <div>
-          <strong>{record.name}</strong>
-          <div style={{ color: 'var(--text-muted)', fontSize: '.82rem', marginTop: '.2rem' }}>Entwurf wird automatisch über die Unterformular-Sessions fortgesetzt · {session.progress.started}/{session.progress.total} gestartet · {session.progress.ready}/{session.progress.total} geprüft · {session.progress.submitted}/{session.progress.total} abgesendet</div>
-          {committing && <div style={{ color: 'var(--text-muted)', fontSize: '.82rem', marginTop: '.3rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '.35rem' }}><Loader2 size={14} className="lf-spin" /> {session.progress.total} Dokumente werden gemeinsam gespeichert…</div>}
-          {!committing && transactionSummary && <div style={{ color: transactionSummary.failed ? 'var(--danger)' : '#15803d', fontSize: '.82rem', marginTop: '.3rem', fontWeight: 600 }}>{transactionSummary.done ? `${transactionSummary.total} Dokumente wurden gemeinsam gespeichert.` : `${transactionSummary.committed}/${transactionSummary.total} gespeichert${transactionSummary.failed ? `, ${transactionSummary.failed} fehlgeschlagen` : ''}`}</div>}
-          {!committing && transactionError && <div style={{ color: 'var(--danger)', fontSize: '.82rem', marginTop: '.3rem', fontWeight: 600, display: 'flex', alignItems: 'flex-start', gap: '.35rem' }}><AlertTriangle size={14} style={{ flexShrink: 0, marginTop: 2 }} /> {transactionError}</div>}
-        </div>
-        <div style={{ display: 'flex', gap: '.5rem' }}>
-          <button className="btn btn-secondary" onClick={() => void validateAll()} disabled={checking || committing}><CheckCircle2 size={16} /> {checking ? 'Prüft…' : 'Alle Formulare prüfen'}</button>
-          <button className="btn btn-primary" onClick={() => void commitTransaction()} disabled={committing || session.progress.total === 0}>{committing ? <Loader2 size={16} className="lf-spin" /> : <Save size={16} />} {committing ? 'Speichert…' : 'Alle Änderungen speichern'}</button>
-        </div>
-      </div>
-      <div style={{ height: 8, background: 'var(--border)', borderRadius: 99, overflow: 'hidden', margin: '.8rem 0' }}><div style={{ height: '100%', width: `${session.progress.total ? session.progress.submitted / session.progress.total * 100 : 0}%`, background: complete ? 'var(--success)' : 'var(--primary)', transition: 'width .2s' }} /></div>
-      {session.children.map((child, index) => <div key={child.sessionId || `${child.blockId}-${child.instanceIndex ?? index}`} style={{ display: 'flex', alignItems: 'center', gap: '.5rem', fontSize: '.8rem', padding: '.15rem 0' }}>{childBadge(child.status)}<span style={{ color: 'var(--text-muted)' }}>{child.formId}{child.instanceIndex ? ` #${child.instanceIndex}` : ''}</span>{saveOutcomes[child.blockId]?.status === 'error' && <span style={{ color: 'var(--danger)' }}>· {saveOutcomes[child.blockId].message}</span>}</div>)}
-      {complete && <div style={{ color: '#166534', fontWeight: 600, fontSize: '.85rem' }}>Der gesamte Vorgang ist abgeschlossen.</div>}
-      <style>{'.lf-spin{animation:lf-spin .8s linear infinite}@keyframes lf-spin{to{transform:rotate(360deg)}}'}</style>
-    </section>}
-    {notice && <div className="card" style={{ marginBottom: '1rem', color: 'var(--primary)' }}>{notice}</div>}
+    {error && <p role="alert">
+      {error} <button type="button" className="btn btn-secondary" onClick={() => {
+        setError('');
+        void startVisible();
+      }}>Erneut laden</button>
+    </p>}
+    <div ref={editingArea} className="clinical-content">
     {!contextReady ? (
       <div className="card" style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-muted)' }}>Wähle einen Patienten mit EHR-ID. Erst dann werden Formulare und klinische Daten als fortsetzbarer Vorgang geladen.</div>
     ) : viewMode === 'stacked' ? (
       <ClinicalStack sections={composition.pages.filter((candidate) => !hiddenPageIds.has(candidate.id)).map((candidate) => ({ id: candidate.id, title: candidate.title, description: candidate.description, content: renderPageGrid(candidate) }))} />
     ) : (
       <>
-        <ClinicalTabs tabs={composition.pages.filter((candidate) => !hiddenPageIds.has(candidate.id)).map((candidate) => ({ id: candidate.id, label: candidate.title }))} activeId={page.id} onSelect={(pageId) => setPageIndex(composition.pages.findIndex((candidate) => candidate.id === pageId))} />
+        {composition.pages.length > 1 && <ClinicalTabs tabs={composition.pages.filter((candidate) => !hiddenPageIds.has(candidate.id)).map((candidate) => ({ id: candidate.id, label: candidate.title }))} activeId={page.id} onSelect={(pageId) => void switchView(() => setPageIndex(composition.pages.findIndex(candidate => candidate.id === pageId)))} />}
         {page.description && <p style={{ color: 'var(--text-muted)', margin: '0 0 1rem' }}>{page.description}</p>}
         {renderPageGrid(page)}
       </>
+    )}
+    </div>
+    {transactionError && <p role="alert" style={{ color: 'var(--danger)' }}>{transactionError}</p>}
+    {notice && <p role="status">{notice}</p>}
+    {session && session.progress.total > 0 && mode !== 'view' && !complete && (
+      <footer className="clinical-actions">
+        <span role="status">{anyDirty ? 'Ungespeicherte Änderungen' : ''}</span>
+        <button className="btn btn-secondary" onClick={() => void validateAll()} disabled={processing}>
+          <CheckCircle2 size={16} /> {checking ? 'Prüft…' : 'Alle prüfen'}
+        </button>
+        <button className="btn btn-primary" onClick={() => void commitTransaction()} disabled={processing}>
+          {committing ? <Loader2 size={16} /> : <Save size={16} />} {committing ? 'Speichert…' : 'Alle finalisieren'}
+        </button>
+      </footer>
     )}
     {pendingNav && (
       <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
         <div style={{ background: 'var(--bg-card)', borderRadius: 10, padding: '1.5rem', maxWidth: 420, boxShadow: '0 10px 25px -5px rgba(0,0,0,0.2)' }}>
           <h3 style={{ marginTop: 0 }}>Ungespeicherte Änderungen</h3>
-          <p style={{ color: 'var(--text-muted)' }}>Ein oder mehrere Formulare in diesem Vorgang haben nicht gespeicherte Änderungen. Der letzte automatisch gespeicherte Entwurf bleibt in jedem Fall erhalten. Wie möchten Sie fortfahren?</p>
+          <p>Wie möchten Sie mit den offenen Änderungen umgehen?</p>
           {transactionError && <p style={{ color: 'var(--danger)', display: 'flex', alignItems: 'flex-start', gap: '.35rem', fontSize: '.85rem' }}><AlertTriangle size={14} style={{ flexShrink: 0, marginTop: 2 }} /> {transactionError}</p>}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '.5rem', marginTop: '1rem' }}>
             <button className="btn btn-secondary" onClick={() => setPendingNav(null)}>Weiter bearbeiten</button>
-            <button className="btn btn-primary" disabled={committing} onClick={() => { const go = pendingNav; void commitTransaction().then((ok) => { if (ok) { setPendingNav(null); go?.(); } }); }}>{committing ? 'Speichert…' : 'Alle finalisieren und verlassen'}</button>
-            <button className="btn" style={{ borderColor: 'var(--danger)', color: 'var(--danger)' }} onClick={() => { const go = pendingNav; setPendingNav(null); go?.(); }}>Ohne Finalisieren verlassen</button>
+            <button className="btn btn-primary" disabled={processing} onClick={() => void switchView(() => {
+              setPendingNav(null);
+              pendingNav();
+            })}>Entwürfe speichern und verlassen</button>
+            <button className="btn" style={{ borderColor: 'var(--danger)', color: 'var(--danger)' }} onClick={() => { const go = pendingNav; setPendingNav(null); go?.(); }}>Änderungen verwerfen und verlassen</button>
           </div>
         </div>
       </div>

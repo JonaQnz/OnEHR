@@ -105,7 +105,7 @@ export async function pushDraftToProvider(args: {
       // here (as every other push failure does) would hide a real risk of
       // overwriting it. Surface it distinctly instead of swallowing it.
       if (isVersionConflict(error)) return mapProviderError(error);
-      console.warn(`[formSessionCdrWriter] Draft autosave to provider '${args.providerId}' failed for session ${args.sessionId}; local draft was still saved:`, error instanceof Error ? error.message : error);
+      console.warn('[formSessionCdrWriter] Provider autosave failed, local draft saved');
     }
   } else if (args.provider.capabilities.includes('draft') && args.provider.draft) {
     const seedReference = args.draftReference || (persistedMode(args.mode) === 'edit' ? args.providerReference : undefined) || undefined;
@@ -132,7 +132,7 @@ export async function pushDraftToProvider(args: {
       // here (as every other push failure does) would hide a real risk of
       // overwriting it. Surface it distinctly instead of swallowing it.
       if (isVersionConflict(error)) return mapProviderError(error);
-      console.warn(`[formSessionCdrWriter] Draft autosave to provider '${args.providerId}' failed for session ${args.sessionId}; local draft was still saved:`, error instanceof Error ? error.message : error);
+      console.warn('[formSessionCdrWriter] Provider autosave failed, local draft saved');
     }
   }
   return { updated, providerResult };

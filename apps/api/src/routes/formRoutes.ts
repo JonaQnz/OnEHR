@@ -30,7 +30,7 @@ import {
 import { deriveAuthMode, requirePermission } from '../middleware/auth';
 import { buildSessionRuntimeContext, executeStoredAqlFunctionRecord } from '../services/aqlFunctionService';
 import { executeDataWidget } from '../services/dataWidgetService';
-import { resolvePatientReference } from '../services/patientService';
+import { resolveWidgetPatient } from '../services/patientService';
 import { diffRowsSince } from '../services/compositionDataDiff';
 import {
   FormScriptAiError,
@@ -146,25 +146,13 @@ router.post('/:id/composition-data', asyncHandler(async (req, res) => {
   if (!composition) throw new HttpError(422, 'Form is not a Composition');
   const block = composition.pages.flatMap((page) => page.blocks).find((candidate) => candidate.id === blockId && candidate.type === 'data');
   if (!block || block.type !== 'data') throw new HttpError(404, 'Composition data block not found');
-  // Resolve ehrId server-side from the patient record instead of trusting the
-  // client-supplied value directly - otherwise any form.execute user could
-  // read another patient's clinical data by editing the ehrId in the URL.
-  // Same fallback rule as compositionSessionService.startCompositionSession:
-  // only trust the client's ehrId when no local patient record exists yet.
-  const requestedNamespace = typeof req.body?.patient?.namespace === 'string' && req.body.patient.namespace.trim() ? req.body.patient.namespace.trim() : undefined;
-  const patient = await resolvePatientReference(patientId, requestedNamespace);
-  const ehrId = patient?.ehrId || (typeof req.body?.ehrId === 'string' && req.body.ehrId.trim() ? req.body.ehrId.trim() : undefined);
+  const patient = await resolveWidgetPatient(patientId, req.body?.patient?.namespace);
   // Narrows a freshly-fetched full row set down to only what's newer than
   // `since`, when the block has a timeColumn to compare by - shared by
   // both the widgetId and aqlFunctionId paths below.
   const diffed = (rows: Record<string, unknown>[]) => diffRowsSince(rows, block.timeColumn, since);
   if (block.widgetId) {
-    if (!ehrId) throw new HttpError(422, 'A patient EHR ID is required to load a Composition widget');
-    const result = await executeDataWidget(block.widgetId, {
-      patientId,
-      ...(typeof req.body?.patient?.namespace === 'string' && req.body.patient.namespace.trim() ? { patientNamespace: req.body.patient.namespace.trim() } : {}),
-      ehrId,
-    });
+    const result = await executeDataWidget(block.widgetId, patient);
     res.json({ blockId, widget: result.widget, ...diffed(result.rows) });
     return;
   }
@@ -174,9 +162,7 @@ router.post('/:id/composition-data', asyncHandler(async (req, res) => {
   const parameters: Record<string, unknown> = Object.fromEntries(Object.entries(specs)
     .filter(([, value]) => value && typeof value === 'object' && 'default' in value)
     .map(([key, value]) => [key, (value as { default: unknown }).default]));
-  parameters.patientId = patientId;
-  if (typeof req.body?.patient?.namespace === 'string' && req.body.patient.namespace.trim()) parameters.patientNamespace = req.body.patient.namespace.trim();
-  if (ehrId) parameters.ehrId = ehrId;
+  Object.assign(parameters, patient);
   if (typeof req.body?.encounterId === 'string' && req.body.encounterId.trim()) parameters.encounterId = req.body.encounterId.trim();
   const rows = await executeStoredAqlFunctionRecord(aqlFunction, parameters);
   const { rows: newRows, cachedThrough } = diffed(Array.isArray(rows) ? rows : []);
@@ -329,8 +315,6 @@ router.post('/:id/script/generate', asyncHandler(async (req, res) => {
       controller.signal,
     );
     console.info('[FORM SCRIPT AI]', {
-      formId,
-      userId,
       durationMs: Date.now() - startedAt,
       valid: candidate.valid,
       status: 'success',
@@ -338,11 +322,8 @@ router.post('/:id/script/generate', asyncHandler(async (req, res) => {
     res.json(candidate);
   } catch (error) {
     console.warn('[FORM SCRIPT AI]', {
-      formId,
-      userId,
       durationMs: Date.now() - startedAt,
       status: controller.signal.aborted ? 'aborted' : 'error',
-      code: error instanceof FormScriptAiError ? error.code : 'FORM_SCRIPT_AI_FAILED',
     });
     if (error instanceof FormScriptAiError) {
       throw new HttpError(error.status, error.message, {

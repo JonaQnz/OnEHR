@@ -62,10 +62,9 @@ export async function seedTestTemplates(options: SeedTestTemplatesOptions = {}):
           body = fs.readFileSync(path.join(dir, file), 'utf8');
           const match = body.match(TEMPLATE_ID_PATTERN);
           if (match && match[1].trim()) templateId = match[1].trim();
-        } catch (error) {
-          const message = error instanceof Error ? error.message : String(error);
+        } catch {
           result.failed.push(templateId);
-          log(`[TEST TEMPLATE SEED] ${templateId} failed: read error ${message}`);
+          log(`[TEST TEMPLATE SEED] ${templateId} failed: read error`);
           continue;
         }
 
@@ -82,15 +81,14 @@ export async function seedTestTemplates(options: SeedTestTemplatesOptions = {}):
           } else if (status === 409) {
             result.existing.push(templateId);
           } else {
-            const text = await response.text().catch(() => '');
+            await response.body?.cancel().catch(() => undefined);
             result.failed.push(templateId);
-            log(`[TEST TEMPLATE SEED] ${templateId} failed: ${status} ${text.slice(0, 300)}`);
+            log(`[TEST TEMPLATE SEED] ${templateId} failed: ${status}`);
           }
-        } catch (error) {
+        } catch {
           networkErrors += 1;
           result.failed.push(templateId);
-          const message = error instanceof Error ? error.message : String(error);
-          log(`[TEST TEMPLATE SEED] ${templateId} failed: network error ${message}`);
+          log(`[TEST TEMPLATE SEED] ${templateId} failed: network error`);
         }
       }
 
@@ -102,9 +100,8 @@ export async function seedTestTemplates(options: SeedTestTemplatesOptions = {}):
 
     log(`[TEST TEMPLATE SEED] uploaded=${lastResult.uploaded.length} existing=${lastResult.existing.length} failed=${lastResult.failed.length}`);
     return lastResult;
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    log(`[TEST TEMPLATE SEED] aborted: ${message}`);
+  } catch {
+    log(`[TEST TEMPLATE SEED] aborted`);
     return skippedResult;
   }
 }

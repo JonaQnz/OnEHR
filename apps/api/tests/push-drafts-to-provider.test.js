@@ -115,3 +115,19 @@ test('an explicit per-form pushDraftsToProvider: true overrides a global default
     assert.equal(store.getCommitCalls(), 1);
   } finally { store.restore(); }
 });
+
+test('stale and concurrent draft saves cannot overwrite a newer revision or reach the provider', async () => {
+  const store = installStore();
+  try {
+    const save = revision => formSessions.autosaveFormSessionDraft('session-1', 'ehrbase', actor, { note: 'late' }, revision);
+    const conflict = { status: 409, details: { code: 'SESSION_REVISION_CONFLICT' } };
+    await assert.rejects(save(1), conflict);
+    prisma.formSession.update = async ({ where }) => {
+      assert.deepEqual(where, { id: 'session-1', revision: 0 });
+      throw Object.assign(new Error('lost race'), { code: 'P2025' });
+    };
+    await assert.rejects(save(0), conflict);
+    assert.equal(store.getCommitCalls(), 0);
+    assert.deepEqual(store.getSession().values, {});
+  } finally { store.restore(); }
+});

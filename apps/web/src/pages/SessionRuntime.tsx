@@ -147,14 +147,10 @@ export default function SessionRuntime() {
     const beforeSave = await runtimeRef.current?.runLifecycle('beforeSave');
     if (beforeSave?.cancelled) throw new Error(beforeSave.message || 'Das Speichern wurde vom Form Script abgebrochen.');
     const valuesToSave = runtimeRef.current?.getValues() || values;
-    let updated: SessionRecord;
-    try {
-      updated = await request<SessionRecord>(`/form-sessions/${session.id}`, { method: 'PATCH', body: JSON.stringify({ values: valuesToSave, expectedRevision: session.revision }) });
-    } catch (reason: any) {
-      if (reason?.status !== 409) throw reason;
-      const latest = await request<SessionRecord>(`/form-sessions/${session.id}`);
-      updated = await request<SessionRecord>(`/form-sessions/${session.id}`, { method: 'PATCH', body: JSON.stringify({ values: valuesToSave, expectedRevision: latest.revision }) });
-    }
+    const updated = await request<SessionRecord>(`/form-sessions/${session.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ values: valuesToSave, expectedRevision: session.revision }),
+    });
     setSession(updated);
     setDraftValues(updated.values || {});
     runtimeRef.current?.applyValues(updated.values || {}, 'script', true);
@@ -223,10 +219,10 @@ export default function SessionRuntime() {
       const saved = await saveDraft(values, false);
       if (!saved) return;
       const validation = await request<{ valid: boolean; issues: SessionRecord['validation']; session: SessionRecord }>(`/form-sessions/${saved.id}/validate`, { method: 'POST' });
+      setSession(validation.session);
       if (!validation.valid) {
-        setSession(validation.session);
         setError(`${validation.issues.length} Validierungsfehler müssen korrigiert werden.`);
-        return;
+        return false as const;
       }
       const submitted = await request<{ session: SessionRecord; provider: ProviderResult }>(`/form-sessions/${saved.id}/provider/submit`, { method: 'POST', body: JSON.stringify({ providerId: submissionProviderId, validatedRevision: validation.session.revision }) });
       setSession(submitted.session);
@@ -268,7 +264,7 @@ export default function SessionRuntime() {
         </div>
         <button className="btn btn-secondary" type="button" disabled={busy || submitted} onClick={() => void saveOnly()}><Save size={16} /> Entwurf speichern</button>
       </div>
-      <FormRuntime ref={runtimeRef} definition={form.canonical_json} initialValues={session.values} patientId={session.patientId} ehrId={session.ehrId} sessionId={session.id} runtimeContext={session.runtimeContext} readOnly={submitted} busy={busy} submitLabel={submitted ? 'Abgesendet' : 'Speichern und absenden'} onValuesChange={setDraftValues} onSubmit={validateAndSubmit} mode="edit" />
+      <FormRuntime ref={runtimeRef} definition={form.canonical_json} initialValues={session.values} patientId={session.patientId} ehrId={session.ehrId} sessionId={session.id} runtimeContext={session.runtimeContext} readOnly={submitted || busy} busy={busy} submitLabel={submitted ? 'Abgesendet' : 'Speichern und absenden'} onValuesChange={setDraftValues} onSubmit={validateAndSubmit} mode="edit" />
       <PluginHost slot="runtime" title="Runtime-Erweiterungen" disabled={busy || submitted} context={{ formId: id, patientId: session.patientId, sessionId: session.id, form: form.canonical_json as unknown as Record<string, unknown>, data: draftValues as unknown as Record<string, unknown>, metadata: { status: session.status } }} onResult={(result) => { if (result.data) setDraftValues(result.data as RuntimeValues); if (result.message) setNotice(result.message); if (result.messages?.length) { setSession((current) => current ? { ...current, messages: [...(current.messages || []), ...result.messages!] } : current); const firstError = result.messages.find((item) => item.severity === 'error'); if (firstError) setError(firstError.message); } }} />
       {submitted && <div className="card" style={{ maxWidth: '960px', margin: '1rem auto 0', borderColor: '#86efac', color: '#15803d' }}>Diese Session wurde abgesendet und ist schreibgeschützt.</div>}
     </>}

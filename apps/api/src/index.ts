@@ -1,3 +1,4 @@
+import { safeMethod, safeStatus } from './middleware/diagnostics';
 import dotenv from 'dotenv';
 import axios from 'axios';
 import path from 'path';
@@ -25,10 +26,10 @@ import { createApp } from './app';
 //   see docker-compose.yml) brings the process back in seconds instead of
 //   limping on in an unknown state.
 process.on('unhandledRejection', (reason) => {
-  console.error('[FATAL][unhandledRejection] Unhandled promise rejection (likely a bug in a plugin or backend service); continuing.', reason);
+  console.error('[FATAL][unhandledRejection] Unhandled promise rejection (likely a bug in a plugin or backend service); continuing.');
 });
 process.on('uncaughtException', (error) => {
-  console.error('[FATAL][uncaughtException] Uncaught exception; exiting for the container supervisor to restart the process.', error);
+  console.error('[FATAL][uncaughtException] Uncaught exception; exiting for the container supervisor to restart the process.');
   process.exitCode = 1;
   process.exit(1);
 });
@@ -40,21 +41,21 @@ initConfig();
 
 // Axios Logging Interceptors for Deep Debugging
 axios.interceptors.request.use((config) => {
-  console.debug(`[HTTP REQUEST] ${config.method?.toUpperCase() || 'GET'}`);
+  console.debug(`[HTTP REQUEST] ${safeMethod(config.method)}`);
   return config;
 }, (error) => {
-  console.error(`[AXIOS REQUEST ERROR]`, error.message);
+  console.error(`[AXIOS REQUEST ERROR]`);
   return Promise.reject(error);
 });
 
 axios.interceptors.response.use((response) => {
-  console.debug(`[HTTP RESPONSE] ${response.status} ${response.config.method?.toUpperCase() || 'GET'}`);
+  console.debug(`[HTTP RESPONSE] ${safeStatus(response.status)} ${safeMethod(response.config.method)}`);
   return response;
 }, (error) => {
   if (error.response) {
-    console.error(`[HTTP ERROR RESPONSE] ${error.response.status} ${error.config?.method?.toUpperCase() || 'GET'}`);
+    console.error(`[HTTP ERROR RESPONSE] ${safeStatus(error.response.status)} ${safeMethod(error.config?.method)}`);
   } else {
-    console.error(`[HTTP NETWORK ERROR] ${error.config?.method?.toUpperCase() || 'GET'} - ${error.message}`);
+    console.error(`[HTTP NETWORK ERROR] ${safeMethod(error.config?.method)}`);
   }
   return Promise.reject(error);
 });
@@ -67,12 +68,12 @@ async function start() {
   await loadConfiguredPlugins();
   await ensureDefaultFunctionLibrary();
   app.listen(port, () => {
-    console.log(`API Server running at http://localhost:${port}`);
+    console.log('[API] listening');
   });
   void seedTestTemplates().catch(() => undefined);
 }
 
 void start().catch((error) => {
-  console.error('[PLUGIN STARTUP ERROR]', error);
+  console.error('[API STARTUP ERROR]');
   process.exitCode = 1;
 });

@@ -3,10 +3,10 @@ import { FormBuilderPlugin, PluginLogger, PluginManifest, PluginRegistry } from 
 import { getConfig, getPluginSettings } from '../services/configService';
 
 const logger: PluginLogger = {
-  debug: (message, details) => console.debug(`[PLUGIN] ${message}`, details || ''),
-  info: (message, details) => console.info(`[PLUGIN] ${message}`, details || ''),
-  warn: (message, details) => console.warn(`[PLUGIN] ${message}`, details || ''),
-  error: (message, details) => console.error(`[PLUGIN] ${message}`, details || ''),
+  debug: () => console.debug('[PLUGIN] Event'),
+  info: () => console.info('[PLUGIN] Event'),
+  warn: () => console.warn('[PLUGIN] Event'),
+  error: () => console.error('[PLUGIN] Event'),
 };
 
 export interface PluginPackageStatus {
@@ -134,7 +134,7 @@ export async function loadConfiguredPlugins(configured?: string): Promise<void> 
     try {
       await loadPluginPackage(packageName);
     } catch (error) {
-      logger.error('Configured plugin could not be loaded', { packageName, error: error instanceof Error ? error.message : String(error) });
+      console.error('[PLUGIN] Configuration load failed');
     }
   }
 }

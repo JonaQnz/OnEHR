@@ -187,7 +187,7 @@ export async function syncPatientsFromEhrbase(force = false): Promise<number> {
       synced += 1;
     });
     if (failures.length > 0) {
-      console.error('[PATIENT SYNC]', `${failures.length}/${allEhrIds.length} EHRs failed to sync`, failures.map(({ item, error }) => ({ ehrId: item, error: error instanceof Error ? error.message : String(error) })));
+      console.error('[PATIENT SYNC]', { failed: failures.length, total: allEhrIds.length });
     }
     // Always advances, even on partial failure - the whole point of the
     // fix above. A total outage (discoverAllEhrIds itself failing, e.g.
@@ -276,10 +276,33 @@ export async function createPatient(input: CreatePatientInput) {
 export async function listPatients(sync = true) {
   if (sync) {
     try { await syncPatientsFromEhrbase(); }
-    catch (error) { console.warn('[PATIENT SYNC] Keeping local patient list after synchronization failure:', error instanceof Error ? error.message : error); }
+    catch (error) { console.warn('[PATIENT SYNC] Keeping local patient list after synchronization failure'); }
   }
   return prisma.patient.findMany({ orderBy: { createdAt: 'desc' } });
 }
 export async function getPatient(id: string) { return prisma.patient.findUnique({ where: { id } }); }
 export async function getPatientByIdentifier(identifier: string) { return resolvePatientReference(identifier); }
 export async function resolvePatientReference(identifier: string, namespace?: string) { const exact = await prisma.patient.findFirst({ where: { OR: [{ id: identifier }, { ehrId: identifier }] } }); if (exact) return exact; if (namespace) return prisma.patient.findUnique({ where: { patientNamespace_patientId: { patientNamespace: namespace, patientId: identifier } } }); return prisma.patient.findFirst({ where: { patientId: identifier }, orderBy: { createdAt: 'desc' } }); }
+
+// Dashboard reads require one unambiguous registry match. Launch metadata and
+// query defaults cannot supply an EHR for an unresolved patient.
+export async function resolveWidgetPatient(identifier: unknown, namespace: unknown) {
+  const id = typeof identifier === 'string' ? identifier.trim() : '';
+  if (!id) throw new HttpError(400, 'Widget execution requires a patient context');
+  if (namespace != null && typeof namespace !== 'string') throw new HttpError(400, 'Invalid patient namespace');
+  const scope = namespace?.trim();
+  const matches = await prisma.patient.findMany({
+    where: {
+      ...(scope ? { patientNamespace: scope } : {}),
+      OR: [{ id }, { ehrId: id }, { patientId: id }],
+    },
+    select: { patientId: true, patientNamespace: true, ehrId: true },
+    take: 2,
+  });
+  if (!matches.length) throw new HttpError(404, 'Patient not found');
+  if (matches.length > 1) throw new HttpError(409, 'Ambiguous patient context');
+  const patient = matches[0];
+  const ehrId = patient.ehrId?.trim();
+  if (!ehrId) throw new HttpError(422, 'Patient has no linked EHR');
+  return { patientId: patient.patientId, patientNamespace: patient.patientNamespace, ehrId };
+}

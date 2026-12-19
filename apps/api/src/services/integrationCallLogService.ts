@@ -57,7 +57,7 @@ export async function logIntegrationCall(input: LogIntegrationCallInput): Promis
       },
     });
   } catch (error) {
-    console.error('[IntegrationCallLog] Failed to persist call log (the call itself was unaffected):', error instanceof Error ? error.message : error);
+    console.error('[IntegrationCallLog] Failed to persist call log (the call itself was unaffected)');
   }
 }
 

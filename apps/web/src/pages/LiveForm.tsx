@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { forwardRef, useId, useImperativeHandle, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useSearchParams, useNavigate } from 'react-router-dom';
 import { API_BASE_URL } from '../integration/apiBaseUrl';
 import {
@@ -18,6 +18,8 @@ import PluginHost from '../components/PluginHost';
 import CompositionHistoryPanel from '../components/CompositionHistoryPanel';
 import HistoricalVersionView from '../components/HistoricalVersionView';
 import CompositionDiffView from '../components/CompositionDiffView';
+import { useDebugMode } from '../hooks/useDebugMode';
+import './clinicalRuntime.css';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 
 const API = API_BASE_URL;
@@ -33,6 +35,7 @@ interface SessionRecord {
   values: RuntimeValues;
   runtimeContext: FormSessionRuntimeContext;
   revision: number;
+  validation?: ValidationIssue[];
   providerReference?: string;
   draftReference?: string;
   baseVersionUid?: string;
@@ -120,12 +123,13 @@ function parseFieldLabelOverrides(raw: string | null): Record<string, string> {
 function clinicalStatusLabel(session: SessionRecord | null, saveState: SaveState): { text: string; tone: Tone } {
   if (!session) return { text: '', tone: 'neutral' };
   if (session.lifecycleState === 'deleted') return { text: 'Dokument zurückgezogen', tone: 'warning' };
+  if (session.mode === 'view') return { text: 'Nur lesen', tone: 'neutral' };
   if (saveState === 'saving') return { text: 'Speichert…', tone: 'neutral' };
   if (saveState === 'conflict') return { text: 'Konflikt: Eine neuere Version liegt bereits vor', tone: 'error' };
   if (saveState === 'error') return { text: 'Speichern fehlgeschlagen', tone: 'error' };
   if (session.lifecycleState === 'complete' && session.status === 'submitted' && saveState !== 'dirty') return { text: 'Finalisiert', tone: 'positive' };
   if (saveState === 'dirty') return { text: 'Ungespeicherte Änderungen', tone: 'warning' };
-  if (session.lifecycleState === 'incomplete') return { text: 'Entwurf gespeichert', tone: 'neutral' };
+  if (saveState === 'saved' || session.lifecycleState === 'incomplete') return { text: 'Entwurf gespeichert', tone: 'neutral' };
   return { text: 'Entwurf', tone: 'neutral' };
 }
 
@@ -147,10 +151,8 @@ function ToneIcon({ tone, saveState, size = 15 }: { tone: Tone; saveState: SaveS
 function StatusPill({ tone, text, saveState }: { tone: Tone; text: string; saveState: SaveState }) {
   const colors = TONE_COLORS[tone];
   return (
-    <span style={{
-      display: 'inline-flex', alignItems: 'center', gap: '0.4rem',
-      padding: '0.3rem 0.75rem', borderRadius: 999,
-      background: colors.bg, color: colors.fg, border: `1px solid ${colors.border}`,
+    <span role="status" style={{
+      display: 'inline-flex', alignItems: 'center', gap: '0.4rem', color: colors.fg,
       fontSize: '0.82rem', fontWeight: 600, whiteSpace: 'nowrap',
     }}>
       <ToneIcon tone={tone} saveState={saveState} size={14} />
@@ -162,7 +164,7 @@ function StatusPill({ tone, text, saveState }: { tone: Tone; text: string; saveS
 function AlertCard({ tone, title, children, actions }: { tone: Tone; title: string; children?: React.ReactNode; actions?: React.ReactNode }) {
   const colors = TONE_COLORS[tone];
   return (
-    <div style={{
+    <div role={tone === 'error' ? 'alert' : 'status'} style={{
       display: 'flex', gap: '0.75rem', padding: '1rem 1.1rem', marginBottom: '1rem',
       background: colors.bg, color: colors.fg, borderRadius: 10,
       border: `1px solid ${colors.border}`, borderLeft: `4px solid ${colors.fg}`,
@@ -189,12 +191,43 @@ function Modal({ children, maxWidth = 440 }: { children: React.ReactNode; maxWid
 
 export default function LiveForm() {
   const { parentId } = useParams();
-  const [searchParams] = useSearchParams();
+  const [params] = useSearchParams();
+  return <LiveSession key={parentId + '?' + params.toString()} parentId={parentId} searchParams={params} />;
+}
+
+export interface SectionHandle {
+  flush(): Promise<void>;
+  refresh(): Promise<void>;
+  setField(name: string, value: unknown): void;
+}
+
+interface LiveSessionProps {
+  parentId?: string;
+  searchParams: URLSearchParams;
+  onDirty?: (dirty: boolean) => void;
+}
+
+// Internal sections share React context with the dashboard. Only the public
+// embed route communicates with a parent window.
+export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function LiveSession({
+  parentId, searchParams, onDirty,
+}, ref) {
+  const inline = Boolean(onDirty);
+  const instanceId = useId();
+  const [debugMode] = useDebugMode();
   const navigate = useNavigate();
 
   const [form, setForm] = useState<FormResponse | null>(null);
-  useDocumentTitle(form?.name || 'Form');
+  useDocumentTitle(form?.name || 'Form', { skip: inline });
   const [session, setSession] = useState<SessionRecord | null>(null);
+  // Only an explicit load can replace the editor's inputs. Acknowledging a
+  // save updates the revision independently of edits made during the request.
+  const [editorSource, setEditorSource] = useState<SessionRecord | null>(null);
+  const sessionRef = useRef<SessionRecord | null>(null);
+  const acceptSession = (next: SessionRecord) => {
+    sessionRef.current = next;
+    setSession(next);
+  };
   const [draftValues, setDraftValues] = useState<RuntimeValues>({});
   // Connection-wide autosave fallback (Configurable Settings roadmap) - a
   // form's own settings.runtime.autosaveEnabled/autosaveDebounceMs win when
@@ -204,7 +237,7 @@ export default function LiveForm() {
   const [runtimeDefaults, setRuntimeDefaults] = useState({ autosaveEnabledByDefault: true, autosaveDebounceMsDefault: 2500 });
   useEffect(() => { void request<typeof runtimeDefaults>('/config/runtime-defaults').then(setRuntimeDefaults).catch(() => {}); }, []);
 
-  const isEmbedded = useMemo(() => Boolean(searchParams.get('hostOrigin')), [searchParams]);
+  const isEmbedded = inline || Boolean(searchParams.get('hostOrigin'));
   const hostOrigin = useMemo(() => {
     const requested = searchParams.get('hostOrigin');
     if (!requested) return undefined;
@@ -213,15 +246,24 @@ export default function LiveForm() {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [actionError, setActionError] = useState('');
+  const [sessionConflict, setSessionConflict] = useState(false);
+  const conflictRef = useRef(false);
   const [busy, setBusy] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const runtimeRef = useRef<FormRuntimeHandle>(null);
 
   // --- Clinical Editing Layer: dirty tracking + save state (Epic 2) -------
   const [saveState, setSaveState] = useState<SaveState>('idle');
+  const [savedAt, setSavedAt] = useState('');
   const [lastSavedSignature, setLastSavedSignature] = useState('{}');
   const [validationIssues, setValidationIssues] = useState<ValidationIssue[] | null>(null);
-  const dirty = JSON.stringify(draftValues) !== lastSavedSignature;
+  const savedSignature = useRef('{}');
+  const acknowledge = (values: RuntimeValues) => {
+    savedSignature.current = JSON.stringify(values);
+    setLastSavedSignature(savedSignature.current);
+  };
+  const dirty = !submitted && session?.mode !== 'view' && JSON.stringify(draftValues) !== lastSavedSignature;
 
   // FormRuntime merges the form's own default values on top of whatever was
   // loaded (see createInitialRuntimeValues) - correct for a brand-new form,
@@ -246,7 +288,7 @@ export default function LiveForm() {
     setDraftValues(next);
     if (baselinePendingRef.current) {
       baselinePendingRef.current = false;
-      setLastSavedSignature(JSON.stringify(next));
+      acknowledge(next);
     }
   }, []);
 
@@ -275,7 +317,9 @@ export default function LiveForm() {
     // Form Section" for reuse purposes. Falls back to formId only for the
     // (real but rare) case of a Form somehow missing its own parent_id.
     const lineageId = form.parent_id || form.id;
-    request<Array<{ id: string; status: string; values: RuntimeValues; updatedAt?: string }>>(`/form-sessions?patientId=${encodeURIComponent(session.patientId)}&parentFormId=${encodeURIComponent(lineageId)}`)
+    const query = new URLSearchParams({ patientId: session.patientId, parentFormId: lineageId });
+    if (session.patientNamespace) query.set('patientNamespace', session.patientNamespace);
+    request<Array<{ id: string; status: string; values: RuntimeValues; updatedAt?: string }>>(`/form-sessions?${query}`)
       .then((sessions) => {
         if (cancelled) return;
         const summaryFieldIds = form.canonical_json.settings?.reuse?.summaryFieldIds;
@@ -314,7 +358,7 @@ export default function LiveForm() {
   useEffect(() => { setCurrentVersionDetail(null); }, [session?.providerReference]);
 
   const publishEmbedEvent = (event: FormEmbedEventName, formId: string, sessionId?: string, message?: string, height?: number, dirtyState?: boolean) => {
-    if (window.parent === window) return;
+    if (inline || window.parent === window) return;
     let targetOrigin = window.location.origin;
     const requestedOrigin = searchParams.get('hostOrigin');
     if (requestedOrigin) {
@@ -339,42 +383,32 @@ export default function LiveForm() {
   // independent `POST /form-sessions` calls back-to-back before either has
   // committed, defeating even the server's own reuse check and creating two
   // disconnected sessions for one visit.
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const bootstrapKeyRef = useRef<string | null>(null);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
   useEffect(() => {
     if (!parentId) return;
-    const bootstrapKey = `${parentId}?${searchParams.toString()}`;
+    const bootstrapKey = `${loadAttempt}:${parentId}?${searchParams.toString()}`;
     if (bootstrapKeyRef.current === bootstrapKey) return;
     bootstrapKeyRef.current = bootstrapKey;
+    setError('');
     setLoading(true);
 
     const exactVersion = searchParams.get('exactVersion') === 'true';
     const launchSessionId = searchParams.get('sessionId');
 
-    // When a sessionId is given, the SESSION is the authoritative source of
-    // which form it belongs to - resolve the form from the session's own
-    // (fixed-at-creation) formId, never from the URL's :parentId route
-    // segment. That segment is only a routing convenience the caller
-    // happened to know when constructing the link - a Composition block's
-    // own configured formId, for instance, which drifts stale the moment
-    // its Form Section gets republished (create_form_draft/publish_form
-    // archives that exact row and mints a new one under the same
-    // parent_id) - and cross-checking it against the session afterwards is
-    // exactly the "Die gestartete Session gehört nicht zu diesem Formular"
-    // false-positive this replaces. Confirmed live, recurring on Diagnose/
-    // Prozedur (both republished often): CompositionRuntime.tsx's
-    // resume-an-already-attached-block paths build this very URL straight
-    // from `block.formId` with zero resolution, unlike a fresh launch
-    // (formLaunchService.ts, fixed separately) - re-deriving the form from
-    // the session itself here fixes every such caller at once, present and
-    // future, instead of chasing each one individually.
+    // A resumed session is tied to its original schema, even after republishing.
     const formPromise = launchSessionId
       ? request<SessionRecord>(`/form-sessions/${encodeURIComponent(launchSessionId)}`)
-          .then((current) => (exactVersion
-            ? request<FormResponse>(`/forms/${encodeURIComponent(current.formId)}`)
-            : request<FormResponse>(`/forms/parent/${encodeURIComponent(current.formId)}/latest-published`)
-                .catch(() => request<FormResponse>(`/forms/${encodeURIComponent(current.formId)}`)))
-            .then((formData) => ({ formData, current })))
+          .then(async current => ({
+            current,
+            formData: await request<FormResponse>(`/forms/${encodeURIComponent(current.formId)}`),
+          }))
       : (exactVersion
           ? request<FormResponse>(`/forms/${encodeURIComponent(parentId)}`)
           : request<FormResponse>(`/forms/parent/${encodeURIComponent(parentId)}/latest-published`)
@@ -383,15 +417,28 @@ export default function LiveForm() {
 
     formPromise
       .then(async ({ formData, current }) => {
+        if (!mounted.current) return;
+        if (!current && !isEmbedded && formData.canonical_json.extensions?.['watehr.composition']) {
+          navigate(`/compositions/${encodeURIComponent(formData.id)}?${searchParams}`, { replace: true });
+          return;
+        }
         setForm(formData);
 
-        if (current) {
+        const openSession = (record: SessionRecord) => {
+          const patient = searchParams.get('patientId');
+          if (patient && patient !== record.patientId && patient !== record.ehrId && launchSessionId) {
+            throw new Error('Der Entwurf gehört zu einer anderen Patientenakte.');
+          }
           baselinePendingRef.current = true;
-          setSession(current);
-          setDraftValues(current.values || {});
-          setLastSavedSignature(JSON.stringify(current.values || {})); // provisional - see baselinePendingRef
-          if (current.status === 'submitted') setSubmitted(true);
-          publishEmbedEvent('loaded', formData.id, current.id);
+          acceptSession(record);
+          setEditorSource(record);
+          setDraftValues(record.values || {});
+          acknowledge(record.values || {});
+          setSubmitted(record.status === 'submitted');
+          publishEmbedEvent('loaded', formData.id, record.id);
+        };
+        if (current) {
+          openSession(current);
           return;
         }
 
@@ -409,13 +456,17 @@ export default function LiveForm() {
             // needed (and a client-side one racing this same decision would
             // only reintroduce the duplicate-session bug this replaces).
             const forceNew = searchParams.get('forceNew') === 'true';
+            const compositionSessionId = searchParams.get('compositionSessionId');
+            const blockId = searchParams.get('blockId');
             let current = await request<SessionRecord>('/form-sessions', {
               method: 'POST',
               body: JSON.stringify({
                 formId: formData.id,
                 patientId,
+                patientNamespace: searchParams.get('patientNamespace') || undefined,
                 mode,
                 forceNew,
+                ...(compositionSessionId && blockId ? { compositionContext: { compositionSessionId, blockId } } : {}),
                 ...(reference ? { providerReference: reference } : {})
               }),
             });
@@ -432,13 +483,16 @@ export default function LiveForm() {
               current = loadResult.session;
             }
 
-            baselinePendingRef.current = true;
-            setSession(current);
-            setDraftValues(current.values || {});
-            setLastSavedSignature(JSON.stringify(current.values || {})); // provisional - see baselinePendingRef
-            if (current.status === 'submitted') setSubmitted(true);
-
-            publishEmbedEvent('loaded', formData.id, current.id);
+            if (!mounted.current) return;
+            openSession(current);
+            // Refresh must resume this exact draft, even for create/forceNew.
+            if (!isEmbedded && window.location.pathname.startsWith('/live/')) {
+              const url = new URL(window.location.href);
+              url.searchParams.set('sessionId', current.id);
+              url.searchParams.set('patientId', current.patientId);
+              url.searchParams.delete('forceNew');
+              window.history.replaceState(window.history.state, '', url);
+            }
           } catch (e: any) {
             publishEmbedEvent('error', formData.id, undefined, e.message || 'Session konnte nicht gestartet werden.');
             setError(e.message || 'Session konnte nicht gestartet werden.');
@@ -450,21 +504,28 @@ export default function LiveForm() {
         setError(e.message || 'Live Formular nicht gefunden oder nicht veröffentlicht.');
       })
       .finally(() => setLoading(false));
-  }, [parentId, searchParams]);
+  }, [parentId, searchParams, loadAttempt]);
 
-  const handleSubmit = async (values: RuntimeValues) => {
-    if (!session || busy || submitted) return;
+  const submitting = useRef(false);
+  const handleSubmit = async (values: RuntimeValues, external = false) => {
+    if (isEmbedded && !external) return false as const;
+    if (!session || submitting.current || submitted || session.mode === 'view' || conflictRef.current || session.lifecycleState === 'deleted') return false as const;
+    submitting.current = true;
     setBusy(true);
     setValidationIssues(null);
+    setActionError('');
     try {
+      if (pendingSave.current && !await pendingSave.current) return false as const;
       const beforeSave = await runtimeRef.current?.runLifecycle('beforeSave');
       if (beforeSave?.cancelled) throw new Error(beforeSave.message || 'Das Speichern wurde vom Form Script abgebrochen.');
       const valuesToSave = runtimeRef.current?.getValues() || values;
       // Save draft
       const saved = await request<SessionRecord>(`/form-sessions/${session.id}`, {
         method: 'PATCH',
-        body: JSON.stringify({ values: valuesToSave, expectedRevision: session.revision })
+        body: JSON.stringify({ values: valuesToSave, expectedRevision: sessionRef.current?.revision })
       });
+      acceptSession(saved);
+      acknowledge(valuesToSave);
       runtimeRef.current?.applyValues(saved.values || valuesToSave, 'script', true);
       await runtimeRef.current?.runLifecycle('afterSave');
 
@@ -472,7 +533,7 @@ export default function LiveForm() {
       // modification/amendment (real openEHR change_type), never a silent
       // overwrite - a fresh draft's first finalize has no change_type.
       const submissionProviderId = form?.canonical_json?.settings?.submission?.providerId || 'ehrbase';
-      const isModifyingComplete = session.lifecycleState === 'complete';
+      const isModifyingComplete = session.lifecycleState === 'complete' && session.mode === 'edit';
       const result = await request<{ session: SessionRecord; provider: ProviderResult }>(`/form-sessions/${saved.id}/provider/submit`, {
         method: 'POST',
         body: JSON.stringify({
@@ -482,87 +543,136 @@ export default function LiveForm() {
         }),
       });
 
-      setSession(result.session);
+      acceptSession(result.session);
       setDraftValues(result.session.values || values);
-      setLastSavedSignature(JSON.stringify(result.session.values || values));
+      acknowledge(result.session.values || values);
       setSaveState('saved');
       runtimeRef.current?.applyValues(result.session.values || values, 'script', true);
       setSubmitted(true);
 
       if (form) publishEmbedEvent('submitted', form.id, session.id);
-    } catch (e: any) {
-      if (e.code === 'COMPOSITION_VERSION_CONFLICT') setSaveState('conflict');
-      if (Array.isArray(e.messages) && e.messages.length > 0) setValidationIssues(e.messages);
-      if (form) publishEmbedEvent('error', form.id, session.id, e.message || 'Finalisieren fehlgeschlagen.');
-      setError(e.message || 'Finalisieren fehlgeschlagen.');
+    } catch (error) {
+      reportFailure(error, 'Finalisieren fehlgeschlagen.');
+      // Validation can advance the revision even when submission failed.
+      if (!conflictRef.current) await refreshMetadata().catch(() => undefined);
+      return false as const;
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   };
 
+  const pendingSave = useRef<Promise<boolean> | null>(null);
+  const currentValues = () => runtimeRef.current?.getValues() || draftValues;
+
+  function reportFailure(reason: unknown, fallback: string) {
+    const failure = reason instanceof RequestError ? reason : undefined;
+    const message = reason instanceof Error ? reason.message : fallback;
+    const stale = failure?.code === 'SESSION_REVISION_CONFLICT';
+    setSessionConflict(stale);
+    conflictRef.current = stale || failure?.code === 'COMPOSITION_VERSION_CONFLICT';
+    setSaveState(conflictRef.current ? 'conflict' : 'error');
+    setValidationIssues(failure?.messages || null);
+    setActionError(message);
+    if (form && session) publishEmbedEvent('error', form.id, session.id, message);
+  }
+
+  async function refreshMetadata() {
+    const previous = sessionRef.current;
+    if (!previous) throw new Error('Formular ist noch nicht bereit.');
+    const fresh = await request<SessionRecord>(`/form-sessions/${encodeURIComponent(previous.id)}`);
+    if (sessionRef.current !== previous) return;
+    if (fresh.status !== 'submitted' && JSON.stringify(fresh.values) !== JSON.stringify(previous.values)) {
+      const conflict = new RequestError('Der Entwurf wurde inzwischen geändert.');
+      conflict.code = 'SESSION_REVISION_CONFLICT';
+      reportFailure(conflict, conflict.message);
+      throw conflict;
+    }
+    acceptSession(fresh);
+    if (fresh.status === 'submitted') {
+      setSubmitted(true);
+      setEditorSource(fresh);
+      setActionError('');
+      setSaveState('saved');
+    }
+  }
+
+  async function saveDraftNow(intent: 'auto' | 'manual' | 'flush' = 'auto'): Promise<boolean> {
+    if (pendingSave.current && !await pendingSave.current) return false;
+    const current = sessionRef.current;
+    if (!current || submitting.current || conflictRef.current) return false;
+    if (submitted || current.mode === 'view' || current.lifecycleState === 'deleted') return true;
+    const values = currentValues();
+    if (intent !== 'manual' && JSON.stringify(values) === savedSignature.current) return true;
+    if (pendingSave.current) return pendingSave.current;
+    setSaveState('saving');
+    setActionError('');
+    setValidationIssues(null);
+    const providerId = form?.canonical_json?.settings?.submission?.providerId || 'ehrbase';
+    // A group action stages edits locally. Only the composition transaction
+    // should write to the provider when the user clicks "Alle finalisieren".
+    const stage = intent === 'flush';
+    const operation = request<SessionRecord>(`/form-sessions/${current.id}${stage ? '' : '/provider/draft'}`, {
+      method: stage ? 'PATCH' : 'POST',
+      body: JSON.stringify({ providerId, values, expectedRevision: current.revision }),
+    }).then(updated => {
+      acceptSession(updated);
+      acknowledge(values);
+      setSavedAt(new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }));
+      setSaveState(JSON.stringify(currentValues()) === savedSignature.current ? 'saved' : 'dirty');
+      return true;
+    }).catch((reason: unknown) => {
+      reportFailure(reason, 'Entwurf konnte nicht gespeichert werden.');
+      return false;
+    }).finally(() => { pendingSave.current = null; });
+    pendingSave.current = operation;
+    return operation;
+  }
+
+  async function flush() {
+    if (!runtimeRef.current) throw new Error('Formular ist noch nicht bereit.');
+    if (!await saveDraftNow('flush') || JSON.stringify(currentValues()) !== savedSignature.current) {
+      throw new Error('Offene Änderungen konnten nicht gespeichert werden.');
+    }
+  }
+
+  async function refresh() {
+    await refreshMetadata();
+    setValidationIssues(sessionRef.current?.validation || null);
+  }
+
+  function setField(name: string, value: unknown) {
+    if (!submitted && session?.mode !== 'view' && session?.lifecycleState !== 'deleted') {
+      runtimeRef.current?.applyValues({ [name]: value as RuntimeValues[string] }, 'script', true);
+    }
+  }
+
+  useImperativeHandle(ref, () => ({ flush, refresh, setField }));
+
   useEffect(() => {
-    const handleMessage = (event: MessageEvent) => {
-      // A Composition host is the only legitimate sender of this control
-      // message; the embed URL is only ever handed to that trusted parent.
-      if (event.origin !== window.location.origin && event.origin !== hostOrigin) return;
-      if (event.data?.type === 'EXTERNAL_FORM_SUBMIT') {
-        handleSubmit(runtimeRef.current?.getValues() || draftValues);
+    if (inline) return;
+    const handleMessage = async (event: MessageEvent) => {
+      if (event.source !== window.parent || window.parent === window || event.origin !== (hostOrigin || window.location.origin)) return;
+      if (isEmbedded && event.data?.type === 'FORM_COMMAND' && event.data.protocolVersion === FORM_LAUNCH_PROTOCOL_VERSION) {
+        const port = event.ports[0];
+        if (!port) return;
+        try {
+          if (event.data.command === 'refresh') await refresh();
+          else if (event.data.command === 'flush') await flush();
+          else throw new Error('Unbekannte Aktion.');
+          port.postMessage({ ok: true });
+        } catch (reason) {
+          port.postMessage({ ok: false, message: reason instanceof Error ? reason.message : 'Formularfehler' });
+        } finally { port.close(); }
       }
-      // A Composition script's forms.field(blockId, fieldName).setValue(value)
-      // arrives here as this block's own field to set - same single-field
-      // path applyValues() already offers, just triggered from outside
-      // instead of a form script.
-      if (event.data?.type === 'COMPOSITION_SET_FIELD' && typeof event.data.fieldName === 'string') {
-        runtimeRef.current?.applyValues({ [event.data.fieldName]: event.data.value }, 'script', true);
+      if (event.data?.type === 'EXTERNAL_FORM_SUBMIT') void handleSubmit(currentValues(), true);
+      if (!submitted && session?.mode !== 'view' && event.data?.type === 'COMPOSITION_SET_FIELD' && typeof event.data.fieldName === 'string') {
+        setField(event.data.fieldName, event.data.value);
       }
     };
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
-  }, [session, busy, submitted, draftValues, hostOrigin]);
-
-  // Read via refs inside the debounce timer, not the `session`/`draftValues`
-  // state directly: the autosave below itself updates `session` on success,
-  // and depending on state whose identity changes on every such update
-  // would re-trigger this effect and schedule a redundant autosave forever.
-  const sessionRef = useRef(session);
-  useEffect(() => { sessionRef.current = session; }, [session]);
-  const draftValuesRef = useRef(draftValues);
-  useEffect(() => { draftValuesRef.current = draftValues; }, [draftValues]);
-  const savingRef = useRef(false);
-
-  /**
-   * The one save path both the debounced autosave and the manual "Entwurf
-   * speichern" button use - no parallel saves (savingRef), and a version
-   * conflict becomes its own explicit SaveState rather than being silently
-   * retried or swallowed. Local values are never touched on failure: they
-   * stay exactly as the user left them, conflict or not.
-   */
-  const saveDraftNow = async (): Promise<void> => {
-    const current = sessionRef.current;
-    if (!current || savingRef.current || current.mode === 'view' || current.lifecycleState === 'deleted') return;
-    const valuesToSave = draftValuesRef.current;
-    savingRef.current = true;
-    setSaveState('saving');
-    try {
-      const providerId = form?.canonical_json?.settings?.submission?.providerId || 'ehrbase';
-      const updated = await request<SessionRecord>(`/form-sessions/${current.id}/provider/draft`, {
-        method: 'POST',
-        body: JSON.stringify({ providerId, values: valuesToSave }),
-      });
-      setSession(updated);
-      setLastSavedSignature(JSON.stringify(valuesToSave));
-      setSaveState('saved');
-    } catch (e: any) {
-      if (e.code === 'COMPOSITION_VERSION_CONFLICT') {
-        setSaveState('conflict');
-      } else {
-        setSaveState('error');
-        console.warn('[save] Draft could not be persisted to the provider:', e);
-      }
-    } finally {
-      savingRef.current = false;
-    }
-  };
+  });
 
   // The form's own settings.runtime.autosaveEnabled/autosaveDebounceMs win
   // when set; unset defers to the connection-wide default fetched above.
@@ -573,7 +683,7 @@ export default function LiveForm() {
   const autosaveDebounceMs = runtimeSettings?.autosaveDebounceMs ?? runtimeDefaults.autosaveDebounceMsDefault;
 
   useEffect(() => {
-    if (!session || submitted || busy || session.mode === 'view' || session.lifecycleState === 'deleted' || !dirty) return;
+    if (!session || submitted || busy || saveState === 'conflict' || session.mode === 'view' || session.lifecycleState === 'deleted' || !dirty) return;
     setSaveState((s) => (s === 'saving' ? s : 'dirty'));
     if (!autosaveEnabled) return;
     // Debounced whole-form save: EHRbase commits a brand-new immutable
@@ -581,10 +691,11 @@ export default function LiveForm() {
     // than pushing on every keystroke or field blur.
     const timer = setTimeout(() => { saveDraftNow(); }, autosaveDebounceMs);
     return () => clearTimeout(timer);
-  }, [draftValues, session?.id, session?.mode, session?.lifecycleState, submitted, busy, dirty, autosaveEnabled, autosaveDebounceMs]); // eslint-disable-line react-hooks/exhaustive-deps -- reads sessionRef/draftValuesRef, not state, on purpose (see comment above)
+  }, [draftValues, saveState === 'conflict', session?.id, session?.mode, session?.lifecycleState, submitted, busy, dirty, autosaveEnabled, autosaveDebounceMs]); // eslint-disable-line react-hooks/exhaustive-deps -- saveDraftNow reads the latest revision and values via refs
 
   // Navigation guard (browser-level: tab close, refresh, address bar).
   useEffect(() => {
+    if (inline) return;
     const handler = (event: BeforeUnloadEvent) => {
       if (!dirty) return;
       event.preventDefault();
@@ -601,6 +712,7 @@ export default function LiveForm() {
   // never a parent SPA route change.
   useEffect(() => {
     if (!isEmbedded || !form || !session) return;
+    if (onDirty) return onDirty(dirty);
     publishEmbedEvent('dirty', form.id, session.id, undefined, undefined, dirty);
   }, [isEmbedded, form?.id, session?.id, dirty]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -621,11 +733,11 @@ export default function LiveForm() {
         method: 'POST',
         body: JSON.stringify({ providerId, reason: withdrawReason.trim() || undefined }),
       });
-      setSession(result.session);
+      acceptSession(result.session);
       setWithdrawOpen(false);
       setWithdrawReason('');
     } catch (e: any) {
-      setError(e.message || 'Zurückziehen fehlgeschlagen.');
+      setActionError(e.message || 'Zurückziehen fehlgeschlagen.');
     } finally {
       setWithdrawing(false);
     }
@@ -635,25 +747,29 @@ export default function LiveForm() {
     if (!session) return;
     try {
       const providerId = form?.canonical_json?.settings?.submission?.providerId || 'ehrbase';
-      const result = await request<{ session: SessionRecord }>(`/form-sessions/${session.id}/provider/load`, {
-        method: 'POST',
-        body: JSON.stringify({ providerId }),
-      });
-      // Deliberately does NOT touch draftValues - the local snapshot the
-      // user was working on stays exactly as it was; only the server's
-      // baseline (session/lastSavedSignature) moves forward, so the next
-      // save/dirty-check compares against the newly-loaded version. No
-      // automatic merge (that's Epic 3) - the user decides what to keep.
-      setSession(result.session);
-      setLastSavedSignature(JSON.stringify(result.session.values || {}));
-      setSaveState('dirty');
+      const path = `/form-sessions/${session.id}`;
+      const latest = sessionConflict
+        ? await request<SessionRecord>(path)
+        : (await request<{ session: SessionRecord }>(`${path}/provider/load`, {
+            method: 'POST', body: JSON.stringify({ providerId }),
+          })).session;
+      baselinePendingRef.current = true;
+      acceptSession(latest);
+      setEditorSource(latest);
+      setSubmitted(latest.status === 'submitted');
+      conflictRef.current = false;
+      setSaveState('idle');
+      setActionError('');
+      setValidationIssues(null);
     } catch (e: any) {
-      setError(e.message || 'Neue Version konnte nicht geladen werden.');
+      setActionError(e.message || 'Neue Version konnte nicht geladen werden.');
+      setValidationIssues(null);
     }
   };
 
   useEffect(() => {
     if (!isEmbedded || !form || !session) return;
+    if (inline) return;
     const observer = new ResizeObserver((entries) => {
       for (const entry of entries) {
         publishEmbedEvent('resize', form.id, session.id, undefined, entry.contentRect.height);
@@ -664,8 +780,8 @@ export default function LiveForm() {
   }, [isEmbedded, form?.id, session?.id]);
 
   const pageStyle = isEmbedded
-    ? { width: '100%', height: '100%', background: 'var(--bg-body, #f8fafc)', boxSizing: 'border-box' as const }
-    : { width: '100vw', minHeight: '100vh', background: 'var(--bg-body, #f8fafc)', padding: '1.5rem 1rem', boxSizing: 'border-box' as const, fontFamily: 'var(--font-family, sans-serif)' };
+    ? { width: '100%', background: 'var(--bg-card, white)', boxSizing: 'border-box' as const }
+    : { width: '100%', minHeight: '100vh', background: 'var(--bg-body, #f8fafc)', padding: '1.5rem 1rem', boxSizing: 'border-box' as const, fontFamily: 'var(--font-family, sans-serif)' };
 
   if (loading) {
     return (
@@ -680,7 +796,12 @@ export default function LiveForm() {
       <div style={pageStyle}>
         <div className="card" style={{ maxWidth: 560, margin: '2rem auto', display: 'flex', gap: '0.75rem', color: 'var(--danger, #ef4444)' }}>
           <XCircle size={20} style={{ flexShrink: 0, marginTop: '0.1rem' }} />
-          <span>{error}</span>
+          <span role="alert">{error}</span>
+          {searchParams.get('sessionId') && (
+            <button type="button" className="btn btn-secondary" onClick={() => setLoadAttempt(value => value + 1)}>
+              Erneut laden
+            </button>
+          )}
         </div>
       </div>
     );
@@ -696,7 +817,7 @@ export default function LiveForm() {
   }
 
   const status = clinicalStatusLabel(session, saveState);
-  const isModifyingComplete = Boolean(session && session.lifecycleState === 'complete' && !submitted);
+  const isModifyingComplete = Boolean(session && session.lifecycleState === 'complete' && session.mode === 'edit' && !submitted);
   const isWithdrawn = session?.lifecycleState === 'deleted';
 
   return (
@@ -715,34 +836,26 @@ export default function LiveForm() {
           </p>
         </div>
       ) : (
-        <div style={isEmbedded ? { width: '100%' } : { maxWidth: '880px', margin: '0 auto' }}>
-          {!isEmbedded && !submitted && !isWithdrawn && (
-            <div className="card" style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', minWidth: 0 }}>
-                <FileText size={20} color="var(--primary, #4f46e5)" style={{ flexShrink: 0 }} />
-                <div style={{ minWidth: 0 }}>
-                  <strong style={{ display: 'block', fontSize: '1.05rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{form.name}</strong>
-                  <span style={{ fontSize: '0.78rem', color: 'var(--text-muted, #64748b)' }}>
-                    Patient: {session.patientId}{session.ehrId ? ` · EHR ${session.ehrId.slice(0, 8)}…` : ''}
-                  </span>
-                </div>
+        <div className={isEmbedded ? 'clinical-embed' : 'clinical-document'}>
+          {!isEmbedded && (
+            <header className="clinical-heading">
+              <div>
+                {searchParams.get('returnUrl')?.startsWith('/') && !searchParams.get('returnUrl')?.startsWith('//') && (
+                  <button className="clinical-back" onClick={() => guardedNavigate(() => navigate(searchParams.get('returnUrl')!))}>
+                    <ArrowLeft size={15} /> Zurück zur Übersicht
+                  </button>
+                )}
+                <h1>{form.name}</h1>
+                <span>Patient {session.patientId}</span>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                <StatusPill tone={status.tone} text={status.text} saveState={saveState} />
-                <button
-                  className="btn btn-secondary"
-                  onClick={() => saveDraftNow()}
-                  disabled={saveState === 'saving' || session.mode === 'view'}
-                >
-                  <Save size={15} /> Entwurf speichern
-                </button>
-                <button className="btn btn-secondary" onClick={() => setHistoryOpen((open) => !open)}>
-                  <History size={15} /> Verlauf
-                </button>
-              </div>
-            </div>
+              <button className="btn btn-secondary" aria-expanded={historyOpen} onClick={() => setHistoryOpen(!historyOpen)}>
+                <History size={15} /> Verlauf
+              </button>
+            </header>
           )}
-
+          {actionError && !validationIssues?.length && saveState !== 'conflict' && (
+            <AlertCard tone="error" title={actionError} />
+          )}
           {!isEmbedded && historyOpen && (
             <div className="card">
               <div style={{ fontWeight: 700, marginBottom: '0.6rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
@@ -762,11 +875,10 @@ export default function LiveForm() {
               tone="error"
               title="Diese Dokumentation wurde inzwischen von anderer Stelle geändert."
               actions={<>
-                <button className="btn btn-danger" onClick={reloadLatestVersion}>Neue Version laden</button>
-                <button className="btn btn-secondary" onClick={() => setSaveState('dirty')}>Weiter bearbeiten</button>
+                <button className="btn btn-danger" onClick={reloadLatestVersion}>Lokale Änderungen verwerfen und neu laden</button>
               </>}
             >
-              Ihre lokalen Änderungen sind nicht verloren, wurden aber noch nicht gespeichert. Laden Sie die neue Version, bevor Sie weiterarbeiten - ein automatisches Zusammenführen findet nicht statt.
+              {actionError} Ihre Eingaben bleiben sichtbar. Kopieren Sie benötigte Werte vor dem Neuladen.
             </AlertCard>
           )}
 
@@ -777,7 +889,7 @@ export default function LiveForm() {
             // any real blocker escalates the whole card to "error".
             const tone: Tone = blocking.length > 0 ? 'error' : 'warning';
             const title = blocking.length > 0
-              ? `${blocking.length} Fehler verhindern das Finalisieren${validationIssues.length > blocking.length ? ` (+ ${validationIssues.length - blocking.length} Warnung(en))` : ''}`
+              ? `${blocking.length} Fehler im Formular${validationIssues.length > blocking.length ? ` (+ ${validationIssues.length - blocking.length} Warnung(en))` : ''}`
               : `${validationIssues.length} Warnung(en)`;
             return (
               <AlertCard tone={tone} title={title}>
@@ -801,11 +913,11 @@ export default function LiveForm() {
               <div className="form-label" style={{ marginBottom: '0.6rem' }}>Art der Änderung</div>
               <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
                 <label className="lf-radio">
-                  <input type="radio" name="changeType" checked={changeType === 'modification'} onChange={() => setChangeType('modification')} />
+                  <input type="radio" name={instanceId + '-changeType'} checked={changeType === 'modification'} onChange={() => setChangeType('modification')} />
                   Routinemäßige Aktualisierung
                 </label>
                 <label className="lf-radio">
-                  <input type="radio" name="changeType" checked={changeType === 'amendment'} onChange={() => setChangeType('amendment')} />
+                  <input type="radio" name={instanceId + '-changeType'} checked={changeType === 'amendment'} onChange={() => setChangeType('amendment')} />
                   Korrektur eines Dokumentationsfehlers
                 </label>
               </div>
@@ -820,36 +932,11 @@ export default function LiveForm() {
             </div>
           )}
 
-          {submitted && (
-            <AlertCard
-              tone="positive"
-              title="Formular erfolgreich abgesendet."
-              actions={searchParams.get('returnUrl') ? (
-                <button
-                  className="btn"
-                  onClick={() => guardedNavigate(() => {
-                    const url = searchParams.get('returnUrl')!;
-                    if (url.startsWith('http')) window.location.href = url;
-                    else navigate(url);
-                  })}
-                >
-                  <ArrowLeft size={15} /> Zurück zur Übersicht
-                </button>
-              ) : undefined}
-            >
-              <span style={{ overflowWrap: 'anywhere' }}>
-                Patient-ID: {session.patientId}
-                {session.ehrId ? ` · EHR-ID: ${session.ehrId}` : ''}
-                {session.providerReference ? ` · Referenz: ${session.providerReference}` : ''}
-              </span>
-            </AlertCard>
-          )}
-
-          <div className={isEmbedded ? undefined : 'card'} style={isEmbedded ? undefined : { padding: '1.5rem' }}>
+          <div className="clinical-fields">
             {priorEntries.length > 0 && !submitted && session.mode !== 'view' && !isWithdrawn && (
               <div style={{ marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '.6rem', flexWrap: 'wrap' }}>
-                <label htmlFor="lf-reuse-prior" style={{ fontSize: '.85rem', fontWeight: 600, color: 'var(--text-muted, #64748b)', whiteSpace: 'nowrap' }}>Aus vorheriger Dokumentation übernehmen</label>
-                <select id="lf-reuse-prior" className="form-input" style={{ flex: 1, minWidth: 220 }} value={priorSelection} onChange={(event) => applyPriorEntry(event.target.value)}>
+                <label htmlFor={instanceId + '-reuse-prior'} style={{ fontSize: '.85rem', fontWeight: 600, color: 'var(--text-muted, #64748b)', whiteSpace: 'nowrap' }}>Aus vorheriger Dokumentation übernehmen</label>
+                <select id={instanceId + '-reuse-prior'} className="form-input" style={{ flex: 1, minWidth: 220 }} value={priorSelection} onChange={(event) => applyPriorEntry(event.target.value)}>
                   <option value="">Eintrag auswählen…</option>
                   {priorEntries.map((entry) => <option key={entry.id} value={entry.id}>{entry.label}</option>)}
                 </select>
@@ -858,20 +945,20 @@ export default function LiveForm() {
             <FormRuntime
               ref={runtimeRef}
               definition={form.canonical_json}
-              initialValues={session.values}
+              initialValues={editorSource?.values}
               patientId={session.patientId}
               ehrId={session.ehrId}
               encounterId={searchParams.get('encounterId') || undefined}
               sessionId={session.id}
               hiddenFieldIds={(searchParams.get('hiddenFieldIds') || '').split(',').map((id) => id.trim()).filter(Boolean)}
               fieldLabelOverrides={parseFieldLabelOverrides(searchParams.get('fieldLabelOverrides'))}
-              runtimeContext={session.runtimeContext}
-              readOnly={submitted || session.mode === 'view' || isWithdrawn}
+              runtimeContext={editorSource?.runtimeContext}
+              readOnly={busy || submitted || session.mode === 'view' || isWithdrawn}
               busy={busy}
-              submitLabel={submitted ? 'Abgesendet' : (isModifyingComplete ? 'Änderung finalisieren' : 'Finalisieren')}
-              showSubmit={!isEmbedded && !isWithdrawn}
-              showHeader={!isEmbedded}
-              chromeless={isEmbedded}
+              formElementId={instanceId}
+              showSubmit={false}
+              showHeader={false}
+              chromeless
               onValuesChange={handleValuesChange}
               onSubmit={handleSubmit}
               mode={session.mode || 'create'}
@@ -880,7 +967,7 @@ export default function LiveForm() {
           <PluginHost
             slot="runtime"
             title="Aktionen"
-            disabled={busy || submitted}
+            disabled={busy || submitted || isWithdrawn || session.mode === 'view'}
             context={{
               formId: form.id,
               patientId: session.patientId,
@@ -889,11 +976,26 @@ export default function LiveForm() {
               data: draftValues as unknown as Record<string, unknown>
             }}
             onResult={(res) => {
-               if (res.data) setDraftValues(res.data as RuntimeValues);
+               if (res.data) runtimeRef.current?.applyValues(res.data as RuntimeValues, 'script', true);
             }}
           />
 
-          {!isEmbedded && session.lifecycleState === 'complete' && !isWithdrawn && (
+          {!isEmbedded && !isWithdrawn && (
+            <footer className="clinical-actions">
+              <StatusPill tone={status.tone} text={saveState === 'saved' && savedAt && !submitted ? `Gespeichert um ${savedAt}` : status.text} saveState={saveState} />
+              {!submitted && session.mode !== 'view' && (
+                <>
+                  <button className="btn btn-secondary" disabled={busy || saveState === 'saving' || saveState === 'conflict'} onClick={() => void saveDraftNow('manual')}>
+                    <Save size={15} /> Entwurf speichern
+                  </button>
+                  <button className="btn btn-primary" type="submit" form={instanceId} disabled={busy || saveState === 'conflict'}>
+                    {busy ? 'Speichert…' : isModifyingComplete ? 'Änderung finalisieren' : 'Finalisieren'}
+                  </button>
+                </>
+              )}
+            </footer>
+          )}
+          {!isEmbedded && session.lifecycleState === 'complete' && session.mode !== 'view' && !isWithdrawn && (
             <div style={{ marginTop: '1rem', textAlign: 'right' }}>
               <button className="btn btn-danger" onClick={() => setWithdrawOpen(true)}>
                 <Undo2 size={15} /> Dokument zurückziehen
@@ -901,7 +1003,7 @@ export default function LiveForm() {
             </div>
           )}
 
-          {!isEmbedded && (
+          {!isEmbedded && debugMode && (
             <details
               className="card"
               style={{ marginTop: '1rem', fontFamily: 'monospace', fontSize: '0.75rem', color: 'var(--text-muted, #64748b)' }}
@@ -947,7 +1049,11 @@ export default function LiveForm() {
             <button className="btn btn-secondary" onClick={() => setPendingNav(null)}>Weiter bearbeiten</button>
             <button
               className="btn"
-              onClick={async () => { const go = pendingNav; setPendingNav(null); await saveDraftNow(); go?.(); }}
+              disabled={saveState === 'saving' || busy}
+              onClick={async () => {
+                if (await saveDraftNow() && JSON.stringify(currentValues()) === savedSignature.current) pendingNav();
+                setPendingNav(null);
+              }}
             >
               <Save size={15} /> Entwurf speichern und verlassen
             </button>
@@ -1001,4 +1107,4 @@ export default function LiveForm() {
       )}
     </div>
   );
-}
+});

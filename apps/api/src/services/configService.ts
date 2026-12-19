@@ -293,9 +293,9 @@ export function initConfig() {
       try {
         const loaded = JSON.parse(fs.readFileSync(file, 'utf8'));
         persistedConfig = { ...persistedConfig, ...loaded };
-        console.log("Loaded AppConfig overrides from file:", file);
+        console.log("Loaded AppConfig overrides from file");
       } catch (e) {
-        console.error("Failed to parse config file:", file, e);
+        console.error("Failed to parse config file");
       }
     }
   }

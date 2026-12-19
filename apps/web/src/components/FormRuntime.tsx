@@ -71,6 +71,7 @@ export interface FormRuntimeProps {
   readOnly?: boolean;
   busy?: boolean;
   showSubmit?: boolean;
+  formElementId?: string;
   submitLabel?: string;
   patientId?: string;
   ehrId?: string;
@@ -88,7 +89,7 @@ export interface FormRuntimeProps {
   rendererOverrides?: Record<string, RuntimeRenderer>;
   onValuesChange?: (values: RuntimeValues) => void;
   mode?: 'create' | 'edit' | 'view' | 'preview' | 'prefill';
-  onSubmit?: (values: RuntimeValues) => void | Promise<void>;
+  onSubmit?: (values: RuntimeValues) => void | Promise<void | false>;
   /** Shows this Form Section's own name/version as an `<h1>` above its
    * fields. Default true (a standalone runtime page has nothing else to
    * announce the form). A host that already shows its own title for this
@@ -571,6 +572,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
   readOnly = false,
   busy = false,
   showSubmit = true,
+  formElementId,
   submitLabel = 'Formular absenden',
   patientId,
   ehrId,
@@ -1581,6 +1583,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    if (busy || readOnly) return;
     setSubmitted(true);
     const client = scriptClientRef.current;
     if (client) {
@@ -1605,7 +1608,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
       }
     }
     try {
-      await onSubmit?.(persistentValues());
+      if (await onSubmit?.(persistentValues()) === false) return;
       await client?.runLifecycle('afterSubmit', valuesRef.current);
     } catch (error) {
       setToast({
@@ -1626,7 +1629,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
     // clinical documentation tool that's a real risk of a clinician
     // unknowingly submitting stale/wrong data - never something to leave to
     // browser heuristics.
-    <form autoComplete="off" onSubmit={(event) => void submit(event)} style={{ maxWidth: chromeless ? '100%' : '960px', margin: chromeless ? 0 : '0 auto' }}>
+    <form id={formElementId} autoComplete="off" onSubmit={(event) => void submit(event)} style={{ maxWidth: chromeless ? '100%' : '960px', margin: chromeless ? 0 : '0 auto' }}>
       <div style={chromeless ? { padding: 0 } : { background: 'white', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '1.5rem' }}>
         {toast && <div role={toast.level === 'error' ? 'alert' : 'status'} style={{ marginBottom: '1rem', padding: '0.75rem 1rem', borderRadius: '8px', background: toast.level === 'error' ? '#fef2f2' : toast.level === 'success' ? '#f0fdf4' : '#eff6ff', color: toast.level === 'error' ? '#b91c1c' : toast.level === 'success' ? '#15803d' : '#1d4ed8', display: 'flex', justifyContent: 'space-between', gap: '1rem' }}><span>{toast.message}</span><button type="button" aria-label="Meldung schließen" onClick={() => setToast(null)} style={{ border: 0, background: 'transparent', cursor: 'pointer' }}>×</button></div>}
         {showHeader && definition.name && <header style={{ marginBottom: '1.5rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}><div><h1 style={{ margin: 0 }}>{definition.name}</h1><div style={{ color: '#64748b', fontSize: '0.85rem' }}>Version {definition.version}</div></div><ExtensionSlot name="form:header:actions" context={{ readOnly }} /></header>}

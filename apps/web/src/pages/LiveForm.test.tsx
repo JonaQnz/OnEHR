@@ -1,0 +1,121 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import LiveForm from './LiveForm';
+import { FORM_LAUNCH_PROTOCOL_VERSION } from 'core';
+
+const definition = {
+  id: 'section-v1', name: 'Anamnese', version: '1.0.0', locales: { de: {} }, bindings: {},
+  sourceTemplates: [{ alias: 'demo', id: 'demo.v1', version: '1.0.0', type: 'openEhrWebTemplate' }],
+  settings: { runtime: { autosaveEnabled: false } },
+  layout: { type: 'form', children: [{
+    type: 'input-text', id: 'notes', label: 'Notiz',
+    binding: { templateAlias: 'demo', path: '/content/data/items[at0001]', rmType: 'DV_TEXT' },
+  }] },
+};
+const session = {
+  id: 'draft', formId: definition.id, patientId: 'patient', mode: 'create',
+  status: 'in_progress', values: { notes: 'Anfang' }, revision: 3,
+  lifecycleState: 'incomplete', runtimeContext: { aql: {}, codeFunctions: [] },
+};
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+
+async function openForm(write: (url: string, body: Record<string, unknown>) => Promise<Response>, query = 'sessionId=draft') {
+  vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
+    if (init?.body) return write(input, JSON.parse(String(init.body)));
+    if (input.endsWith('/form-sessions/draft')) return json(session);
+    if (input.endsWith('/forms/section-v1')) return json({ ...definition, canonical_json: definition });
+    return json({});
+  }));
+  render(<MemoryRouter initialEntries={[`/live/section-v1?${query}&returnUrl=/patients/p`]}>
+    <Routes>
+      <Route path="/live/:parentId" element={<LiveForm />} />
+      <Route path="/patients/p" element={<p>Patientenakte</p>} />
+    </Routes>
+  </MemoryRouter>);
+  return screen.findByRole('textbox');
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+it('pins the session schema and keeps edits typed while saving, then uses the acknowledged revision', async () => {
+  let finish!: (response: Response) => void;
+  const first = new Promise<Response>(resolve => { finish = resolve; });
+  const save = vi.fn().mockReturnValueOnce(first).mockResolvedValueOnce(json({ ...session, revision: 5, values: { notes: 'B' } }));
+  const input = await openForm(save);
+  expect(screen.getAllByText('Anamnese')).toHaveLength(1);
+  expect(input).toHaveValue('Anfang');
+  fireEvent.change(input, { target: { value: 'A' } });
+  fireEvent.click(screen.getByText('Entwurf speichern'));
+  fireEvent.change(input, { target: { value: 'B' } });
+  finish(json({ ...session, revision: 4, values: { notes: 'A' } }));
+  await screen.findByText('Ungespeicherte Änderungen');
+  expect(input).toHaveValue('B');
+  fireEvent.click(screen.getByText('Entwurf speichern'));
+  await screen.findByText(/Gespeichert um/);
+  expect(save.mock.calls[1][1]).toMatchObject({ expectedRevision: 4, values: { notes: 'B' } });
+});
+
+it('keeps the editor mounted when finalization fails and supports retry', async () => {
+  let attempts = 0;
+  const input = await openForm(async url => {
+    if (url.endsWith('/provider/submit')) {
+      if (++attempts === 1) return json({ error: 'Dienst nicht erreichbar' }, 503);
+      return json({ session: { ...session, lifecycleState: 'complete', status: 'submitted' } });
+    }
+    return json({ ...session, revision: 4 });
+  });
+  fireEvent.click(screen.getByText('Finalisieren'));
+  await screen.findByText('Dienst nicht erreichbar');
+  expect(input).toHaveValue('Anfang');
+  fireEvent.click(screen.getByText('Finalisieren'));
+  await screen.findByText('Finalisiert');
+  expect(attempts).toBe(2);
+});
+
+it('stays on the draft when saving before navigation fails', async () => {
+  const input = await openForm(async () => json({ error: 'Offline' }, 503));
+  fireEvent.change(input, { target: { value: 'Lokal' } });
+  fireEvent.click(screen.getByText('Zurück zur Übersicht'));
+  fireEvent.click(screen.getByText('Entwurf speichern und verlassen'));
+  await screen.findByText('Offline');
+  expect(input).toHaveValue('Lokal');
+  expect(screen.queryByText('Patientenakte')).toBeNull();
+});
+
+it('keeps both versions separate on conflict until an explicit reload', async () => {
+  const input = await openForm(async () => json({ code: 'SESSION_REVISION_CONFLICT', error: 'Veraltet' }, 409));
+  fireEvent.change(input, { target: { value: 'Lokal' } });
+  fireEvent.click(screen.getByText('Entwurf speichern'));
+  const reload = await screen.findByText('Lokale Änderungen verwerfen und neu laden');
+  expect(input).toHaveValue('Lokal');
+  expect(screen.getByText('Finalisieren')).toBeDisabled();
+  fireEvent.click(reload);
+  await waitFor(() => expect(input).toHaveValue('Anfang'));
+});
+
+it('renders inline and only acknowledges the parent after staging its current values', async () => {
+  const parent = { postMessage: vi.fn() };
+  vi.stubGlobal('parent', parent);
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  const save = vi.fn(async () => json({ ...session, revision: 4, values: { notes: 'Neu' } }));
+  const input = await openForm(save, `sessionId=draft&hostOrigin=${encodeURIComponent(window.location.origin)}`);
+  expect(screen.queryByText('Finalisieren')).toBeNull();
+  expect(screen.queryByText('Anamnese')).toBeNull();
+  fireEvent.change(input, { target: { value: 'Neu' } });
+  const { port1, port2 } = new MessageChannel();
+  const reply = vi.fn();
+  port1.onmessage = event => reply(event.data);
+  const command = (source: Window) => new MessageEvent('message', {
+    source, origin: window.location.origin, ports: [port2],
+    data: { protocolVersion: FORM_LAUNCH_PROTOCOL_VERSION, type: 'FORM_COMMAND', command: 'flush' },
+  });
+  act(() => { window.dispatchEvent(command(window)); });
+  expect(save).not.toHaveBeenCalled();
+  act(() => { window.dispatchEvent(command(window.parent)); });
+  await waitFor(() => expect(reply).toHaveBeenCalledWith({ ok: true }));
+  expect(save).toHaveBeenCalledWith(expect.stringMatching(/form-sessions\/draft$/), expect.objectContaining({
+    values: { notes: 'Neu' }, expectedRevision: 3,
+  }));
+  port1.close();
+});

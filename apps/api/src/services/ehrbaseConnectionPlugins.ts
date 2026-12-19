@@ -290,10 +290,7 @@ const hipKeycloakPlugin: EhrbaseConnectionAuthPlugin = {
     const allowlist = getConfig().hipAdminIdentities || [];
     const access = determineHipAdminAccess({ realmRoles, clientRoles, email, subject, username: credentials.username, allowlist });
 
-    // Logged every HIP login so the actual token shape (which realm/client
-    // roles, if any, Keycloak is sending for this user) is visible in the API
-    // logs - use this to see what's available before tightening the rule above.
-    console.info('[AUTH][HIP] Keycloak login', { subject, email, realmRoles, clientRoles, ...access });
+    console.info('[AUTH][HIP] Keycloak login');
 
     return {
       issuer: `hip-keycloak:${baseUrl}/realms/${connection.keycloakRealm}`,

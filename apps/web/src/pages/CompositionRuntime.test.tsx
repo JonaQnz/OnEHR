@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { within, render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import CompositionRuntime from './CompositionRuntime';
 import CompositionRuntimeRoute from './CompositionRuntimeRoute';
@@ -80,6 +80,8 @@ describe('CompositionRuntime embedding', () => {
     );
     await waitFor(() => expect(screen.getByText('Klinisches Cockpit')).toBeInTheDocument());
     expect(screen.queryByText('Zurück zur Patientenakte')).not.toBeInTheDocument();
+    expect(screen.queryByText('Alle finalisieren')).toBeNull();
+    expect(screen.queryByText('Alle prüfen')).toBeNull();
   });
 
   it('standalone route: shows its own back-link when not embedded', async () => {
@@ -147,6 +149,25 @@ describe('CompositionRuntimeRoute routing', () => {
     expect(postBodies[0].mode).toBe('view');
     expect(postBodies[0].patientId).toBe('p1');
     expect(screen.getByText('Zurück zur Patientenakte').closest('a')).toHaveAttribute('href', '/patients/x');
+  });
+
+  it('opens the selected draft instead of creating or choosing another session', async () => {
+    const postBodies = stubRoutedBackend();
+    const previous = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      if (String(input).endsWith('/composition-sessions/selected')) {
+        return jsonResponse({
+          id: 'selected', compositionFormId: ROUTE_FORM_ID, mode: 'create', patientId: 'p1', ehrId: 'ehr1',
+          children: [], childSessions: {}, progress: { total: 1, started: 1, submitted: 0, ready: 0 },
+        });
+      }
+      return previous(input, init);
+    });
+    renderWithAuth(<MemoryRouter initialEntries={[`/compositions/${ROUTE_FORM_ID}?sessionId=selected&patientId=p1&ehrId=ehr1`]}>
+      <Routes><Route path="/compositions/:id" element={<CompositionRuntimeRoute />} /></Routes>
+    </MemoryRouter>);
+    await screen.findByText('Alle prüfen');
+    expect(postBodies).toEqual([]);
   });
 
   it('routed: returnUrl //evil is rejected', async () => {
@@ -456,6 +477,27 @@ describe('CompositionRuntime manualAdd (repeatable) blocks', () => {
     const instanceCalls: any[] = [];
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
+      if (url.endsWith('/forms/diagnosis-form')) {
+        return jsonResponse({
+          id: 'diagnosis-form', name: 'Diagnose', canonical_json: {
+            id: 'diagnosis-form', name: 'Diagnose', version: '1', bindings: {}, locales: {},
+            settings: { runtime: { autosaveEnabled: false } },
+            sourceTemplates: [{ alias: 'demo', id: 'demo.v1', version: '1', type: 'openEhrWebTemplate' }],
+            layout: { type: 'form', children: [{
+              id: 'notes', type: 'input-text', label: 'Notiz',
+              binding: { templateAlias: 'demo', path: '/content/data/items[at0001]', rmType: 'DV_TEXT' },
+            }] },
+          },
+        });
+      }
+      if (url.includes('/form-sessions/')) {
+        const id = url.split('/').pop();
+        if (id === 'two' && init?.method === 'PATCH') return new Response(JSON.stringify({ error: 'Offline' }), { status: 503 });
+        return jsonResponse({
+          id, patientId: 'p1', formId: 'diagnosis-form', mode: 'create', status: 'in_progress',
+          revision: 1, values: { notes: id === 'one' ? 'Erste' : 'Zweite' }, runtimeContext: { aql: {} },
+        });
+      }
       if (url.endsWith(`/forms/${MANUAL_FORM_ID}`)) return jsonResponse(composition);
       if (url.endsWith('/patients')) return jsonResponse([]);
       if (url.endsWith('/composition-sessions') && init?.method === 'POST') return jsonResponse(session);
@@ -474,6 +516,64 @@ describe('CompositionRuntime manualAdd (repeatable) blocks', () => {
     vi.stubGlobal('fetch', fetchMock);
     return { launchCalls, instanceCalls };
   }
+
+  it('resumes a native section with its local labels alongside a dashboard widget', async () => {
+    const { launchCalls } = stubBackendWithManualBlock({
+      childSessions: { diagnosis: 'one' },
+      children: [{ blockId: 'diagnosis', formId: 'diagnosis-form', sessionId: 'one', status: 'in_progress' }],
+      progress: { started: 1, total: 1, ready: 0, submitted: 0 },
+    });
+    const previous = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      if (String(input).endsWith('/composition-data')) {
+        return jsonResponse({ blockId: 'labor', rows: [{ analyt: 'Hb', wert: 13.2 }] });
+      }
+      const result = await previous(input, init);
+      if (!String(input).endsWith(`/forms/${MANUAL_FORM_ID}`)) return result;
+      const definition = await result.json();
+      const blocks = definition.canonical_json.extensions['watehr.composition'].pages[0].blocks;
+      blocks[0].manualAdd = false;
+      blocks[0].fieldLabelOverrides = { notes: 'Entlassungsnotiz' };
+      blocks.push({ id: 'labor', type: 'data', title: 'Labor', display: 'list', widgetId: 'w1' });
+      return jsonResponse(definition);
+    });
+    renderWithAuth(<MemoryRouter><CompositionRuntime formId={MANUAL_FORM_ID}
+      initialPatientId="p1" initialEhrId="ehr1" embedded /></MemoryRouter>);
+    await screen.findByDisplayValue('Erste');
+    await screen.findByText('13.2');
+    expect(screen.getByText('Entlassungsnotiz')).toBeInTheDocument();
+    expect(document.querySelector('iframe')).toBeNull();
+    expect(launchCalls).toHaveLength(0);
+  });
+
+  it('opens the linked instance on its own tab without starting the first page', async () => {
+    const { launchCalls } = stubBackendWithManualBlock({
+      compositionFormId: MANUAL_FORM_ID, ehrId: 'ehr1',
+      childSessionGroups: { diagnosis: ['one', 'two'] },
+      children: ['one', 'two'].map((sessionId, i) => ({
+        sessionId, blockId: 'diagnosis', formId: 'diagnosis-form', manualAdd: true,
+        instanceIndex: i + 1, status: 'in_progress',
+      })),
+    });
+    const previous = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const result = await previous(input, init);
+      if (!String(input).endsWith(`/forms/${MANUAL_FORM_ID}`)) return result;
+      const definition = await result.json();
+      definition.canonical_json.extensions['watehr.composition'].pages.unshift({
+        id: 'first', title: 'Start', blocks: [{ id: 'other', type: 'form', formId: 'other-form' }],
+      });
+      return jsonResponse(definition);
+    });
+    const url = `/compositions/${MANUAL_FORM_ID}?sessionId=manual-session-1&patientId=p1&ehrId=ehr1&blockId=diagnosis&childSessionId=two`;
+    renderWithAuth(<MemoryRouter initialEntries={[url]}>
+      <Routes><Route path="/compositions/:id" element={<CompositionRuntimeRoute />} /></Routes>
+    </MemoryRouter>);
+    const second = await screen.findByDisplayValue('Zweite');
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement).toContainElement(second);
+    expect(launchCalls).toEqual([]);
+  });
 
   it('never auto-starts a manualAdd block - only an explicit "+ hinzufügen" control is offered', async () => {
     const { launchCalls } = stubBackendWithManualBlock();
@@ -507,6 +607,104 @@ describe('CompositionRuntime manualAdd (repeatable) blocks', () => {
     expect(launchCalls.length).toBe(1);
     expect(instanceCalls[0]).toEqual({ childSessionId: 'diag-instance-1' });
     await waitFor(() => expect(screen.getByText('Diagnose #1')).toBeInTheDocument());
+  });
+
+  it('stages the current input before the shared transaction and refreshes the child afterwards', async () => {
+    stubBackendWithManualBlock({
+      childSessionGroups: { diagnosis: ['one'] },
+      children: [{ blockId: 'diagnosis', formId: 'diagnosis-form', sessionId: 'one',
+        manualAdd: true, instanceIndex: 1, status: 'in_progress' }],
+      progress: { started: 1, total: 1, ready: 0, submitted: 0 },
+    });
+    const steps: string[] = [];
+    const previous = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      if (String(input).endsWith('/form-sessions/one')) {
+        if (init?.method === 'PATCH') {
+          expect(JSON.parse(String(init.body)).values).toEqual({ notes: 'Geändert' });
+          steps.push('flush');
+        } else if (steps.includes('commit')) steps.push('refresh');
+      }
+      if (String(input).endsWith('/transaction')) {
+        steps.push('prepare');
+        return jsonResponse({ id: 'group' });
+      }
+      if (String(input).endsWith('/group/commit')) {
+        steps.push('commit');
+        return jsonResponse({ status: 'committed', operations: [{ status: 'committed' }] });
+      }
+      return previous(input, init);
+    });
+    renderWithAuth(<MemoryRouter><CompositionRuntime formId={MANUAL_FORM_ID}
+      initialPatientId="p1" initialEhrId="ehr1" embedded /></MemoryRouter>);
+    const input = await screen.findByDisplayValue('Erste');
+    expect(document.querySelector('iframe')).toBeNull();
+    fireEvent.change(input, { target: { value: 'Geändert' } });
+    fireEvent.click(screen.getByText('Alle finalisieren'));
+    await screen.findByText(/gemeinsam gespeichert/);
+    expect(steps).toEqual(['flush', 'prepare', 'commit', 'refresh']);
+  });
+
+  it('retries just the unavailable section without replacing edits in its sibling', async () => {
+    const ids = ['one', 'two'];
+    stubBackendWithManualBlock({
+      childSessionGroups: { diagnosis: ids },
+      children: ids.map((sessionId, index) => ({
+        blockId: 'diagnosis', formId: 'diagnosis-form', sessionId,
+        manualAdd: true, instanceIndex: index + 1, status: 'in_progress',
+      })),
+      progress: { started: 2, total: 2, ready: 0, submitted: 0 },
+    });
+    const previous = vi.mocked(fetch).getMockImplementation()!;
+    let unavailable = true;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      if (unavailable && String(input).endsWith('/form-sessions/two')) {
+        unavailable = false;
+        return new Response(JSON.stringify({ error: 'Offline' }), { status: 503 });
+      }
+      return previous(input, init);
+    });
+    renderWithAuth(<MemoryRouter><CompositionRuntime formId={MANUAL_FORM_ID}
+      initialPatientId="p1" initialEhrId="ehr1" embedded /></MemoryRouter>);
+    const first = await screen.findByDisplayValue('Erste');
+    fireEvent.change(first, { target: { value: 'In Arbeit' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Erneut laden' }));
+    await screen.findByDisplayValue('Zweite');
+    expect(screen.getByDisplayValue('In Arbeit')).toBe(first);
+    expect(screen.queryByText('Offline')).toBeNull();
+  });
+
+  it('keeps repeated sections independent and stops a group commit if either draft fails', async () => {
+    const ids = ['one', 'two'];
+    stubBackendWithManualBlock({
+      childSessionGroups: { diagnosis: ids },
+      children: ids.map((sessionId, index) => ({
+        blockId: 'diagnosis', formId: 'diagnosis-form', sessionId,
+        manualAdd: true, instanceIndex: index + 1, status: 'in_progress',
+      })),
+      progress: { started: 2, total: 2, ready: 0, submitted: 0 },
+    });
+    renderWithAuth(<MemoryRouter><CompositionRuntime formId={MANUAL_FORM_ID}
+      initialPatientId="p1" initialEhrId="ehr1" embedded /></MemoryRouter>);
+    const first = await screen.findByDisplayValue('Erste');
+    const second = await screen.findByDisplayValue('Zweite');
+    expect(first.closest('form')?.id).not.toEqual(second.closest('form')?.id);
+    fireEvent.change(second, { target: { value: 'Geändert' } });
+    expect(first).toHaveValue('Erste');
+    const toggle = screen.getByRole('button', { name: '2 Formularteile' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggle);
+    const overview = screen.getByRole('list', { name: 'Status der Formularteile' });
+    expect(within(overview).getByText('Diagnose #2').closest('li')).toHaveTextContent('Ungespeichert');
+    expect(within(overview).getByText('Diagnose #1').closest('li')).toHaveTextContent('In Bearbeitung');
+    expect(overview).not.toHaveTextContent('diagnosis-form');
+    fireEvent.click(toggle);
+    expect(screen.queryByRole('list', { name: 'Status der Formularteile' })).toBeNull();
+    fireEvent.click(screen.getByText('Alle finalisieren'));
+    await screen.findByText(/Diagnose #2: Offene Änderungen/);
+    expect(second).toHaveValue('Geändert');
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).endsWith('/transaction'))).toBe(false);
+    expect(screen.getByText('Alle finalisieren')).toBeEnabled();
   });
 
   it('a block with requireAtLeastOne and zero instances shows the outstanding-required hint', async () => {

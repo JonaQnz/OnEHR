@@ -72,7 +72,7 @@ function withCompleteFieldDefaults(form: JsonObject, data: JsonObject | undefine
 function logHookResult(hook: string, status: number, body: JsonObject): void {
   const notices = Array.isArray(body.notices) ? body.notices : [];
   const errors = Array.isArray(body.errors) ? body.errors : [];
-  const summary = JSON.stringify({ hook, status, notices, errors, stop: body.stop === true, ...(typeof body.message === 'string' ? { message: body.message } : {}) });
+  const summary = JSON.stringify({ status, notices: notices.length, errors: errors.length, stop: body.stop === true });
   if (errors.length > 0 || body.stop === true) console.error(`[N8N HOOK RESULT] ${summary}`);
   else if (notices.length > 0) console.warn(`[N8N HOOK RESULT] ${summary}`);
   else console.info(`[N8N HOOK RESULT] ${summary}`);
@@ -377,7 +377,7 @@ const plugin: FormBuilderPlugin = {
         } catch (error) {
           const timedOut = error instanceof Error && /timeout|abort/i.test(error.message);
           const message = timedOut ? 'n8n Workflow antwortete nicht innerhalb von 15 Sekunden.' : `n8n Hook konnte nicht erreicht werden: ${error instanceof Error ? error.message : String(error)}`;
-          console.error(`[N8N HOOK ERROR] ${hook}: ${message}`);
+          console.error('[N8N HOOK ERROR] Request failed');
           return { notices: [{ severity: 'error', path: `n8n.${hook}`, code: timedOut ? 'N8N_HOOK_TIMEOUT' : 'N8N_HOOK_UNREACHABLE', message }], stop: true, stopMessage: message };
         }
         const responseText = await response.text();
@@ -385,12 +385,12 @@ const plugin: FormBuilderPlugin = {
         try { body = responseText ? JSON.parse(responseText) as JsonObject : {}; } catch { /* keep an empty response */ }
         if (!response.ok) {
           const message = `n8n Hook antwortete mit HTTP ${response.status}.`;
-          console.error(`[N8N HOOK RESULT] ${JSON.stringify({ hook, status: response.status, errors: [{ severity: 'error', code: 'N8N_HOOK_HTTP_ERROR', message }], stop: true })}`);
+          console.error(`[N8N HOOK RESULT] ${JSON.stringify({ status: response.status, errors: [{ severity: 'error', code: 'N8N_HOOK_HTTP_ERROR' }], stop: true })}`);
           return { notices: [{ severity: 'error', path: `n8n.${hook}`, code: 'N8N_HOOK_HTTP_ERROR', message }], stop: true, stopMessage: `n8n ${hook} wurde mit HTTP ${response.status} beendet.` };
         }
         if (body.protocol !== HOOK_RESULT_PROTOCOL) {
           const message = 'n8n Workflow antwortete ohne standardisiertes Form-Builder-Ergebnis.';
-          console.error(`[N8N HOOK RESULT] ${JSON.stringify({ hook, status: response.status, errors: [{ severity: 'error', code: 'N8N_HOOK_INVALID_RESPONSE', message }], stop: true })}`);
+          console.error(`[N8N HOOK RESULT] ${JSON.stringify({ status: response.status, errors: [{ severity: 'error', code: 'N8N_HOOK_INVALID_RESPONSE' }], stop: true })}`);
           return { notices: [{ severity: 'error', path: `n8n.${hook}`, code: 'N8N_HOOK_INVALID_RESPONSE', message }], stop: true, stopMessage: 'n8n Workflow-Ergebnis konnte nicht verarbeitet werden.' };
         }
         const notices = Array.isArray(body.notices) ? body.notices as any : undefined;

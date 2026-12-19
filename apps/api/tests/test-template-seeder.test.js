@@ -186,7 +186,7 @@ test('seedTestTemplates reads the bundled UI-test fixtures by default', async ()
   }
 });
 
-test('seedTestTemplates logs failed uploads with status and truncated body and never throws', async () => {
+test('seedTestTemplates logs failed uploads with status but no upstream body and never throws', async () => {
   const dir = makeTempDir();
   const logs = [];
   const calls = [];
@@ -212,7 +212,8 @@ test('seedTestTemplates logs failed uploads with status and truncated body and n
 
     assert.deepEqual(result, { uploaded: [], existing: [], failed: ['x.v1'], skipped: false });
     assert.equal(calls.length, 1);
-    assert.ok(logs.includes(`[TEST TEMPLATE SEED] x.v1 failed: 400 ${body.slice(0, 300)}`));
+    assert.ok(logs.includes('[TEST TEMPLATE SEED] x.v1 failed: 400'));
+    assert.ok(!logs.join(' ').includes(body.slice(0, 20)));
     assert.ok(logs.includes('[TEST TEMPLATE SEED] uploaded=0 existing=0 failed=1'));
   } finally {
     removeDir(dir);

@@ -15,7 +15,8 @@ router.get('/', asyncHandler(async (req, res) => {
   const patientId = typeof req.query.patientId === 'string' ? req.query.patientId : undefined;
   const formId = typeof req.query.formId === 'string' ? req.query.formId : undefined;
   const parentFormId = typeof req.query.parentFormId === 'string' ? req.query.parentFormId : undefined;
-  res.json(await listFormSessions(actor(req), patientId, formId, parentFormId));
+  const namespace = typeof req.query.patientNamespace === 'string' ? req.query.patientNamespace.trim() : undefined;
+  res.json(await listFormSessions(actor(req), patientId, formId, parentFormId, namespace));
 }));
 
 router.post('/', asyncHandler(async (req, res) => {
@@ -33,7 +34,7 @@ router.patch('/:id', asyncHandler(async (req, res) => {
 
 router.post('/:id/provider/draft', asyncHandler(async (req, res) => {
   const providerId = typeof req.body?.providerId === 'string' ? req.body.providerId : 'ehrbase';
-  res.json(await autosaveFormSessionDraft(String(req.params.id), providerId, actor(req), req.body?.values || {}));
+  res.json(await autosaveFormSessionDraft(String(req.params.id), providerId, actor(req), req.body?.values || {}, req.body?.expectedRevision));
 }));
 
 router.post('/:id/provider/load', asyncHandler(async (req, res) => {

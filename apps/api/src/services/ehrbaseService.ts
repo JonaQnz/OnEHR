@@ -17,7 +17,7 @@ export async function listRemoteTemplates(): Promise<EhrbaseTemplateSummary[]> {
     const response = await axios.get(url, { headers, auth });
     return response.data || [];
   } catch (error: any) {
-    console.error('[ehrbaseService] Failed to list templates:', error.message);
+    console.error('[ehrbaseService] Failed to list templates');
     throw new Error('Failed to fetch templates from EHRbase: ' + (error.response?.data?.message || error.message));
   }
 }
@@ -32,7 +32,7 @@ export async function getRemoteWebTemplate(templateId: string): Promise<any> {
     const response = await axios.get(url, { headers, auth });
     return response.data;
   } catch (error: any) {
-    console.error(`[ehrbaseService] Failed to get WebTemplate for ${templateId}:`, error.message);
+    console.error('[ehrbaseService] Failed to get WebTemplate');
     throw new Error(`Failed to fetch WebTemplate ${templateId} from EHRbase: ` + (error.response?.data?.message || error.message));
   }
 }
@@ -57,7 +57,7 @@ export async function getRemoteTemplateOpt(templateId: string): Promise<string> 
     const response = await axios.get(url, { headers, auth, responseType: 'text', transformResponse: (data) => data });
     return response.data as string;
   } catch (error: any) {
-    console.error(`[ehrbaseService] Failed to get OPT XML for ${templateId}:`, error.message);
+    console.error('[ehrbaseService] Failed to get OPT XML');
     throw new Error(`Failed to fetch OPT XML ${templateId} from EHRbase: ` + (error.response?.data?.message || error.message));
   }
 }
@@ -94,7 +94,7 @@ export async function listStoredQueries(): Promise<EhrbaseStoredQueryDefinition[
     const response = await axios.get(`${ehrbaseUrl}/definition/query`, { headers, auth });
     return Array.isArray(response.data) ? response.data : [];
   } catch (error: any) {
-    console.error('[ehrbaseService] Failed to list stored queries:', error.message);
+    console.error('[ehrbaseService] Failed to list stored queries');
     throw new Error('Failed to fetch stored queries from EHRbase: ' + (error.response?.data?.message || error.message));
   }
 }
@@ -112,7 +112,7 @@ export async function putStoredQuery(qualifiedName: string, aql: string): Promis
     const response = await axios.put(`${ehrbaseUrl}/definition/query/${encodeURIComponent(qualifiedName)}`, { q: aql, type: 'AQL' }, { headers, auth });
     return response.data;
   } catch (error: any) {
-    console.error(`[ehrbaseService] Failed to define stored query ${qualifiedName}:`, error.message);
+    console.error('[ehrbaseService] Failed to define stored query');
     throw new Error('Failed to define stored query on EHRbase: ' + (error.response?.data?.message || error.message));
   }
 }
@@ -127,7 +127,7 @@ export async function executeStoredQuery(qualifiedName: string, parameters: Reco
     const response = await axios.post(`${ehrbaseUrl}/query/${encodeURIComponent(qualifiedName)}`, { query_parameters: parameters }, { headers, auth });
     return rowsFromResultSet(response.data);
   } catch (error: any) {
-    console.error(`[ehrbaseService] Failed to execute stored query ${qualifiedName}:`, error.message);
+    console.error('[ehrbaseService] Failed to execute stored query');
     throw new Error(error.response?.data?.message || error.message || 'Stored query execution failed');
   }
 }

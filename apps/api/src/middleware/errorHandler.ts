@@ -1,3 +1,4 @@
+import { safeStatus } from './diagnostics';
 import { NextFunction, Request, RequestHandler, Response } from 'express';
 
 export class HttpError extends Error {
@@ -15,16 +16,12 @@ export const asyncHandler = (handler: (req: Request, res: Response, next: NextFu
 export const errorHandler = (error: unknown, _req: Request, res: Response, _next: NextFunction) => {
   const status = error instanceof HttpError ? error.status : 500;
   const details = error instanceof HttpError ? error.details : undefined;
-  // QA review finding: only an HttpError's message is actually meant to be
-  // client-facing - it's a deliberately thrown, operational error with a
-  // clear, safe message. Anything else (a Prisma constraint violation, an
-  // axios/EHRbase network failure, a genuine bug) is an *unexpected*
-  // internal error whose raw .message could leak internal details (DB
-  // constraint/column names, internal URLs, stack-adjacent text) to any
-  // authenticated caller who happens to trigger it. The real message is
-  // still logged in full below - just never echoed back in the response.
   const clientMessage = error instanceof HttpError ? error.message : 'Unexpected server error';
-  const logMessage = error instanceof Error ? error.message : String(error);
-  console.error('[HTTP ERROR]', JSON.stringify({ status, message: logMessage, ...(details || {}) }));
+  const code = details?.code;
+  const category = code === 'SESSION_REVISION_CONFLICT' || code === 'EHRBASE_REQUEST_FAILED'
+    ? code : error instanceof HttpError ? 'request_failed' : 'internal_error';
+  if (res.locals) res.locals.failureCategory = category;
+  console.error('[HTTP ERROR]', JSON.stringify({ requestId: res.locals?.requestId, category,
+    status: safeStatus(status) }));
   res.status(status).json({ error: clientMessage, ...(details || {}) });
 };

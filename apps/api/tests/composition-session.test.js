@@ -330,3 +330,49 @@ test('removeCompositionInstance rejects a block that is not manualAdd', async ()
     );
   } finally { store.restore(); }
 });
+
+test('document reads batch definitions and child states without writing progress or reusing a completed draft', async t => {
+  const store = installStore();
+  try {
+    const input = { compositionFormId: 'composition-form', patientId: 'local-ada' };
+    const parent = await compositions.startCompositionSession(input, actor);
+    store.childRows.set('child', { id: 'child', formId: 'person-form', status: 'draft', validation: [] });
+    await compositions.attachCompositionChild(parent.id, 'person', 'child', actor);
+    store.childRows.get('child').status = 'submitted';
+    const record = store.records.get(parent.id);
+    const snapshot = structuredClone(record);
+    const direct = await compositions.getCompositionSession(parent.id, actor);
+    assert.deepEqual(store.records.get(parent.id), snapshot);
+    assert.equal(direct.status, 'submitted');
+    const records = Array.from({ length: 20 }, (_, i) => ({
+      ...record, id: 'doc-' + i, childSessions: { person: 'child-' + i },
+    }));
+    const originalParents = prisma.compositionSession.findMany;
+    const originalForms = prisma.form.findMany;
+    t.after(() => {
+      prisma.compositionSession.findMany = originalParents;
+      prisma.form.findMany = originalForms;
+    });
+    prisma.compositionSession.findMany = async () => records;
+    const forms = prisma.form.findMany = t.mock.fn(async ({ where }) => {
+      assert.deepEqual(where.id.in, ['composition-form']);
+      return [compositionForm()];
+    });
+    let calls = 0;
+    const findMany = prisma.formSession.findMany;
+    prisma.formSession.findMany = async ({ where }) => {
+      calls++;
+      return where.id.in.map(id => ({ id, status: id === 'child-0' ? 'submitted' : 'draft', validation: [] }));
+    };
+    const list = await compositions.getCompositionSessionsForPatient('ada-1', actor);
+    assert.equal(forms.mock.callCount(), 1);
+    assert.equal(calls, 1);
+    assert.equal(list.length, 20);
+    assert.equal(list[0].status, 'submitted');
+    assert.equal(list[1].status, 'in_progress');
+    assert.equal(list[0].revision, record.revision);
+    prisma.formSession.findMany = findMany;
+    const next = await compositions.startCompositionSession(input, actor);
+    assert.notEqual(next.id, parent.id);
+  } finally { store.restore(); }
+});

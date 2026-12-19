@@ -288,18 +288,12 @@ export class ScriptConnectorRegistry {
       const result = await Promise.race([execution, aborted]);
       validateSchema(result, definition.outputSchema, 'result', true);
       console.info('[SCRIPT CONNECTOR]', {
-        operation: operationId,
-        formId: context.formId,
-        userId: context.userId,
         durationMs: Date.now() - startedAt,
         status: 'success',
       });
       return result;
     } catch (error) {
       console.warn('[SCRIPT CONNECTOR]', {
-        operation: operationId,
-        formId: context.formId,
-        userId: context.userId,
         durationMs: Date.now() - startedAt,
         status: timedOut ? 'timeout' : controller.signal.aborted ? 'aborted' : 'error',
       });

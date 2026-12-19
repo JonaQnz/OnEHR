@@ -68,3 +68,43 @@ test('parentFormId never pulls in an unrelated lineage\'s sessions', async () =>
     assert.ok(!results.some((row) => row.id === 'session-unrelated'));
   } finally { store.restore(); }
 });
+
+test('patient document lists scope both form and composition sessions to the selected namespace', async () => {
+  const compositions = require('../dist/services/compositionSessionService');
+  const originalList = prisma.compositionSession.findMany;
+  const filters = [];
+  try {
+    patients.resolvePatientReference = async (id, namespace) => {
+      assert.equal(namespace, 'clinic-a');
+      return { patientId: id, patientNamespace: namespace };
+    };
+    prisma.formSession.findMany = prisma.compositionSession.findMany = async ({ where }) => {
+      filters.push(where);
+      return [];
+    };
+    await formSessions.listFormSessions(actor, 'shared-number', undefined, undefined, 'clinic-a');
+    await compositions.getCompositionSessionsForPatient('shared-number', actor, 'clinic-a');
+    const expected = { patientId: 'shared-number', patientNamespace: 'clinic-a', userId: actor.userId };
+    assert.deepEqual(filters, [expected, expected]);
+  } finally {
+    prisma.compositionSession.findMany = originalList;
+    prisma.formSession.findMany = original.formSessionFindMany;
+    patients.resolvePatientReference = original.resolvePatientReference;
+  }
+});
+
+test('whole patient list shares its lookup without caching across requests', async () => {
+  const store = installStore();
+  try {
+    let calls = 0;
+    patients.resolvePatientReference = async (patientId, patientNamespace) => ({
+      patientId, patientNamespace, ehrId: 'ehr-' + ++calls,
+    });
+    const first = await formSessions.listFormSessions(actor, 'patient-1');
+    assert.equal(first.length, 3);
+    assert.ok(first.every(row => row.ehrId === 'ehr-1'));
+    const second = await formSessions.listFormSessions(actor, 'patient-1');
+    assert.ok(second.every(row => row.ehrId === 'ehr-2'));
+    assert.equal(calls, 2);
+  } finally { store.restore(); }
+});
