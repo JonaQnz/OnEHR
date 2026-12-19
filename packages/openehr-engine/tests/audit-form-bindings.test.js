@@ -177,3 +177,28 @@ test('a field with no binding at all (e.g. a plain layout row/column) is silentl
   const findings = auditFormBindings(def, currentTemplateTree());
   assert.deepEqual(findings, []);
 });
+
+test('the template wins over stale FLAT paths and the audit flags conflicting alias targets', () => {
+  const { toOpenEhrFlatComposition, fromOpenEhrFlatComposition } = require('../dist');
+  const definition = formDefinition();
+  const field = definition.layout.children[0];
+  field.name = 'long_name';
+  field.binding.flatPath = 'diag/old';
+  definition.bindings = { long_name: { openehr: { path: '/content/data/items[at0005]' } } };
+  definition.sourceTemplates = [{ id: 'diag' }];
+  const tree = currentTemplateTree();
+  assert.deepEqual(auditFormBindings(definition, tree).map(item => item.issue).sort(), ['conflicting-binding', 'stale-flat-path']);
+  const flat = toOpenEhrFlatComposition(definition, { diagnosis_name: 'Current' }, {}, tree);
+  assert.equal(flat['diag/diagnosis_name'], 'Current');
+  assert.equal(flat['diag/old'], undefined);
+  assert.equal(fromOpenEhrFlatComposition(definition, { ...flat, 'diag/old': 'Old' }, tree).diagnosis_name, 'Current');
+});
+
+test('the audit checks wrapped and registry-only bindings against the same target and template', () => {
+  const def = formDefinition({ extraChildren: [{ id: 'duplicate', type: 'input-text' }] });
+  def.sourceTemplates = [{ id: 'diag', version: '1' }];
+  def.bindings = { duplicate: { openehr: { flatPath: 'diag/diagnosis_name', templateId: 'other' } } };
+  const field = def.layout.children[0];
+  field.binding = { openehr: field.binding };
+  assert.deepEqual(auditFormBindings(def, currentTemplateTree()).map(item => item.issue).sort(), ['duplicate-target', 'template-mismatch']);
+});

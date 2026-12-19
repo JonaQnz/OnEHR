@@ -467,6 +467,7 @@ export interface CanonicalForm {
     reuse?: FormReuseSettings;
   };
   sourceTemplates: Array<{
+    treeFingerprint?: string;
     alias: string;
     id: string;
     version: string;

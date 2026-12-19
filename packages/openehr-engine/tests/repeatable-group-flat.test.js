@@ -86,12 +86,8 @@ test('round-trips back through fromOpenEhrFlatComposition into the same row-arra
   const def = definition();
   const flat = toOpenEhrFlatComposition(def, threeAnalytes());
   const values = fromOpenEhrFlatComposition(def, flat);
-  assert.equal(values.test_name, 'Kleines Blutbild');
-  // fromOpenEhrFlatComposition reads plain per-field paths (readFlatValue's
-  // own `:\d+` handling is generic across every segment) - this only proves
-  // the write side is real openEHR FLAT the reader can already parse, not
-  // that this app's read path reconstructs the group array shape itself.
-  assert.equal(flat[`${GROUP_PATH}:2/items[at0024]`], 'Thrombozyten');
+  assert.deepEqual(values, threeAnalytes());
+  assert.deepEqual(toOpenEhrFlatComposition(def, values, { time: flat['ctx/time'] }), flat);
 });
 
 test('an empty group array writes nothing and does not throw', () => {
@@ -184,4 +180,29 @@ test('a GENERATED group id never leaks into the plain per-field loop as a scalar
   // scalar value at the container's own path.
   const flat = toOpenEhrFlatComposition(generatedDefinition(), threeAnalytes());
   assert.equal(Object.prototype.hasOwnProperty.call(flat, GROUP_PATH), false);
+});
+
+test('nested groups, sparse optional fields and repeating leaves keep their own indices', () => {
+  const field = (id, flatPath) => ({ id, type: 'input-text', binding: { flatPath, rmType: 'DV_TEXT' } });
+  const group = (id, flatPath, children) => ({
+    id, type: 'container', repeatable: true, binding: { flatPath, rmType: 'CLUSTER' }, children,
+  });
+  const def = {
+    sourceTemplates: [], bindings: { a: { openehr: { flatPath: 'stale/a' } } },
+    layout: { type: 'form', children: [group('rows', 'root/event/rows', [
+      field('a', 'root/event/rows/a'),
+      group('inner', 'root/event/rows/inner', [
+        { ...field('b', 'root/event/rows/inner/b'), repeatable: true },
+      ]),
+    ])] },
+  };
+  const expected = { rows: [{ a: 'X' }, { inner: [{ b: ['Y', 'Z'] }, { b: ['W'] }] }] };
+  const flat = toOpenEhrFlatComposition(def, expected);
+  assert.equal(flat['root/event/rows:1/inner:0/b:1'], 'Z');
+  assert.equal(flat['root/event/rows:1/inner:1/b:0'], 'W');
+  const external = Object.fromEntries(Object.entries(flat).map(([k, v]) => [k.replace('/event/', '/event:0/'), v]));
+  external['stale/a'] = 'old';
+  const restored = fromOpenEhrFlatComposition(def, external);
+  assert.deepEqual(restored, expected);
+  assert.deepEqual(toOpenEhrFlatComposition(def, restored, { time: flat['ctx/time'] }), flat);
 });

@@ -174,3 +174,47 @@ test('amendment details belong to the completed edit and are versioned with the 
     assert.equal(store.getCommitCalls(), 0);
   } finally { store.restore(); }
 });
+
+test('afterValidate cannot leave a session ready after clearing a required field in place', async t => {
+  const store = installStore();
+  try {
+    const { pluginRegistry } = require('../dist/plugins/pluginRegistry');
+    const template = form();
+    template.canonical_json.layout.children.push({ id: 'notes', type: 'input-text', required: true });
+    prisma.form.findUnique = async () => template;
+    store.getSession().values.notes = 'valid';
+    t.mock.method(pluginRegistry, 'runHook', async (name, context) => {
+      if (name === 'afterValidate') {
+        assert.equal(context.metadata.valid, true);
+        context.data.notes = '';
+      }
+      return context;
+    });
+    const checked = await formSessions.validateFormSession('session-1', actor);
+    assert.equal(checked.valid, false);
+    assert.equal(checked.session.status, 'in_progress');
+    assert.equal(checked.issues[0].code, 'required');
+    assert.equal(store.getCommitCalls(), 0);
+  } finally { store.restore(); }
+});
+
+test('afterSubmit observes the confirmed values and cannot rewrite the stored document', async t => {
+  const store = installStore();
+  try {
+    const { pluginRegistry } = require('../dist/plugins/pluginRegistry');
+    const events = [];
+    t.mock.method(pluginRegistry, 'runHook', async (name, context) => {
+      events.push(name);
+      if (name === 'beforeSubmit') context.data.notes = 'confirmed';
+      if (name === 'afterSubmit') {
+        events.push(store.getSession().status);
+        context.data.notes = 'too late';
+      }
+      return context;
+    });
+    const result = await formSessions.submitFormSessionToProvider('session-1', 'ehrbase', actor);
+    assert.deepEqual(events, ['beforeValidate', 'afterValidate', 'beforeSubmit', 'afterSubmit', 'submitted']);
+    assert.equal(result.session.values.notes, 'confirmed');
+    assert.equal(store.getCommitCalls(), 1);
+  } finally { store.restore(); }
+});

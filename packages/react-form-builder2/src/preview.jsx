@@ -97,7 +97,9 @@ export default class Preview extends React.Component {
 
     for (let i = 0, len = data.length; i < len; i++) {
       if (element.id === data[i].id) {
-        data[i] = element;
+        // The inspector may have opened before a child was moved or deleted.
+        const current = data[i];
+        data[i] = current.childItems ? { ...element, childItems: current.childItems } : element;
         found = true;
         break;
       }
@@ -125,15 +127,30 @@ export default class Preview extends React.Component {
   }
 
   _onDestroy(item) {
-    if (item.childItems) {
-      item.childItems.forEach(x => {
-        const child = this.getDataById(x);
-        if (child) {
-          store.dispatch('delete', child);
-        }
-      });
+    const { data } = this.state;
+    const current = this.getDataById(item.id);
+    if (!current) return;
+
+    // Publish one consistent tree. A stale slot must never delete a moved field.
+    const children = new Map();
+    data.forEach(entry => {
+      if (!entry.parentId) return;
+      if (!children.has(entry.parentId)) children.set(entry.parentId, []);
+      children.get(entry.parentId).push(entry.id);
+    });
+    const removed = new Set([current.id]);
+    removed.forEach(id => {
+      (children.get(id) || []).forEach(childId => removed.add(childId));
+    });
+    const parent = this.getDataById(current.parentId);
+    if (parent && Array.isArray(parent.childItems)) {
+      parent.childItems = parent.childItems.map(id => removed.has(id) ? null : id);
     }
-    store.dispatch('delete', item);
+    if (this.props.editElement && removed.has(this.props.editElement.id)) {
+      this.props.manualEditModeOff();
+    }
+    this.seq += 1;
+    store.dispatch('updateOrder', data.filter(entry => !removed.has(entry.id)));
   }
 
   getDataById(id) {
@@ -196,18 +213,8 @@ export default class Preview extends React.Component {
   }
 
   removeChild(item, col) {
-    const { data } = this.state;
-    const oldId = item.childItems[col];
-    const oldItem = this.getDataById(oldId);
-    if (oldItem) {
-      const newData = data.filter(x => x !== oldItem);
-      // eslint-disable-next-line no-param-reassign
-      item.childItems[col] = null;
-      // delete oldItem.parentId;
-      this.seq = this.seq > 100000 ? 0 : this.seq + 1;
-      store.dispatch('updateOrder', newData);
-      this.setState({ data: newData });
-    }
+    const child = this.getDataById(item.childItems[col]);
+    if (child && child.parentId === item.id) this._onDestroy(child);
   }
 
   restoreCard(item, id, hoverIndex) {

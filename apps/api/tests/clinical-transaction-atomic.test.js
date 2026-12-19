@@ -281,3 +281,50 @@ test('a changed parent, view mode or reassigned EHR blocks the whole transaction
     } finally { store.restore(); }
   }
 });
+
+test('beforeSubmit cannot invalidate a required field in place after validation', async t => {
+  const { pluginRegistry } = require('../dist/plugins/pluginRegistry');
+  t.mock.method(pluginRegistry, 'runHook', async (name, context) => {
+    assert.equal(name, 'beforeSubmit');
+    context.data.notes = '';
+    return context;
+  });
+  const session = { id: 'child', formId: 'f', patientId: 'p', values: { notes: 'valid' } };
+  const form = childForm('f').canonical_json;
+  form.layout.children.push({ id: 'notes', type: 'input-text', required: true });
+  await assert.rejects(formSessions.prepareSubmission(session, actor, 'ehrbase', form),
+    error => error.details.code === 'SUBMISSION_VALIDATION_FAILED');
+  assert.equal(session.values.notes, 'valid');
+});
+
+test('a blocking submit plugin stops the group before a transaction is created and identifies the block', async t => {
+  const store = installStore();
+  try {
+    const parent = await compositionSessions.getCompositionSession();
+    t.mock.method(compositionSessions, 'validateCompositionSession', async () => ({
+      valid: true, session: parent, children: [{ blockId: 'block-a', sessionId: 'session-a', status: 'ready', revision: 3 }],
+    }));
+    const { pluginRegistry } = require('../dist/plugins/pluginRegistry');
+    t.mock.method(pluginRegistry, 'runHook', async name => {
+      assert.equal(name, 'beforeSubmit');
+      return { stop: true, stopMessage: 'blocked by plugin' };
+    });
+    await assert.rejects(clinicalTransactions.prepareClinicalTransaction('session-1', actor),
+      error => error.status === 422 && error.details.messages[0].path === 'block-a' && /blocked by plugin/.test(error.message));
+  } finally { store.restore(); }
+});
+
+test('a serialization error names the affected section and stops before posting the contribution', async () => {
+  const store = installStore();
+  try {
+    const { RuntimeValueError } = require('openehr-engine');
+    canonicalCompositionModule.buildCanonicalComposition = (_definition, values) => {
+      if (values.field === 'a') throw new RuntimeValueError('Anzahl: DV_COUNT erfordert eine ganze Zahl.');
+      return {};
+    };
+    await assert.rejects(clinicalTransactions.commitClinicalTransaction('txn-1', actor), error =>
+      error.status === 422 && error.details.code === 'INVALID_OPEN_EHR_VALUE' && error.details.messages[0].path === 'block-a');
+    assert.equal(store.getTransaction().status, 'failed');
+    assert.equal(store.commitContributionCalls.length, 0);
+  } finally { store.restore(); }
+});

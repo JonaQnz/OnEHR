@@ -199,10 +199,12 @@ test('composition scripts expose pages and blocks, plus a trusted forms.field(..
     schemaVersion: COMPOSITION_SCHEMA_VERSION,
     pages: [{ id: 'overview', title: 'Overview', blocks: [
       { id: 'person-form', type: 'form', formId: 'person' },
+      { id: 'repeated', type: 'form', formId: 'item', manualAdd: true },
       { id: 'labs', type: 'data', title: 'Labs', aqlFunctionId: 'labs', display: 'trend' },
     ] }],
   });
   const generated = generateCompositionScriptTypes(definition);
+  assert.match(generated, /type SingleFormId = "person-form";/);
   assert.match(generated, /"overview"/);
   assert.match(generated, /"person-form"/);
   assert.match(generated, /"labs"/);
@@ -210,7 +212,7 @@ test('composition scripts expose pages and blocks, plus a trusted forms.field(..
   // setzen (explizite Design-Entscheidung) - über eine schmale, benannte
   // API, nicht über generischen Zugriff auf das Formular selbst.
   assert.match(generated, /forms: CompositionFormsApi/);
-  assert.match(generated, /field\(blockId: BlockId, fieldName: string\): FormFieldHandle/);
+  assert.match(generated, /field\(blockId: SingleFormId, fieldName: string\): FormFieldHandle/);
   assert.match(generated, /setValue\(value: unknown\): void/);
   assert.match(generated, /onPick\(id: DataBlockId, handler: \(row: Record<string, unknown>\) => void\): void/);
   assert.equal(createEmptyCompositionScript(definition).source.includes('defineCompositionScript'), true);

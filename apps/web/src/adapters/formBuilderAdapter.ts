@@ -1,6 +1,12 @@
 import { CanonicalForm, FormElementLayout, OpenEhrBinding } from 'core';
 import { parseOpenEhrAqlPath } from 'openehr-engine';
 
+export function numericWidgetType(rmType: string | undefined): 'input-number' | 'input-quantity' | 'input-proportion' {
+  if (rmType === 'DV_QUANTITY') return 'input-quantity';
+  if (rmType === 'DV_PROPORTION') return 'input-proportion';
+  return 'input-number';
+}
+
 export function getElementText(element: string, label: string): string {
   if (!label) return element;
   // If the label already starts with Type: prefix, return it as is
@@ -172,6 +178,7 @@ export function canonicalToFormBuilder(form: CanonicalForm): any[] {
           : ((node as any).unitoptions && (node as any).unitoptions.length > 0)
             ? (node as any).unitoptions
             : (binding?.rmType === 'DV_QUANTITY' || node.type === 'input-quantity' ? [{ unit: 'cm' }] : undefined),
+        ...(node.proportionType && { proportionType: node.proportionType }),
         repeatMin: node.repeatMin,
         repeatMax: node.repeatMax,
         repeatable: node.repeatable || false,
@@ -469,7 +476,9 @@ export function formBuilderToCanonical(items: any[], originalForm: CanonicalForm
     } else if (['Dropdown', 'Checkboxes', 'RadioButtons', 'Tags'].includes(item.element)) {
       type = 'input-select';
     } else if (['NumberInput', 'Range', 'Rating'].includes(item.element)) {
-      type = meta.type?.includes('proportion') ? 'input-proportion' : 'input-quantity';
+      type = binding?.rmType
+        ? numericWidgetType(binding.rmType)
+        : meta.type === 'input-proportion' || meta.type === 'input-quantity' || meta.type === 'input-range' ? meta.type : 'input-number';
     } else if (item.element === 'DatePicker') {
       type = item.showTimeSelectOnly ? 'input-time' : (item.showTimeSelect ? 'input-date-time' : 'input-date');
     } else if (['TextInput', 'TextArea'].includes(item.element)) {
@@ -511,6 +520,7 @@ export function formBuilderToCanonical(items: any[], originalForm: CanonicalForm
       }
     };
 
+    if (type === 'input-proportion' && meta.proportionType) layoutNode.proportionType = meta.proportionType;
     if (meta.unitOptions) {
       layoutNode.unitOptions = meta.unitOptions;
     }

@@ -2,7 +2,8 @@
  * flat codec (which consumes it) so a consumer that only needs the path map
  * does not pull in the whole FLAT composition codec. */
 
-import { wtCodedValues, wtRmType, wtUnitInput, wtUnitOptions } from './normalize';
+import type { ProportionKind } from 'core';
+import { wtProportionKinds, wtCodedValues, wtRmType, wtUnitInput, wtUnitOptions } from './normalize';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -15,6 +16,8 @@ function text(value: unknown): string | undefined {
 export interface OpenEhrPathMapping {
   flatPath: string;
   rmType?: string;
+  proportionKinds?: ProportionKind[];
+  alternatives?: OpenEhrPathMapping[];
   /** The current, valid coded values at this node - only present for a
    * DV_CODED_TEXT/CODE_PHRASE node whose WebTemplate carries an
    * `inputs[].list` (the same source webTemplateParser reads for a
@@ -42,9 +45,30 @@ export function buildOpenEhrPathMap(tree: unknown): Map<string, OpenEhrPathMappi
     const codes = wtCodedValues(node);
     const unitOptionsList = wtRmType(node) === 'DV_QUANTITY' ? wtUnitOptions(wtUnitInput(node)?.list) : undefined;
     const unitOptions = unitOptionsList && unitOptionsList.length > 0 ? unitOptionsList : undefined;
-    if (aqlPath && current) map.set(aqlPath, { flatPath: current, ...(rmType ? { rmType } : {}), ...(codes ? { codes } : {}), ...(unitOptions ? { unitOptions } : {}) });
+    if (aqlPath && current) {
+      const previous = map.get(aqlPath);
+      const alternatives = previous ? [...(previous.alternatives || []), { ...previous, alternatives: [] }] : [];
+      const proportionKinds = rmType === 'DV_PROPORTION' ? wtProportionKinds(node) : [];
+      map.set(aqlPath, {
+        flatPath: current,
+        ...(rmType && { rmType }),
+        ...(codes && { codes }),
+        ...(unitOptions && { unitOptions }),
+        ...(proportionKinds.length && { proportionKinds }),
+        ...(alternatives.length && { alternatives }),
+      });
+    }
     if (Array.isArray(node.children)) node.children.forEach((child) => walk(child, current));
   }
   walk(tree, '');
   return map;
+}
+
+
+export function resolveOpenEhrPath(mapping: OpenEhrPathMapping | undefined, binding: { rmType?: string; flatPath?: string }) {
+  if (!mapping?.alternatives?.length) return mapping;
+  const candidates = [mapping, ...mapping.alternatives];
+  const typed = binding.rmType ? candidates.filter(candidate => candidate.rmType === binding.rmType) : [];
+  const matches = typed.length ? typed : candidates;
+  return matches.find(candidate => candidate.flatPath === binding.flatPath) ?? matches[0];
 }

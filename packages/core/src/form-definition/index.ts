@@ -25,17 +25,19 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * other key convention historically used) wherever a node is missing one -
  * a read-time normalization, not a standing runtime fallback.
  */
-function backfillLegacyBindings(layout: FormElementLayout, bindingsInput: CanonicalForm['bindings'] | undefined): FormElementLayout {
-  if (!bindingsInput) return layout;
-  const bindings: CanonicalForm['bindings'] = bindingsInput;
+function normalizeLayout(layout: FormElementLayout, bindings: CanonicalForm['bindings']): FormElementLayout {
   function walk(node: FormElementLayout): FormElementLayout {
     const children = node.children?.map(walk);
-    if (node.binding || (!node.id && !node.name)) {
-      return children ? { ...node, children } : node;
+    const binding = node.binding || (node.id && bindings[node.id]?.openehr) || (node.name && bindings[node.name]?.openehr);
+    const raw = isRecord(binding) ? binding : undefined;
+    const openEhr = isRecord(raw?.openehr) ? raw.openehr : raw;
+    // Older versions of the designer misclassified counts as compound
+    // inputs. Render the declared RM type when opening those definitions.
+    if (openEhr?.rmType === 'DV_COUNT' && (node.type === 'input-proportion' || node.type === 'input-quantity')) {
+      const { proportionType: _, ...count } = node;
+      return { ...count, type: 'input-number', ...(binding && { binding }), ...(children && { children }) };
     }
-    const legacy = (node.id && bindings[node.id]?.openehr) || (node.name && bindings[node.name]?.openehr);
-    if (!legacy) return children ? { ...node, children } : node;
-    return { ...node, binding: legacy, ...(children ? { children } : {}) };
+    return { ...node, ...(binding && { binding }), ...(children && { children }) };
   }
   return walk(layout);
 }
@@ -115,7 +117,7 @@ export function migrateCanonicalFormToV1(input: unknown, idOverride?: string): F
     sourceTemplates: sourceTemplates as CanonicalForm['sourceTemplates'],
     bindings: bindings as CanonicalForm['bindings'],
     locales: locales as CanonicalForm['locales'],
-    layout: backfillLegacyBindings(rawForm.layout, rawForm.bindings),
+    layout: normalizeLayout(rawForm.layout, rawForm.bindings ?? {}),
   };
 
   return {

@@ -25,6 +25,10 @@
  */
 import type { CanonicalForm, RuntimeFieldDescriptor, RuntimeValue, RuntimeValues } from 'core';
 import { collectRuntimeFields } from 'core';
+import { fieldBinding, indexFlatPaths } from './webTemplate/binding';
+import { buildOpenEhrPathMap } from './webTemplate/pathIndex';
+import { countMagnitude, proportionParts } from './rmNumeric';
+import { wtProportionKinds } from './webTemplate/normalize';
 import { parseOpenEhrAqlPath } from './metadata';
 
 export interface CanonicalCompositionContext {
@@ -148,7 +152,7 @@ function buildTermMappings(source: Record<string, unknown>): Canonical[] {
   });
 }
 
-function buildLeafDvValue(rmType: string | undefined, field: RuntimeFieldDescriptor | undefined, value: unknown): unknown {
+function buildLeafDvValue(rmType: string | undefined, field: RuntimeFieldDescriptor | undefined, value: unknown, node?: WebTemplateTreeNode): unknown {
   if (isEmpty(value)) return undefined;
   const source = isRecord(value) ? value : undefined;
   if (rmType === 'DV_QUANTITY') {
@@ -256,18 +260,7 @@ function buildLeafDvValue(rmType: string | undefined, field: RuntimeFieldDescrip
   }
   if (rmType === 'DV_BOOLEAN') return { _type: 'DV_BOOLEAN', value: Boolean(value) };
   if (rmType === 'DV_COUNT') {
-    // RM data_types.quantity: DV_COUNT.magnitude is Integer, not Real -
-    // unlike DV_QUANTITY, which genuinely allows fractional magnitudes.
-    // getInputType() maps DV_COUNT to the same generic 'input-number'
-    // widget as DV_DECIMAL, with no integer-only constraint enforced
-    // anywhere upstream, so a user can freely type "3.7" into a
-    // DV_COUNT-bound field - confirmed while validating this file against
-    // the RM spec (2026-09-02). Round here, at the RM-strict serialization
-    // boundary, rather than trust every upstream input path to have
-    // already enforced it (the same defensive posture buildLeafDvValue
-    // already takes for `units` vs `unit` above).
-    const raw = typeof value === 'string' ? Number(value) : value;
-    return { _type: 'DV_COUNT', magnitude: typeof raw === 'number' && Number.isFinite(raw) ? Math.round(raw) : raw };
+    return { _type: 'DV_COUNT', magnitude: countMagnitude(value, field?.label || node?.id || rmType) };
   }
   if (rmType === 'DV_DATE') return { _type: 'DV_DATE', value: String(value) };
   if (rmType === 'DV_DATE_TIME') return { _type: 'DV_DATE_TIME', value: String(value) };
@@ -286,30 +279,7 @@ function buildLeafDvValue(rmType: string | undefined, field: RuntimeFieldDescrip
     return { _type: 'DV_TEXT', value: String(value) };
   }
   if (rmType === 'DV_PROPORTION') {
-    // Had no branch here at all before 2026-09-02 (fell through to the
-    // generic passthrough below, `{_type: 'DV_PROPORTION', value: <raw
-    // runtime value>}` - not a real DV_PROPORTION structure at all). See
-    // openehr-engine/index.ts's setFlatValue DV_PROPORTION branch for the
-    // FLAT-path sibling fix.
-    const numerator = source?.numerator ?? value;
-    const impliedDenominator = field?.proportionType === 'unitary' ? 1 : field?.proportionType === 'percent' ? 100 : undefined;
-    const denominator = source?.denominator ?? impliedDenominator;
-    // `type` is a PROPORTION_KIND ordinal (java.lang.Long in EHRbase's own
-    // Archie RM model), not the kind's string name - confirmed live
-    // 2026-09-02 via the FLAT-path sibling (same underlying EHRbase
-    // DvProportion class either way): writing the string ("percent") got
-    // "Cannot deserialize value of type `java.lang.Long` from String
-    // \"percent\"" straight from EHRbase. PROPORTION_KIND_CODE mirrors
-    // openehr-engine/index.ts's own const of the same name (duplicated
-    // rather than imported - index.ts itself imports FROM this file, so
-    // the reverse import would be circular).
-    const PROPORTION_KIND_CODE: Record<string, number> = { ratio: 0, unitary: 1, percent: 2, fraction: 3, integer_fraction: 4 };
-    return {
-      _type: 'DV_PROPORTION',
-      numerator: typeof numerator === 'string' ? Number(numerator) : numerator,
-      ...(denominator !== undefined ? { denominator: typeof denominator === 'string' ? Number(denominator) : denominator } : {}),
-      ...(field?.proportionType ? { type: PROPORTION_KIND_CODE[field.proportionType] } : {}),
-    };
+    return { _type: 'DV_PROPORTION', ...proportionParts(value, field?.label || node?.id || rmType, field?.proportionType, wtProportionKinds(node)) };
   }
   if (rmType === 'DV_INTERVAL<DV_QUANTITY>') {
     // Had no branch at all before this - DV_INTERVAL was a total gap
@@ -404,40 +374,19 @@ interface FieldIndex {
   descendantGroupField: (aqlPath: string) => RuntimeFieldDescriptor | undefined;
 }
 
-/** Unwraps a layout node's raw `.binding` the same way openehr-engine's own
- * `layoutFieldBinding()` (index.ts) does: some forms store the direct
- * `{path, rmType, ...}` shape inline, others wrap it as `{openehr: {...}}`
- * (confirmed live - vg_ObservationLab's fields use this wrapper on the
- * layout node itself, not just in the legacy top-level bindings map).
- * `RuntimeFieldDescriptor.aqlPath`/`.semanticType` only read the direct
- * shape (`node.binding?.path`), so this recovers the wrapped case from the
- * descriptor's own preserved raw `.binding`, rather than a second
- * independent binding parser. */
-function unwrapInlineBinding(binding: unknown): { path?: string; rmType?: string } | undefined {
-  if (!isRecord(binding)) return undefined;
-  const candidate = isRecord(binding.openehr) ? binding.openehr : binding;
-  const path = typeof candidate.path === 'string' ? candidate.path : undefined;
-  const rmType = typeof candidate.rmType === 'string' ? candidate.rmType : undefined;
-  return path ? { path, ...(rmType ? { rmType } : {}) } : undefined;
-}
-
-function buildFieldIndex(definition: CanonicalForm): FieldIndex {
+function buildFieldIndex(definition: CanonicalForm, tree: WebTemplateTreeNode): FieldIndex {
   const fields = collectRuntimeFields(definition);
   const byAqlPath = new Map<string, RuntimeFieldDescriptor[]>();
+  let flatPaths: ReturnType<typeof indexFlatPaths> | undefined;
   for (const field of fields) {
-    // Three-tier resolution: a layout-level `node.binding.path` read
-    // directly (RuntimeFieldDescriptor.aqlPath), the same node's `.binding`
-    // unwrapped from an `{openehr: {...}}` envelope when the direct read
-    // came up empty, and finally the legacy top-level
-    // `definition.bindings[fieldId].openehr.path` envelope many real forms
-    // use instead of any layout-level binding at all (confirmed live -
-    // Diagnosis/MedicationStatement/etc. bind this way). All three are
-    // real, currently-live shapes, not hypothetical.
-    const inlineBinding = field.aqlPath ? undefined : unwrapInlineBinding(field.binding);
-    const legacyBinding = field.aqlPath || inlineBinding ? undefined : definition.bindings[field.id]?.openehr;
-    const aqlPath = field.aqlPath || inlineBinding?.path || legacyBinding?.path;
+    const { binding } = fieldBinding(field, definition.bindings);
+    let aqlPath = binding?.path;
+    if (!aqlPath && binding?.flatPath) {
+      flatPaths ??= indexFlatPaths(buildOpenEhrPathMap(tree));
+      aqlPath = flatPaths.get(binding.flatPath);
+    }
     if (!aqlPath) continue;
-    const resolved = field.aqlPath ? field : { ...field, aqlPath, semanticType: field.semanticType || inlineBinding?.rmType || legacyBinding?.rmType };
+    const resolved = { ...field, aqlPath, semanticType: binding?.rmType || field.semanticType };
     const existing = byAqlPath.get(aqlPath);
     if (existing) existing.push(resolved); else byAqlPath.set(aqlPath, [resolved]);
   }
@@ -484,42 +433,19 @@ function resolveScopes(node: WebTemplateTreeNode, scope: RuntimeValues, index: F
   return [scope];
 }
 
-/**
- * Builds one `_type`-tagged canonical node per entry in `children`, for
- * whichever of `node.children` or a pre-filtered subset (buildEntryData
- * passes only its own data/description children) - shared so both call
- * sites get the same polymorphic-slot dedup below rather than diverging.
- *
- * A polymorphic/union RM slot (e.g. a result value typed "DV_QUANTITY or
- * DV_TEXT or DV_CODED_TEXT") appears in the WebTemplate as multiple sibling
- * nodes that all share the same aqlPath, one per alternative type -
- * confirmed live (vg_ObservationLab's "Analyte result"/at0001 has three
- * such siblings under its CLUSTER.laboratory_test_analyte.v1). buildNode's
- * own leaf branch already resolves the aqlPath to whichever one field
- * actually has a value (index.resolveField), regardless of which sibling
- * node is asking - so without this guard every sibling still gets built,
- * each producing its own ELEMENT at the exact same archetype_node_id: one
- * genuinely valid (serialized with its own concrete rmType), the rest built
- * using a DIFFERENT alternative's rmType against the SAME resolved value
- * (e.g. a DV_QUANTITY {magnitude, unit} object serialized as if it were
- * DV_CODED_TEXT), producing DV_CODED_TEXT.value: "[object Object]" and a
- * defining_code.code_string that's an object, not a string. EHRbase rejects
- * the whole Composition over that duplicate with
- * "Invariant Inv_null_flavour_indicated failed on type ELEMENT" - it never
- * mentions the duplication itself, since a null-flavour-lacking malformed
- * ELEMENT is exactly what that invariant polices. Track which aqlPaths
- * already resolved to a real field among a node's own children and skip any
- * further sibling that maps to the identical one; a genuinely repeating
- * single leaf node is unaffected, since its repeats come from
- * resolveScopes() returning multiple scopes for that one node, never from
- * more than one node sharing its aqlPath.
- */
+// A WebTemplate can expose several RM alternatives at the same AQL path.
+function usesOtherAlternative(node: WebTemplateTreeNode, siblings: WebTemplateTreeNode[], field: RuntimeFieldDescriptor): boolean {
+  return Boolean(field.semanticType && node.rmType !== field.semanticType
+    && siblings.some(candidate => candidate.aqlPath === node.aqlPath && candidate.rmType === field.semanticType));
+}
+
 function buildChildren(children: WebTemplateTreeNode[], scope: RuntimeValues, index: FieldIndex, context: CanonicalCompositionContext = {}): Canonical[] {
   const results: Canonical[] = [];
   const builtLeafPaths = new Set<string>();
   for (const child of children) {
-    if (child.aqlPath && !STRUCTURAL_RM_TYPES.has(child.rmType) && index.resolveField(child.aqlPath, scope)) {
-      if (builtLeafPaths.has(child.aqlPath)) continue;
+    const field = child.aqlPath && !STRUCTURAL_RM_TYPES.has(child.rmType) ? index.resolveField(child.aqlPath, scope) : undefined;
+    if (field && child.aqlPath) {
+      if (builtLeafPaths.has(child.aqlPath) || usesOtherAlternative(child, children, field)) continue;
       builtLeafPaths.add(child.aqlPath);
     }
     for (const childScope of resolveScopes(child, scope, index)) {
@@ -699,7 +625,7 @@ function buildNode(node: WebTemplateTreeNode, scope: RuntimeValues, index: Field
     const effectiveRmType = node.rmType === 'ELEMENT' || leafField.codeMappings?.enabled
       ? (leafField.semanticType || node.rmType)
       : node.rmType;
-    return buildElement(node, leafField, buildLeafDvValue(effectiveRmType, leafField, fieldValue(scope, leafField.id)));
+    return buildElement(node, leafField, buildLeafDvValue(effectiveRmType, leafField, fieldValue(scope, leafField.id), node));
   }
   // A polymorphic/union RM slot can also appear as a WRAPPER 'ELEMENT' node
   // whose OWN aqlPath has no matching field at all - the real bindings
@@ -741,11 +667,11 @@ function buildNode(node: WebTemplateTreeNode, scope: RuntimeValues, index: Field
     for (const child of node.children) {
       if (!child.aqlPath) continue;
       const childField = index.resolveField(child.aqlPath, scope);
-      if (!childField) continue;
+      if (!childField || usesOtherAlternative(child, node.children, childField)) continue;
       const raw = fieldValue(scope, childField.id);
       if (raw === undefined) continue;
       const effectiveChildRmType = childField.codeMappings?.enabled ? (childField.semanticType || child.rmType) : child.rmType;
-      const built = buildElement(node, childField, buildLeafDvValue(effectiveChildRmType, childField, raw));
+      const built = buildElement(node, childField, buildLeafDvValue(effectiveChildRmType, childField, raw, child));
       if (built === undefined) continue;
       if (childField.semanticType && childField.semanticType === child.rmType) return built;
       if (fallback === undefined) fallback = built;
@@ -961,7 +887,7 @@ export function buildCanonicalComposition(
 ): Canonical {
   const root = webTemplateTree as WebTemplateTreeNode | undefined;
   if (!root || root.rmType !== 'COMPOSITION') throw new Error('buildCanonicalComposition requires a WebTemplate tree rooted at a COMPOSITION node');
-  const index = buildFieldIndex(definition);
+  const index = buildFieldIndex(definition, root);
   const categoryNode = root.children?.find((child) => child.id === 'category');
   const contextNode = root.children?.find((child) => child.rmType === 'EVENT_CONTEXT' || child.id === 'context');
   // The WebTemplate tree also exposes composer/language/territory as direct

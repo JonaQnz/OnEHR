@@ -5,7 +5,7 @@ import { useDrag } from 'react-dnd';
 import 'react-form-builder2/dist/app.css';
 import '../styles/builder-theme.css';
 import '../styles/workbench.css';
-import { getElementText, hydrateCustomBuilderElements } from '../adapters/formBuilderAdapter';
+import { getElementText, hydrateCustomBuilderElements, numericWidgetType } from '../adapters/formBuilderAdapter';
 import { adoptAppliedTemplate, canvasToCanonical, canonicalToCanvas, normalizeCanvasItems, readCanvasLayout } from '../designer/formCanvasAdapter';
 import { canvasStore } from '../designer/formCanvasStore';
 import { useCanvasBridge } from '../designer/useCanvasBridge';
@@ -399,7 +399,7 @@ function DraggableFieldNode({ field, inForm }: { field: any; inForm: boolean }) 
 
   if (rm === 'DV_QUANTITY' || rm === 'DV_PROPORTION' || rm === 'DV_COUNT' || rm.includes('INTEGER')) {
     element = 'NumberInput';
-    customType = rm === 'DV_QUANTITY' ? 'input-quantity' : 'input-proportion';
+    customType = numericWidgetType(rm);
   } else if (rm === 'DV_CODED_TEXT' || rm === 'DV_ORDINAL' || rm === 'CODE_PHRASE') {
     element = 'Dropdown';
     customType = 'input-select';
@@ -424,6 +424,7 @@ function DraggableFieldNode({ field, inForm }: { field: any; inForm: boolean }) 
         field_name: field.fieldName + '_',
         custom_metadata: {
           type: customType,
+          proportionType: field.constraints?.proportionType,
           // The field's full openEHR identity, straight from the parser
           // (see webTemplateParser.ts) - not just path/rmType. Carries
           // archetypeNodeId/archetypeId/rmVersion/templateId through from
@@ -574,7 +575,7 @@ function DraggableFolderHeader({
 
               if (rm === 'DV_QUANTITY' || rm === 'DV_PROPORTION' || rm === 'DV_COUNT' || rm.includes('INTEGER')) {
                 childElement = 'NumberInput';
-                childCustomType = rm === 'DV_QUANTITY' ? 'input-quantity' : 'input-proportion';
+                childCustomType = numericWidgetType(rm);
               } else if (rm === 'DV_CODED_TEXT' || rm === 'DV_ORDINAL' || rm === 'CODE_PHRASE') {
                 childElement = 'Dropdown';
                 childCustomType = 'input-select';
@@ -604,6 +605,7 @@ function DraggableFolderHeader({
                 showTimeSelectOnly: isTime ? true : undefined,
                 custom_metadata: {
                   type: childCustomType,
+                  proportionType: field.constraints?.proportionType,
                   // Same full binding shape as the single-field drag path
                   // (DraggableFieldNode above) - previously this omitted
                   // templateAlias/archetypeNodeId/archetypeId/rmVersion/

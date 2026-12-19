@@ -1,3 +1,6 @@
+import { sameJson } from './formSessionRecord';
+import type { Prisma } from '@prisma/client';
+import { checkedTree } from './templateBindingService';
 /**
  * Epic 4 - openEHR CONTRIBUTION support: application-level orchestration
  * for saving several child forms of a Composition session together as one
@@ -14,12 +17,12 @@
  */
 import prisma from '../db/prisma';
 import { HttpError } from '../middleware/errorHandler';
-import { getCompositionDefinition, migrateCanonicalFormToV1, type FormDataProviderContext } from 'core';
-import { buildCanonicalComposition } from 'openehr-engine';
+import { getCompositionDefinition, migrateCanonicalFormToV1, type FormDataProviderContext, type RuntimeValues } from 'core';
+import { buildCanonicalComposition, RuntimeValueError } from 'openehr-engine';
 import { getCompositionSession, validateCompositionSession, type CompositionSessionActor } from './compositionSessionService';
 import { getCompositionRepository } from './compositionRepository';
 import type { ContributionCommitInput } from './ehrbaseDataProvider';
-import { applySuccessfulProviderCommit } from './formSessionService';
+import { applySuccessfulProviderCommit, prepareSubmission, notifySuccessfulSubmission } from './formSessionService';
 import { getRemoteWebTemplate } from './ehrbaseService';
 import { assertWritableMode, submitChangeType, writeReference } from './formSessionLifecycle';
 import { resolvePatientReference } from './patientService';
@@ -216,21 +219,40 @@ export async function prepareClinicalTransaction(
   const sessions = await prisma.formSession.findMany({ where: { id: { in: childSessionIds } } });
   const sessionById = new Map(sessions.map((row) => [row.id, row]));
 
-  const operationInputs = pending.map((child) => {
+  const operationInputs = await Promise.all(pending.map(async (child) => {
     const session = sessionById.get(child.sessionId as string);
     if (!session) throw new HttpError(404, `Child form session ${child.sessionId} not found`);
     if (child.revision !== session.revision || !matchesPreparedContext(session, validated, actor)) throw new HttpError(409, 'Child context or validation changed');
+    const prepared = await prepareSubmission(session, actor, 'ehrbase').catch(error => {
+      if (!(error instanceof HttpError)) throw error;
+      throw new HttpError(error.status, error.message, {
+        ...error.details,
+        messages: [{ severity: 'error', path: child.blockId, message: error.message }, ...(error.details?.messages || [])],
+      });
+    });
     const baseVersionUid = writeReference(session);
     const type: OperationType = session.mode === 'edit'
       ? submitChangeType(session.lifecycleState, undefined, session.changeType) ?? 'create'
       : 'create';
     return {
       blockId: child.blockId, formSessionId: session.id, type, baseVersionUid, preparedRevision: session.revision,
+      changedValues: sameJson(prepared.data, session.values) ? undefined : prepared.data,
       changeDescription: type !== 'create' ? session.changeDescription : undefined,
     };
-  });
+  }));
 
   const created = await prisma.$transaction(async (tx) => {
+    // Persist transformed values and their pinned revision together.
+    // A retried commit must never re-run a mutating hook.
+    for (const op of operationInputs) {
+      if (!op.changedValues) continue;
+      const updated = await tx.formSession.updateMany({
+        where: { id: op.formSessionId, revision: op.preparedRevision, status: 'ready' },
+        data: { values: op.changedValues as Prisma.InputJsonValue, revision: { increment: 1 } },
+      });
+      if (!updated.count) throw new HttpError(409, 'Session changed while preparing submission');
+      op.preparedRevision++;
+    }
     const transaction = await tx.clinicalTransaction.create({
       data: {
         compositionSessionId: sessionId,
@@ -385,6 +407,7 @@ async function commitSequentialFallback(
         ehrId: typeof result.metadata?.ehrId === 'string' ? result.metadata.ehrId : record.ehrId,
       }, op.baseVersionUid || undefined, { expectedRevision: session.revision });
       await prisma.clinicalTransactionOperation.update({ where: { id: op.id }, data: { status: 'committed', resultVersionUid: result.reference } });
+      await notifySuccessfulSubmission(session, actor, result.providerId, result.reference, definition, result);
       anySucceeded = true;
     } catch (error) {
       anyFailed = true;
@@ -547,8 +570,17 @@ export async function commitClinicalTransaction(id: string, actor: ClinicalTrans
         if (!templateId) throw new HttpError(422, `Form ${form.id} has no openEHR source template`);
         const template = webTemplateCache.get(templateId) ?? getRemoteWebTemplate(templateId);
         webTemplateCache.set(templateId, template);
-        const webTemplateTree = (await template)?.tree;
-        const data = buildCanonicalComposition(definition, session.values as any, webTemplateTree, { composerName: actor.userId });
+        const webTemplateTree = checkedTree(definition, await template);
+        let data;
+        try {
+          data = buildCanonicalComposition(definition, session.values as RuntimeValues, webTemplateTree, { composerName: actor.userId });
+        } catch (error) {
+          if (!(error instanceof RuntimeValueError)) throw error;
+          throw new HttpError(422, error.message, {
+            code: 'INVALID_OPEN_EHR_VALUE',
+            messages: [{ severity: 'error', path: op.blockId ?? undefined, message: error.message }],
+          });
+        }
         // EHRbase rejects change type CREATION whenever preceding_version_uid
         // is also set (a "creation" is definitionally the first version - see
         // the concurrency re-check above for why op.baseVersionUid can very
@@ -566,6 +598,7 @@ export async function commitClinicalTransaction(id: string, actor: ClinicalTrans
           : toDesiredChangeType(op.type as OperationType);
         return {
           operationIndex,
+          correlationId: op.id,
           data,
           ...(op.baseVersionUid ? { precedingVersionUid: op.baseVersionUid } : {}),
           desiredChangeType,
@@ -600,6 +633,7 @@ export async function commitClinicalTransaction(id: string, actor: ClinicalTrans
         context,
         operations: operations.map((op, operationIndex) => ({
           operationIndex,
+          correlationId: op.id,
           data: {},
           ...(op.baseVersionUid ? { precedingVersionUid: op.baseVersionUid } : {}),
           desiredChangeType: (op.type === 'create' ? 'creation' : op.type) as 'creation' | 'modification' | 'amendment',
@@ -683,6 +717,11 @@ export async function commitClinicalTransaction(id: string, actor: ClinicalTrans
       where: { id: record.id },
       data: { status: 'committed', contributionUid: checkpointUid, atomic: true, errorCode: null, errorMessage: null, revision: { increment: 1 } },
     });
+    for (const [index, op] of operations.entries()) {
+      if (op.status === 'committed') continue;
+      const session = sessionById.get(op.formSessionId);
+      if (session) await notifySuccessfulSubmission(session, actor, 'ehrbase', resultByIndex.get(index));
+    }
     return publicTransaction(committed, finalOperations);
   } catch (error) {
     if (error instanceof HttpError) {

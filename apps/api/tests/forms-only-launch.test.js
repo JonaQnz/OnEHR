@@ -257,3 +257,23 @@ test('a section cannot use the composition context of a different patient', asyn
     }, actor), { status: 422, message: 'Patient does not match the composition session' });
   } finally { store.restore(); }
 });
+
+test('new composition releases retain their exact archived section and reject a newer sibling', async () => {
+  const store = installStore();
+  const host = compositionForm();
+  const forms = {
+    'vitals-form-section': formSectionForm('vitals-form-section', { status: 'archived' }),
+    'vitals-form-section-v2': formSectionForm('vitals-form-section-v2', { parentId: 'vitals-form-section' }),
+    'discharge-composition': host,
+  };
+  const originalFindUnique = prisma.form.findUnique;
+  prisma.form.findUnique = async ({ where }) => forms[where.id] || null;
+  try {
+    await require('../dist/services/templateBindingService').pinPublishedDefinition(host.canonical_json);
+    const parent = await compositions.startCompositionSession({ compositionFormId: host.id, patientId: 'patient-1' }, actor);
+    const request = { patientId: 'patient-1', compositionContext: { compositionSessionId: parent.id, blockId: 'vitals-block' } };
+    const child = await formSessions.createFormSession({ ...request, formId: 'vitals-form-section' }, actor);
+    assert.equal(child.formId, 'vitals-form-section');
+    await assert.rejects(formSessions.createFormSession({ ...request, formId: 'vitals-form-section-v2' }, actor), { status: 422 });
+  } finally { prisma.form.findUnique = originalFindUnique; store.restore(); }
+});

@@ -145,6 +145,9 @@ export function useCanvasBridge(opts: UseCanvasBridgeOptions): CanvasBridge {
     const recorded = historyRef.current?.record(before, items) ?? false;
     if (recorded) setHistoryVersion((version) => version + 1);
 
+    setActiveEditElement((current: any) =>
+      current && !items.some(item => item.id === current.id) ? null : current,
+    );
     builderItemsRef.current = items;
     setBuilderItemsRef.current(items);
     onSaveRef.current(items, before);
@@ -166,6 +169,7 @@ export function useCanvasBridge(opts: UseCanvasBridgeOptions): CanvasBridge {
     // update, and only apply it while this binding is still the active one.
     setTimeout(() => {
       if (updateElementFnRef.current !== updateElement) return;
+      if (!builderItemsRef.current.some(item => item.id === cloned.id)) return;
       setActiveEditElement((previous: any | null) => (previous?.id === cloned.id ? previous : cloned));
     }, 0);
   }, []);

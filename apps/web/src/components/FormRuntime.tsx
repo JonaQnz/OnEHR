@@ -113,6 +113,7 @@ export interface FormRuntimeProps {
 }
 
 export interface FormRuntimeHandle {
+  check(finalize: boolean): Promise<void>;
   runLifecycle(name: FormScriptEventName): Promise<FormScriptLifecycleResult>;
   applyValues(values: RuntimeValues, source?: FormScriptChangeSource, emitChanges?: boolean): void;
   getValues(): RuntimeValues;
@@ -862,7 +863,8 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
       scriptClientRef.current?.syncValues(nextValues, source, emitChanges);
     },
     getValues: persistentValues,
-  }), []);
+    check,
+  }));
 
   const validation = useMemo(() => {
     const base = CoreRuntime.validateRuntimeValues(definition, values);
@@ -1581,33 +1583,35 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
     return renderField(node, groupContext);
   };
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (busy || readOnly) return;
+  // Every host uses the same script and dynamic field rules, including
+  // external submissions and sections outside the selected tab.
+  async function check(finalize: boolean) {
     setSubmitted(true);
     const client = scriptClientRef.current;
+    if (formScript?.compiled.trim() && !client) throw new Error('Form Script ist noch nicht bereit.');
     if (client) {
       const errors = await client.validate(valuesRef.current);
       setScriptErrors(errors);
-      if (Object.keys(errors).length > 0) {
-        setToast({ level: 'error', message: 'Die Script-Validierung enthält Fehler.' });
-        return;
-      }
-      const validationEvent = await client.runLifecycle('onValidation', valuesRef.current);
-      if (validationEvent.cancelled) {
-        setToast({ level: 'error', message: validationEvent.message || 'Die Script-Validierung ist fehlgeschlagen.' });
-        return;
-      }
+      const blocker = Object.values(errors).find(entry => entry.severity === 'error');
+      if (blocker) throw new Error(blocker.message || 'Die Script-Validierung enthält Fehler.');
+      const event = await client.runLifecycle('onValidation', valuesRef.current);
+      if (event.cancelled) throw new Error(event.message || 'Die Script-Validierung ist fehlgeschlagen.');
     }
-    if (!validation.valid) return;
-    if (client) {
+    // Script errors above are fresh. React state may still contain the last attempt.
+    const issue = validation.issues.find(item => item.code !== 'script' && isBlockingIssue(item));
+    if (issue) throw new Error(issue.message);
+    if (client && finalize) {
       const before = await client.runLifecycle('beforeSubmit', valuesRef.current);
-      if (before.cancelled) {
-        setToast({ level: 'error', message: before.message || 'Das Absenden wurde vom Form Script abgebrochen.' });
-        return;
-      }
+      if (before.cancelled) throw new Error(before.message || 'Das Absenden wurde vom Form Script abgebrochen.');
     }
+  }
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (busy || readOnly) return;
+    const client = scriptClientRef.current;
     try {
+      await check(true);
       if (await onSubmit?.(persistentValues()) === false) return;
       await client?.runLifecycle('afterSubmit', valuesRef.current);
     } catch (error) {

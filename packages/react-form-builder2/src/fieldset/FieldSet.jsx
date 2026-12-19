@@ -63,7 +63,7 @@ export default function FieldSetBase(props) {
       <div className="group-header-info"><div className="group-title">{isProtectedRoot ? '▣' : '📁'} {groupLabel}</div><div className="group-subtitle"><span className="group-tech-id">{isProtectedRoot ? 'Composition-Seite' : technicalName}</span><span className="status-dot-sep">·</span><span className="group-fields-count">{fieldCount} Elemente</span></div></div>
       {!isProtectedRoot && <div className="group-header-actions" onClick={(event) => event.stopPropagation()}>
         {isCollapsible && <button type="button" className="btn-group-action" title={collapsed ? 'Expand Group' : 'Collapse Group'} onClick={toggleCollapse}><i className={collapsed ? 'fas fa-chevron-right' : 'fas fa-chevron-down'} /></button>}
-        <button type="button" className="btn-group-action" title="Group Settings" onClick={() => editModeOn(props.parent, props.data)}><i className="fas fa-edit" /></button>
+        <button type="button" className="btn-group-action" title="Group Settings" onClick={(event) => editModeOn(props.data, event)}><i className="fas fa-edit" /></button>
         <button type="button" className="btn-group-action delete" title="Delete Group" onClick={() => props._onDestroy(props.data)}><i className="fas fa-trash" /></button>
         <DragHandle data={props.data} index={props.index} onDestroy={props._onDestroy} setAsChild={props.setAsChild} />
       </div>}

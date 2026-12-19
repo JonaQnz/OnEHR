@@ -409,6 +409,8 @@ test('stale child revision blocks validation before any sibling is touched', asy
     const parent = await compositions.startCompositionSession({ compositionFormId: 'composition-form', patientId: 'local-ada' }, actor);
     store.childRows.set('child', { id: 'child', formId: 'person-form', status: 'draft', validation: [], revision: 4 });
     await compositions.attachCompositionChild(parent.id, 'person', 'child', actor);
+    await assert.rejects(compositions.validateCompositionSession(parent.id, actor, {}),
+      { status: 409, details: { code: 'SESSION_REVISION_CONFLICT' } });
     await assert.rejects(compositions.validateCompositionSession(parent.id, actor, { child: 3 }),
       { status: 409, details: { code: 'SESSION_REVISION_CONFLICT' } });
     assert.equal(store.childRows.get('child').status, 'draft');

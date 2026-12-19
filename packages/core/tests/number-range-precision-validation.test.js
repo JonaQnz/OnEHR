@@ -108,3 +108,11 @@ test('a non-numeric value is still the existing plain "type" error, not double-f
   assert.equal(result.issues.length, 1);
   assert.equal(result.issues[0].code, 'type');
 });
+
+test('a DV_COUNT field rejects fractional input even without a configured precision', () => {
+  const definition = { locales: {}, layout: { type: 'form', children: [
+    { id: 'count', type: 'input-number', binding: { path: '/count', rmType: 'DV_COUNT' } },
+  ] } };
+  assert.equal(validateRuntimeValues(definition, { count: 0 }).valid, true);
+  assert.equal(validateRuntimeValues(definition, { count: 3.7 }).valid, false);
+});

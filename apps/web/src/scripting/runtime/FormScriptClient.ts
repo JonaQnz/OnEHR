@@ -110,6 +110,8 @@ export class FormScriptClient {
       const error = new Error(event.message || 'Form Script Worker ist fehlgeschlagen.');
       clearTimeout(this.initializationTimer);
       this.readyReject(error);
+      this.terminated = true;
+      this.worker.terminate();
       this.addHostLog('error', error.message, error.stack);
       this.abortApiRequests();
     };
@@ -277,7 +279,7 @@ export class FormScriptClient {
   }
 
   async runLifecycle(name: FormScriptEventName, values: RuntimeValues): Promise<FormScriptLifecycleResult> {
-    if (this.terminated) return { cancelled: false };
+    if (this.terminated) return { cancelled: true, message: 'Form Script nicht verfügbar. Bitte Formular neu laden.' };
     await this.ready();
     const requestId = `script-request-${++this.requestSequence}`;
     return new Promise<FormScriptLifecycleResult>((resolve, reject) => {
@@ -286,6 +288,7 @@ export class FormScriptClient {
         const error = new Error(`${name} hat das Zeitlimit von 5 Sekunden überschritten.`);
         this.addHostLog('error', error.message);
         this.terminated = true;
+        this.abortApiRequests();
         this.worker.terminate();
         resolve({ cancelled: true, message: error.message });
       }, 5_000);
@@ -299,7 +302,7 @@ export class FormScriptClient {
   }
 
   async validate(values: RuntimeValues): Promise<Record<string, FormScriptFieldMessage>> {
-    if (this.terminated) return {};
+    if (this.terminated) return { __script: { message: 'Form Script nicht verfügbar. Bitte Formular neu laden.', severity: 'error', source: 'script' } };
     await this.ready();
     const requestId = `script-request-${++this.requestSequence}`;
     return new Promise<Record<string, FormScriptFieldMessage>>((resolve, reject) => {
@@ -307,6 +310,9 @@ export class FormScriptClient {
         this.pending.delete(requestId);
         const error = new Error('Die Script-Validierung hat das Zeitlimit von 5 Sekunden überschritten.');
         this.addHostLog('error', error.message);
+        this.terminated = true;
+        this.abortApiRequests();
+        this.worker.terminate();
         resolve({ __script: { message: error.message, severity: 'error', source: 'script' } });
       }, 5_000);
       this.pending.set(requestId, {

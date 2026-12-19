@@ -858,3 +858,72 @@ test('getContribution turns a 404 into a clear not-found error', async () => {
     (error) => { assert.equal(error.code, 'CONTRIBUTION_NOT_FOUND'); return true; },
   );
 });
+
+test('multiple creations follow their own version audits even when the CDR reverses the order', async () => {
+  const versions = ['b::sys::1', 'a::sys::1'];
+  const context = { ehrId: 'ehr-1', mode: 'create', userId: 'user' };
+  const operations = ['alpha', 'beta'].map((correlationId, operationIndex) => ({
+    operationIndex, correlationId, desiredChangeType: 'creation', data: {}, changeDescription: 'reason',
+  }));
+  let posted;
+  const http = {
+    async post(url, body) {
+      posted = body.versions;
+      return { data: '', status: 204, headers: { etag: '"contribution-1"' } };
+    },
+    async get(url) {
+      if (url.endsWith('/contribution/contribution-1')) return { data: {
+        uid: { value: 'contribution-1' }, versions: versions.map(value => ({ id: { value } })),
+      } };
+      const uid = decodeURIComponent(url.split('/').pop());
+      return { data: { uid: { value: uid }, contribution: { id: { value: 'contribution-1' } },
+        commit_audit: posted[uid === 'a::sys::1' ? 0 : 1].commit_audit } };
+    },
+  };
+  const provider = new EhrbaseDataProvider({ http, config: { ehrbaseUrl: 'http://mock/rest/openehr/v1', authMode: 'none' } });
+  const result = await provider.commitContribution({ context, operations });
+  assert.equal(posted[0].commit_audit.description.value, 'reason [OnEHR:alpha]');
+  assert.deepEqual(result.versions, [
+    { operationIndex: 0, versionUid: 'a::sys::1' }, { operationIndex: 1, versionUid: 'b::sys::1' },
+  ]);
+  const checkFailure = ops => assert.rejects(provider.readBackContribution({ context, operations: ops }, 'contribution-1', 'ehr-1'),
+    { code: 'CONTRIBUTION_CORRELATION_FAILED' });
+  delete posted[0].commit_audit.description;
+  await checkFailure(operations);
+  posted[0].commit_audit.description = posted[1].commit_audit.description;
+  await checkFailure(operations);
+  await checkFailure([{ ...operations[0], precedingVersionUid: 'missing::sys::1' }, operations[1]]);
+});
+
+test('single submit writes the oximetry proportion type and rejects an invalid count before POST', async t => {
+  const remote = require('../dist/services/ehrbaseService');
+  const path = '/content[openEHR-EHR-OBSERVATION.indirect_oximetry.v1]/data[at0001]/events[at0002]/data[at0001]/items[at0004]/value';
+  const base = 'vitals/indirect_oximetry/any_event/spo2';
+  t.mock.method(remote, 'getRemoteWebTemplate', async () => ({ templateId: 'vitals.v1', tree: {
+    id: 'vitals', rmType: 'COMPOSITION', children: [{ id: 'indirect_oximetry', children: [
+      { id: 'any_event', children: [{ id: 'spo2', rmType: 'DV_PROPORTION', aqlPath: path, proportionTypes: ['percent'] }] },
+    ] }],
+  } }));
+  const post = t.mock.fn(async () => ({ data: {}, status: 201, headers: { etag: '"comp::sys::1"' } }));
+  const provider = new EhrbaseDataProvider({ http: { post }, config: { ehrbaseUrl: 'http://mock/rest/openehr/v1', authMode: 'none' } });
+  const form = definition();
+  form.layout.children.push({
+    id: 'spo2', type: 'input-proportion', binding: { path, flatPath: base, rmType: 'DV_PROPORTION' },
+  }, {
+    id: 'count', type: 'input-number', binding: { flatPath: 'vitals/count', rmType: 'DV_COUNT' },
+  });
+  const input = {
+    context: { ehrId: 'ehr-1', mode: 'create', userId: 'user' },
+    form: { id: form.id, version: form.version, definition: form },
+    values: { spo2: { numerator: 97 }, count: 2 },
+  };
+  await provider.submit(input);
+  const [, body] = post.mock.calls[0].arguments;
+  assert.equal(body[base + '|numerator'], 97);
+  assert.equal(body[base + '|denominator'], 100);
+  assert.equal(body[base + '|type'], 2);
+  assert.equal(body['vitals/count'], 2);
+  await assert.rejects(provider.submit({ ...input, values: { ...input.values, count: { magnitude: 2, unit: 'kg' } } }),
+    { status: 422, code: 'INVALID_OPEN_EHR_VALUE' });
+  assert.equal(post.mock.callCount(), 1);
+});

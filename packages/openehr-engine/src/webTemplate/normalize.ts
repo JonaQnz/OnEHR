@@ -1,3 +1,5 @@
+import type { ProportionKind } from 'core';
+
 /** Normalisation helpers for raw WebTemplate JSON. Pure: no imports.
  *
  * These mirror the selection/constraint logic the API's webTemplateParser
@@ -124,4 +126,13 @@ export function wtCodedValues(node: unknown): string[] | undefined {
     .map((entry) => text(entry.value))
     .filter((value): value is string => Boolean(value));
   return codes.length > 0 ? codes : undefined;
+}
+
+
+const proportionKinds: readonly ProportionKind[] = ['ratio', 'unitary', 'percent', 'fraction', 'integer_fraction'];
+
+export function wtProportionKinds(node: unknown): ProportionKind[] {
+  if (!isRecord(node) || !Array.isArray(node.proportionTypes)) return [];
+  const kinds = node.proportionTypes.map(value => typeof value === 'string' ? value.trim().toLowerCase() : value);
+  return proportionKinds.filter((kind, code) => kinds.includes(kind) || kinds.includes(code) || kinds.includes(String(code)));
 }

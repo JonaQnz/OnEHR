@@ -105,7 +105,7 @@ test('a repeatable group with two rows writes :0/:1 indices and reads both rows 
   assert.equal(flat[`${GROUP_PATH}:0/items[at0024]`], 'Hämoglobin');
   assert.equal(flat[`${GROUP_PATH}:1/items[at0024]`], 'Leukozyten');
   const values = fromOpenEhrFlatComposition(def, flat);
-  assert.deepEqual(values.analyte_name, ['Hämoglobin', 'Leukozyten']);
+  assert.deepEqual(values.laboratory_analyte_result, [{ analyte_name: 'Hämoglobin' }, { analyte_name: 'Leukozyten' }]);
 });
 
 function codedForm(extraOptions = []) {

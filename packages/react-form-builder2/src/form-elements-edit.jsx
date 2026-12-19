@@ -1,25 +1,10 @@
 import React from 'react';
 import TextAreaAutosize from 'react-textarea-autosize';
-import {
-  ContentState, EditorState, convertFromHTML, convertToRaw,
-} from 'draft-js';
-import draftToHtml from 'draftjs-to-html';
-import { Editor } from 'react-draft-wysiwyg';
-
 import DynamicOptionList from './dynamic-option-list';
 import { get } from './stores/requests';
 import ID from './UUID';
 import IntlMessages from './language-provider/IntlMessages';
 import { isStaticContentElement, isValueFieldElement, elementHasOptions } from './element-kinds';
-
-const toolbar = {
-  options: ['inline', 'list', 'textAlign', 'fontSize', 'link', 'history'],
-  inline: {
-    inDropdown: false,
-    className: undefined,
-    options: ['bold', 'italic', 'underline', 'superscript', 'subscript'],
-  },
-};
 
 export default class FormElementsEdit extends React.Component {
   constructor(props) {
@@ -49,19 +34,6 @@ export default class FormElementsEdit extends React.Component {
     });
   }
 
-  onEditorStateChange(index, property, editorContent) {
-    // const html = draftToHtml(convertToRaw(editorContent.getCurrentContent())).replace(/<p>/g, '<div>').replace(/<\/p>/g, '</div>');
-    const html = draftToHtml(convertToRaw(editorContent.getCurrentContent())).replace(/<p>/g, '').replace(/<\/p>/g, '').replace(/&nbsp;/g, ' ')
-      .replace(/(?:\r\n|\r|\n)/g, ' ');
-    const this_element = this.state.element;
-    this_element[property] = html;
-
-    this.setState({
-      element: this_element,
-      dirty: true,
-    });
-  }
-
   updateElement() {
     const this_element = this.state.element;
     // to prevent ajax calls with no change
@@ -69,16 +41,6 @@ export default class FormElementsEdit extends React.Component {
       this.props.updateElement.call(this.props.preview, this_element);
       this.setState({ dirty: false });
     }
-  }
-
-  convertFromHTML(content) {
-    const newContent = convertFromHTML(content);
-    if (!newContent.contentBlocks || !newContent.contentBlocks.length) {
-      // to prevent crash when no contents in editor
-      return EditorState.createEmpty();
-    }
-    const contentState = ContentState.createFromBlockArray(newContent);
-    return EditorState.createWithContent(contentState);
   }
 
   addOptions() {
@@ -175,14 +137,6 @@ export default class FormElementsEdit extends React.Component {
     const this_files = (this.props.files && this.props.files.length) ? this.props.files : [];
     if (this_files.length < 1 || (this_files.length > 0 && this_files[0].id !== '')) {
       this_files.unshift({ id: '', file_name: '' });
-    }
-
-    let editorState;
-    if (this.props.element.hasOwnProperty('content')) {
-      editorState = this.convertFromHTML(this.props.element.content);
-    }
-    if (this.props.element.hasOwnProperty('label')) {
-      editorState = this.convertFromHTML(this.props.element.label);
     }
 
     const hideDefault = this.props.element.hideDefaultProperties === true;

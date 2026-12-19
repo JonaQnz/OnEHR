@@ -17,9 +17,30 @@ Die bestehenden Integrationspunkte bleiben erhalten:
   Live-Runtime-Pfad. Dort läuft das Script isoliert in einem Web Worker.
 - `apps/web/src/pages/FormBuilder.tsx` stellt Designer, Preview, TypeScript und
   Logs bereit.
-- `apps/web/src/pages/SessionRuntime.tsx` nutzt weiterhin die vorhandenen
-  Load-/Save-/Submit-Endpunkte. Die gleichnamigen Script-Hooks sind an diesen
-  Ablauf gekoppelt.
+- `LiveForm.tsx` und `CompositionRuntime.tsx` koordinieren das Laden,
+  Speichern und Abschließen der einzelnen Sessions.
+
+## Validierung und Abschluss
+
+Beim Einzelabschluss, bei `EXTERNAL_FORM_SUBMIT` und bei „Alle finalisieren“
+laufen Feldvalidatoren, `onValidation` und `beforeSubmit` in der jeweiligen
+Formularinstanz. „Alle prüfen“ endet nach der Validierung. Eine Warnung allein
+verhindert das Speichern nicht. Ein abgebrochener Hook oder ein Zeitlimit
+stoppt den Abschluss. Nach dem Beenden des Workers ist eine erfolgreiche
+Neuinitialisierung nötig.
+
+Die Sichtbarkeit bestimmt nur die Darstellung. Reguläre Formularteile und
+angelegte Wiederholungen bleiben prüfpflichtig. Ein noch ungeöffneter Teil
+wird bei der Gesamtprüfung angezeigt und muss vor dem Abschluss geladen sein.
+`forms.field(blockId, fieldName)` adressiert einen geladenen, bearbeitbaren
+Einzelblock. Bei wiederholbaren Blöcken ist die Block-ID mehrdeutig.
+
+Die API führt die JavaScript-Datei eines Formulars nicht aus. Verbindliche
+Regeln für sämtliche Clients gehören in die serverseitige Formularvalidierung
+oder die Plugin-Hooks. Änderungen durch `afterValidate` und `beforeSubmit`
+durchlaufen die Prüfung der endgültigen Werte. Der Hook `afterSubmit` erhält
+nach dem Speichern eine Kopie der Daten. Eine nachträgliche Änderung dieser
+Kopie hat keinen Einfluss auf das gespeicherte Dokument.
 
 ## Datenmodell
 

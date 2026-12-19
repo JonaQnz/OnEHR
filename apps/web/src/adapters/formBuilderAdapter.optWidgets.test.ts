@@ -70,3 +70,15 @@ describe('formBuilderAdapter: CodedWithOther/Autocomplete survive a canvas round
     expect((roundtripped.layout as any).children[0].children[0].uiElement).toBe('RadioButtons');
   });
 });
+
+it('preserves the SpO₂ proportion kind and emits a numeric widget for a count on save', () => {
+  const original = formWith('NumberInput', false);
+  original.layout.children = [
+    { name: 'spo2', type: 'input-proportion', proportionType: 'percent', binding: { path: '/spo2', rmType: 'DV_PROPORTION' } },
+    { name: 'count', type: 'input-proportion', binding: { path: '/count', rmType: 'DV_COUNT' } },
+  ];
+  const saved = formBuilderToCanonical(canonicalToFormBuilder(original), original);
+  const fields = saved.layout.children?.[0]?.children;
+  expect(fields?.find(field => field.name === 'spo2')).toMatchObject({ type: 'input-proportion', proportionType: 'percent' });
+  expect(fields?.find(field => field.name === 'count')).toMatchObject({ type: 'input-number' });
+});

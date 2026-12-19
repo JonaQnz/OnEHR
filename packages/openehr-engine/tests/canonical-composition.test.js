@@ -153,15 +153,7 @@ test('DV_QUANTITY serializes the RM-mandatory unit attribute as `units`, not `un
   assert.equal('unit' in weightEl.value, false);
 });
 
-// RM data_types.quantity: DV_COUNT.magnitude is Integer, not Real, unlike
-// DV_QUANTITY - but getInputType() gives a DV_COUNT-bound field the same
-// generic 'input-number' widget as DV_DECIMAL, with nothing upstream
-// enforcing integer-only input, so a fractional value can genuinely reach
-// this serializer.
-test('DV_COUNT rounds a fractional magnitude to an integer, since the RM type does not allow Real', () => {
-  // buildNode resolves the WebTemplate node's OWN declared rmType (not the
-  // form binding's), so this needs a dedicated tree with an at-code
-  // genuinely declared DV_COUNT - the shared fixture's at0002 is DV_QUANTITY.
+test('DV_COUNT writes an integer and rejects fractions and object values', () => {
   const countTree = {
     id: 'vitals', name: 'Vitals', rmType: 'COMPOSITION', nodeId: 'openEHR-EHR-COMPOSITION.encounter.v1',
     children: [
@@ -189,11 +181,14 @@ test('DV_COUNT rounds a fractional magnitude to an integer, since the RM type do
       ],
     },
   };
-  const composition = buildCanonicalComposition(countDefinition, { count: '3.7' }, countTree, { time: '2026-08-26T10:00:00.000Z' });
+  const composition = buildCanonicalComposition(countDefinition, { count: '4' }, countTree, { time: '2026-08-26T10:00:00.000Z' });
   const countEl = composition.content[0].data.items.find((item) => item.archetype_node_id === 'at0002');
   assert.equal(countEl.value._type, 'DV_COUNT');
   assert.equal(countEl.value.magnitude, 4);
   assert.equal(Number.isInteger(countEl.value.magnitude), true);
+  for (const count of [3.7, { magnitude: 4, unit: 'kg' }, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.throws(() => buildCanonicalComposition(countDefinition, { count }, countTree), /DV_COUNT erfordert eine ganze Zahl/);
+  }
 });
 
 test('omits an entirely-empty optional ADMIN_ENTRY rather than emitting an empty shell', () => {
@@ -782,7 +777,7 @@ test('allowFreeText: without the flag (every existing form), an unmatched value 
 // exact archetype shape (a union slot inside a CLUSTER) also had
 // codeMappings enabled somewhere on it, which routes submission through
 // this canonical builder instead of the FLAT path that never had the bug.
-test('a polymorphic RM slot (three sibling WebTemplate nodes sharing one aqlPath, DV_QUANTITY/DV_TEXT/DV_CODED_TEXT) inside a CLUSTER builds exactly one ELEMENT, not one per alternative', () => {
+test('a polymorphic RM slot (sibling WebTemplate nodes with DV_COUNT first) inside a CLUSTER builds exactly one ELEMENT, not one per alternative', () => {
   const unionTree = {
     id: 'obs', name: 'ObsLab', rmType: 'COMPOSITION', nodeId: 'openEHR-EHR-COMPOSITION.report.v1',
     children: [{
@@ -790,10 +785,11 @@ test('a polymorphic RM slot (three sibling WebTemplate nodes sharing one aqlPath
       children: [{
         id: 'analyte', name: 'Analyte', rmType: 'CLUSTER', min: 0, max: -1, nodeId: 'at0004', aqlPath: '/content[openEHR-EHR-ADMIN_ENTRY.vitals.v1]/data[at0001]/items[at0004]',
         children: [
-          // Three alternative representations of the same "Analyte result"
+          // Alternative representations of the same "Analyte result"
           // slot, all sharing the identical aqlPath/archetypeNodeId -
           // exactly how vg_ObservationLab.v1.2.0's real WebTemplate reports
           // at0001 (confirmed live).
+          { id: 'count_value', name: 'Analyte result', rmType: 'DV_COUNT', min: 0, max: 1, nodeId: 'at0001', aqlPath: '/content[openEHR-EHR-ADMIN_ENTRY.vitals.v1]/data[at0001]/items[at0004]/items[at0001]' },
           { id: 'quantity_value', name: 'Analyte result', rmType: 'DV_QUANTITY', min: 0, max: 1, nodeId: 'at0001', aqlPath: '/content[openEHR-EHR-ADMIN_ENTRY.vitals.v1]/data[at0001]/items[at0004]/items[at0001]' },
           { id: 'text_value', name: 'Analyte result', rmType: 'DV_TEXT', min: 0, max: 1, nodeId: 'at0001', aqlPath: '/content[openEHR-EHR-ADMIN_ENTRY.vitals.v1]/data[at0001]/items[at0004]/items[at0001]' },
           { id: 'coded_text_value', name: 'Analyte result', rmType: 'DV_CODED_TEXT', min: 0, max: 1, nodeId: 'at0001', aqlPath: '/content[openEHR-EHR-ADMIN_ENTRY.vitals.v1]/data[at0001]/items[at0004]/items[at0001]' },
@@ -1138,6 +1134,16 @@ test('DV_PROPORTION serializes as a genuine {numerator, denominator, type} struc
   // `java.lang.Long` from String \"percent\"". 1 = unitary, per
   // BaseTypes.xsd's PROPORTION_KIND enumeration.
   assert.equal(fio2El.value.type, 1);
+  // Older form definitions may lack proportionType altogether.
+  delete proportionDefinition.layout.children[1].proportionType;
+  const leaf = proportionTree.children[2].children[0];
+  const savedValue = values => buildCanonicalComposition(proportionDefinition, { fio2: values }, proportionTree)
+    .content[0].data.items.find(item => item.archetype_node_id === 'at0002').value;
+  assert.deepEqual(savedValue({ numerator: 97, denominator: 100 }),
+    { _type: 'DV_PROPORTION', numerator: 97, denominator: 100, type: 0 });
+  leaf.proportionTypes = ['percent'];
+  assert.deepEqual(savedValue({ numerator: 97 }),
+    { _type: 'DV_PROPORTION', numerator: 97, denominator: 100, type: 2 });
 });
 
 // DV_INTERVAL<DV_QUANTITY> had NO branch in buildLeafDvValue at all before
@@ -1367,4 +1373,20 @@ test('a wrapper ELEMENT whose concrete-type children ALL share one aqlPath picks
   assert.equal(el.value._type, 'DV_ORDINAL');
   assert.equal(el.value.value, 1);
   assert.equal(el.value.symbol.defining_code.code_string, 'at0012');
+});
+
+test('a FLAT-only registry entry under the generated name resolves the same runtime id for both writers', () => {
+  const { toOpenEhrFlatComposition, fromOpenEhrFlatComposition } = require('../dist');
+  const flatPath = 'vitals/vitals_entry/notes';
+  const form = {
+    ...definition,
+    layout: { type: 'form', children: [{ id: 'short', name: 'long_notes', type: 'input-text' }] },
+    bindings: { long_notes: { openehr: { flatPath, rmType: 'DV_TEXT' } } },
+  };
+  const values = { short: 'From registry' };
+  const flat = toOpenEhrFlatComposition(form, values, {}, webTemplateTree);
+  assert.equal(flat[flatPath], values.short);
+  assert.deepEqual(fromOpenEhrFlatComposition(form, flat, webTemplateTree), values);
+  const canonical = buildCanonicalComposition(form, values, webTemplateTree);
+  assert.equal(canonical.content[0].data.items.find(item => item.archetype_node_id === 'at0003').value.value, values.short);
 });

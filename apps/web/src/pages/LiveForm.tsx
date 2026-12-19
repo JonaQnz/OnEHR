@@ -13,7 +13,7 @@ import {
   Undo2,
   XCircle,
 } from 'lucide-react';
-import { FORM_LAUNCH_PROTOCOL_VERSION, summarizeRuntimeValues, isBlockingIssue, type FormDefinitionV1, type FormEmbedEventName, type RuntimeValues, type FormSessionRuntimeContext, type FormSessionLifecycleState, type FormSessionChangeType, type SaveState, type CompositionVersion } from 'core';
+import { collectRuntimeFields, FORM_LAUNCH_PROTOCOL_VERSION, summarizeRuntimeValues, isBlockingIssue, type FormDefinitionV1, type FormEmbedEventName, type RuntimeValues, type FormSessionRuntimeContext, type FormSessionLifecycleState, type FormSessionChangeType, type SaveState, type CompositionVersion } from 'core';
 import FormRuntime, { type FormRuntimeHandle } from '../components/FormRuntime';
 import PluginHost from '../components/PluginHost';
 import CompositionHistoryPanel from '../components/CompositionHistoryPanel';
@@ -198,9 +198,11 @@ export default function LiveForm() {
 
 export interface SectionHandle {
   snapshot(): { id: string; revision: number } | null;
-  flush(): Promise<void>;
+  validate(): Promise<void>;
+  prepare(): Promise<void>;
+  flush(finalize?: boolean): Promise<void>;
   refresh(): Promise<void>;
-  setField(name: string, value: unknown): void;
+  setField(name: string, value: unknown): boolean;
 }
 
 interface LiveSessionProps {
@@ -524,7 +526,9 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
     setActionError('');
     try {
       if (pendingSave.current && !await pendingSave.current) return false as const;
-      const beforeSave = await runtimeRef.current?.runLifecycle('beforeSave');
+      if (!runtimeRef.current) throw new Error('Formular ist noch nicht bereit.');
+      if (external) await runtimeRef.current.check(true);
+      const beforeSave = await runtimeRef.current.runLifecycle('beforeSave');
       if (beforeSave?.cancelled) throw new Error(beforeSave.message || 'Das Speichern wurde vom Form Script abgebrochen.');
       const valuesToSave = runtimeRef.current?.getValues() || values;
       // Save draft
@@ -559,6 +563,7 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
       setSubmitted(true);
 
       if (form) publishEmbedEvent('submitted', form.id, session.id);
+      if (external) await runtimeRef.current?.runLifecycle('afterSubmit');
     } catch (error) {
       reportFailure(error, 'Finalisieren fehlgeschlagen.');
       // Validation can advance the revision even when submission failed.
@@ -639,25 +644,50 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
     return operation;
   }
 
-  async function flush() {
+  async function flush(finalize = false) {
     if (!runtimeRef.current) throw new Error('Formular ist noch nicht bereit.');
+    const previousRevision = sessionRef.current?.revision;
     if (!await saveDraftNow('flush') || JSON.stringify(currentValues()) !== savedSignature.current) {
       throw new Error('Offene Änderungen konnten nicht gespeichert werden.');
     }
+    if (finalize && sessionRef.current?.revision !== previousRevision) {
+      await runtimeRef.current.runLifecycle('afterSave');
+    }
+  }
+
+  async function checkSection(finalize: boolean) {
+    if (sessionRef.current?.status === 'submitted') return;
+    const runtime = runtimeRef.current;
+    if (!runtime) throw new Error('Formular ist noch nicht bereit.');
+    await runtime.check(finalize);
+    if (!finalize) return;
+    const event = await runtime.runLifecycle('beforeSave');
+    if (event.cancelled) throw new Error(event.message || 'Speichern wurde abgebrochen.');
   }
 
   async function refresh() {
+    const previous = sessionRef.current?.status;
     await refreshMetadata();
+    if (previous !== 'submitted' && sessionRef.current?.status === 'submitted') {
+      await runtimeRef.current?.runLifecycle('afterSubmit');
+    }
     setValidationIssues(sessionRef.current?.validation || null);
   }
 
   function setField(name: string, value: unknown) {
-    if (!submitted && session?.mode !== 'view' && session?.lifecycleState !== 'deleted') {
-      runtimeRef.current?.applyValues({ [name]: value as RuntimeValues[string] }, 'script', true);
-    }
+    if (!form || !runtimeRef.current || submitted || session?.mode === 'view' || session?.lifecycleState === 'deleted') return false;
+    const field = collectRuntimeFields(form.canonical_json).find(item => item.id === name);
+    if (!field || field.repeatableGroupId) return false;
+    runtimeRef.current.applyValues({ [name]: value as RuntimeValues[string] }, 'script', true);
+    return true;
   }
 
-  useImperativeHandle(ref, () => ({ flush, refresh, setField, snapshot: () => sessionRef.current }));
+  useImperativeHandle(ref, () => ({
+    snapshot: () => sessionRef.current,
+    flush, refresh, setField,
+    validate: () => checkSection(false),
+    prepare: () => checkSection(true),
+  }));
 
   useEffect(() => {
     if (inline) return;

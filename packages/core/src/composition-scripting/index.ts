@@ -53,6 +53,7 @@ export function generateCompositionScriptTypes(definition: CompositionDefinition
   export type MaybePromise<T> = T | Promise<T>;
   export type PageId = ${union(ids.pages)};
   export type BlockId = ${union(ids.blocks)};
+  export type SingleFormId = ${union(definition.pages.flatMap(page => page.blocks.filter(block => block.type === 'form' && !block.manualAdd).map(block => block.id)))};
   export type DataBlockId = ${union(ids.dataBlocks)};
 
   export interface PagesApi {
@@ -81,7 +82,7 @@ export function generateCompositionScriptTypes(definition: CompositionDefinition
      * trusted, explicit escape hatch (e.g. for "Vorbefund übernehmen" from a
      * data.onPick handler). The embedded form still owns everything else
      * about that field (validation, visibility, its own scripts). */
-    field(blockId: BlockId, fieldName: string): FormFieldHandle;
+    field(blockId: SingleFormId, fieldName: string): FormFieldHandle;
   }
   export interface NavigationApi {
     goTo(id: PageId): void;

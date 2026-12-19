@@ -43,7 +43,7 @@ import { migrateCanonicalFormToV1 } from 'core';
 import { getOpenEhrFormOptions } from 'openehr-engine';
 import { getDataProvider } from './dataProviderRegistry';
 import { commitSubmission, mapProviderError, pushDraftToProvider, withdrawComposition } from './formSessionCdrWriter';
-import { compositionUidFromReference } from './formIdentity';
+import { hasPinnedSections, compositionUidFromReference } from './formIdentity';
 import { recordCompositionVersionEvent, recordCompositionVersionEventInTransaction } from './compositionVersionEvents';
 import { getConfig, resolveSessionAlwaysNew } from './configService';
 import { pluginRegistry } from '../plugins/pluginRegistry';
@@ -289,8 +289,11 @@ async function assertFormSectionLaunchAllowed(
   if (!parentForm) throw new HttpError(404, 'Composition not found');
   const definition = getCompositionDefinition((parentForm.canonical_json as { extensions?: Record<string, JsonValue> } | null)?.extensions || {});
   const block = definition?.pages.flatMap((page) => page.blocks).find((candidate) => candidate.id === compositionContext.blockId);
-  if (form.status !== 'published') throw new HttpError(409, 'Only published forms can be launched');
-  if (!block || block.type !== 'form' || !(await formsShareLineage(block.formId, form.id))) {
+  const pinned = hasPinnedSections(parentForm);
+  if (form.status !== 'published' && !(pinned && form.status === 'archived')) {
+    throw new HttpError(409, 'Only released sections can be launched');
+  }
+  if (!block || block.type !== 'form' || (pinned ? block.formId !== form.id : !(await formsShareLineage(block.formId, form.id)))) {
     throw new HttpError(422, 'This Form Section is not a block of the referenced composition session');
   }
 }
@@ -751,11 +754,7 @@ export interface ProviderCommitResult {
  * after a grouped Contribution commit (Epic 4), so there is exactly one
  * "what does 'saved' mean for a FormSession" implementation, not two. Only
  * covers the DB-state update + version-history event, which is identical in
- * shape either way; per-form beforeSubmit/afterSubmit script hooks and the
- * patient-registry hasPersonArchetype refresh stay in
- * submitFormSessionToProvider's own single-submit path for this pass (each
- * child form's own normal standalone submit already runs those) - not
- * silently dropped, a deliberately scoped follow-up.
+ * shape either way. Callers handle submit hooks outside the database transaction.
  */
 export async function applySuccessfulProviderCommit(
   sessionId: string,
@@ -795,6 +794,42 @@ export async function applySuccessfulProviderCommit(
   return updated;
 }
 
+/** Shared last check for single submissions and staged contributions. */
+export async function prepareSubmission(
+  session: Pick<FormSessionRow, 'id' | 'formId' | 'patientId' | 'values'>,
+  actor: SessionActor, providerId: string, definition?: FormDefinitionV1,
+) {
+  const form = definition ?? await formForSession(session);
+  const result = await runRequiredHook({
+    name: 'beforeSubmit', formId: session.formId, form, data: structuredClone(sessionValues(session.values)),
+    patientId: session.patientId, sessionId: session.id, actor, metadata: { providerId },
+  });
+  const checked = validateRuntimeValues(form, result.data as RuntimeValues, { mode: 'final' });
+  if (!checked.valid) throw new HttpError(422, 'Die endgültigen Formularwerte sind ungültig.', {
+    code: 'SUBMISSION_VALIDATION_FAILED',
+    messages: checked.issues.map(issue => ({ severity: issue.severity || 'error', path: issue.path, code: issue.code, message: issue.message })),
+  });
+  return result;
+}
+
+export async function notifySuccessfulSubmission(
+  session: FormSessionRow, actor: SessionActor, providerId: string, reference?: string,
+  definition?: FormDefinitionV1, provider?: unknown,
+): Promise<FormSessionMessage[]> {
+  try {
+    const result = await runBestEffortHook({
+      name: 'afterSubmit', formId: session.formId, form: definition ?? await formForSession(session),
+      data: structuredClone(sessionValues(session.values)), patientId: session.patientId, sessionId: session.id, actor,
+      metadata: { providerId, providerReference: reference, ...(provider ? { provider } : {}) },
+    });
+    return result.messages;
+  } catch {
+    // The durable commit already succeeded. Never retry a write for a notification.
+    console.warn('[PLUGIN] Could not notify after submission');
+    return [{ severity: 'warning', message: 'Gespeichert. Die Plugin-Benachrichtigung ist fehlgeschlagen.' }];
+  }
+}
+
 export async function submitFormSessionToProvider(
   id: string,
   providerId: string,
@@ -826,7 +861,7 @@ export async function submitFormSessionToProvider(
   }
   transitionStatus(validation.session.status, 'submitted');
   const form = input.form.definition as unknown as Record<string, unknown>;
-  const beforeSubmit = await runRequiredHook({ name: 'beforeSubmit', formId: input.form.id, form, data: validation.session.values as Record<string, unknown>, patientId: input.session.patientId, sessionId: input.session.id, actor, metadata: { providerId } });
+  const beforeSubmit = await prepareSubmission(validation.session, actor, providerId, input.form.definition);
   const submitValues = beforeSubmit.data;
   // Prefer this session's own autosaved draft over providerReference: for a
   // create/prefill-mode session that's been autosaving, providerReference
@@ -854,17 +889,17 @@ export async function submitFormSessionToProvider(
     ...(changeDescription ? { changeDescription } : {}),
   });
   const providerValues = dataFromProvider(result, submitValues);
-  const afterSubmit = await runBestEffortHook({ name: 'afterSubmit', formId: input.form.id, form, data: providerValues, patientId: input.session.patientId, sessionId: input.session.id, actor, metadata: { providerId, providerReference: result.reference, provider: result } });
   const updated = await applySuccessfulProviderCommit(input.session.id, {
     providerId: result.providerId,
     reference: result.reference,
-    values: afterSubmit.data,
+    values: providerValues,
     lifecycleState: result.lifecycleState,
     lifecycleConfirmed: result.lifecycleConfirmed,
     changeType: desiredChangeType,
     changeDescription,
     ehrId: result.metadata?.ehrId,
   }, submitReference, { expectedRevision: validation.session.revision });
+  const notices = await notifySuccessfulSubmission(updated, actor, providerId, result.reference, input.form.definition, result);
   // A successful submit of the registry's own Person template is exactly
   // the moment hasPersonArchetype should flip - don't leave it stale until
   // someone thinks to trigger a full syncPatientsFromEhrbase() sweep.
@@ -896,7 +931,7 @@ export async function submitFormSessionToProvider(
   return {
     session: publicSession(
       updated,
-      [...(validation.session.messages || []), ...beforeSubmit.messages, ...afterSubmit.messages, ...messagesFromProvider(result)],
+      [...(validation.session.messages || []), ...beforeSubmit.messages, ...notices, ...messagesFromProvider(result)],
       input.patient,
     ),
     provider: result,

@@ -1,3 +1,4 @@
+import { hasPinnedSections } from './formIdentity';
 import prisma from '../db/prisma';
 import type { CompositionSession, Prisma } from '@prisma/client';
 import { getCompositionDefinition, isFormRuntimeMode, summarizeCompositionSession, type FormRuntimeMode } from 'core';
@@ -221,7 +222,7 @@ async function updateLinks(
 export async function attachCompositionChild(id: string, blockId: string, childSessionId: string, actor: CompositionSessionActor, options: { asNewInstance?: boolean } = {}): Promise<PublicCompositionSession> {
   const record = await prisma.compositionSession.findUnique({ where: { id: text(id, 'id') } });
   if (!record) throw new HttpError(404, 'Composition session not found'); owner(record, actor);
-  const { expected } = await compositionFor(record.compositionFormId);
+  const { form, expected } = await compositionFor(record.compositionFormId);
   const expectedChild = expected.find((item) => item.blockId === text(blockId, 'blockId'));
   if (!expectedChild) throw new HttpError(404, 'Composition form block not found');
   const asNewInstance = options.asNewInstance === true;
@@ -234,14 +235,9 @@ export async function attachCompositionChild(id: string, blockId: string, childS
   const child = await getFormSession(text(childSessionId, 'childSessionId'), actor);
   const parentPatient = await resolvePatientReference(record.patientId, record.patientNamespace || undefined);
   const canonicalParentId = parentPatient?.patientId || record.patientId;
-  // expectedChild.formId is a snapshot from whenever this Composition's
-  // block was authored - a Form Section republish (create_form_draft/
-  // publish_form) archives that exact row and mints a new one under the
-  // same parent_id, so the child session (launched via launchForm's own
-  // latest-published resolution) legitimately carries a different, newer
-  // id for the very same Form Section. See formsShareLineage's doc comment.
+  // Older compositions follow published siblings. New releases pin the exact row.
   if ((record.mode === 'view') !== (child.mode === 'view')) throw new HttpError(403, 'Child session mode does not match this composition');
-  if (!(await formsShareLineage(child.formId, expectedChild.formId))
+  if ((hasPinnedSections(form) ? child.formId !== expectedChild.formId : !(await formsShareLineage(child.formId, expectedChild.formId)))
     || child.patientId !== canonicalParentId
     || (child.patientNamespace ?? null) !== (parentPatient?.patientNamespace ?? record.patientNamespace ?? null)
     || (record.patientNamespace && record.patientNamespace !== child.patientNamespace)
@@ -301,6 +297,11 @@ export async function validateCompositionSession(id: string, actor: CompositionS
   for (const [key, revision] of expected) {
     if (!baseline.children.some(child => child.sessionId === key && child.revision === revision)) throw conflict();
   }
+  // Another tab may have attached a new instance after the browser checked
+  // its editors. Reject incomplete snapshots before running any child hooks.
+  if (expectedRevisions !== undefined && baseline.children.some(child =>
+    child.sessionId && child.status !== 'submitted' && !expected.has(child.sessionId)
+  )) throw conflict();
   const checked = new Map<string, number>();
   for (const child of baseline.children) {
     if (!child.sessionId || child.status === 'submitted') continue;

@@ -1,3 +1,5 @@
+import { checkedTree } from './templateBindingService';
+import { HttpError } from '../middleware/errorHandler';
 import { safeStatus } from '../middleware/diagnostics';
 import axios, { type AxiosInstance } from 'axios';
 import type {
@@ -18,6 +20,7 @@ import type {
 import { mapChangeType, mapLifecycleState, parseVersionNumber } from 'core';
 import {
   buildCanonicalComposition,
+  RuntimeValueError,
   fromOpenEhrFlatComposition,
   toOpenEhrFlatComposition,
 } from 'openehr-engine';
@@ -82,6 +85,8 @@ export interface ContributionOperation {
    * the result rather than ever assumed from response array order (see
    * commitContribution's correlation logic). */
   operationIndex: number;
+  /** Stable transaction-operation UUID, available again during readback. */
+  correlationId?: string;
   data: Record<string, unknown>;
   /** Full `{uid}::{system}::N` of the version this modifies/amends - absent
    * for a creation. */
@@ -147,20 +152,25 @@ function templateId(form: FormDataProviderForm): string {
   return id;
 }
 
-/**
- * A WebTemplate is only a path-resolution fallback. Forms that already carry
- * flat paths can be mapped without an EHRbase template request.
- */
 function requiresWebTemplateMapping(definition: CanonicalForm): boolean {
-  const hasUnresolvedBinding = (binding: { path?: string; flatPath?: string } | undefined): boolean => Boolean(binding?.path && !binding.flatPath);
-  if (Object.values(definition.bindings).some((entry) => hasUnresolvedBinding(entry.openehr))) return true;
-  let required = false;
-  const walk = (node: CanonicalForm['layout']): void => {
-    if (hasUnresolvedBinding(node.binding)) required = true;
-    node.children?.forEach(walk);
+  if (definition.sourceTemplates[0]?.treeFingerprint) return true;
+  const needsTemplate = (binding: { path?: string; flatPath?: string; rmType?: string } | undefined): boolean =>
+    Boolean(binding?.rmType === 'DV_PROPORTION' || (binding?.path && !binding.flatPath));
+  if (Object.values(definition.bindings).some(entry => needsTemplate(entry.openehr))) return true;
+  const walk = (node: CanonicalForm['layout']): boolean => {
+    const binding = node.binding as (typeof node.binding & { openehr?: NonNullable<typeof node.binding> });
+    return needsTemplate(binding?.openehr ?? binding) || Boolean(node.children?.some(walk));
   };
-  walk(definition.layout);
-  return required;
+  return walk(definition.layout);
+}
+
+function encodeComposition<T>(serialize: () => T): T {
+  try {
+    return serialize();
+  } catch (error) {
+    if (error instanceof RuntimeValueError) throw new EhrbaseProviderError(error.message, 'INVALID_OPEN_EHR_VALUE', 422);
+    throw error;
+  }
 }
 
 /**
@@ -250,32 +260,41 @@ function changeTypeCode(changeType: DesiredChangeType | 'creation' | 'modificati
   return changeType === 'amendment' ? '250' : changeType === 'modification' ? '251' : '249';
 }
 
-/**
- * Maps each Contribution result version back to the operation that produced
- * it - never by trusting array order alone (per Epic 4's own instruction:
- * "do not assume array index sufficient to correlate result versions").
- * Modification/amendment operations know their own target composition uid,
- * so they match by that real identity first. Pure creations have no prior
- * identity to match against; pairing them with whatever's left in the CDR's
- * own response order is a confirmed-live (this deployment preserves request
- * order), explicitly documented fallback - not a silent assumption.
- */
-function correlateContributionVersions(operations: ContributionOperation[], resultVersions: ContributionVersionSummary[]): Array<{ operationIndex: number; versionUid: string }> {
-  const remaining = [...resultVersions];
-  const matched: Array<{ operationIndex: number; versionUid: string }> = [];
+function correlationFailure(): never {
+  throw new EhrbaseProviderError('Contribution versions cannot be uniquely assigned to the prepared forms', 'CONTRIBUTION_CORRELATION_FAILED', 502);
+}
+
+// The CDR may reorder results. Existing compositions carry a known UID.
+// For several new documents, record an opaque operation ID in each version's
+// audit description. Never append technical data to the clinical content.
+function creationMarker(op: ContributionOperation): string {
+  if (!op.correlationId) return correlationFailure();
+  return '[OnEHR:' + op.correlationId + ']';
+}
+
+async function correlateContributionVersions(
+  operations: ContributionOperation[], versions: ContributionVersionSummary[],
+  readDescription: (version: ContributionVersionSummary) => Promise<string | undefined>,
+): Promise<ContributionCommitResult['versions']> {
+  const remaining = new Map(versions.map(version => [version.compositionUid, version]));
+  if (remaining.size !== versions.length || versions.length !== operations.length) return correlationFailure();
+  const matched: ContributionCommitResult['versions'] = [];
   for (const op of operations) {
     if (!op.precedingVersionUid) continue;
-    const compositionUid = op.precedingVersionUid.split('::')[0];
-    const index = remaining.findIndex((version) => version.compositionUid === compositionUid);
-    if (index >= 0) {
-      matched.push({ operationIndex: op.operationIndex, versionUid: remaining[index].versionUid });
-      remaining.splice(index, 1);
-    }
+    const uid = op.precedingVersionUid.split('::')[0];
+    const version = remaining.get(uid);
+    if (!version || version.versionUid === op.precedingVersionUid) return correlationFailure();
+    matched.push({ operationIndex: op.operationIndex, versionUid: version.versionUid });
+    remaining.delete(uid);
   }
-  const unmatchedCreations = operations.filter((op) => !matched.some((m) => m.operationIndex === op.operationIndex));
-  unmatchedCreations.forEach((op, i) => {
-    if (remaining[i]) matched.push({ operationIndex: op.operationIndex, versionUid: remaining[i].versionUid });
-  });
+  const creations = operations.filter(op => !op.precedingVersionUid);
+  for (const version of remaining.values()) {
+    const description = creations.length > 1 ? await readDescription(version) : undefined;
+    const candidates = creations.length === 1 ? creations
+      : creations.filter(op => description?.endsWith(creationMarker(op)));
+    if (candidates.length !== 1 || matched.some(item => item.operationIndex === candidates[0].operationIndex)) return correlationFailure();
+    matched.push({ operationIndex: candidates[0].operationIndex, versionUid: version.versionUid });
+  }
   return matched.sort((a, b) => a.operationIndex - b.operationIndex);
 }
 
@@ -286,7 +305,6 @@ function latestComposition(data: any): Record<string, any> | undefined {
   return data && typeof data === 'object' ? data : undefined;
 }
 
-const webTemplateCache = new Map<string, any>();
 
 // Per-connection (base URL) memory of whether the real openEHR audit/version
 // headers (`openEHR-AUDIT_DETAILS`/`openEHR-VERSION`) actually take effect
@@ -295,21 +313,22 @@ const webTemplateCache = new Map<string, any>();
 // `false` means "seen to be ignored"; absent means "unknown, attempt it".
 const lifecycleHeaderSupport = new Map<string, boolean>();
 
-async function getWebTemplateTree(tplId: string): Promise<any> {
-  const cached = webTemplateCache.get(tplId);
-  if (cached) return cached;
+async function getWebTemplateTree(form: CanonicalForm): Promise<unknown> {
+  const tplId = form.sourceTemplates[0].id;
+  let wt;
   try {
-    const wt = await getRemoteWebTemplate(tplId);
-    if (wt?.tree) {
-      webTemplateCache.set(tplId, wt.tree);
-      return wt.tree;
-    }
-    throw new EhrbaseProviderError(`WebTemplate '${tplId}' does not contain a tree`, 'TEMPLATE_INVALID', 422);
+    wt = await getRemoteWebTemplate(tplId);
   } catch (err: any) {
     if (err instanceof EhrbaseProviderError) throw err;
     console.warn('[EhrbaseDataProvider] WebTemplate request failed');
     const status = err.response?.status || 500;
     throw new EhrbaseProviderError(`Failed to fetch WebTemplate '${tplId}': ${err.message}`, 'TEMPLATE_NOT_FOUND', status);
+  }
+  try {
+    return checkedTree(form, wt);
+  } catch (error) {
+    if (error instanceof HttpError) throw new EhrbaseProviderError(error.message, error.details?.code || 'TEMPLATE_INVALID', error.status);
+    throw error;
   }
 }
 
@@ -458,7 +477,7 @@ export class EhrbaseDataProvider implements FormDataProvider {
       return { providerId: this.id, values: {}, metadata: { ehrId, templateId: id } };
     }
 
-    const wtTree = requiresWebTemplateMapping(input.form.definition) ? await getWebTemplateTree(id) : undefined;
+    const wtTree = requiresWebTemplateMapping(input.form.definition) ? await getWebTemplateTree(input.form.definition) : undefined;
     let response: ProviderResponse;
     let versionUid = versionUidFromReference(input.reference);
 
@@ -765,6 +784,8 @@ export class EhrbaseDataProvider implements FormDataProvider {
     const options = await this.requestOptions();
     const committerName = input.context.userId || 'Form Builder';
     const committer = { _type: 'PARTY_IDENTIFIED', name: committerName };
+    const creations = input.operations.filter(op => !op.precedingVersionUid);
+    if (creations.length > 1 && new Set(creations.map(creationMarker)).size !== creations.length) return correlationFailure();
     const overallChangeType = input.operations.every((op) => op.desiredChangeType === 'creation') ? 'creation' : 'modification';
     const body = {
       versions: input.operations.map((op) => ({
@@ -781,7 +802,9 @@ export class EhrbaseDataProvider implements FormDataProvider {
           system_id: 'form-builder',
           committer,
           change_type: { value: op.desiredChangeType, defining_code: { terminology_id: { value: 'openehr' }, code_string: changeTypeCode(op.desiredChangeType) } },
-          ...(op.changeDescription ? { description: { value: op.changeDescription } } : {}),
+          ...(creations.length > 1 && !op.precedingVersionUid
+            ? { description: { value: [op.changeDescription, creationMarker(op)].filter(Boolean).join(' ') } }
+            : op.changeDescription ? { description: { value: op.changeDescription } } : {}),
         },
       })),
       audit: {
@@ -852,7 +875,15 @@ export class EhrbaseDataProvider implements FormDataProvider {
         status,
       );
     }
-    return { contributionUid, versions: correlateContributionVersions(input.operations, details.versions) };
+    if (details.contributionUid !== contributionUid) return correlationFailure();
+    const versions = await correlateContributionVersions(input.operations, details.versions, async version => {
+      const ehrId = ehrIdOverride || await this.resolveEhrId(input.context);
+      const url = `${await this.providerBaseUrl()}/ehr/${encodeURIComponent(ehrId)}/versioned_composition/${encodeURIComponent(version.compositionUid)}/version/${encodeURIComponent(version.versionUid)}`;
+      const { data } = await this.http.get(url, await this.requestOptions());
+      if (data?.uid?.value !== version.versionUid || data?.contribution?.id?.value !== contributionUid) return correlationFailure();
+      return text(data.commit_audit?.description?.value);
+    });
+    return { contributionUid, versions };
   }
 
   /**
@@ -1001,7 +1032,7 @@ export class EhrbaseDataProvider implements FormDataProvider {
     // through FLAT below and simply can't carry the mapping yet, same as
     // it couldn't carry any other WebTemplate-invisible RM data.
     const needsCanonicalComposition = label === 'submit' && hasCodeMappings(input.form.definition);
-    const wtTree = (requiresWebTemplateMapping(input.form.definition) || needsCanonicalComposition) ? await getWebTemplateTree(id) : undefined;
+    const wtTree = (requiresWebTemplateMapping(input.form.definition) || needsCanonicalComposition) ? await getWebTemplateTree(input.form.definition) : undefined;
 
     // draft() always trusts its given reference as an update target - the
     // caller (formSessionService) only ever hands it a reference it already
@@ -1018,7 +1049,9 @@ export class EhrbaseDataProvider implements FormDataProvider {
 
     if (needsCanonicalComposition) {
       if (updatesExistingComposition && !versionUid) versionUid = await this.findLatestCompositionVersion(ehrId, id);
-      const canonical = buildCanonicalComposition(input.form.definition, input.values as unknown as RuntimeValues, wtTree, { composerName: input.context.userId });
+      const canonical = encodeComposition(() => buildCanonicalComposition(
+        input.form.definition, input.values as unknown as RuntimeValues, wtTree, { composerName: input.context.userId },
+      ));
       console.info('[EhrbaseDataProvider] Submitting composition via Contribution (canonical JSON - codeMappings present, FLAT cannot carry TERM_MAPPING)', {
         operation: versionUid ? 'update-existing' : 'create-new',
       });
@@ -1040,12 +1073,12 @@ export class EhrbaseDataProvider implements FormDataProvider {
       };
     }
 
-    const flatBody = toOpenEhrFlatComposition(
+    const flatBody = encodeComposition(() => toOpenEhrFlatComposition(
       input.form.definition,
       input.values,
       { composerName: input.context.userId },
       wtTree,
-    );
+    ));
     let response: ProviderResponse;
     const options = await this.requestOptions();
     if (extra?.auditHeaders) options.headers = { ...options.headers, ...extra.auditHeaders };

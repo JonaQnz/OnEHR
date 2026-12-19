@@ -47,16 +47,39 @@ test('type "unitary" with only a numerator supplied still writes the implied den
   assert.equal(flat[`${PATH}|denominator`], 1);
 });
 
-test('an explicit denominator overrides the implied one even when the type would normally imply a different value', () => {
-  const flat = toOpenEhrFlatComposition(definition('percent'), { ratio_field: { numerator: 1, denominator: 4 } });
-  assert.equal(flat[`${PATH}|denominator`], 4, 'the explicit value always wins - validateOne is what flags this as inconsistent, not the writer');
+test('an incompatible denominator fails without changing the value', () => {
+  assert.throws(() => toOpenEhrFlatComposition(definition('percent'), { ratio_field: { numerator: 1, denominator: 4 } }), /Nenner muss 100 sein/);
 });
 
-test('a field with no proportionType at all writes numerator/denominator as given, with no |type key', () => {
-  const flat = toOpenEhrFlatComposition(definition(undefined), { ratio_field: { numerator: 1, denominator: 2 } });
+test('an unconstrained field always writes a ratio type', () => {
+  const flat = toOpenEhrFlatComposition(definition(undefined), { ratio_field: { numerator: 1, denominator: 100 } });
   assert.equal(flat[`${PATH}|numerator`], 1);
-  assert.equal(flat[`${PATH}|denominator`], 2);
-  assert.equal(flat[`${PATH}|type`], undefined);
+  assert.equal(flat[`${PATH}|denominator`], 100);
+  assert.equal(flat[`${PATH}|type`], 0);
+});
+
+test('the bound RM alternative supplies the type and FLAT path for an older form', () => {
+  const tree = { id: 'root', children: [
+    { id: 'saturation', rmType: 'DV_PROPORTION', aqlPath: PATH, proportionTypes: ['percent'] },
+    { id: 'count', rmType: 'DV_COUNT', aqlPath: PATH },
+  ] };
+  const form = definition(undefined);
+  const flat = toOpenEhrFlatComposition(form, { ratio_field: { numerator: 97 } }, {}, tree);
+  assert.equal(flat['root/saturation|numerator'], 97);
+  assert.equal(flat['root/saturation|denominator'], 100);
+  assert.equal(flat['root/saturation|type'], 2);
+  assert.equal(flat['root/count|type'], undefined);
+  assert.deepEqual(fromOpenEhrFlatComposition(form, flat, tree), { ratio_field: { numerator: 97, denominator: 100 } });
+  assert.deepEqual(require('../dist').auditFormBindings(form, tree), []);
+});
+
+test('a count uses a bare FLAT key and ignores supplemental attributes when reading', () => {
+  const form = definition(undefined);
+  form.layout.children[0].binding.rmType = 'DV_COUNT';
+  const flat = toOpenEhrFlatComposition(form, { ratio_field: '2' });
+  assert.equal(flat[PATH], 2);
+  assert.deepEqual(fromOpenEhrFlatComposition(form, { [`${PATH}|magnitude_status`]: '~', ...flat }), { ratio_field: 2 });
+  assert.throws(() => toOpenEhrFlatComposition(form, { ratio_field: { magnitude: 2 } }), /DV_COUNT erfordert eine ganze Zahl/);
 });
 
 test('an empty value writes nothing at all', () => {

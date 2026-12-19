@@ -42,3 +42,11 @@ export function compositionUidFromReference(reference: string | null | undefined
   const last = reference.includes('/') ? reference.split('/').pop() : reference;
   return last ? last.split('::')[0] : undefined;
 }
+
+export const PINNED_SECTIONS = 'watehr.pinnedSections';
+
+/** Releases predating the version pin still follow the latest sibling. */
+export function hasPinnedSections(form: { canonical_json: unknown }): boolean {
+  const definition = form.canonical_json as { extensions?: Record<string, unknown> } | null;
+  return definition?.extensions?.[PINNED_SECTIONS] === true;
+}

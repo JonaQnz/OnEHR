@@ -1,3 +1,4 @@
+import { stubFormWorker } from './formWorker.test-helper';
 import { DraftNavigation } from '../hooks/useDraftGuard';
 import { afterEach, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -21,11 +22,11 @@ const session = {
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
-async function openForm(write: (url: string, body: Record<string, unknown>) => Promise<Response>, query = 'sessionId=draft') {
+async function openForm(write: (url: string, body: Record<string, unknown>) => Promise<Response>, query = 'sessionId=draft', scripted = false) {
   vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
     if (init?.body) return write(input, JSON.parse(String(init.body)));
     if (input.endsWith('/form-sessions/draft')) return json(session);
-    if (input.endsWith('/forms/section-v1')) return json({ ...definition, canonical_json: definition });
+    if (input.endsWith('/forms/section-v1')) return json({ ...definition, canonical_json: scripted ? { ...definition, formScript: { compiled: 'test' } } : definition });
     return json({});
   }));
   render(<MemoryRouter initialEntries={[`/live/section-v1?${query}&returnUrl=/patients/p`]}>
@@ -150,4 +151,23 @@ it('protects links and history navigation, including a failed save followed by r
   fireEvent.click(screen.getByText('Entwürfe speichern und verlassen'));
   await screen.findByText('Patientenakte');
   router.dispose();
+});
+
+it.each(['external', 'single'])('honours beforeSubmit cancellation on %s submit', async mode => {
+  const events = stubFormWorker();
+  const write = vi.fn();
+  const embedded = mode === 'external';
+  if (embedded) {
+    vi.stubGlobal('parent', { postMessage: vi.fn() });
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  }
+  await openForm(write, 'sessionId=draft' + (embedded ? '&hostOrigin=' + encodeURIComponent(window.location.origin) : ''), true);
+  if (embedded) {
+    act(() => { window.dispatchEvent(new MessageEvent('message', {
+      source: window.parent, origin: window.location.origin, data: { type: 'EXTERNAL_FORM_SUBMIT' },
+    })); });
+  } else fireEvent.click(screen.getByText('Finalisieren'));
+  await screen.findByText('Freigabe fehlt');
+  expect(events.slice(-3)).toEqual(['validate', 'onValidation', 'beforeSubmit']);
+  expect(write).not.toHaveBeenCalled();
 });

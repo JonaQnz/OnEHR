@@ -1,8 +1,10 @@
 /** openEHR FLAT-composition codec: writes a CanonicalForm's session values
  * into EHRbase's FLAT key space and reads them back out. */
 
-import type { CanonicalForm, CodeMappingConfig, FormSessionValues } from 'core';
-import { buildOpenEhrPathMap, type OpenEhrPathMapping } from '../webTemplate/pathIndex';
+import type { CanonicalForm, CodeMappingConfig, FormSessionValues, ProportionKind } from 'core';
+import { countMagnitude, proportionParts } from '../rmNumeric';
+import { fieldBinding, indexFlatPaths } from '../webTemplate/binding';
+import { buildOpenEhrPathMap, resolveOpenEhrPath, type OpenEhrPathMapping } from '../webTemplate/pathIndex';
 
 export interface OpenEhrCompositionContext {
   language?: string;
@@ -36,18 +38,6 @@ const STRUCTURAL_RM_TYPES = new Set([
   'ITEM_LIST', 'ITEM_TABLE', 'ITEM_SINGLE', 'ITEM_STRUCTURE', 'ELEMENT',
   'PARTY_PROXY', 'PARTY_IDENTIFIED', 'PARTY_RELATED', 'PARTY_SELF',
 ]);
-
-/** DV_PROPORTION.type's wire encoding - a PROPORTION_KIND ordinal
- * (java.lang.Long in EHRbase's own Archie RM model), not the kind's
- * string name. Confirmed live 2026-09-02 against a real EHRbase instance:
- * writing the string ("percent") failed with "Cannot deserialize value of
- * type `java.lang.Long` from String \"percent\"". Ordinals per
- * BaseTypes.xsd's PROPORTION_KIND enumeration (0=ratio, 1=unitary,
- * 2=percent, 3=fraction, 4=integer_fraction) - see ProportionKind's own
- * doc comment (packages/core/openehr) for what each kind means. */
-const PROPORTION_KIND_CODE: Record<'ratio' | 'unitary' | 'percent' | 'fraction' | 'integer_fraction', number> = {
-  ratio: 0, unitary: 1, percent: 2, fraction: 3, integer_fraction: 4,
-};
 
 /** RM data_types.text 5.2.2 (TERM_MAPPING): `match` is a `char` constrained
  * to exactly these four values ('>' broader, '=' equivalent, '<' narrower,
@@ -108,34 +98,15 @@ function setFlatValue(output: Record<string, unknown>, path: string, binding: Fi
     if (!isEmpty(source?.unit)) output[`${key}|unit`] = source?.unit;
     return;
   }
+  if (rmType === 'DV_COUNT') {
+    output[key] = countMagnitude(value, path);
+    return;
+  }
   if (rmType === 'DV_PROPORTION') {
-    // DV_PROPORTION had no branch here at all before 2026-09-02 - fell
-    // through to the generic `output[key] = value` write, a bare
-    // number/object with no suffix. numerator/denominator/type are always
-    // suffixed sibling keys, same convention as DV_QUANTITY's magnitude/
-    // unit above. `|precision` is deliberately not attempted - out of
-    // scope for this pass.
-    const numerator = source?.numerator ?? value;
-    if (isEmpty(numerator)) return;
-    output[`${key}|numerator`] = typeof numerator === 'string' && numerator.trim() ? Number(numerator) : numerator;
-    // PROPORTION_KIND_DENOMINATOR (form-runtime/index.ts) is the single
-    // source of truth for which kinds imply a fixed denominator - mirrored
-    // here rather than imported (openehr-engine has no dependency on core's
-    // form-runtime module) so a 'percent'/'unitary' field whose runtime
-    // value only carries `numerator` (the single-field widget - see the
-    // widget UX decision this session) still writes a complete, valid
-    // DV_PROPORTION rather than one missing `denominator` entirely.
-    const impliedDenominator = binding.proportionType === 'unitary' ? 1 : binding.proportionType === 'percent' ? 100 : undefined;
-    const denominator = source?.denominator ?? impliedDenominator;
-    if (!isEmpty(denominator)) output[`${key}|denominator`] = typeof denominator === 'string' && denominator.trim() ? Number(denominator) : denominator;
-    // `type` is `DvProportion.type` in EHRbase's own RM model (Java's
-    // Archie), a PROPORTION_KIND ordinal (java.lang.Long), NOT the kind's
-    // string name. Confirmed live 2026-09-02: writing the string
-    // ("percent") got a 400 straight from EHRbase - "Cannot deserialize
-    // value of type `java.lang.Long` from String \"percent\"" - the
-    // original best-effort guess here was wrong. PROPORTION_KIND_CODE
-    // (below) is the corrected mapping, per BaseTypes.xsd's enumeration.
-    if (binding.proportionType) output[`${key}|type`] = PROPORTION_KIND_CODE[binding.proportionType];
+    const { numerator, denominator, type } = proportionParts(value, path, binding.proportionType, binding.proportionKinds);
+    output[`${key}|numerator`] = numerator;
+    output[`${key}|denominator`] = denominator;
+    output[`${key}|type`] = type;
     return;
   }
   if (rmType === 'DV_INTERVAL<DV_QUANTITY>') {
@@ -315,23 +286,8 @@ interface FieldBinding {
   repeatableGroupId?: string;
   /** See FormElementLayout.proportionType (core/canonical) - only ever set
    * for a DV_PROPORTION-bound field. */
-  proportionType?: 'ratio' | 'unitary' | 'percent' | 'fraction' | 'integer_fraction';
-}
-
-export function layoutFieldBinding(binding: unknown): FieldBinding | undefined {
-  if (!isRecord(binding)) return undefined;
-  // Canonical v1 stores a direct mapping here. Older forms stored the same
-  // mapping in the top-level binding envelope used by `form.bindings`.
-  const candidate = isRecord(binding.openehr) ? binding.openehr : binding;
-  const path = text(candidate.path);
-  const flatPath = text(candidate.flatPath);
-  const rmType = text(candidate.rmType);
-  if (!path && !flatPath) return undefined;
-  return {
-    ...(path ? { path } : {}),
-    ...(flatPath ? { flatPath } : {}),
-    ...(rmType ? { rmType } : {}),
-  };
+  proportionType?: ProportionKind;
+  proportionKinds?: ProportionKind[];
 }
 
 interface CollectedBindings {
@@ -354,12 +310,15 @@ interface CollectedBindings {
    * index precisely at the archetype's own repeating node instead of
    * reverse-engineering it from members' common path prefix. */
   groupBindings: Map<string, FieldBinding>;
+  parents: Map<string, string | undefined>;
 }
 
-function collectFieldBindings(layout: CanonicalForm['layout']): CollectedBindings {
+function collectFieldBindings(definition: CanonicalForm, pathMap?: Map<string, OpenEhrPathMapping>): CollectedBindings {
   const layoutBindings = new Map<string, FieldBinding>();
   const repeatableGroupIds = new Set<string>();
+  const parents = new Map<string, string | undefined>();
   const groupBindings = new Map<string, FieldBinding>();
+  const aqlByFlat = pathMap && indexFlatPaths(pathMap);
   // repeatableGroupId threading mirrors core/form-runtime/index.ts's own
   // `walk()` exactly: a `container` node with `repeatable: true` and an id
   // becomes the group id for itself and every descendant, until another
@@ -390,7 +349,7 @@ function collectFieldBindings(layout: CanonicalForm['layout']): CollectedBinding
     const fieldId = node.id || node.name;
     const isRepeatableContainer = nodeType === 'container' && (node as unknown as Record<string, unknown>).repeatable === true && Boolean(fieldId);
     const childGroupId = isRepeatableContainer ? fieldId : repeatableGroupId;
-    const binding = layoutFieldBinding(node.binding);
+    const { binding } = fieldBinding(node, definition.bindings);
     const rawOptions = (node as unknown as Record<string, unknown>).options;
     const options = Array.isArray(rawOptions)
       ? rawOptions.flatMap((option): CodedTextOption[] => {
@@ -417,11 +376,16 @@ function collectFieldBindings(layout: CanonicalForm['layout']): CollectedBinding
     // denominator - see setFlatValue's DV_PROPORTION branch).
     const proportionType = text((node as unknown as Record<string, unknown>).proportionType);
     if (isRepeatableContainer && fieldId) {
+      if (parents.has(fieldId)) throw new Error(`Duplicate repeatable group: ${fieldId}`);
+      parents.set(fieldId, repeatableGroupId);
       repeatableGroupIds.add(fieldId);
       if (binding) groupBindings.set(fieldId, binding);
     } else if (fieldId && binding) {
+      const aql = binding.path || (binding.flatPath && aqlByFlat?.get(binding.flatPath));
+      const mapping = templateMapping(aql ? { ...binding, path: aql } : binding, pathMap);
       layoutBindings.set(fieldId, {
         ...binding,
+        ...(mapping?.proportionKinds && { proportionKinds: mapping.proportionKinds }),
         ...(options?.length ? { options } : {}),
         ...(codeMappings ? { codeMappings } : {}),
         ...(allowFreeText ? { allowFreeText } : {}),
@@ -433,12 +397,16 @@ function collectFieldBindings(layout: CanonicalForm['layout']): CollectedBinding
     }
     node.children?.forEach((child) => walk(child, childGroupId));
   }
-  walk(layout);
-  return { layoutBindings, repeatableGroupIds, groupBindings };
+  walk(definition.layout);
+  return { layoutBindings, repeatableGroupIds, groupBindings, parents };
+}
+
+function templateMapping(binding: FieldBinding, pathMap?: Map<string, OpenEhrPathMapping>) {
+  return resolveOpenEhrPath(binding.path ? pathMap?.get(binding.path) : undefined, binding);
 }
 
 function resolveFlatPath(binding: FieldBinding, pathMap?: Map<string, OpenEhrPathMapping>): string | undefined {
-  return text(binding.flatPath) || (binding.path ? pathMap?.get(binding.path)?.flatPath : undefined) || text(binding.path);
+  return templateMapping(binding, pathMap)?.flatPath || text(binding.flatPath) || text(binding.path);
 }
 
 /** Inserts `:index` right after a repeating group's own path segment (its
@@ -485,9 +453,54 @@ function commonPathPrefix(paths: string[]): string {
   return first.slice(0, end).join('/');
 }
 
-function insertIndexAtPrefix(flatPath: string, groupPrefix: string, index: number): string {
-  if (!groupPrefix || !flatPath.startsWith(`${groupPrefix}/`)) return flatPath;
-  return `${groupPrefix}:${index}${flatPath.slice(groupPrefix.length)}`;
+interface Group {
+  id: string;
+  prefix: string;
+  fields: Array<{ id: string; path: string; binding: FieldBinding }>;
+  children: Group[];
+}
+
+// Use the same structural anchors in both directions. A nested group
+// contributes its own prefix when inferring an unbound parent's path.
+function groupsFor(bindings: CollectedBindings, pathMap?: Map<string, OpenEhrPathMapping>, parent?: string): Group[] {
+  const groups: Group[] = [];
+  for (const [id, parentId] of bindings.parents) {
+    if (parentId !== parent) continue;
+    const children = groupsFor(bindings, pathMap, id);
+    const fields: Group['fields'] = [];
+    for (const [key, binding] of bindings.layoutBindings) {
+      if (binding.repeatableGroupId !== id) continue;
+      const path = resolveFlatPath(binding, pathMap);
+      if (path) fields.push({ id: key, binding, path });
+    }
+    const paths = [...fields.map(field => field.path), ...children.map(child => child.prefix)];
+    if (!paths.length) continue;
+    const own = bindings.groupBindings.get(id);
+    const prefix = (own && resolveFlatPath(own, pathMap)) || commonPathPrefix(paths);
+    if (!prefix || paths.some(path => !path.startsWith(prefix + '/'))) {
+      throw new Error(`Inconsistent FLAT paths for repeatable group ${id}`);
+    }
+    groups.push({ id, prefix, fields, children });
+  }
+  return groups;
+}
+
+function writeGroups(flat: UnknownRecord, scope: UnknownRecord, groups: Group[], qualify = (path: string) => path): void {
+  for (const group of groups) {
+    const rows = scope[group.id];
+    if (!Array.isArray(rows)) continue;
+    rows.forEach((row, index) => {
+      if (!isRecord(row)) return;
+      const indexed = (path: string) => qualify(group.prefix + ':' + index + path.slice(group.prefix.length));
+      for (const field of group.fields) {
+        const value = row[field.id];
+        const path = indexed(field.path);
+        if (Array.isArray(value)) value.forEach((item, i) => setFlatValue(flat, path, field.binding, item, i));
+        else setFlatValue(flat, path, field.binding, value);
+      }
+      writeGroups(flat, row, group.children, indexed);
+    });
+  }
 }
 
 export function toOpenEhrFlatComposition(definition: CanonicalForm, values: FormSessionValues, context: OpenEhrCompositionContext = {}, webTemplateTree?: unknown): Record<string, unknown> {
@@ -500,56 +513,15 @@ export function toOpenEhrFlatComposition(definition: CanonicalForm, values: Form
     ...(templateId ? { 'ctx/template_id': templateId } : {}),
   };
   const pathMap = webTemplateTree === undefined ? undefined : buildOpenEhrPathMap(webTemplateTree);
-  const { layoutBindings, repeatableGroupIds, groupBindings } = collectFieldBindings(definition.layout);
+  const bindings = collectFieldBindings(definition, pathMap);
+  const { layoutBindings, repeatableGroupIds } = bindings;
   const processed = new Set<string>();
-  // Repeatable *groups* first (values[groupId] = one row object per
-  // occurrence, keyed by field id exactly like FormRuntime's own
-  // `row[field.id]` reads - see core/form-runtime's repeatableGroupId doc).
-  // Must run before the plain per-field loop below: a group id is never
-  // itself a bound leaf field, so without this pass `values[groupId]` would
-  // just silently fail the `!binding` check in that loop and the entire
-  // group would be dropped - confirmed live, this is exactly how a
-  // Laborpanel's 9 analyte rows never reached EHRbase at all (only the
-  // panel's own top-level "Test name" field, a real leaf, made it through).
-  // `repeatableGroupIds` (not "absent from layoutBindings") is the
-  // authoritative "is this a group?" check - a generated Form Section's
-  // repeatable container DOES carry its own binding (webTemplateParser's
-  // containerBinding()), so inferring group-ness from the binding's absence
-  // silently reintroduced this exact bug for every generated form the
-  // moment it had a real repeatable group, just via the opposite mechanism
-  // (binding present, not missing). Every other CanonicalForm-consuming
-  // form (no repeatable groups) sees zero behavioural change from this
-  // loop, since `repeatableGroupIds` only ever contains genuine group ids.
-  for (const [groupId, rows] of Object.entries(values)) {
-    if (!Array.isArray(rows) || !repeatableGroupIds.has(groupId)) continue;
-    const memberEntries = Array.from(layoutBindings.entries()).filter(([, binding]) => binding.repeatableGroupId === groupId);
-    if (memberEntries.length === 0) continue;
-    // A generated container's own binding names the repeating archetype
-    // node directly and is the authoritative index-anchor point. Only
-    // hand-authored groups (no container binding) fall back to inferring it
-    // from the members' longest common path prefix.
-    const groupOwnBinding = groupBindings.get(groupId);
-    const groupOwnPath = groupOwnBinding ? resolveFlatPath(groupOwnBinding, pathMap) : undefined;
-    const memberPaths = memberEntries
-      .map(([, binding]) => resolveFlatPath(binding, pathMap))
-      .filter((path): path is string => Boolean(path));
-    const groupPrefix = groupOwnPath || commonPathPrefix(memberPaths);
-    rows.forEach((row, index) => {
-      if (!isRecord(row)) return;
-      for (const [subFieldId, subBinding] of memberEntries) {
-        const subValue = row[subFieldId];
-        if (isEmpty(subValue)) continue;
-        const flatPath = resolveFlatPath(subBinding, pathMap);
-        if (!flatPath) continue;
-        setFlatValue(flat, insertIndexAtPrefix(flatPath, groupPrefix, index), subBinding, subValue);
-      }
-    });
-  }
+  writeGroups(flat, values, groupsFor(bindings, pathMap));
   for (const [fieldId, value] of Object.entries(values)) {
     if (repeatableGroupIds.has(fieldId)) continue;
     const binding = layoutBindings.get(fieldId);
     const flatPath = binding && resolveFlatPath(binding, pathMap);
-    if (!binding || !flatPath) continue;
+    if (!binding || binding.repeatableGroupId || !flatPath) continue;
     if (Array.isArray(value)) value.forEach((entry, index) => setFlatValue(flat, flatPath, binding, entry, index));
     else setFlatValue(flat, flatPath, binding, value);
     processed.add(flatPath);
@@ -605,7 +577,7 @@ function readIntervalQuantityFlatValue(flat: Record<string, unknown>, path: stri
   return result.lower || result.upper ? result : undefined;
 }
 
-function readFlatValue(flat: Record<string, unknown>, path: string, rmType?: string, codeMappingsEnabled?: boolean, isGroupMember?: boolean): unknown {
+function readFlatValue(flat: Record<string, unknown>, path: string, rmType?: string, codeMappingsEnabled?: boolean): unknown {
   if (rmType === 'DV_INTERVAL<DV_QUANTITY>') return readIntervalQuantityFlatValue(flat, path);
   const escaped = escapeFlatPathForMatching(path);
   const matcher = new RegExp(`^${escaped}(?::\\d+)?(?:\\|.*)?$`);
@@ -613,47 +585,16 @@ function readFlatValue(flat: Record<string, unknown>, path: string, rmType?: str
   if (matches.length === 0) return undefined;
   const values: unknown[] = [];
   for (const key of matches) {
-    // Was `\\d` (a literal backslash + "d", matching nothing in a real flat
-    // key) instead of `\d` (a digit) - every repeat-index extraction
-    // silently failed, so `indices` was always `[]` and the loop below
-    // returned only the very first matched key's value on line 238,
-    // discarding every other repeat of a repeating field entirely. The
-    // lookahead's trailing `\\|` also had a stray backslash making its
-    // last alternative an always-true empty string (harmless on its own -
-    // an OR'd empty branch never rejects a match - but not what "index
-    // must be followed by /, end-of-string, or |" was supposed to mean).
-    //
-    // `isGroupMember` (added 2026-09-05, live bug: medication_item_name on
-    // vg_medicationstatement.v1.1.0 - a plain, non-group field nested under
-    // an archetype-inherent `any_event` EVENT series) - a NON-group field's
-    // own genuine repeat index (per setFlatValue's indexedPath convention)
-    // only ever sits at the very END of its path, immediately before an
-    // optional `|suffix`. Scanning the WHOLE key for every `:N` (as the
-    // group-member branch below still does, unchanged) picks up an
-    // ancestor's occurrence index too - e.g. `any_event:0` - and wrongly
-    // treats it as this field's OWN repeat dimension, wrapping a genuinely
-    // single value in a one-element array. Confirmed live (2026-09-05):
-    // both `medication_item_name` (a codeMappings.enabled field) and the
-    // sibling plain `status` field, neither repeatable in the Form's own
-    // layout, both came back as `["..."]` instead of a bare value/code
-    // purely because they live under `any_event:0`. A repeatable GROUP
-    // member's own meaningful index sits mid-path instead (at the group's
-    // structural prefix, via insertIndexAtPrefix on write) - group-member
-    // reading isn't reconstructed into row objects here regardless (see
-    // repeatable-group-flat.test.js's own round-trip test comment), but
-    // still relies on capturing every `:N` to get at least a flat, ordered
-    // list of values per member field id - preserved unchanged so this fix
-    // doesn't regress that pre-existing (documented, imperfect) behavior.
-    const indices = isGroupMember
-      ? Array.from(key.matchAll(/:(\d+)(?=\/|$|\|)/g), (match) => Number(match[1]))
-      : (() => {
-        const trailing = key.match(/:(\d+)(?:\|.*)?$/);
-        return trailing ? [Number(trailing[1])] : [];
-      })();
+    // Structural indices belong to enclosing groups or events. Only a
+    // trailing occurrence index repeats the leaf itself.
+    const trailing = key.match(/:(\d+)(?:\|.*)?$/);
     let value: unknown;
     if (rmType === 'DV_QUANTITY') {
       if (!key.endsWith('|magnitude')) continue;
       value = { magnitude: flat[key], unit: flat[key.replace('|magnitude', '|unit')] };
+    } else if (rmType === 'DV_COUNT') {
+      if (key.includes('|') && !key.endsWith('|magnitude')) continue;
+      value = flat[key];
     } else if (rmType === 'DV_PROPORTION') {
       // Counterpart read for setFlatValue's DV_PROPORTION branch. Always
       // reconstructs both numerator and denominator when both are present
@@ -744,15 +685,8 @@ function readFlatValue(flat: Record<string, unknown>, path: string, rmType?: str
       if (key.endsWith('|code') || key.endsWith('|terminology')) continue;
       value = flat[key];
     }
-    if (indices.length === 0) return value;
-    let current = values;
-    indices.forEach((index, position) => {
-      if (position === indices.length - 1) current[index] = value;
-      else {
-        if (!Array.isArray(current[index])) current[index] = [];
-        current = current[index] as unknown[];
-      }
-    });
+    if (!trailing) return value;
+    values[Number(trailing[1])] = value;
   }
   return values.length > 0 ? values : undefined;
 }
@@ -800,21 +734,50 @@ function readCodeMappings(flat: Record<string, unknown>, path: string): Array<{ 
 export function fromOpenEhrFlatComposition(definition: CanonicalForm, composition: Record<string, unknown>, webTemplateTree?: unknown): FormSessionValues {
   const values: FormSessionValues = {};
   const pathMap = webTemplateTree === undefined ? undefined : buildOpenEhrPathMap(webTemplateTree);
-  const { layoutBindings } = collectFieldBindings(definition.layout);
+  const bindings = collectFieldBindings(definition, pathMap);
+  const { layoutBindings } = bindings;
   const processedPaths = new Set<string>();
-  const readOne = (binding: FieldBinding, flatPath: string): unknown => {
-    const value = readFlatValue(composition, flatPath, binding.rmType, binding.codeMappings?.enabled, Boolean(binding.repeatableGroupId));
+  function readOne(binding: FieldBinding, flatPath: string, source = composition): unknown {
+    const value = readFlatValue(source, flatPath, binding.rmType, binding.codeMappings?.enabled);
     if (isEmpty(value) || !binding.codeMappings?.enabled) return value;
-    const mappings = readCodeMappings(composition, flatPath);
+    const mappings = readCodeMappings(source, flatPath);
     return { value, ...(mappings.length > 0 ? { mappings } : {}) };
-  };
+  }
+  function readGroups(source: UnknownRecord, scope: UnknownRecord, groups: Group[]): void {
+    for (const group of groups) {
+      const byIndex = new Map<number, UnknownRecord>();
+      const matcher = new RegExp('^' + escapeFlatPathForMatching(group.prefix) + '(?::([0-9]+))?(/.*)$');
+      for (const [key, value] of Object.entries(source)) {
+        const match = matcher.exec(key);
+        if (!match) continue;
+        const index = Number(match[1] ?? 0);
+        const row = byIndex.get(index) ?? {};
+        row[group.prefix + match[2]] = value;
+        byIndex.set(index, row);
+      }
+      const rows: UnknownRecord[] = [];
+      for (const [index, flatRow] of byIndex) {
+        const row: UnknownRecord = {};
+        for (const field of group.fields) {
+          const value = readOne(field.binding, field.path, flatRow);
+          if (!isEmpty(value)) row[field.id] = value;
+        }
+        readGroups(flatRow, row, group.children);
+        if (Object.keys(row).length) rows[index] = row;
+      }
+      if (rows.length) scope[group.id] = rows;
+    }
+  }
+  readGroups(composition, values, groupsFor(bindings, pathMap));
   for (const [fieldId, binding] of layoutBindings) {
     const flatPath = resolveFlatPath(binding, pathMap);
     if (flatPath) processedPaths.add(flatPath);
+    if (binding.repeatableGroupId) continue;
     const value = flatPath ? readOne(binding, flatPath) : undefined;
     if (!isEmpty(value)) values[fieldId] = value;
   }
   for (const [fieldId, wrapped] of Object.entries(definition.bindings)) {
+    if (layoutBindings.has(fieldId) || bindings.repeatableGroupIds.has(fieldId)) continue;
     const binding = wrapped.openehr;
     const flatPath = resolveFlatPath(binding, pathMap);
     if (flatPath && processedPaths.has(flatPath)) continue;

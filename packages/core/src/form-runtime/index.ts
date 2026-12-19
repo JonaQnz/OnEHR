@@ -604,6 +604,10 @@ function validateOne(field: RuntimeFieldDescriptor, rawValue: RuntimeValue, path
     return;
   }
   if (['input-number', 'input-range'].includes(field.type) && !Number.isFinite(numericValue(field, value))) { issue(issues, path, 'type', `${field.label} requires a number.`); return; }
+  if (field.semanticType === 'DV_COUNT' && !Number.isSafeInteger(asNumber(value))) {
+    issue(issues, path, 'type', `${field.label}: Bitte eine ganze Zahl eingeben.`);
+    return;
+  }
   // DV_COUNT/DV_INTEGER/DV_DECIMAL's own archetype range/precision (P0.1
   // audit, 2026-09-05) - see FormElementLayout.numberRange's doc comment
   // for why this is kept separate from the generic field.validation.min/max

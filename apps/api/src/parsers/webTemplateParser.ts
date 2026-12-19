@@ -1,5 +1,5 @@
 import { FieldRegistryItem, FieldConstraint, FormElementLayout, OpenEhrBinding, type ArchetypeInstanceDefinition, deriveDefaultWidget } from 'core';
-import { parseOpenEhrAqlPath, buildConstraintModelFromWebTemplate, wtCardinality, wtCodeListInput, wtUnitInput, wtUnitOptions, wtNumericConstraint } from 'openehr-engine';
+import { parseOpenEhrAqlPath, buildConstraintModelFromWebTemplate, wtCardinality, wtCodeListInput, wtUnitInput, wtUnitOptions, wtNumericConstraint, wtProportionKinds } from 'openehr-engine';
 import { v4 as uuidv4 } from 'uuid';
 
 // This product's clinical UI is German-first. A WebTemplate export already
@@ -382,25 +382,10 @@ export function parseWebTemplate(webTemplate: any): {
           }
         }
 
-        // DV_PROPORTION's archetype-constrained PROPORTION_KIND ('ratio' /
-        // 'unitary' / 'percent' / 'fraction' / 'integer_fraction' - see
-        // ProportionKind's doc comment, packages/core/openehr). CONFIRMED
-        // live 2026-09-02 against the real "Vital_Signs" WebTemplate
-        // (SpO₂/SpCO/SpMet, openEHR-EHR-OBSERVATION.pulse_oximetry.v1):
-        // unlike DV_CODED_TEXT's code list or DV_QUANTITY's unit list, the
-        // allowed kind(s) are NOT inside `inputs[]` at all - they're a
-        // top-level `proportionTypes: string[]` array directly on the node
-        // (sibling of `inputs`/`aqlPath`), e.g. `"proportionTypes":
-        // ["percent"]`. The original guess (hunting `inputs[]` for a
-        // 'type'/'proportion_type'/'kind' suffix) was wrong and never
-        // matched anything real - left as dead reasoning nowhere, replaced
-        // outright rather than kept as a fallback, since a real archetype
-        // apparently never puts it there.
-        if (node.rmType === 'DV_PROPORTION' && Array.isArray(node.proportionTypes)) {
-          const recognized = new Set(['ratio', 'unitary', 'percent', 'fraction', 'integer_fraction']);
-          const resolvedKinds = [...new Set(node.proportionTypes.map((k: any) => String(k).toLowerCase()).filter((k: string) => recognized.has(k)))];
-          if (resolvedKinds.length === 1) {
-            field.constraints = { ...(field.constraints || {}), proportionType: resolvedKinds[0] as FieldConstraint['proportionType'] };
+        if (node.rmType === 'DV_PROPORTION') {
+          const [kind, alternative] = wtProportionKinds(node);
+          if (kind && !alternative) {
+            field.constraints = { ...(field.constraints || {}), proportionType: kind };
           }
         }
 

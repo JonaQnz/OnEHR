@@ -454,7 +454,11 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
     setHiddenPageIds(new Set()); setHiddenBlockIds(new Set());
     const status = { currentPage: composition.pages[pageIndex]?.id || composition.pages[0].id, completedBlocks: session?.children.filter((child) => child.status === 'submitted').map((child) => child.blockId) || [], pendingBlocks: session?.children.filter((child) => child.status !== 'submitted').map((child) => child.blockId) || [], state: (session?.status === 'submitted' ? 'submitted' : session ? 'in_progress' : 'draft') as 'draft' | 'in_progress' | 'completed' | 'submitted' };
     const client = new CompositionScriptClient({ compiled: script.compiled, pageIds: composition.pages.map((candidate) => candidate.id), blockIds: composition.pages.flatMap((candidate) => candidate.blocks.map((block) => block.id)), dataBlockIds: composition.pages.flatMap((candidate) => candidate.blocks.filter((block) => block.type === 'data').map((block) => block.id)), status, onPageVisibility: (blockId, visible) => setHiddenPageIds((current) => { const next = new Set(current); visible ? next.delete(blockId) : next.add(blockId); return next; }), onBlockVisibility: (blockId, visible) => setHiddenBlockIds((current) => { const next = new Set(current); visible ? next.delete(blockId) : next.add(blockId); return next; }), onRefreshData: (blockId) => refreshData(blockId, true), onDataLoading: (blockId, loading) => setData((current) => ({ ...current, [blockId]: { ...current[blockId], loading } })), onNavigate: (target) => void switchView(() => setPageIndex(composition.pages.findIndex((candidate) => candidate.id === target))), onNext: () => void switchView(() => setPageIndex((current) => Math.min(composition.pages.length - 1, current + 1))), onPrevious: () => void switchView(() => setPageIndex((current) => Math.max(0, current - 1))), onError: setNotice,
-      onSetFormField: (blockId, fieldName, value) => sections.current.get(blockId)?.setField(fieldName, value),
+      onSetFormField: (blockId, fieldName, value) => {
+        if (!sections.current.get(blockId)?.setField(fieldName, value)) {
+          setNotice(`Skript konnte das Feld ${blockId}.${fieldName} nicht eindeutig erreichen oder bearbeiten.`);
+        }
+      },
     });
     scriptClient.current = client; return () => { client.destroy(); if (scriptClient.current === client) scriptClient.current = null; };
   }, [record, composition, contextReady, patientId, namespace, ehrId, mode]); // script gets a fresh, scoped patient context
@@ -483,18 +487,41 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
     return snapshot ? [[snapshot.id, snapshot.revision]] : [];
   }));
 
-  const runSections = async (command: 'flush' | 'refresh') => {
+  const revealBlock = (blockId?: string) => {
+    const index = composition?.pages.findIndex(item => item.blocks.some(block => block.id === blockId));
+    if (!blockId || !composition || index === undefined || index < 0) return;
+    const target = composition.pages[index];
+    const without = (id: string) => (current: Set<string>) => {
+      const next = new Set(current);
+      next.delete(id);
+      return next;
+    };
+    setPageIndex(index);
+    setHiddenPageIds(without(target.id));
+    setHiddenBlockIds(without(blockId));
+    setCompactBlocksState(without(blockId));
+    const details = editingArea.current?.querySelectorAll('details[data-page-id]');
+    details?.forEach(element => {
+      if (element.getAttribute('data-page-id') === target.id) element.setAttribute('open', '');
+    });
+  };
+
+  const runSections = async (command: 'flush' | 'refresh' | 'validate' | 'prepare', finalize = false) => {
     const results = await Promise.allSettled(Array.from(sections.current, async ([key, section]) => {
       try {
-        await section[command]();
+        if (command === 'flush') await section.flush(finalize);
+        else await section[command]();
       } catch (reason) {
         const child = session?.children.find(item => instanceKey(item) === key);
         const title = child ? sectionName(child) : 'Formularteil';
-        throw new Error(`${title}: ${reason instanceof Error ? reason.message : 'Speichern fehlgeschlagen.'}`);
+        throw Object.assign(new Error(`${title}: ${reason instanceof Error ? reason.message : 'Speichern fehlgeschlagen.'}`), { blockId: child?.blockId });
       }
     }));
     for (const result of results) {
-      if (result.status === 'rejected') throw result.reason;
+      if (result.status === 'rejected') {
+        revealBlock(result.reason.blockId);
+        throw result.reason;
+      }
     }
   };
   const editingArea = useRef<HTMLDivElement>(null);
@@ -502,15 +529,26 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
 
   // Persist every mounted instance before the server reads its session.
   // Validation itself advances child revisions, including on invalid forms.
-  const withDrafts = async <T,>(action: () => Promise<T>, refresh: boolean) => {
+  const withDrafts = async <T,>(action: () => Promise<T>, refresh: boolean, finalize = false) => {
     const area = editingArea.current;
     if (!area || area.inert) throw new Error('Vorgang läuft bereits.');
     area.inert = true;
     try {
-      if (refresh && Object.values(launches).some(launch => launch.loading || launch.error)) {
+      const unavailable = Object.keys(launches).find(key => launches[key]?.loading || launches[key]?.error);
+      if (refresh && unavailable) {
+        revealBlock(session?.children.find(child => instanceKey(child) === unavailable)?.blockId ?? unavailable);
         throw new Error('Zuerst alle Formularteile laden.');
       }
-      await runSections('flush');
+      if (refresh) {
+        const missing = session?.children.find(child => child.status !== 'submitted'
+          && (!child.sessionId || sections.current.get(instanceKey(child))?.snapshot()?.id !== child.sessionId));
+        if (missing) {
+          revealBlock(missing.blockId);
+          throw new Error(`${sectionName(missing)}: Bitte den Formularteil zuerst öffnen und prüfen.`);
+        }
+        await runSections(finalize ? 'prepare' : 'validate');
+      }
+      await runSections('flush', finalize);
       try {
         return await action();
       } finally {
@@ -546,7 +584,10 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
           `/composition-sessions/${encodeURIComponent(session.id)}/validate`, { method: 'POST', body: JSON.stringify({ expectedRevisions: expectedRevisions() }) });
         setSession(result.session);
         if (result.valid) setNotice('Alle Formulare sind gültig.');
-        else setTransactionError('Bitte fehlende oder ungültige Angaben prüfen.');
+        else {
+          revealBlock(result.session.children.find(child => child.valid === false || !child.sessionId)?.blockId);
+          setTransactionError('Bitte fehlende oder ungültige Angaben prüfen.');
+        }
       }, true);
     } catch (reason) {
       setTransactionError(reason instanceof Error ? reason.message : 'Gesamtprüfung fehlgeschlagen.');
@@ -569,7 +610,7 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
           `/composition-sessions/transaction/${encodeURIComponent(prepared.id)}/commit`, { method: 'POST' });
         await refreshSession();
         return result;
-      }, true);
+      }, true, true);
       if (committed.status === 'committed') {
         refreshData(undefined, true);
         // This attempt genuinely succeeded - a future save is a new
@@ -590,6 +631,7 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
       return false;
     } catch (reason) {
       const err = reason instanceof RequestError ? reason : undefined;
+      revealBlock(err?.messages?.[0]?.path);
       setTransactionError(err?.messages?.length ? err.messages.map((item) => item.message).join(' · ') : (reason instanceof Error ? reason.message : 'Speichern fehlgeschlagen.'));
       return false;
     } finally {
@@ -642,7 +684,7 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
       const instances = session?.children.filter((child) => child.blockId === block.id && child.sessionId) || [];
       const outstandingRequired = block.requireAtLeastOne && instances.length === 0;
       return (
-        <div key={block.id} style={{ gridColumn: `span ${block.column || 1}` }}>
+        <div key={block.id} hidden={hiddenBlockIds.has(block.id)} style={{ gridColumn: `span ${block.column || 1}` }}>
           <section className="card" style={{ padding: '.85rem 1rem', display: 'flex', flexDirection: 'column', gap: '.75rem' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '.5rem' }}>
               <FileText size={17} color="var(--primary)" />
@@ -674,7 +716,7 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
       );
     }
     return (
-    <div key={block.id} style={{ gridColumn: `span ${block.column || 1}` }}>
+    <div key={block.id} hidden={hiddenBlockIds.has(block.id)} style={{ gridColumn: `span ${block.column || 1}` }}>
       {block.type === 'form' ? (
         <section className="card" style={{ padding: 0, overflow: 'hidden' }}>
           <div style={{ padding: '.85rem 1rem', display: 'flex', alignItems: 'center', gap: '.5rem', borderBottom: '1px solid var(--border)' }}>
@@ -712,7 +754,11 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
     </div>
     );
   };
-  const renderPageGrid = (target: CompositionPage) => <ClinicalGrid columns={target.columns || 1}>{target.blocks.filter((block) => !hiddenBlockIds.has(block.id)).map(renderBlock)}</ClinicalGrid>;
+  const renderPageGrid = (target: CompositionPage) => <ClinicalGrid columns={target.columns || 1}>{target.blocks.filter(block => {
+    if ((viewMode === 'stacked' || target.id === page.id) && !hiddenPageIds.has(target.id) && !hiddenBlockIds.has(block.id)) return true;
+    // Keep editors alive while navigating or hiding a block. Never launch an unopened page here.
+    return block.type === 'form' && (launches[block.id] || session?.children.some(child => child.blockId === block.id && launches[instanceKey(child)]));
+  }).map(renderBlock)}</ClinicalGrid>;
 
   return <div className="clinical-composition" style={{ maxWidth: embedded ? '100%' : 1280, margin: '0 auto', padding: embedded ? 0 : '1.5rem' }}>
     {!embedded && <a href={returnUrl} onClick={(event) => { event.preventDefault(); if (routerGuard) navigate(returnUrl); else guardedNavigate(() => navigate(returnUrl)); }} style={{ display: 'inline-flex', gap: '.4rem', alignItems: 'center', color: 'var(--text-muted)', textDecoration: 'none', marginBottom: '1rem', cursor: 'pointer' }}><ArrowLeft size={16} /> Zurück zur Patientenakte</a>}
@@ -771,12 +817,16 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
     {!contextReady ? (
       <div className="card" style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-muted)' }}>Wähle einen Patienten mit EHR-ID. Erst dann werden Formulare und klinische Daten als fortsetzbarer Vorgang geladen.</div>
     ) : viewMode === 'stacked' ? (
-      <ClinicalStack sections={composition.pages.filter((candidate) => !hiddenPageIds.has(candidate.id)).map((candidate) => ({ id: candidate.id, title: candidate.title, description: candidate.description, content: renderPageGrid(candidate) }))} />
+      <ClinicalStack sections={composition.pages.map((candidate) => ({ id: candidate.id, hidden: hiddenPageIds.has(candidate.id), title: candidate.title, description: candidate.description, content: renderPageGrid(candidate) }))} />
     ) : (
       <>
         {composition.pages.length > 1 && <ClinicalTabs tabs={composition.pages.filter((candidate) => !hiddenPageIds.has(candidate.id)).map((candidate) => ({ id: candidate.id, label: candidate.title }))} activeId={page.id} onSelect={(pageId) => void switchView(() => setPageIndex(composition.pages.findIndex(candidate => candidate.id === pageId)))} />}
         {page.description && <p style={{ color: 'var(--text-muted)', margin: '0 0 1rem' }}>{page.description}</p>}
-        {renderPageGrid(page)}
+        {composition.pages.map(candidate => (
+          <div key={candidate.id} hidden={candidate.id !== page.id || hiddenPageIds.has(candidate.id)}>
+            {renderPageGrid(candidate)}
+          </div>
+        ))}
       </>
     )}
     </div>

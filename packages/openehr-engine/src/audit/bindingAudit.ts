@@ -2,8 +2,8 @@
  * WebTemplate tree it was originally built from. */
 
 import type { CanonicalForm } from 'core';
-import { layoutFieldBinding } from '../flat/flatCodec';
-import { buildOpenEhrPathMap } from '../webTemplate/pathIndex';
+import { fieldBinding, indexFlatPaths } from '../webTemplate/binding';
+import { buildOpenEhrPathMap, resolveOpenEhrPath } from '../webTemplate/pathIndex';
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -15,7 +15,7 @@ function text(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() ? value.trim() : undefined;
 }
 
-export type BindingAuditIssue = 'unresolved-path' | 'rmtype-mismatch' | 'stale-option' | 'stale-unit' | 'missing-quantity-constraint';
+export type BindingAuditIssue = 'duplicate-target' | 'conflicting-binding' | 'stale-flat-path' | 'template-mismatch' | 'unresolved-path' | 'rmtype-mismatch' | 'stale-option' | 'stale-unit' | 'missing-quantity-constraint';
 
 export interface BindingAuditFinding {
   /** The Form Section field/container's own id (from its layout node). */
@@ -55,22 +55,51 @@ export interface BindingAuditFinding {
  * and already reflects a re-imported template correctly; re-deriving that
  * judgement independently here risked false positives the generator itself
  * doesn't have. */
-export function auditFormBindings(definition: Pick<CanonicalForm, 'layout'>, webTemplateTree: unknown): BindingAuditFinding[] {
+export function auditFormBindings(definition: Pick<CanonicalForm, 'layout'> & Partial<Pick<CanonicalForm, 'bindings' | 'sourceTemplates'>>, webTemplateTree: unknown): BindingAuditFinding[] {
   const pathMap = buildOpenEhrPathMap(webTemplateTree);
+  const flatPaths = indexFlatPaths(pathMap);
   const findings: BindingAuditFinding[] = [];
+  const targets = new Map<string, string>();
+  const source = definition.sourceTemplates?.[0];
   function walk(node: CanonicalForm['layout']): void {
-    const binding = layoutFieldBinding(node.binding);
-    // Same id/name gap as collectFieldBindings above - a name-only field
-    // (i.e. most real fields, see that comment) reported every finding
-    // under the useless label "(unnamed)" instead of its real field name.
+    const { inline, legacy, binding } = fieldBinding(node, definition.bindings);
+    const aqlPath = binding?.path || (binding?.flatPath && flatPaths.get(binding.flatPath));
+    const mapping = binding && aqlPath ? resolveOpenEhrPath(pathMap.get(aqlPath), binding) : undefined;
     const fieldId = node.id || node.name || '(unnamed)';
-    if (binding?.path) {
-      const mapping = pathMap.get(binding.path);
+    if (binding) {
+      const path = binding.path || binding.flatPath || '';
+      const issue = (issue: BindingAuditIssue, detail: string) => findings.push({ fieldId, path, issue, detail });
+      if (inline && legacy && (
+        (['path', 'flatPath', 'rmType'] as const).some(key => inline[key] && legacy[key] && inline[key] !== legacy[key])
+        || (legacy.path && aqlPath !== legacy.path)
+        || (legacy.flatPath && aqlPath && resolveOpenEhrPath(pathMap.get(aqlPath), legacy)?.flatPath !== legacy.flatPath)
+      )) {
+        issue('conflicting-binding', 'Layout and field registry disagree on the openEHR binding.');
+      }
+      const raw: unknown = node.binding;
+      const direct = isRecord(raw) && isRecord(raw.openehr) ? raw.openehr : raw;
+      if (source && [direct, legacy].some(item => isRecord(item) && (
+        (item.templateId && item.templateId !== source.id) || (item.templateVersion && item.templateVersion !== source.version)
+      ))) issue('template-mismatch', 'Binding belongs to a different template or version.');
+      if (!node.children?.length && node.type !== 'container') {
+        const target = mapping?.flatPath || binding.flatPath || path;
+        const previous = targets.get(target);
+        if (previous) issue('duplicate-target', `Same openEHR target as ${previous}.`);
+        targets.set(target, fieldId);
+      }
+      if (!aqlPath) {
+        issue('unresolved-path', 'FLAT path does not identify a unique node in this template.');
+      }
+    }
+    if (binding && aqlPath) {
       if (!mapping) {
-        findings.push({ fieldId, path: binding.path, issue: 'unresolved-path', detail: `No node in the current template resolves this path anymore - the archetype was likely re-versioned or restructured since this binding was set.` });
+        findings.push({ fieldId, path: aqlPath, issue: 'unresolved-path', detail: `No node in the current template resolves this path anymore - the archetype was likely re-versioned or restructured since this binding was set.` });
       } else {
+        if (binding.flatPath && mapping.flatPath !== binding.flatPath) {
+          findings.push({ fieldId, path: aqlPath, issue: 'stale-flat-path', detail: `Expected ${mapping.flatPath}, found ${binding.flatPath}.` });
+        }
         if (binding.rmType && mapping.rmType && binding.rmType !== mapping.rmType) {
-          findings.push({ fieldId, path: binding.path, issue: 'rmtype-mismatch', detail: `Form Section expects ${binding.rmType}, current template has ${mapping.rmType} at this path.` });
+          findings.push({ fieldId, path: aqlPath, issue: 'rmtype-mismatch', detail: `Form Section expects ${binding.rmType}, current template has ${mapping.rmType} at this path.` });
         }
         const rawOptions = (node as unknown as UnknownRecord).options;
         if (mapping.codes && Array.isArray(rawOptions)) {
@@ -79,7 +108,7 @@ export function auditFormBindings(definition: Pick<CanonicalForm, 'layout'>, web
             .map((option) => text(option.value))
             .filter((value): value is string => Boolean(value) && !mapping.codes!.includes(value!));
           if (staleValues.length > 0) {
-            findings.push({ fieldId, path: binding.path, issue: 'stale-option', detail: `Option(s) ${staleValues.join(', ')} are no longer valid codes in the current template - EHRbase would reject a submission that picks one of them.` });
+            findings.push({ fieldId, path: aqlPath, issue: 'stale-option', detail: `Option(s) ${staleValues.join(', ')} are no longer valid codes in the current template - EHRbase would reject a submission that picks one of them.` });
           }
         }
         const rawUnitOptions = (node as unknown as UnknownRecord).unitOptions;
@@ -90,7 +119,7 @@ export function auditFormBindings(definition: Pick<CanonicalForm, 'layout'>, web
             if (!unit) continue;
             const current = currentByUnit.get(unit);
             if (!current) {
-              findings.push({ fieldId, path: binding.path, issue: 'stale-unit', detail: `Unit '${unit}' is no longer offered for this quantity in the current template.` });
+              findings.push({ fieldId, path: aqlPath, issue: 'stale-unit', detail: `Unit '${unit}' is no longer offered for this quantity in the current template.` });
               continue;
             }
             // Only flags the archetype specifying a limit this field's
@@ -109,7 +138,7 @@ export function auditFormBindings(definition: Pick<CanonicalForm, 'layout'>, web
             if (current.max !== undefined && stored.max === undefined) missing.push(`max ${current.max}`);
             if (current.precision !== undefined && stored.precision === undefined) missing.push(`precision ${current.precision}`);
             if (missing.length > 0) {
-              findings.push({ fieldId, path: binding.path, issue: 'missing-quantity-constraint', detail: `Unit '${unit}' has ${missing.join(', ')} in the current template that this field's stored unitOptions doesn't carry yet - re-apply the template (apply_template_to_form) to pick it up.` });
+              findings.push({ fieldId, path: aqlPath, issue: 'missing-quantity-constraint', detail: `Unit '${unit}' has ${missing.join(', ')} in the current template that this field's stored unitOptions doesn't carry yet - re-apply the template (apply_template_to_form) to pick it up.` });
             }
           }
         }

@@ -17,9 +17,9 @@ export function ClinicalTabs({ tabs, activeId, onSelect }: { tabs: Array<{ id: s
  * (WidgetDataCard's data-detail panel, the script editor's connector
  * reference) rather than introducing a new accordion component.
  */
-export function ClinicalStack({ sections }: { sections: Array<{ id: string; title: string; description?: string; content: ReactNode }> }) {
+export function ClinicalStack({ sections }: { sections: Array<{ id: string; title: string; description?: string; hidden?: boolean; content: ReactNode }> }) {
   return <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>{sections.map((section) => (
-    <details key={section.id} open style={{ border: '1px solid var(--border)', borderRadius: 12, background: 'var(--bg-card)', boxShadow: 'var(--shadow-sm)' }}>
+    <details key={section.id} data-page-id={section.id} hidden={section.hidden} open style={{ border: '1px solid var(--border)', borderRadius: 12, background: 'var(--bg-card)', boxShadow: 'var(--shadow-sm)' }}>
       <summary style={{ cursor: 'pointer', padding: '1rem 1.25rem', fontWeight: 700, fontSize: '1.05rem', color: 'var(--text-main)', listStyle: 'none' }}>
         {section.title}
         {section.description && <span style={{ display: 'block', fontWeight: 400, fontSize: '.85rem', color: 'var(--text-muted)', marginTop: '.25rem' }}>{section.description}</span>}

@@ -129,7 +129,10 @@ export default class HeaderBar extends React.Component {
           )}
           <div
             className="btn is-isolated delete"
-            onClick={this.props.onDestroy.bind(this, this.props.data)}
+            onClick={(event) => {
+              event.stopPropagation();
+              this.props.onDestroy(this.props.data);
+            }}
           >
             <i className="is-isolated fas fa-trash"></i>
           </div>

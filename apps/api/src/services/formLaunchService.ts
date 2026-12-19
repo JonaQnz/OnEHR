@@ -7,7 +7,7 @@ import {
   type FormSessionValues,
 } from 'core';
 import { HttpError } from '../middleware/errorHandler';
-import { resolvePublishedVersion } from './formIdentity';
+import { resolvePublishedVersion, hasPinnedSections } from './formIdentity';
 import {
   createFormSession,
   loadFormSessionFromProvider,
@@ -43,22 +43,15 @@ export async function launchForm(input: FormLaunchRequest, actor: SessionActor):
 
   const requestedForm = await prisma.form.findUnique({ where: { id: formId } });
   if (!requestedForm) throw new HttpError(404, 'Form not found');
-  // formId is frequently a lineage anchor rather than "the record that's
-  // published right now": a Composition block's own formId is whatever
-  // specific version was published at the time the block was configured,
-  // and that exact row becomes an archived sibling (status flips, a new
-  // row id is minted) the instant anyone publishes a newer version under
-  // the same parent_id - see create_form_draft/publish_form. Without this
-  // resolution, EVERY Composition embedding that Form Section breaks on
-  // its next fresh launch the moment the Form Section's author publishes
-  // a content fix, with no way to recover except manually repointing every
-  // block's formId - defeating the entire point of a reusable Form Section
-  // library. Mirrors GET /forms/parent/:parentId/latest-published, which
-  // LiveForm.tsx already relies on for the exact same reason. Confirmed
-  // live (2026-09-02): launching a Composition's "Person (Basis)" block
-  // failed with "Only published forms can be launched..." right after
-  // publishing a content fix to that Form Section.
-  const form = await resolvePublishedVersion(requestedForm);
+  // Archived rows remain executable only as exact dependencies of a
+  // pinned composition. createFormSession checks actor, patient and block.
+  let pinned = false;
+  if (requestedForm.status === 'archived' && input.compositionContext?.compositionSessionId) {
+    const parent = await prisma.compositionSession.findUnique({ where: { id: input.compositionContext.compositionSessionId } });
+    const host = parent && await prisma.form.findUnique({ where: { id: parent.compositionFormId } });
+    pinned = Boolean(host && hasPinnedSections(host));
+  }
+  const form = pinned ? requestedForm : await resolvePublishedVersion(requestedForm);
   if (!form) throw new HttpError(409, 'Only published forms can be launched through the integration API');
 
   const initialValues = objectValues(input.initialValues);

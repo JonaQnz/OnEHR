@@ -1,3 +1,4 @@
+import { pinPublishedDefinition } from './templateBindingService';
 import { v4 as uuidv4 } from 'uuid';
 import { FORM_DEFINITION_SCHEMA_VERSION, migrateCanonicalFormToV1 } from 'core';
 import prisma from '../db/prisma';
@@ -67,6 +68,7 @@ export async function publishFormVersion(formId: FormVersionId) {
     status: 'published',
   }, formId));
   await assertCompositionDependencies(canonicalForm, formId);
+  await pinPublishedDefinition(canonicalForm);
   const compiledDefinition = compileDefinitionScripts(canonicalForm);
   const parentId = formLineageId(form);
   // At most one published version per form identity is the invariant every

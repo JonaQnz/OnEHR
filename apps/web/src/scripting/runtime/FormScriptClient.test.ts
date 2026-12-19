@@ -138,6 +138,8 @@ describe('FormScriptClient', () => {
     await vi.advanceTimersByTimeAsync(5_000);
 
     await expect(lifecycle).resolves.toMatchObject({ cancelled: true });
+    await expect(client.runLifecycle('beforeSubmit', {})).resolves.toMatchObject({ cancelled: true });
+    expect((await client.validate({})).__script.severity).toBe('error');
     expect(worker.terminated).toBe(true);
   });
 

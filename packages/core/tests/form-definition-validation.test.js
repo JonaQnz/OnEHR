@@ -86,3 +86,16 @@ test('bindings/locales default to {} when absent, but reject a non-object value'
   assert.throws(() => migrateCanonicalFormToV1(minimalForm({ bindings: [] })), /"bindings" must be an object/);
   assert.throws(() => migrateCanonicalFormToV1(minimalForm({ locales: 'nope' })), /"locales" must be an object/);
 });
+
+test('existing designer count fields reopen as numbers without modifying their stored definition', () => {
+  const node = { id: 'count', type: 'input-proportion', proportionType: 'ratio' };
+  const form = minimalForm({
+    layout: { type: 'form', children: [node] },
+    bindings: { count: { openehr: { path: '/count', rmType: 'DV_COUNT' } } },
+  });
+  const corrected = migrateCanonicalFormToV1(form).layout.children[0];
+  assert.equal(corrected.type, 'input-number');
+  assert.equal(corrected.binding.rmType, 'DV_COUNT');
+  assert.equal(corrected.proportionType, undefined);
+  assert.equal(node.type, 'input-proportion');
+});

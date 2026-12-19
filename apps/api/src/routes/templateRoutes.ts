@@ -1,3 +1,4 @@
+import { clinicalTemplateVersion } from '../services/templateBindingService';
 import { Router } from 'express';
 import { parseWebTemplate, isContextOrIgnoredNode } from '../parsers/webTemplateParser';
 import prisma from '../db/prisma';
@@ -6,15 +7,6 @@ import { asyncHandler, HttpError } from '../middleware/errorHandler';
 import { requirePermission } from '../middleware/auth';
 
 const router = Router();
-
-function getClinicalTemplateVersion(webTemplate: any): string {
-  if (typeof webTemplate.semVer === 'string' && webTemplate.semVer.trim()) {
-    return webTemplate.semVer.trim();
-  }
-
-  const versionedId = String(webTemplate.templateId || '').match(/\.v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/);
-  return versionedId?.[1] || '1.0.0';
-}
 
 router.get('/', requirePermission('form.execute'), asyncHandler(async (_req, res) => {
   const templates = await prisma.template.findMany();
@@ -52,14 +44,14 @@ router.post('/remote/:templateId/import', requirePermission('form.design'), asyn
   if (!templateId) throw new HttpError(400, 'templateId is required');
   const webTemplate = await getRemoteWebTemplate(templateId);
   const parsed = parseWebTemplate(webTemplate);
-  const template = await upsertTemplate(parsed, getClinicalTemplateVersion(webTemplate));
+  const template = await upsertTemplate(parsed, clinicalTemplateVersion(webTemplate));
   res.json({ message: 'Template imported from EHRbase', template });
 }));
 
 router.post('/import', requirePermission('form.design'), asyncHandler(async (req, res) => {
   const webTemplate = req.body;
   const parsed = parseWebTemplate(webTemplate);
-  const template = await upsertTemplate(parsed, getClinicalTemplateVersion(webTemplate));
+  const template = await upsertTemplate(parsed, clinicalTemplateVersion(webTemplate));
   res.json({ message: 'Template imported', template });
 }));
 

@@ -26,6 +26,7 @@ export { parseTermBindingsFromOpt, type SemanticBindingIndex } from './opt/parse
 
 export {
   wtRmType,
+  wtProportionKinds,
   wtCardinality,
   wtInputs,
   wtCodeListInput,

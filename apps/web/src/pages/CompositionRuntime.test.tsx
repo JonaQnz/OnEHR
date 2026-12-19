@@ -1,3 +1,4 @@
+import { stubFormWorker } from './formWorker.test-helper';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { within, render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -617,16 +618,27 @@ describe('CompositionRuntime manualAdd (repeatable) blocks', () => {
       progress: { started: 1, total: 1, ready: 0, submitted: 0 },
     });
     const steps: string[] = [];
+    const events = stubFormWorker(false);
     const previous = vi.mocked(fetch).getMockImplementation()!;
     vi.mocked(fetch).mockImplementation(async (input, init) => {
+      if (String(input).endsWith('/forms/diagnosis-form')) {
+        const form = await (await previous(input, init)).json();
+        form.canonical_json.formScript = { compiled: 'test' };
+        return jsonResponse(form);
+      }
       if (String(input).endsWith('/form-sessions/one')) {
         if (init?.method === 'PATCH') {
           expect(JSON.parse(String(init.body)).values).toEqual({ notes: 'Geändert' });
           steps.push('flush');
         } else if (steps.includes('commit')) steps.push('refresh');
+        if (steps.length) {
+          const child = await (await previous(input, init)).json();
+          return jsonResponse({ ...child, values: { notes: 'Geändert' }, revision: 2,
+            status: steps.includes('commit') ? 'submitted' : 'in_progress' });
+        }
       }
       if (String(input).endsWith('/transaction')) {
-        expect(JSON.parse(String(init?.body)).expectedRevisions).toEqual({ one: 1 });
+        expect(JSON.parse(String(init?.body)).expectedRevisions).toEqual({ one: 2 });
         steps.push('prepare');
         return jsonResponse({ id: 'group' });
       }
@@ -644,6 +656,8 @@ describe('CompositionRuntime manualAdd (repeatable) blocks', () => {
     fireEvent.click(screen.getByText('Alle finalisieren'));
     await screen.findByText(/gemeinsam gespeichert/);
     expect(steps).toEqual(['flush', 'prepare', 'commit', 'refresh']);
+    expect(events.filter(event => ['beforeSubmit', 'beforeSave', 'afterSave', 'afterSubmit'].includes(event)))
+      .toEqual(['beforeSubmit', 'beforeSave', 'afterSave', 'afterSubmit']);
   });
 
   it('autosaves correction details on the child draft without contacting the provider', async () => {
@@ -740,6 +754,36 @@ describe('CompositionRuntime manualAdd (repeatable) blocks', () => {
     expect(second).toHaveValue('Geändert');
     expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).endsWith('/transaction'))).toBe(false);
     expect(screen.getByText('Alle finalisieren')).toBeEnabled();
+  });
+
+  it('checks a repeated editor on an inactive tab and opens it when its script blocks submission', async () => {
+    const events = stubFormWorker();
+    stubBackendWithManualBlock({
+      childSessionGroups: { diagnosis: ['one'] },
+      children: [{ blockId: 'diagnosis', formId: 'diagnosis-form', sessionId: 'one',
+        manualAdd: true, instanceIndex: 1, status: 'in_progress' }],
+      progress: { started: 1, total: 1, ready: 0, submitted: 0 },
+    });
+    const previous = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const result = await previous(input, init);
+      if (!String(input).includes('/forms/')) return result;
+      const form = await result.json();
+      if (form.id === MANUAL_FORM_ID) {
+        form.canonical_json.extensions['watehr.composition'].pages.push({ id: 'other', title: 'Abschluss', blocks: [] });
+      } else form.canonical_json.formScript = { compiled: 'test' };
+      return jsonResponse(form);
+    });
+    renderWithAuth(<MemoryRouter><CompositionRuntime formId={MANUAL_FORM_ID}
+      initialPatientId="p1" initialEhrId="ehr1" embedded /></MemoryRouter>);
+    const field = await screen.findByDisplayValue('Erste');
+    fireEvent.click(screen.getByRole('tab', { name: 'Abschluss' }));
+    await waitFor(() => expect(field).not.toBeVisible());
+    fireEvent.click(screen.getByText('Alle finalisieren'));
+    await screen.findByText(/Diagnose #1: Freigabe fehlt/);
+    expect(field).toBeVisible();
+    expect(events.slice(-3)).toEqual(['validate', 'onValidation', 'beforeSubmit']);
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).endsWith('/transaction'))).toBe(false);
   });
 
   it('a block with requireAtLeastOne and zero instances shows the outstanding-required hint', async () => {
