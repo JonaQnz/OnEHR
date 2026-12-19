@@ -8,6 +8,7 @@ import '../styles/workbench.css';
 import { getElementText, hydrateCustomBuilderElements, numericWidgetType } from '../adapters/formBuilderAdapter';
 import { adoptAppliedTemplate, canvasToCanonical, canonicalToCanvas, normalizeCanvasItems, readCanvasLayout } from '../designer/formCanvasAdapter';
 import { canvasStore } from '../designer/formCanvasStore';
+import { hasCanonicalDefinition } from '../designer/formRecord';
 import { useCanvasBridge } from '../designer/useCanvasBridge';
 import { getOpenEhrFormOptions, withOpenEhrFormOptions } from 'openehr-engine';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
@@ -837,6 +838,14 @@ function FormBuilderContent() {
       }
       if (keepLocalDraft || options.updateForm === false) return;
       if (result.saved) {
+        // A body without a canonical definition (error payload, wrong API
+        // version) must never replace the form: the whole builder reads
+        // form.canonical_json while rendering.
+        if (!hasCanonicalDefinition(result.saved)) {
+          setSaveStatus('error');
+          setSaveError('Speichern fehlgeschlagen: Die Antwort des Servers enthielt keine Formulardefinition.');
+          return;
+        }
         setForm(result.saved);
         formRef.current = result.saved;
       }
@@ -1488,6 +1497,11 @@ function FormBuilderContent() {
         if (idRef.current !== requestedFormId) return;
         const coordinator = ensureSaveCoordinator();
         if (saveCoordinatorRef.current !== coordinator || coordinator.isClosed) return;
+        if (!hasCanonicalDefinition(data)) {
+          setSaveStatus('error');
+          setSaveError(data?.error || 'Formular konnte nicht geladen werden.');
+          return;
+        }
         coordinator.adoptServerForm(data);
         // A reload that lands while a newer local draft is queued must not
         // write the older server snapshot over the visible form.
