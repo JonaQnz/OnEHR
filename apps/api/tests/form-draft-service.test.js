@@ -136,3 +136,33 @@ test('a successful saveDraft increments the revision and returns the persisted r
     pluginRegistry.runHook = originalRunHook;
   }
 });
+
+test('published and archived versions reject both draft write routes before any mutation', async () => {
+  const { applyTemplateToDraft } = require('../dist/services/formDraftService');
+  const original = prisma.form.findUnique;
+  try {
+    for (const status of ['published', 'archived']) {
+      prisma.form.findUnique = async () => formRow(canonical(), { status });
+      await assert.rejects(saveDraft(FORM_ID, savePayload(), 3), { status: 409 });
+      await assert.rejects(applyTemplateToDraft(FORM_ID, 'template'), { status: 409 });
+    }
+  } finally { prisma.form.findUnique = original; }
+});
+
+test('a draft save cannot publish or change the server-assigned version', async t => {
+  const original = [prisma.form.findUnique, prisma.form.updateMany];
+  t.after(() => { [prisma.form.findUnique, prisma.form.updateMany] = original; });
+  t.mock.method(pluginRegistry, 'runHook', async (_, context) => context);
+  let row = formRow(canonical());
+  prisma.form.findUnique = async () => structuredClone(row);
+  prisma.form.updateMany = async ({ where, data }) => {
+    assert.equal(where.status, 'draft');
+    assert.equal(data.status, undefined);
+    row = { ...row, ...data };
+    return { count: 1 };
+  };
+  await assert.rejects(saveDraft(FORM_ID, savePayload({ status: 'published' }), 3), { status: 400 });
+  const result = await saveDraft(FORM_ID, savePayload({ version: '100.0.0' }), 3);
+  assert.equal(result.canonical_json.version, '1.0.0');
+  assert.equal(result.canonical_json.status, 'draft');
+});

@@ -1,6 +1,7 @@
+import { DraftNavigation } from '../hooks/useDraftGuard';
 import { afterEach, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { createMemoryRouter, Link, RouterProvider, MemoryRouter, Route, Routes } from 'react-router-dom';
 import LiveForm from './LiveForm';
 import { FORM_LAUNCH_PROTOCOL_VERSION } from 'core';
 
@@ -118,4 +119,35 @@ it('renders inline and only acknowledges the parent after staging its current va
     values: { notes: 'Neu' }, expectedRevision: 3,
   }));
   port1.close();
+});
+
+it('protects links and history navigation, including a failed save followed by retry', async () => {
+  let offline = true;
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    if (init?.method === 'PATCH') {
+      return offline ? json({ error: 'Offline' }, 503) : json({ ...session, revision: 4, values: { notes: 'Lokal' } });
+    }
+    if (url.endsWith('/form-sessions/draft')) return json(session);
+    if (url.endsWith('/forms/section-v1')) return json({ ...definition, canonical_json: definition });
+    return json({});
+  }));
+  const router = createMemoryRouter([
+    { path: '/patients', element: <p>Patientenakte</p> },
+    { path: '/live/:parentId', element: <DraftNavigation><Link to="/patients">Übersicht</Link><LiveForm /></DraftNavigation> },
+  ], { initialEntries: ['/patients', '/live/section-v1?sessionId=draft'] });
+  render(<RouterProvider router={router} />);
+  const input = await screen.findByDisplayValue('Anfang');
+  fireEvent.change(input, { target: { value: 'Lokal' } });
+  fireEvent.click(screen.getByText('Übersicht'));
+  fireEvent.click(await screen.findByText('Weiter bearbeiten'));
+  expect(input).toHaveValue('Lokal');
+  await act(async () => { await router.navigate(-1); });
+  fireEvent.click(await screen.findByText('Entwürfe speichern und verlassen'));
+  await screen.findByText('Offene Änderungen konnten nicht gespeichert werden.');
+  expect(input).toHaveValue('Lokal');
+  expect(screen.queryByText('Patientenakte')).toBeNull();
+  offline = false;
+  fireEvent.click(screen.getByText('Entwürfe speichern und verlassen'));
+  await screen.findByText('Patientenakte');
+  router.dispose();
 });

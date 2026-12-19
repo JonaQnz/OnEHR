@@ -131,3 +131,46 @@ test('stale and concurrent draft saves cannot overwrite a newer revision or reac
     assert.deepEqual(store.getSession().values, {});
   } finally { store.restore(); }
 });
+
+test('view sessions reject PATCH, validation, withdrawal and submission before any write', async () => {
+  const service = require('../dist/services/formSessionService');
+  const store = installStore();
+  try {
+    store.getSession().mode = 'view';
+    await assert.rejects(service.patchFormSession('session-1', { values: { x: 1 } }, actor), { status: 403 });
+    await assert.rejects(service.validateFormSession('session-1', actor), { status: 403 });
+    await assert.rejects(service.withdrawFormSessionFromProvider('session-1', 'ehrbase', actor), { status: 403 });
+    await assert.rejects(service.submitFormSessionToProvider('session-1', 'ehrbase', actor), { status: 403 });
+    assert.equal(store.getCommitCalls(), 0);
+    assert.equal(store.getSession().revision, 0);
+  } finally { store.restore(); }
+});
+
+test('a stale finalization cannot revalidate and submit a newer draft', async () => {
+  const service = require('../dist/services/formSessionService');
+  const store = installStore();
+  try {
+    store.getSession().revision = 7;
+    await assert.rejects(service.submitFormSessionToProvider('session-1', 'ehrbase', actor, { validatedRevision: 6 }),
+      { status: 409, details: { code: 'SESSION_REVISION_CONFLICT' } });
+    await assert.rejects(service.validateFormSession('session-1', actor, 6), { status: 409 });
+    assert.equal(store.getCommitCalls(), 0);
+    assert.equal(store.getSession().revision, 7);
+  } finally { store.restore(); }
+});
+
+test('amendment details belong to the completed edit and are versioned with the field values', async () => {
+  const service = require('../dist/services/formSessionService');
+  const store = installStore();
+  const patch = { values: {}, expectedRevision: 0, changeType: 'amendment', changeDescription: '  Korrektur  ' };
+  try {
+    await assert.rejects(service.patchFormSession('session-1', patch, actor), { status: 409 });
+    Object.assign(store.getSession(), { mode: 'edit', lifecycleState: 'complete' });
+    await assert.rejects(service.patchFormSession('session-1', { ...patch, changeType: 'invalid' }, actor), { status: 400 });
+    const updated = await service.patchFormSession('session-1', patch, actor);
+    assert.equal(updated.changeType, 'amendment');
+    assert.equal(updated.changeDescription, 'Korrektur');
+    await assert.rejects(service.patchFormSession('session-1', { ...patch, changeDescription: 'older' }, actor), { status: 409 });
+    assert.equal(store.getCommitCalls(), 0);
+  } finally { store.restore(); }
+});

@@ -139,6 +139,8 @@ export interface FormSessionCreateInput {
 }
 
 export interface FormSessionPatchInput {
+  changeType?: FormSessionChangeType;
+  changeDescription?: string;
   values?: FormSessionValues;
   status?: FormSessionStatus;
   expectedRevision?: number;

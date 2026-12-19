@@ -1,3 +1,4 @@
+import { useDraftGuard } from '../hooks/useDraftGuard';
 import { forwardRef, useId, useImperativeHandle, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useSearchParams, useNavigate } from 'react-router-dom';
 import { API_BASE_URL } from '../integration/apiBaseUrl';
@@ -196,6 +197,7 @@ export default function LiveForm() {
 }
 
 export interface SectionHandle {
+  snapshot(): { id: string; revision: number } | null;
   flush(): Promise<void>;
   refresh(): Promise<void>;
   setField(name: string, value: unknown): void;
@@ -263,7 +265,17 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
     savedSignature.current = JSON.stringify(values);
     setLastSavedSignature(savedSignature.current);
   };
-  const dirty = !submitted && session?.mode !== 'view' && JSON.stringify(draftValues) !== lastSavedSignature;
+  const [changeType, setChangeType] = useState<FormSessionChangeType>('modification');
+  const [changeDescription, setChangeDescription] = useState('');
+  function restoreChange(record: SessionRecord) {
+    setChangeType(record.changeType ?? 'modification');
+    setChangeDescription(record.changeDescription ?? '');
+  }
+  const editingComplete = session?.mode === 'edit' && session.lifecycleState === 'complete' && !submitted;
+  const change = editingComplete ? { changeType, changeDescription: changeDescription.trim() } : {};
+  const changeDirty = editingComplete && (changeType !== (session.changeType ?? 'modification')
+    || changeDescription.trim() !== (session.changeDescription ?? ''));
+  const dirty = !submitted && session?.mode !== 'view' && (changeDirty || JSON.stringify(draftValues) !== lastSavedSignature);
 
   // FormRuntime merges the form's own default values on top of whatever was
   // loaded (see createInitialRuntimeValues) - correct for a brand-new form,
@@ -291,11 +303,6 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
       acknowledge(next);
     }
   }, []);
-
-  // Modification vs. amendment - only meaningful once editing an
-  // already-`complete` composition.
-  const [changeType, setChangeType] = useState<FormSessionChangeType>('modification');
-  const [changeDescription, setChangeDescription] = useState('');
 
   // "Aus vorheriger Dokumentation übernehmen" (settings.reuse) - this
   // patient's own previously *submitted* entries of this exact Form
@@ -431,6 +438,7 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
           }
           baselinePendingRef.current = true;
           acceptSession(record);
+          restoreChange(record);
           setEditorSource(record);
           setDraftValues(record.values || {});
           acknowledge(record.values || {});
@@ -522,7 +530,7 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
       // Save draft
       const saved = await request<SessionRecord>(`/form-sessions/${session.id}`, {
         method: 'PATCH',
-        body: JSON.stringify({ values: valuesToSave, expectedRevision: sessionRef.current?.revision })
+        body: JSON.stringify({ values: valuesToSave, ...change, expectedRevision: sessionRef.current?.revision })
       });
       acceptSession(saved);
       acknowledge(valuesToSave);
@@ -582,7 +590,8 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
     if (!previous) throw new Error('Formular ist noch nicht bereit.');
     const fresh = await request<SessionRecord>(`/form-sessions/${encodeURIComponent(previous.id)}`);
     if (sessionRef.current !== previous) return;
-    if (fresh.status !== 'submitted' && JSON.stringify(fresh.values) !== JSON.stringify(previous.values)) {
+    if (fresh.status !== 'submitted' && (JSON.stringify(fresh.values) !== JSON.stringify(previous.values)
+      || fresh.changeType !== previous.changeType || fresh.changeDescription !== previous.changeDescription)) {
       const conflict = new RequestError('Der Entwurf wurde inzwischen geändert.');
       conflict.code = 'SESSION_REVISION_CONFLICT';
       reportFailure(conflict, conflict.message);
@@ -603,7 +612,7 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
     if (!current || submitting.current || conflictRef.current) return false;
     if (submitted || current.mode === 'view' || current.lifecycleState === 'deleted') return true;
     const values = currentValues();
-    if (intent !== 'manual' && JSON.stringify(values) === savedSignature.current) return true;
+    if (intent !== 'manual' && !changeDirty && JSON.stringify(values) === savedSignature.current) return true;
     if (pendingSave.current) return pendingSave.current;
     setSaveState('saving');
     setActionError('');
@@ -611,10 +620,11 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
     const providerId = form?.canonical_json?.settings?.submission?.providerId || 'ehrbase';
     // A group action stages edits locally. Only the composition transaction
     // should write to the provider when the user clicks "Alle finalisieren".
-    const stage = intent === 'flush';
+    // A correction must retain its completed source until explicit submission.
+    const stage = inline || editingComplete || intent === 'flush';
     const operation = request<SessionRecord>(`/form-sessions/${current.id}${stage ? '' : '/provider/draft'}`, {
       method: stage ? 'PATCH' : 'POST',
-      body: JSON.stringify({ providerId, values, expectedRevision: current.revision }),
+      body: JSON.stringify({ ...(stage ? change : { providerId }), values, expectedRevision: current.revision }),
     }).then(updated => {
       acceptSession(updated);
       acknowledge(values);
@@ -647,7 +657,7 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
     }
   }
 
-  useImperativeHandle(ref, () => ({ flush, refresh, setField }));
+  useImperativeHandle(ref, () => ({ flush, refresh, setField, snapshot: () => sessionRef.current }));
 
   useEffect(() => {
     if (inline) return;
@@ -691,19 +701,9 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
     // than pushing on every keystroke or field blur.
     const timer = setTimeout(() => { saveDraftNow(); }, autosaveDebounceMs);
     return () => clearTimeout(timer);
-  }, [draftValues, saveState === 'conflict', session?.id, session?.mode, session?.lifecycleState, submitted, busy, dirty, autosaveEnabled, autosaveDebounceMs]); // eslint-disable-line react-hooks/exhaustive-deps -- saveDraftNow reads the latest revision and values via refs
+  }, [draftValues, changeType, changeDescription, saveState === 'conflict', session?.id, session?.mode, session?.lifecycleState, submitted, busy, dirty, autosaveEnabled, autosaveDebounceMs]); // eslint-disable-line react-hooks/exhaustive-deps -- saveDraftNow reads the latest revision and values via refs
 
-  // Navigation guard (browser-level: tab close, refresh, address bar).
-  useEffect(() => {
-    if (inline) return;
-    const handler = (event: BeforeUnloadEvent) => {
-      if (!dirty) return;
-      event.preventDefault();
-      event.returnValue = '';
-    };
-    window.addEventListener('beforeunload', handler);
-    return () => window.removeEventListener('beforeunload', handler);
-  }, [dirty]);
+  const routerGuard = useDraftGuard(!inline && dirty, !inline && (busy || saveState === 'saving'), flush);
 
   // Tells an embedding host (e.g. CompositionRuntime, which aggregates
   // several forms as one clinical Vorgang) about this form's own dirty
@@ -716,11 +716,8 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
     publishEmbedEvent('dirty', form.id, session.id, undefined, undefined, dirty);
   }, [isEmbedded, form?.id, session?.id, dirty]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  /** In-app navigation (return-url / back link): same 3-way choice as the
-   * browser-level guard, since this app uses a plain BrowserRouter without
-   * `useBlocker` (no data-router migration needed for this). */
   const guardedNavigate = (go: () => void) => {
-    if (!dirty) { go(); return; }
+    if (routerGuard || !dirty) { go(); return; }
     setPendingNav(() => go);
   };
 
@@ -755,6 +752,7 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
           })).session;
       baselinePendingRef.current = true;
       acceptSession(latest);
+      restoreChange(latest);
       setEditorSource(latest);
       setSubmitted(latest.status === 'submitted');
       conflictRef.current = false;
@@ -817,7 +815,7 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
   }
 
   const status = clinicalStatusLabel(session, saveState);
-  const isModifyingComplete = Boolean(session && session.lifecycleState === 'complete' && session.mode === 'edit' && !submitted);
+  const isModifyingComplete = editingComplete;
   const isWithdrawn = session?.lifecycleState === 'deleted';
 
   return (
@@ -909,7 +907,7 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
           )}
 
           {isModifyingComplete && (
-            <div className="card">
+            <fieldset disabled={busy} className="card">
               <div className="form-label" style={{ marginBottom: '0.6rem' }}>Art der Änderung</div>
               <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
                 <label className="lf-radio">
@@ -929,7 +927,7 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
                 onChange={(event) => setChangeDescription(event.target.value)}
                 style={{ marginTop: '0.75rem' }}
               />
-            </div>
+            </fieldset>
           )}
 
           <div className="clinical-fields">

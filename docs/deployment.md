@@ -104,6 +104,7 @@ is not read by Prisma and is not part of the history.
 | `20260901000000_integration_call_logs` | Creates `integration_call_logs` and `IntegrationProtocol`. |
 | `20260903000000_fhir_debug_verification` | Requires `patients` and `integration_call_logs`; adds `fhir_patient_id`, `form_id`, `session_id`. |
 | `20260904000000_schema_parity` | Requires `aql_functions`, `composition_sessions`, `clinical_transactions`; guarded reconciliation of objects that only ever existed via `db push`: `aql_functions.ehrbase_version`, the `composition_sessions.mode` enum conversion and the full unique-index name. |
+| `20261219000000_prepared_session_revisions` | Records composition and form session revisions and operation order. Prepare outstanding unsent transactions again. Check already accepted contributions with missing local revision history manually before reconciliation. |
 
 New migrations must be added to the manifest (name order plus
 `sha256sum` checksum). `node scripts/db-upgrade.mjs manifest` fails when a

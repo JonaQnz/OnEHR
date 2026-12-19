@@ -36,16 +36,22 @@ export async function createEmptyForm(input: { name: string; composition: boolea
   return prisma.form.create({ data: { id, parent_id: id, name: input.name, version: canonicalForm.version, status: 'draft', canonical_json: canonicalForm as any } });
 }
 
+function requireDraft(status: string) {
+  if (status !== 'draft') throw new HttpError(409, 'Create a new draft before editing this version', { code: 'FORM_NOT_DRAFT' });
+}
+
 export async function applyTemplateToDraft(formId: string, templateId: string) {
   const formRecord = await prisma.form.findUnique({ where: { id: formId } });
   if (!formRecord) throw new HttpError(404, 'Form not found');
+  requireDraft(formRecord.status);
   const template = await prisma.template.findUnique({ where: { id: templateId } });
   if (!template) throw new HttpError(404, 'Template not found');
 
   const current = formRecord.canonical_json as any;
   let canonicalForm = {
     ...generateDefinitionFromTemplate(template, formRecord.id, current.name || formRecord.name),
-    status: current.status || formRecord.status,
+    status: 'draft' as const,
+    version: formRecord.version,
     settings: current.settings,
     extensions: current.extensions || {},
     revision: (current.revision ?? 0) + 1,
@@ -53,7 +59,12 @@ export async function applyTemplateToDraft(formId: string, templateId: string) {
   };
   canonicalForm = prepareConnectors(migrateCanonicalFormToV1(canonicalForm, formRecord.id)) as any;
   canonicalForm = compileDefinitionScripts(canonicalForm) as typeof canonicalForm;
-  return prisma.form.update({ where: { id: formRecord.id }, data: { canonical_json: canonicalForm as any, name: canonicalForm.name, version: canonicalForm.version } });
+  const claimed = await prisma.form.updateMany({
+    where: { id: formId, status: 'draft', canonical_json: { equals: formRecord.canonical_json as any } },
+    data: { canonical_json: canonicalForm as any, name: canonicalForm.name },
+  });
+  if (!claimed.count) throw new HttpError(409, 'Form was changed by another request', { code: 'FORM_REVISION_CONFLICT' });
+  return prisma.form.findUniqueOrThrow({ where: { id: formId } });
 }
 
 export async function generateFormFromTemplate(templateId: string, formName?: string) {
@@ -67,12 +78,18 @@ export async function generateFormFromTemplate(templateId: string, formName?: st
 export async function saveDraft(formId: string, body: unknown, expectedRevision: number | undefined) {
   const stored = await prisma.form.findUnique({ where: { id: formId } });
   if (!stored) throw new HttpError(404, 'Form not found');
+  requireDraft(stored.status);
   const storedDefinition = migrateCanonicalFormToV1(stored.canonical_json, formId);
   if (expectedRevision !== undefined && expectedRevision !== storedDefinition.revision) {
     throw new HttpError(412, 'Form was changed by another request', { code: 'FORM_REVISION_CONFLICT' });
   }
   const beforeSave = await pluginRegistry.runHook('beforeFormSave', { form: (body || {}) as Record<string, any>, data: (body || {}) as Record<string, any>, formId });
   let canonicalForm = normalizeCanonicalFormPayload(beforeSave.data || body, formId);
+  if (canonicalForm.status && canonicalForm.status !== 'draft') {
+    throw new HttpError(400, 'Use the form lifecycle endpoint to change status');
+  }
+  canonicalForm.status = 'draft';
+  canonicalForm.version = stored.version;
   canonicalForm.revision = storedDefinition.revision + 1;
   canonicalForm = prepareConnectors(canonicalForm);
   canonicalForm = compileDefinitionScripts(canonicalForm) as typeof canonicalForm;
@@ -81,8 +98,8 @@ export async function saveDraft(formId: string, body: unknown, expectedRevision:
   // pass the If-Match check but only one can still match this predicate, and
   // legacy JSON formats compare correctly because they are used as stored.
   const claimed = await prisma.form.updateMany({
-    where: { id: formId, canonical_json: { equals: stored.canonical_json as any } },
-    data: { canonical_json: canonicalForm as any, name: canonicalForm.name, version: canonicalForm.version, status: canonicalForm.status || 'draft' },
+    where: { id: formId, status: 'draft', canonical_json: { equals: stored.canonical_json as any } },
+    data: { canonical_json: canonicalForm as any, name: canonicalForm.name },
   });
   if (claimed.count === 0) {
     throw new HttpError(revisionConflictStatus(expectedRevision), 'Form was changed by another request', { code: 'FORM_REVISION_CONFLICT' });

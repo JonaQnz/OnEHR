@@ -7,6 +7,7 @@ const test = require('node:test');
 // support Contribution AND the Composition/global default allows falling
 // back - not reachable live against this deployment's real EHRbase (which
 // always supports Contribution), so this is the only way to exercise it.
+const patients = require('../dist/services/patientService');
 const prisma = require('../dist/db/prisma').default;
 const compositionSessions = require('../dist/services/compositionSessionService');
 const compositionRepo = require('../dist/services/compositionRepository');
@@ -17,6 +18,7 @@ const clinicalTransactions = require('../dist/services/clinicalTransactionServic
 const actor = { userId: 'clinician-1', authMode: 'local' };
 
 const original = {
+  resolvePatientReference: patients.resolvePatientReference,
   transaction: prisma.$transaction,
   formFindUnique: prisma.form.findUnique,
   formSessionFindMany: prisma.formSession.findMany,
@@ -58,20 +60,21 @@ function installStore({ requireAtomicCommit, requireAtomicCommitByDefault, resul
   const forms = new Map([['composition-form', compositionForm(requireAtomicCommit)], ['form-a', childForm('form-a')], ['form-b', childForm('form-b')]]);
   const now = () => new Date('2026-08-27T10:00:00.000Z');
   let transaction = {
-    id: 'txn-1', compositionSessionId: 'session-1', ehrId: 'ehr-1', userId: actor.userId, authMode: actor.authMode,
+    id: 'txn-1', compositionRevision: 2, compositionSessionId: 'session-1', ehrId: 'ehr-1', userId: actor.userId, authMode: actor.authMode,
     status: 'ready', description: 'Test transaction', contributionUid: null, atomic: null, errorCode: null, errorMessage: null,
     revision: 0, createdAt: now(), updatedAt: now(),
   };
   let operations = [
-    { id: 'op-a', transactionId: 'txn-1', formSessionId: 'session-a', blockId: 'block-a', type: 'create', baseVersionUid: baseVersionUids.a ?? null, resultVersionUid: null, status: 'ready', changeDescription: null, errorCode: null, errorMessage: null, createdAt: now(), updatedAt: now() },
-    { id: 'op-b', transactionId: 'txn-1', formSessionId: 'session-b', blockId: 'block-b', type: 'create', baseVersionUid: baseVersionUids.b ?? null, resultVersionUid: null, status: 'ready', changeDescription: null, errorCode: null, errorMessage: null, createdAt: now(), updatedAt: now() },
+    { id: 'op-a', preparedRevision: 3, operationIndex: 0, transactionId: 'txn-1', formSessionId: 'session-a', blockId: 'block-a', type: 'create', baseVersionUid: baseVersionUids.a ?? null, resultVersionUid: null, status: 'ready', changeDescription: null, errorCode: null, errorMessage: null, createdAt: now(), updatedAt: now() },
+    { id: 'op-b', preparedRevision: 3, operationIndex: 1, transactionId: 'txn-1', formSessionId: 'session-b', blockId: 'block-b', type: 'create', baseVersionUid: baseVersionUids.b ?? null, resultVersionUid: null, status: 'ready', changeDescription: null, errorCode: null, errorMessage: null, createdAt: now(), updatedAt: now() },
   ];
   const sessionRows = new Map([
-    ['session-a', { id: 'session-a', formId: 'form-a', values: { field: 'a' }, draftReference: null, providerReference: null, ...sessionReferences.a }],
-    ['session-b', { id: 'session-b', formId: 'form-b', values: { field: 'b' }, draftReference: null, providerReference: null, ...sessionReferences.b }],
+    ['session-a', { id: 'session-a', status: 'ready', mode: 'create', patientId: 'patient-1', patientNamespace: 'default', userId: actor.userId, revision: 3, formId: 'form-a', values: { field: 'a' }, draftReference: null, providerReference: null, ...sessionReferences.a }],
+    ['session-b', { id: 'session-b', status: 'ready', mode: 'create', patientId: 'patient-1', patientNamespace: 'default', userId: actor.userId, revision: 3, formId: 'form-b', values: { field: 'b' }, draftReference: null, providerReference: null, ...sessionReferences.b }],
   ]);
   const committedSessions = [];
 
+  patients.resolvePatientReference = async () => ({ patientId: 'patient-1', patientNamespace: 'default', ehrId: 'ehr-1' });
   prisma.$transaction = async (arg) => (Array.isArray(arg) ? Promise.all(arg) : arg(prisma));
   prisma.form.findUnique = async ({ where }) => forms.get(where.id) || null;
   prisma.formSession.findMany = async ({ where }) => where.id.in.map((id) => sessionRows.get(id)).filter(Boolean);
@@ -94,7 +97,7 @@ function installStore({ requireAtomicCommit, requireAtomicCommitByDefault, resul
     operations = operations.map((op) => (op.transactionId === where.transactionId && where.status.in.includes(op.status) ? { ...op, ...data } : op));
     return { count: operations.length };
   };
-  compositionSessions.getCompositionSession = async () => ({ id: 'session-1', compositionFormId: 'composition-form', patientId: 'patient-1', patientNamespace: 'default' });
+  compositionSessions.getCompositionSession = async () => ({ id: 'session-1', compositionFormId: 'composition-form', revision: 2, ehrId: 'ehr-1', mode: 'create', patientId: 'patient-1', patientNamespace: 'default' });
   compositionRepo.getCompositionRepository = () => ({
     supportsContribution: false,
     commit: async (input) => {
@@ -111,6 +114,7 @@ function installStore({ requireAtomicCommit, requireAtomicCommitByDefault, resul
     getOperations: () => operations,
     getTransaction: () => transaction,
     restore: () => {
+      patients.resolvePatientReference = original.resolvePatientReference;
       prisma.$transaction = original.transaction;
       prisma.form.findUnique = original.formFindUnique;
       prisma.formSession.findMany = original.formSessionFindMany;

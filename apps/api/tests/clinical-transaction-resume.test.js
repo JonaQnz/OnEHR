@@ -6,6 +6,7 @@ const test = require('node:test');
 // checkpoint - a failed readback or failed local reconciliation must be
 // finishable through the same commit endpoint without a second POST, and an
 // unclear POST outcome must never invite a replay.
+const patients = require('../dist/services/patientService');
 const prisma = require('../dist/db/prisma').default;
 const compositionSessions = require('../dist/services/compositionSessionService');
 const compositionRepo = require('../dist/services/compositionRepository');
@@ -18,6 +19,7 @@ const canonicalCompositionModule = require(require.resolve('openehr-engine').rep
 const actor = { userId: 'clinician-1', authMode: 'local' };
 
 const original = {
+  resolvePatientReference: patients.resolvePatientReference,
   transaction: prisma.$transaction,
   formFindUnique: prisma.form.findUnique,
   formSessionFindMany: prisma.formSession.findMany,
@@ -81,17 +83,17 @@ function installStore({
   const forms = new Map([['composition-form', compositionForm(requireAtomicCommit)], ['form-a', childForm('form-a')], ['form-b', childForm('form-b')]]);
   const now = () => new Date('2026-11-27T10:00:00.000Z');
   let transaction = {
-    id: 'txn-1', compositionSessionId: 'session-1', ehrId: 'ehr-1', userId: actor.userId, authMode: actor.authMode,
+    id: 'txn-1', compositionRevision: 2, compositionSessionId: 'session-1', ehrId: 'ehr-1', userId: actor.userId, authMode: actor.authMode,
     status: startStatus, description: 'Test transaction', contributionUid, atomic: null, errorCode: null, errorMessage: null,
     revision: startStatus === 'ready' ? 0 : 1, createdAt: now(), updatedAt: now(),
   };
   let operations = [
-    { id: 'op-a', transactionId: 'txn-1', formSessionId: 'session-a', blockId: 'block-a', type: 'create', baseVersionUid: null, resultVersionUid: null, status: 'ready', changeDescription: null, errorCode: null, errorMessage: null, createdAt: now(), updatedAt: now() },
-    { id: 'op-b', transactionId: 'txn-1', formSessionId: 'session-b', blockId: 'block-b', type: 'create', baseVersionUid: null, resultVersionUid: null, status: 'ready', changeDescription: null, errorCode: null, errorMessage: null, createdAt: now(), updatedAt: now() },
+    { id: 'op-a', preparedRevision: 3, operationIndex: 0, transactionId: 'txn-1', formSessionId: 'session-a', blockId: 'block-a', type: 'create', baseVersionUid: null, resultVersionUid: null, status: 'ready', changeDescription: null, errorCode: null, errorMessage: null, createdAt: now(), updatedAt: now() },
+    { id: 'op-b', preparedRevision: 3, operationIndex: 1, transactionId: 'txn-1', formSessionId: 'session-b', blockId: 'block-b', type: 'create', baseVersionUid: null, resultVersionUid: null, status: 'ready', changeDescription: null, errorCode: null, errorMessage: null, createdAt: now(), updatedAt: now() },
   ];
   const sessionRows = new Map([
-    ['session-a', { id: 'session-a', formId: 'form-a', values: { field: 'a' }, draftReference: null, providerReference: null }],
-    ['session-b', { id: 'session-b', formId: 'form-b', values: { field: 'b' }, draftReference: null, providerReference: null }],
+    ['session-a', { id: 'session-a', status: 'ready', mode: 'create', patientId: 'patient-1', patientNamespace: 'default', userId: actor.userId, revision: 3, formId: 'form-a', values: { field: 'a' }, draftReference: null, providerReference: null }],
+    ['session-b', { id: 'session-b', status: 'ready', mode: 'create', patientId: 'patient-1', patientNamespace: 'default', userId: actor.userId, revision: 3, formId: 'form-b', values: { field: 'b' }, draftReference: null, providerReference: null }],
   ]);
   const counts = { posts: 0, readbacks: 0, applies: 0, fallbackCommits: {}, builds: 0, versionEvents: 0 };
   let readbacksLeftToFail = readbackFailures;
@@ -107,6 +109,7 @@ function installStore({
     return next;
   };
 
+  patients.resolvePatientReference = async () => ({ patientId: 'patient-1', patientNamespace: 'default', ehrId: 'ehr-1' });
   prisma.$transaction = async (arg) => (Array.isArray(arg) ? Promise.all(arg) : arg(prisma));
   prisma.form.findUnique = async ({ where }) => forms.get(where.id) || null;
   prisma.formSession.findMany = async ({ where }) => where.id.in.map((id) => sessionRows.get(id)).filter(Boolean);
@@ -135,7 +138,7 @@ function installStore({
     operations = operations.map((op) => (op.transactionId === where.transactionId && where.status.in.includes(op.status) ? { ...op, ...data } : op));
     return { count: operations.length };
   };
-  compositionSessions.getCompositionSession = async () => ({ id: 'session-1', compositionFormId: 'composition-form', patientId: 'patient-1', patientNamespace: 'default' });
+  compositionSessions.getCompositionSession = async () => ({ id: 'session-1', compositionFormId: 'composition-form', revision: 2, ehrId: 'ehr-1', mode: 'create', patientId: 'patient-1', patientNamespace: 'default' });
   ehrbaseService.getRemoteWebTemplate = async () => ({ tree: {} });
   canonicalCompositionModule.buildCanonicalComposition = () => { counts.builds += 1; return { _type: 'COMPOSITION', name: { value: 'Test' } }; };
   compositionRepo.getCompositionRepository = () => atomic ? {
@@ -209,6 +212,7 @@ function installStore({
     openLoadGate: () => { loadGateArmed = false; loadGateResolve(); },
     setMissingVersionFor: (blockId) => { missingVersionFor = blockId; },
     restore: () => {
+      patients.resolvePatientReference = original.resolvePatientReference;
       prisma.$transaction = original.transaction;
       prisma.form.findUnique = original.formFindUnique;
       prisma.formSession.findMany = original.formSessionFindMany;
@@ -423,5 +427,19 @@ test('a version event that cannot be recorded keeps the transaction resumable in
     assert.equal(result.status, 'committed');
     assert.equal(store.counts.posts, 1);
     assert.equal(store.counts.versionEvents, 3, 'the failed event is retried, the confirmed ones are upserts');
+  } finally { store.restore(); }
+});
+
+test('readback cannot overwrite edits after CDR acceptance or issue another POST', async () => {
+  const store = installStore({ readbackFailures: 1 });
+  try {
+    await assert.rejects(clinicalTransactions.commitClinicalTransaction('txn-1', actor), { status: 502 });
+    const read = prisma.formSession.findMany;
+    prisma.formSession.findMany = async args => (await read(args)).map(row => ({ ...row, revision: 4 }));
+    await assert.rejects(clinicalTransactions.commitClinicalTransaction('txn-1', actor),
+      error => error.details.code === 'CLINICAL_TRANSACTION_RECONCILE_PENDING');
+    assert.equal(store.counts.posts, 1);
+    assert.equal(store.counts.applies, 0);
+    assert.equal(store.getTransaction().contributionUid, 'contribution-1');
   } finally { store.restore(); }
 });

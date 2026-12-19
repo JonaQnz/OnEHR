@@ -55,6 +55,7 @@ export async function publishFormVersion(formId: FormVersionId) {
   if (!form) throw new HttpError(404, 'Form not found');
   if (form.status === 'published') throw new HttpError(400, 'Form is already published');
 
+  if (form.status !== 'draft') throw new HttpError(409, 'Only drafts can be published');
   const newVersion = nextPublishedVersion(form.version);
 
   const canonicalForm = prepareConnectors(migrateCanonicalFormToV1({
@@ -80,14 +81,17 @@ export async function publishFormVersion(formId: FormVersionId) {
   });
   const [published] = await prisma.$transaction([
     prisma.form.update({
-      where: { id: formId },
+      where: { id: formId, status: 'draft', canonical_json: { equals: form.canonical_json as any } },
       data: { status: 'published', version: newVersion, canonical_json: compiledDefinition as any },
     }),
     ...supersededSiblings.map((sibling) => prisma.form.update({
       where: { id: sibling.id },
       data: { status: 'archived', canonical_json: { ...(sibling.canonical_json as any), status: 'archived' } },
     })),
-  ]);
+  ]).catch((error) => {
+    if (error?.code === 'P2025') throw new HttpError(409, 'Form changed during publication', { code: 'FORM_REVISION_CONFLICT' });
+    throw error;
+  });
   return published;
 }
 

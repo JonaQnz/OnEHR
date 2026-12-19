@@ -21,6 +21,10 @@ import { getCompositionRepository } from './compositionRepository';
 import type { ContributionCommitInput } from './ehrbaseDataProvider';
 import { applySuccessfulProviderCommit } from './formSessionService';
 import { getRemoteWebTemplate } from './ehrbaseService';
+import { assertWritableMode, submitChangeType, writeReference } from './formSessionLifecycle';
+import { resolvePatientReference } from './patientService';
+import type { FormSession as SessionRow } from '@prisma/client';
+import type { PublicCompositionSession } from './compositionSessionService';
 import { getConfig } from './configService';
 
 export type ClinicalTransactionActor = CompositionSessionActor;
@@ -106,22 +110,26 @@ async function loadTransaction(id: string, actor: ClinicalTransactionActor) {
   const record = await prisma.clinicalTransaction.findUnique({ where: { id: text(id, 'id') } });
   if (!record) throw new HttpError(404, 'Clinical transaction not found');
   owner(record, actor);
-  const operations = await prisma.clinicalTransactionOperation.findMany({ where: { transactionId: record.id }, orderBy: { createdAt: 'asc' } });
+  const operations = await prisma.clinicalTransactionOperation.findMany({ where: { transactionId: record.id }, orderBy: [{ operationIndex: 'asc' }, { createdAt: 'asc' }] });
   return { record, operations };
 }
 
-/** The resolved reference a FormSession currently points at - its own
- * running draft if it has one, else its last submitted composition. Same
- * precedence submitFormSessionToProvider itself uses for "what does this
- * session's provider state currently target". */
-function currentReference(session: { draftReference: string | null; providerReference: string | null }): string | undefined {
-  return session.draftReference || session.providerReference || undefined;
+function matchesPreparedContext(child: SessionRow, parent: PublicCompositionSession, actor: ClinicalTransactionActor): boolean {
+  return child.userId === actor.userId && child.patientId === parent.patientId
+    && child.patientNamespace === (parent.patientNamespace ?? null)
+    && child.mode !== 'view' && child.status === 'ready' && child.lifecycleState !== 'deleted';
+}
+
+async function currentPatientMatches(parent: PublicCompositionSession): Promise<boolean> {
+  const patient = await resolvePatientReference(parent.patientId, parent.patientNamespace);
+  return Boolean(patient?.ehrId && patient.patientId === parent.patientId
+    && patient.patientNamespace === parent.patientNamespace && patient.ehrId === parent.ehrId);
 }
 
 // Provider errors that prove neither a rejection nor a successful commit.
 // A POST that ended like this may have landed in the CDR, so it must never
 // be retried blindly - see ehrbaseDataProvider's postContribution.
-const OUTCOME_UNKNOWN_ERROR_CODES: string[] = ['CONTRIBUTION_OUTCOME_UNKNOWN', 'CONTRIBUTION_UID_MISSING'];
+const OUTCOME_UNKNOWN_ERROR_CODES: string[] = ['CONTRIBUTION_OUTCOME_UNKNOWN', 'CONTRIBUTION_UID_MISSING', 'CLINICAL_TRANSACTION_RECONCILE_PENDING'];
 
 // ClinicalTransactionOperationType uses 'create' (this app's own
 // vocabulary, matching the Prisma enum); ContributionRepository speaks the
@@ -143,7 +151,7 @@ function toDesiredChangeType(type: OperationType): 'creation' | 'modification' |
 export async function prepareClinicalTransaction(
   compositionSessionId: string,
   actor: ClinicalTransactionActor,
-  options: { clientRequestId?: string; description?: string } = {},
+  options: { clientRequestId?: string; description?: string; expectedRevisions?: Record<string, number> } = {},
 ): Promise<PublicClinicalTransaction> {
   const sessionId = text(compositionSessionId, 'compositionSessionId');
   const clientRequestId = options.clientRequestId?.trim() || undefined;
@@ -152,15 +160,11 @@ export async function prepareClinicalTransaction(
     const existing = await prisma.clinicalTransaction.findUnique({ where: { compositionSessionId_clientRequestId: { compositionSessionId: sessionId, clientRequestId } } });
     // 'partial' is also excluded from reuse (alongside 'failed'/'conflict'):
     // a retry after a partial fallback commit must re-prepare fresh
-    // operations from each session's now-current state, not return the
-    // same partially-done transaction back untouched. Every already-
-    // succeeded operation's session has since moved to 'complete', so the
-    // fresh prepare naturally re-types it as a benign update rather than a
-    // duplicate create.
+    // operations only for sessions that have not already been submitted.
     if (existing) {
       owner(existing, actor);
       if (existing.status !== 'failed' && existing.status !== 'conflict' && existing.status !== 'partial') {
-        const operations = await prisma.clinicalTransactionOperation.findMany({ where: { transactionId: existing.id }, orderBy: { createdAt: 'asc' } });
+        const operations = await prisma.clinicalTransactionOperation.findMany({ where: { transactionId: existing.id }, orderBy: [{ operationIndex: 'asc' }, { createdAt: 'asc' }] });
         return publicTransaction(existing, operations);
       }
       // An unclear CDR outcome must never be re-prepared into fresh
@@ -171,7 +175,7 @@ export async function prepareClinicalTransaction(
         where: { transactionId: existing.id, errorCode: { in: OUTCOME_UNKNOWN_ERROR_CODES } },
       });
       if (unresolved) {
-        const operations = await prisma.clinicalTransactionOperation.findMany({ where: { transactionId: existing.id }, orderBy: { createdAt: 'asc' } });
+        const operations = await prisma.clinicalTransactionOperation.findMany({ where: { transactionId: existing.id }, orderBy: [{ operationIndex: 'asc' }, { createdAt: 'asc' }] });
         return publicTransaction(existing, operations);
       }
       // A retryable terminal transaction (failed/conflict/partial) under
@@ -183,7 +187,7 @@ export async function prepareClinicalTransaction(
     }
   }
 
-  const { session: validated, valid, children } = await validateCompositionSession(sessionId, actor);
+  const { session: validated, valid, children } = await validateCompositionSession(sessionId, actor, options.expectedRevisions);
   if (!valid) {
     // Per-form validity readout ("Discharge Summary valid / Medication 2
     // errors / Nursing Summary not started") so the UI can point the user at
@@ -203,22 +207,34 @@ export async function prepareClinicalTransaction(
   }
   if (!validated.ehrId) throw new HttpError(422, 'This composition session has no resolved EHR - a patient context is required before saving');
 
-  const childSessionIds = children.filter((child) => child.sessionId).map((child) => child.sessionId as string);
+  assertWritableMode(validated.mode);
+  if (!await currentPatientMatches(validated)) throw new HttpError(409, 'The patient context changed');
+  const pending = children.filter(child => child.sessionId && child.status !== 'submitted');
+  if (!pending.length) throw new HttpError(409, 'No pending forms to submit');
+  const childSessionIds = pending.map((child) => child.sessionId as string);
+  if (new Set(childSessionIds).size !== childSessionIds.length) throw new HttpError(409, 'A child session cannot be submitted twice');
   const sessions = await prisma.formSession.findMany({ where: { id: { in: childSessionIds } } });
   const sessionById = new Map(sessions.map((row) => [row.id, row]));
 
-  const operationInputs = children.filter((child) => child.sessionId).map((child) => {
+  const operationInputs = pending.map((child) => {
     const session = sessionById.get(child.sessionId as string);
     if (!session) throw new HttpError(404, `Child form session ${child.sessionId} not found`);
-    const baseVersionUid = currentReference(session);
-    const type: OperationType = session.lifecycleState === 'complete' ? 'modification' : 'create';
-    return { blockId: child.blockId, formSessionId: session.id, type, baseVersionUid };
+    if (child.revision !== session.revision || !matchesPreparedContext(session, validated, actor)) throw new HttpError(409, 'Child context or validation changed');
+    const baseVersionUid = writeReference(session);
+    const type: OperationType = session.mode === 'edit'
+      ? submitChangeType(session.lifecycleState, undefined, session.changeType) ?? 'create'
+      : 'create';
+    return {
+      blockId: child.blockId, formSessionId: session.id, type, baseVersionUid, preparedRevision: session.revision,
+      changeDescription: type !== 'create' ? session.changeDescription : undefined,
+    };
   });
 
   const created = await prisma.$transaction(async (tx) => {
     const transaction = await tx.clinicalTransaction.create({
       data: {
         compositionSessionId: sessionId,
+        compositionRevision: validated.revision,
         ehrId: validated.ehrId as string,
         userId: actor.userId,
         authMode: actor.authMode,
@@ -228,16 +244,19 @@ export async function prepareClinicalTransaction(
       },
     });
     await tx.clinicalTransactionOperation.createMany({
-      data: operationInputs.map((op) => ({
+      data: operationInputs.map((op, operationIndex) => ({
+        operationIndex,
+        preparedRevision: op.preparedRevision,
         transactionId: transaction.id,
         formSessionId: op.formSessionId,
         blockId: op.blockId,
         type: op.type,
+        ...(op.changeDescription ? { changeDescription: op.changeDescription } : {}),
         ...(op.baseVersionUid ? { baseVersionUid: op.baseVersionUid } : {}),
         status: 'ready' as const,
       })),
     });
-    const operations = await tx.clinicalTransactionOperation.findMany({ where: { transactionId: transaction.id }, orderBy: { createdAt: 'asc' } });
+    const operations = await tx.clinicalTransactionOperation.findMany({ where: { transactionId: transaction.id }, orderBy: [{ operationIndex: 'asc' }, { createdAt: 'asc' }] });
     return { transaction, operations };
   });
 
@@ -319,8 +338,8 @@ async function resolveRequireAtomicCommit(compositionFormId: string): Promise<bo
  */
 async function commitSequentialFallback(
   record: { id: string; ehrId: string; description: string | null },
-  operations: Array<{ id: string; formSessionId: string; type: string; baseVersionUid: string | null; changeDescription: string | null }>,
-  sessionById: Map<string, any>,
+  operations: Array<{ id: string; formSessionId: string; preparedRevision: number | null; type: string; baseVersionUid: string | null; changeDescription: string | null }>,
+  sessionById: Map<string, SessionRow>,
   compositionSession: { patientId: string; patientNamespace?: string },
   actor: ClinicalTransactionActor,
   repository: NonNullable<ReturnType<typeof getCompositionRepository>>,
@@ -328,13 +347,14 @@ async function commitSequentialFallback(
   let anyFailed = false;
   let anySucceeded = false;
   for (const op of operations) {
+    let accepted = false;
     const session = sessionById.get(op.formSessionId)!;
     try {
       const form = await prisma.form.findUnique({ where: { id: session.formId } });
       if (!form) throw new Error(`Form definition for session ${session.id} not found`);
       const definition = migrateCanonicalFormToV1({ ...(form.canonical_json as any), id: form.id }, form.id);
       const context: FormDataProviderContext = {
-        mode: 'edit',
+        mode: session.mode,
         patientId: compositionSession.patientId,
         ...(compositionSession.patientNamespace ? { patientNamespace: compositionSession.patientNamespace } : {}),
         ehrId: record.ehrId,
@@ -348,10 +368,12 @@ async function commitSequentialFallback(
         form: { id: form.id, version: form.version, definition },
         values: session.values as any,
         ...(op.baseVersionUid ? { reference: op.baseVersionUid } : {}),
+        continuesDraft: Boolean(session.draftReference),
         desiredLifecycleState: 'complete',
         ...(opType !== 'create' ? { desiredChangeType: opType } : {}),
         ...(op.changeDescription ? { changeDescription: op.changeDescription } : {}),
       }, 'submit');
+      accepted = true;
       await applySuccessfulProviderCommit(session.id, {
         providerId: result.providerId,
         reference: result.reference,
@@ -361,13 +383,13 @@ async function commitSequentialFallback(
         changeType: opType === 'create' ? undefined : opType,
         changeDescription: op.changeDescription || undefined,
         ehrId: typeof result.metadata?.ehrId === 'string' ? result.metadata.ehrId : record.ehrId,
-      }, op.baseVersionUid || undefined);
+      }, op.baseVersionUid || undefined, { expectedRevision: session.revision });
       await prisma.clinicalTransactionOperation.update({ where: { id: op.id }, data: { status: 'committed', resultVersionUid: result.reference } });
       anySucceeded = true;
     } catch (error) {
       anyFailed = true;
       const message = error instanceof Error ? error.message : 'Unknown error saving this form';
-      const code = (error as { code?: string })?.code;
+      const code = accepted ? 'CLINICAL_TRANSACTION_RECONCILE_PENDING' : (error as { code?: string })?.code;
       if (code && OUTCOME_UNKNOWN_ERROR_CODES.includes(code)) {
         // The write may have landed. Keep it distinct from a proven failure,
         // preserve every already-confirmed operation, and never replay it
@@ -378,7 +400,7 @@ async function commitSequentialFallback(
       }
     }
   }
-  const unresolved = await prisma.clinicalTransactionOperation.findMany({ where: { transactionId: record.id }, orderBy: { createdAt: 'asc' } });
+  const unresolved = await prisma.clinicalTransactionOperation.findMany({ where: { transactionId: record.id }, orderBy: [{ operationIndex: 'asc' }, { createdAt: 'asc' }] });
   const hasUnknownOutcome = unresolved.some((op) => op.status === 'pending' && op.errorCode && OUTCOME_UNKNOWN_ERROR_CODES.includes(op.errorCode));
   const status = anyFailed ? (anySucceeded || hasUnknownOutcome ? 'partial' : 'failed') : 'committed';
   const finalRecord = await prisma.clinicalTransaction.update({ where: { id: record.id }, data: {
@@ -387,7 +409,7 @@ async function commitSequentialFallback(
     ...(status === 'failed' ? { errorCode: 'CLINICAL_TRANSACTION_SEQUENTIAL_FAILED', errorMessage: 'None of the forms could be saved' } : {}),
     revision: { increment: 1 },
   } });
-  const finalOperations = await prisma.clinicalTransactionOperation.findMany({ where: { transactionId: record.id }, orderBy: { createdAt: 'asc' } });
+  const finalOperations = await prisma.clinicalTransactionOperation.findMany({ where: { transactionId: record.id }, orderBy: [{ operationIndex: 'asc' }, { createdAt: 'asc' }] });
   return publicTransaction(finalRecord, finalOperations);
 }
 
@@ -450,35 +472,23 @@ export async function commitClinicalTransaction(id: string, actor: ClinicalTrans
     const sessions = await prisma.formSession.findMany({ where: { id: { in: operations.map((op) => op.formSessionId) } } });
     const sessionById = new Map(sessions.map((row) => [row.id, row]));
 
-    // Concurrency re-check: every operation's base must still match reality.
-    // Only meaningful before the CDR accepted anything - once the
-    // Contribution exists its contents are fixed, and a session that moved
-    // on since (including by a previous partial reconcile) must not block
-    // confirming what the CDR actually committed.
+    const compositionSession = await getCompositionSession(record.compositionSessionId, actor);
+    // Compare both local revisions and external versions. A local PATCH or
+    // detached block need not change any CDR reference.
     if (!contributionUid) {
-      // A 'create' operation's baseVersionUid IS allowed to be non-null here -
-      // prepareClinicalTransaction captures currentReference(session)
-      // unconditionally (line ~196), and a 'create'-typed child (lifecycleState
-      // not yet 'complete') routinely already has an autosaved EHRbase draft by
-      // the time the user clicks "save all". Comparing against `Boolean(current)`
-      // instead of the captured baseVersionUid (as a prior version of this check
-      // did) treated that completely normal case - draft unchanged since prepare
-      // - as a conflict, permanently failing every multi-block save whose child
-      // sessions had ever autosaved. Comparing current to op.baseVersionUid
-      // (both normalized to null) still catches the case the original comment
-      // describes - "a 'create' operation's target must still not exist" reads
-      // as "must still match what was true at prepare time", which for a
-      // genuinely-new target means null on both sides - while also catching a
-      // concurrent save that changed or newly created it since. Confirmed live
-      // (2026-09-02): saving a freshly-filled "Anamnese" composition for a new
-      // test patient failed 0/4 with "expected base X, found X" - identical
-      // strings reported as a mismatch, because only Boolean(current) was ever
-      // consulted for these 'create' ops.
       const conflicts: string[] = [];
+      if (compositionSession.mode === 'view' || compositionSession.status === 'cancelled'
+        || compositionSession.ehrId !== record.ehrId || compositionSession.revision !== record.compositionRevision
+        || !await currentPatientMatches(compositionSession)) {
+        conflicts.push('Composition or patient context changed');
+      }
       for (const op of operations) {
         const session = sessionById.get(op.formSessionId);
         if (!session) { conflicts.push(`${op.formSessionId}: no longer exists`); continue; }
-        const current = currentReference(session) ?? null;
+        if (op.preparedRevision !== session.revision || !matchesPreparedContext(session, compositionSession, actor)) {
+          conflicts.push(`${session.id}: session changed since validation`);
+        }
+        const current = writeReference(session) ?? null;
         const expected = op.baseVersionUid ?? null;
         if (current !== expected) {
           conflicts.push(`${op.formSessionId}: expected base ${expected || '(none)'}, found ${current || '(none)'}`);
@@ -492,9 +502,8 @@ export async function commitClinicalTransaction(id: string, actor: ClinicalTrans
     }
 
     const repository = getCompositionRepository('ehrbase');
-    const compositionSession = await getCompositionSession(record.compositionSessionId, actor);
     const context: FormDataProviderContext = {
-      mode: 'edit',
+      mode: compositionSession.mode,
       patientId: compositionSession.patientId,
       ...(compositionSession.patientNamespace ? { patientNamespace: compositionSession.patientNamespace } : {}),
       ehrId: record.ehrId,
@@ -528,7 +537,7 @@ export async function commitClinicalTransaction(id: string, actor: ClinicalTrans
     let readbackInput: ContributionCommitInput;
     let readbackEhrId = record.ehrId;
     if (!contributionUid) {
-      const webTemplateCache = new Map<string, unknown>();
+      const webTemplateCache = new Map<string, ReturnType<typeof getRemoteWebTemplate>>();
       const builtOperations = await Promise.all(operations.map(async (op, operationIndex) => {
         const session = sessionById.get(op.formSessionId)!;
         const form = await prisma.form.findUnique({ where: { id: session.formId } });
@@ -536,12 +545,9 @@ export async function commitClinicalTransaction(id: string, actor: ClinicalTrans
         const definition = migrateCanonicalFormToV1({ ...(form.canonical_json as any), id: form.id }, form.id);
         const templateId = definition.sourceTemplates?.[0]?.id;
         if (!templateId) throw new HttpError(422, `Form ${form.id} has no openEHR source template`);
-        let webTemplateTree = webTemplateCache.get(templateId);
-        if (!webTemplateTree) {
-          const wt = await getRemoteWebTemplate(templateId);
-          webTemplateTree = wt?.tree;
-          if (webTemplateTree) webTemplateCache.set(templateId, webTemplateTree);
-        }
+        const template = webTemplateCache.get(templateId) ?? getRemoteWebTemplate(templateId);
+        webTemplateCache.set(templateId, template);
+        const webTemplateTree = (await template)?.tree;
         const data = buildCanonicalComposition(definition, session.values as any, webTemplateTree, { composerName: actor.userId });
         // EHRbase rejects change type CREATION whenever preceding_version_uid
         // is also set (a "creation" is definitionally the first version - see
@@ -640,6 +646,9 @@ export async function commitClinicalTransaction(id: string, actor: ClinicalTrans
           if (op.status === 'committed' && op.resultVersionUid === versionUid) continue;
           const session = sessionById.get(op.formSessionId);
           if (!session) throw new Error(`Form session ${op.formSessionId} no longer exists`);
+          if (op.preparedRevision === null || session.revision !== op.preparedRevision) {
+            throw new Error('The CDR accepted the transaction but the local session revision changed. Manual reconciliation required.');
+          }
           await applySuccessfulProviderCommit(session.id, {
             providerId: 'ehrbase',
             reference: versionUid,
@@ -649,7 +658,7 @@ export async function commitClinicalTransaction(id: string, actor: ClinicalTrans
             changeType: op.type === 'create' ? undefined : (op.type as 'modification' | 'amendment'),
             changeDescription: op.changeDescription || undefined,
             ehrId: readbackEhrId,
-          }, op.baseVersionUid || undefined, { tx, requireVersionEvent: true });
+          }, op.baseVersionUid || undefined, { tx, requireVersionEvent: true, expectedRevision: op.preparedRevision });
           await tx.clinicalTransactionOperation.update({
             where: { id: op.id },
             data: { status: 'committed', resultVersionUid: versionUid, errorCode: null, errorMessage: null },
@@ -662,7 +671,7 @@ export async function commitClinicalTransaction(id: string, actor: ClinicalTrans
       throw new HttpError(502, message, { code: 'CLINICAL_TRANSACTION_RECONCILE_PENDING' });
     }
 
-    const finalOperations = await prisma.clinicalTransactionOperation.findMany({ where: { transactionId: record.id }, orderBy: { createdAt: 'asc' } });
+    const finalOperations = await prisma.clinicalTransactionOperation.findMany({ where: { transactionId: record.id }, orderBy: [{ operationIndex: 'asc' }, { createdAt: 'asc' }] });
     const unconfirmed = finalOperations.filter((op) => op.status !== 'committed' || !op.resultVersionUid);
     if (unconfirmed.length > 0) {
       const message = `Contribution ${checkpointUid} was accepted but not every version/local update is confirmed yet (${unconfirmed.map((op) => op.formSessionId).join(', ')})`;
@@ -676,7 +685,13 @@ export async function commitClinicalTransaction(id: string, actor: ClinicalTrans
     });
     return publicTransaction(committed, finalOperations);
   } catch (error) {
-    if (error instanceof HttpError) throw error;
+    if (error instanceof HttpError) {
+      if (!postAttempted && !contributionUid && error.details?.code !== 'CLINICAL_TRANSACTION_CONFLICT'
+        && !['CONTRIBUTION_UNSUPPORTED', 'PROVIDER_UNSUPPORTED'].includes(error.details?.code || '')) {
+        await markFailed(record.id, { code: error.details?.code, message: error.message });
+      }
+      throw error;
+    }
     const message = error instanceof Error ? error.message : 'Unknown error committing the transaction';
     const code = (error as { code?: string })?.code;
     if (contributionUid) {

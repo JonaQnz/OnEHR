@@ -8,7 +8,7 @@ import {
   type FormSessionLifecycleState,
 } from 'core';
 import { HttpError } from '../middleware/errorHandler';
-import { persistedMode } from './formSessionLifecycle';
+import { writeReference } from './formSessionLifecycle';
 import { compositionUidFromReference } from './formIdentity';
 import { getCompositionRepository } from './compositionRepository';
 import { recordCompositionVersionEvent } from './compositionVersionEvents';
@@ -73,7 +73,7 @@ export async function pushDraftToProvider(args: {
     // create/prefill-mode session with no draft yet gets no seed - its
     // providerReference, if any, is a prefill *source* that must never be
     // silently overwritten by autosave.
-    const seedReference = args.draftReference || (persistedMode(args.mode) === 'edit' ? args.providerReference : undefined) || undefined;
+    const seedReference = writeReference(args);
     try {
       const result = await repository.commit({
         context: args.context,
@@ -108,7 +108,7 @@ export async function pushDraftToProvider(args: {
       console.warn('[formSessionCdrWriter] Provider autosave failed, local draft saved');
     }
   } else if (args.provider.capabilities.includes('draft') && args.provider.draft) {
-    const seedReference = args.draftReference || (persistedMode(args.mode) === 'edit' ? args.providerReference : undefined) || undefined;
+    const seedReference = writeReference(args);
     try {
       const result = await args.provider.draft({
         context: args.context,

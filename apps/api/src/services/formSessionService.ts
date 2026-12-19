@@ -4,6 +4,7 @@ import {
   getCompositionDefinition,
   isFormRuntimeMode,
   isFormSessionStatus,
+  isFormSessionChangeType,
   validateRuntimeValues,
   type CanonicalForm,
   type FormDataProviderContext,
@@ -27,6 +28,8 @@ import {
   assertOwner,
   assertSessionIsEditable,
   assertWithdrawable,
+  assertWritableMode,
+  writeReference,
   persistedMode,
   persistedStatus,
   submitChangeType,
@@ -252,15 +255,19 @@ export async function formsShareLineage(formIdA: string, formIdB: string): Promi
 }
 
 async function assertFormSectionLaunchAllowed(
-  form: { id: string; parent_id: string | null; canonical_json: unknown },
+  form: { id: string; parent_id: string | null; canonical_json: unknown; status: string },
   compositionContext: CreateSessionInput['compositionContext'],
+  mode: FormRuntimeMode,
   actor: SessionActor,
   patient: { patientId: string; patientNamespace?: string | null; ehrId?: string | null },
 ): Promise<void> {
   const isComposition = Boolean(
     (form.canonical_json as { extensions?: Record<string, unknown> } | null)?.extensions?.['watehr.composition'],
   );
-  if (isComposition) return;
+  if (isComposition) {
+    if (form.status !== 'published') throw new HttpError(409, 'Only published forms can be launched');
+    return;
+  }
   if (!compositionContext?.compositionSessionId || !compositionContext?.blockId) {
     throw new HttpError(
       409,
@@ -272,6 +279,7 @@ async function assertFormSectionLaunchAllowed(
   if (parent.userId !== actor.userId && actor.userId !== 'anonymous') {
     throw new HttpError(403, 'You do not have access to this composition session');
   }
+  if ((parent.mode === 'view') !== (mode === 'view')) throw new HttpError(403, 'Session mode does not match the composition');
   if ((parent.patientId && parent.patientId !== patient.patientId)
     || (parent.patientNamespace && parent.patientNamespace !== patient.patientNamespace)
     || (parent.ehrId && patient.ehrId && parent.ehrId !== patient.ehrId)) {
@@ -281,6 +289,7 @@ async function assertFormSectionLaunchAllowed(
   if (!parentForm) throw new HttpError(404, 'Composition not found');
   const definition = getCompositionDefinition((parentForm.canonical_json as { extensions?: Record<string, JsonValue> } | null)?.extensions || {});
   const block = definition?.pages.flatMap((page) => page.blocks).find((candidate) => candidate.id === compositionContext.blockId);
+  if (form.status !== 'published') throw new HttpError(409, 'Only published forms can be launched');
   if (!block || block.type !== 'form' || !(await formsShareLineage(block.formId, form.id))) {
     throw new HttpError(422, 'This Form Section is not a block of the referenced composition session');
   }
@@ -302,9 +311,10 @@ export async function createFormSession(input: CreateSessionInput, actor: Sessio
   }
   const form = await prisma.form.findUnique({ where: { id: formId } });
   if (!form) throw new HttpError(404, 'Form not found');
-  await assertFormSectionLaunchAllowed(form, input.compositionContext, actor, patient);
   const mode = input.mode === undefined ? 'create' : input.mode;
   if (!isFormRuntimeMode(mode)) throw new HttpError(400, 'mode must be create, edit, view, or prefill');
+
+  await assertFormSectionLaunchAllowed(form, input.compositionContext, mode, actor, patient);
 
   // Editing (or resuming a prefill of) something that already exists should
   // never spawn a second, disconnected editing attempt at the same
@@ -346,7 +356,7 @@ export async function createFormSession(input: CreateSessionInput, actor: Sessio
       const attachedId = childSessions && typeof childSessions === 'object' ? childSessions[input.compositionContext.blockId] : undefined;
       if (typeof attachedId === 'string') {
         const attached = await prisma.formSession.findUnique({ where: { id: attachedId } });
-        if (attached && attached.formId === formId && attached.status !== 'submitted' && attached.status !== 'cancelled') {
+        if (attached && attached.formId === formId && attached.mode === mode && attached.status !== 'submitted' && attached.status !== 'cancelled') {
           return publicSession(attached, undefined, patient);
         }
       }
@@ -476,11 +486,26 @@ export async function patchFormSession(id: string, input: FormSessionPatchInput,
   const record = await prisma.formSession.findUnique({ where: { id: sessionId } });
   if (!record) throw new HttpError(404, 'Form session not found');
   assertOwner(record, actor);
+  assertWritableMode(record.mode);
+  const hasChange = input.changeType !== undefined || input.changeDescription !== undefined;
+  if (hasChange && (record.mode !== 'edit' || record.lifecycleState !== 'complete')) {
+    throw new HttpError(409, 'Change details require a completed document in edit mode');
+  }
+  if (input.changeType !== undefined && !isFormSessionChangeType(input.changeType)) {
+    throw new HttpError(400, 'Invalid change type');
+  }
+  if (input.changeDescription !== undefined && typeof input.changeDescription !== 'string') {
+    throw new HttpError(400, 'Invalid change description');
+  }
+  const change = {
+    ...(input.changeType !== undefined ? { changeType: input.changeType } : {}),
+    ...(input.changeDescription !== undefined ? { changeDescription: input.changeDescription.trim() || null } : {}),
+  };
   const currentStatus = persistedStatus(record.status);
   if (input.expectedRevision !== undefined && input.expectedRevision !== record.revision) {
     const sameValues = input.values === undefined || sameJson(record.values, input.values);
     const sameStatus = input.status === undefined || input.status === record.status;
-    if (sameValues && sameStatus) {
+    if (sameValues && sameStatus && !hasChange) {
       const patient = await resolveSessionPatient(record.patientId, record.patientNamespace);
       return publicSession(record, undefined, patient);
     }
@@ -496,7 +521,7 @@ export async function patchFormSession(id: string, input: FormSessionPatchInput,
   const form = await formForSession(record);
   const beforeSave = await runRequiredHook({ name: 'beforeSave', formId: record.formId, form, data: input.values === undefined ? sessionValues(record.values) : input.values, patientId: record.patientId, sessionId, actor, metadata: { status: input.status || currentStatus } });
   const values = beforeSave.data;
-  const requestedStatus = input.status || (input.values ? 'in_progress' : currentStatus);
+  const requestedStatus = input.status || (input.values || !sameJson(record.values, values) ? 'in_progress' : currentStatus);
   const status = transitionStatus(currentStatus, requestedStatus);
   // Deliberately does not touch `validation` - only validateFormSession/
   // submitFormSession (below) ever write that column. publicSession() below
@@ -509,17 +534,19 @@ export async function patchFormSession(id: string, input: FormSessionPatchInput,
   // "resolve" a stale error that no longer applies. Callers who need a
   // current validation result must call validateFormSession explicitly (or
   // rely on submitFormSessionToProvider's own fresh re-validation).
-  const updated = await prisma.formSession.update({ where: { id: sessionId, revision: record.revision }, data: { values: values as unknown as Prisma.InputJsonValue, status, revision: { increment: 1 } } }).catch(handleWriteConflict);
+  const updated = await prisma.formSession.update({ where: { id: sessionId, revision: record.revision }, data: { ...change, values: values as unknown as Prisma.InputJsonValue, status, revision: { increment: 1 } } }).catch(handleWriteConflict);
   const afterSave = await runBestEffortHook({ name: 'afterSave', formId: record.formId, form, data: (updated.values || {}) as Record<string, unknown>, patientId: record.patientId, sessionId, actor, metadata: { status: updated.status } });
   const patient = await resolveSessionPatient(record.patientId, record.patientNamespace);
   return publicSession(updated, [...beforeSave.messages, ...afterSave.messages], patient);
 }
 
-export async function validateFormSession(id: string, actor: SessionActor): Promise<{ session: FormSession; valid: boolean; issues: SessionValidationIssue[] }> {
+export async function validateFormSession(id: string, actor: SessionActor, expectedRevision?: number): Promise<{ session: FormSession; valid: boolean; issues: SessionValidationIssue[] }> {
   const sessionId = requiredText(id, 'id');
   const record = await prisma.formSession.findUnique({ where: { id: sessionId } });
   if (!record) throw new HttpError(404, 'Form session not found');
   assertOwner(record, actor);
+  assertWritableMode(record.mode);
+  if (expectedRevision !== undefined && expectedRevision !== record.revision) throw sessionConflict();
   const currentStatus = persistedStatus(record.status);
   assertSessionIsEditable(currentStatus, record.lifecycleState);
   const form = await formForSession(record);
@@ -528,9 +555,11 @@ export async function validateFormSession(id: string, actor: SessionActor): Prom
   const after = await runSessionHook({ name: 'afterValidate', formId: record.formId, form, data: beforeValidate.data, patientId: record.patientId, sessionId, actor, metadata: { valid: result.valid, issues: result.issues } });
   const afterMessages = messagesFromHook(after);
   const pluginIssues = afterMessages.filter((message) => message.severity === 'error').map((message) => ({ path: message.path || `plugin:${record.formId}`, code: message.code || 'plugin', message: message.message, severity: 'error' as const }));
-  const issues = [...(result.issues as SessionValidationIssue[]), ...pluginIssues];
   const finalValues = isObject(after.data) ? after.data : beforeValidate.data;
-  const valid = result.valid && pluginIssues.length === 0;
+  // A plugin can change data in place and return the same object.
+  const checked = validateRuntimeValues(form, finalValues as unknown as RuntimeValues, { mode: 'final' });
+  const issues = [...(checked.issues as SessionValidationIssue[]), ...pluginIssues];
+  const valid = checked.valid && pluginIssues.length === 0;
   const status = transitionStatus(currentStatus, valid ? 'ready' : 'in_progress');
   const updated = await prisma.formSession.update({ where: { id: sessionId, revision: record.revision }, data: { values: finalValues as unknown as Prisma.InputJsonValue, validation: issues as unknown as Prisma.InputJsonValue, status, revision: { increment: 1 } } }).catch(handleWriteConflict);
   const patient = await resolveSessionPatient(record.patientId, record.patientNamespace);
@@ -612,15 +641,15 @@ export async function loadFormSessionFromProvider(id: string, providerId: string
   // finalize - so this is a safe inference, not a CDR readback; hence
   // lifecycleConfirmed stays false here.
   const loadedExistingComposition = Boolean(result.reference);
-  const updated = await prisma.formSession.update({ where: { id: input.session.id }, data: {
+  const updated = await prisma.formSession.update({ where: { id: input.session.id, revision: input.session.revision }, data: {
     values: afterLoad.data as unknown as Prisma.InputJsonValue,
     validation: [] as unknown as Prisma.InputJsonValue,
-    status: transitionStatus(persistedStatus(input.session.status), persistedStatus(input.session.status) === 'draft' ? 'in_progress' : persistedStatus(input.session.status)),
+    status: transitionStatus(persistedStatus(input.session.status), 'in_progress'),
     providerId: result.providerId,
     providerReference: result.reference || input.session.providerReference || null,
     ...(loadedExistingComposition ? { lifecycleState: 'complete' as const, lifecycleConfirmed: false } : {}),
     revision: { increment: 1 },
-  } });
+  } }).catch(handleWriteConflict);
   return { session: publicSession(updated, [...beforeLoad.messages, ...afterLoad.messages], input.patient), provider: result };
 }
 
@@ -732,10 +761,10 @@ export async function applySuccessfulProviderCommit(
   sessionId: string,
   result: ProviderCommitResult,
   submitReference?: string,
-  options: { tx?: Prisma.TransactionClient; requireVersionEvent?: boolean } = {},
+  options: { tx?: Prisma.TransactionClient; requireVersionEvent?: boolean; expectedRevision?: number } = {},
 ) {
   const db: Prisma.TransactionClient = options.tx ?? prisma;
-  const updated = await db.formSession.update({ where: { id: sessionId }, data: {
+  const updated = await db.formSession.update({ where: { id: sessionId, revision: options.expectedRevision }, data: {
     status: 'submitted',
     providerId: result.providerId,
     values: result.values as unknown as Prisma.InputJsonValue,
@@ -774,6 +803,10 @@ export async function submitFormSessionToProvider(
 ): Promise<{ session: FormSession; provider: unknown }> {
   const input = await providerInput(id, providerId, actor);
   if (persistedMode(input.session.mode) === 'view') throw new HttpError(403, 'Session is in view mode and cannot be submitted');
+  // The caller must finalize exactly the revision it saw, even when it still needs validation.
+  if (options.validatedRevision !== undefined && options.validatedRevision !== input.session.revision) {
+    throw sessionConflict();
+  }
   // A matching revision alone is not proof that validation ran: normal saves
   // also increment it. Reuse a client-side validation only after it placed the
   // persisted session in `ready`; otherwise validate server-side before submit.
@@ -783,7 +816,7 @@ export async function submitFormSessionToProvider(
   const reusedIssues = (Array.isArray(input.session.validation) ? input.session.validation : []) as unknown as SessionValidationIssue[];
   const validation = canReuseValidation
     ? { session: publicSession(input.session, undefined, input.patient), valid: !reusedIssues.some(isBlockingIssue), issues: reusedIssues }
-    : await validateFormSession(id, actor);
+    : await validateFormSession(id, actor, input.session.revision);
   if (!validation.valid) {
     // Preserve each issue's real severity - see the identical note on
     // autosaveFormSessionDraft above.
@@ -801,7 +834,7 @@ export async function submitFormSessionToProvider(
   // draft is what should be finalized. continuesDraft is what tells the
   // provider it's safe to update that reference outside edit mode.
   const draftReference = input.session.draftReference || undefined;
-  const submitReference = draftReference || input.session.providerReference || undefined;
+  const submitReference = writeReference(input.session);
   // A composition already `complete` (this session loaded and is re-editing
   // an already-finalized document) needs an explicit change_type - a
   // routine update vs. a correction of a documentation error. A first-time
@@ -831,7 +864,7 @@ export async function submitFormSessionToProvider(
     changeType: desiredChangeType,
     changeDescription,
     ehrId: result.metadata?.ehrId,
-  }, submitReference);
+  }, submitReference, { expectedRevision: validation.session.revision });
   // A successful submit of the registry's own Person template is exactly
   // the moment hasPersonArchetype should flip - don't leave it stale until
   // someone thinks to trigger a full syncPatientsFromEhrbase() sweep.
@@ -886,6 +919,7 @@ export async function withdrawFormSessionFromProvider(id: string, providerId: st
   const session = await prisma.formSession.findUnique({ where: { id: sessionId } });
   if (!session) throw new HttpError(404, 'Form session not found');
   assertOwner(session, actor);
+  assertWritableMode(session.mode);
   assertWithdrawable(session);
   // assertWithdrawable above already rejected a session without a finalized
   // reference; the cast only restates that guarantee to the type checker,

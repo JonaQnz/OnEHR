@@ -25,7 +25,7 @@ router.put('/:id/blocks/:blockId', asyncHandler(async (req, res) => res.json(awa
 // PUT .../blocks/:blockId above); DELETE detaches a not-yet-submitted one.
 router.post('/:id/blocks/:blockId/instances', asyncHandler(async (req, res) => res.status(201).json(await attachCompositionChild(String(req.params.id), String(req.params.blockId), String(req.body?.childSessionId || ''), actor(req), { asNewInstance: true }))));
 router.delete('/:id/blocks/:blockId/instances/:childSessionId', asyncHandler(async (req, res) => res.json(await removeCompositionInstance(String(req.params.id), String(req.params.blockId), String(req.params.childSessionId), actor(req)))));
-router.post('/:id/validate', asyncHandler(async (req, res) => res.json(await validateCompositionSession(String(req.params.id), actor(req)))));
+router.post('/:id/validate', asyncHandler(async (req, res) => res.json(await validateCompositionSession(String(req.params.id), actor(req), req.body?.expectedRevisions))));
 
 // Epic 4 - openEHR CONTRIBUTION support: one grouped save across all of a
 // composition session's child forms, as a real openEHR Contribution.
@@ -34,6 +34,7 @@ router.post('/:id/validate', asyncHandler(async (req, res) => res.json(await val
 // so a caller can show per-form validity before committing, exactly like
 // validate_composition_session already does for the read-only check.
 router.post('/:id/transaction', asyncHandler(async (req, res) => res.status(201).json(await prepareClinicalTransaction(String(req.params.id), actor(req), {
+  expectedRevisions: req.body?.expectedRevisions,
   clientRequestId: typeof req.body?.clientRequestId === 'string' ? req.body.clientRequestId : undefined,
   description: typeof req.body?.description === 'string' ? req.body.description : undefined,
 }))));

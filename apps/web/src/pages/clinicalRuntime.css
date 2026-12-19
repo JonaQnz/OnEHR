@@ -201,3 +201,16 @@
 .document-parts strong { flex: 1 1 14rem; overflow-wrap: anywhere; }
 .document-parts span { color: var(--text-muted); font-size: .8rem; }
 .document-parts a { color: var(--primary); font-weight: 600; }
+
+.draft-navigation {
+  max-width: min(26rem, 92vw);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  padding: 1.5rem;
+  background: var(--bg-card);
+  color: var(--text-main);
+}
+.draft-navigation::backdrop { background: rgb(15 23 42 / 45%); }
+.draft-navigation h3 { margin: 0; }
+.draft-navigation button { width: 100%; margin-top: .5rem; justify-content: center; }
+.draft-navigation [role=alert], .draft-navigation button:last-child { color: var(--danger); }

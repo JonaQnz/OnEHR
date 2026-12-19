@@ -1,15 +1,17 @@
 import prisma from '../db/prisma';
+import type { CompositionSession, Prisma } from '@prisma/client';
 import { getCompositionDefinition, isFormRuntimeMode, summarizeCompositionSession, type FormRuntimeMode } from 'core';
 import { getOpenEhrFormOptions } from 'openehr-engine';
 import { HttpError } from '../middleware/errorHandler';
 import { formsShareLineage, getFormSession, validateFormSession, type SessionActor } from './formSessionService';
 import { resolvePatientReference } from './patientService';
+import { assertWritableMode } from './formSessionLifecycle';
 import { getConfig, resolveSessionAlwaysNew } from './configService';
 
 export type CompositionSessionActor = SessionActor;
 type ChildMap = Record<string, string>;
 type ChildGroupMap = Record<string, string[]>;
-type ChildSummary = { blockId: string; sessionId?: string; formId: string; status: string; valid?: boolean; issues?: Array<{ path: string; code: string; message: string }>; manualAdd?: boolean; instanceIndex?: number };
+type ChildSummary = { revision?: number; blockId: string; sessionId?: string; formId: string; status: string; valid?: boolean; issues?: Array<{ path: string; code: string; message: string }>; manualAdd?: boolean; instanceIndex?: number };
 type ExpectedChild = { blockId: string; formId: string; manualAdd: boolean; requireAtLeastOne: boolean };
 
 export interface PublicCompositionSession {
@@ -62,7 +64,7 @@ function childLinks(record: { childSessions: unknown; childSessionGroups?: unkno
 async function childIndex(ids: string[]) {
   const rows = ids.length ? await prisma.formSession.findMany({
     where: { id: { in: [...new Set(ids)] } },
-    select: { id: true, status: true, validation: true },
+    select: { id: true, status: true, revision: true, validation: true },
   }) : [];
   return new Map(rows.map(row => [row.id, row]));
 }
@@ -93,6 +95,7 @@ function summarizeSession(record: any, expected: ExpectedChild[], links: ReturnT
       formId: expectedChild.formId,
       ...(sessionId ? { sessionId } : {}),
       status: session?.status || 'not_started',
+      ...(session ? { revision: session.revision } : {}),
       ...(session ? {
         ...(hasBeenAssessed ? { valid: session.status === 'ready' || session.status === 'submitted' } : {}),
         issues,
@@ -191,6 +194,30 @@ export async function getCompositionSession(id: string, actor: CompositionSessio
   if (!record) throw new HttpError(404, 'Composition session not found'); owner(record, actor); return publicSession(record, actor);
 }
 
+// A page launches several sections concurrently. Every retry must still
+// match the revision it used to rebuild the JSON links.
+async function updateLinks(
+  record: CompositionSession,
+  actor: CompositionSessionActor,
+  changes: (current: CompositionSession) => Prisma.CompositionSessionUpdateManyMutationInput,
+): Promise<PublicCompositionSession> {
+  let current = record;
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const updated = await prisma.compositionSession.updateMany({
+      where: { id: current.id, revision: current.revision },
+      data: { ...changes(current), revision: { increment: 1 } },
+    });
+    const fresh = await prisma.compositionSession.findUnique({ where: { id: current.id } });
+    if (!fresh) throw new HttpError(404, 'Composition session not found');
+    owner(fresh, actor);
+    if (updated.count) return publicSession(fresh, actor);
+    if (fresh.patientId !== record.patientId || fresh.patientNamespace !== record.patientNamespace
+      || fresh.ehrId !== record.ehrId || fresh.mode !== record.mode) break;
+    current = fresh;
+  }
+  throw new HttpError(409, 'Composition changed while updating its sections');
+}
+
 export async function attachCompositionChild(id: string, blockId: string, childSessionId: string, actor: CompositionSessionActor, options: { asNewInstance?: boolean } = {}): Promise<PublicCompositionSession> {
   const record = await prisma.compositionSession.findUnique({ where: { id: text(id, 'id') } });
   if (!record) throw new HttpError(404, 'Composition session not found'); owner(record, actor);
@@ -213,18 +240,17 @@ export async function attachCompositionChild(id: string, blockId: string, childS
   // same parent_id, so the child session (launched via launchForm's own
   // latest-published resolution) legitimately carries a different, newer
   // id for the very same Form Section. See formsShareLineage's doc comment.
-  if (!(await formsShareLineage(child.formId, expectedChild.formId)) || child.patientId !== canonicalParentId) {
+  if ((record.mode === 'view') !== (child.mode === 'view')) throw new HttpError(403, 'Child session mode does not match this composition');
+  if (!(await formsShareLineage(child.formId, expectedChild.formId))
+    || child.patientId !== canonicalParentId
+    || (child.patientNamespace ?? null) !== (parentPatient?.patientNamespace ?? record.patientNamespace ?? null)
+    || (record.patientNamespace && record.patientNamespace !== child.patientNamespace)
+    || (record.ehrId && child.ehrId && record.ehrId !== child.ehrId)
+    || (parentPatient?.ehrId && child.ehrId && parentPatient.ehrId !== child.ehrId)
+    || (record.ehrId && parentPatient?.ehrId && record.ehrId !== parentPatient.ehrId)) {
     throw new HttpError(422, 'Child form session does not match this composition context');
   }
   const patientFields = { patientId: canonicalParentId, patientNamespace: parentPatient?.patientNamespace || record.patientNamespace, ehrId: parentPatient?.ehrId || record.ehrId };
-  // Optimistic concurrency, same pattern as formSessionService.patchFormSession:
-  // this is a read-modify-write on childSessions/childSessionGroups, so two
-  // concurrent attach calls against the same parent (e.g. the same
-  // Composition open in two tabs, or two blocks finishing their launch at
-  // once) could otherwise silently drop one another's attachment. A
-  // conditional update on revision - retried once against the now-current
-  // record - closes that race without requiring the caller to know/send an
-  // expected revision.
   const nextData = (base: { childSessions: unknown; childSessionGroups: unknown }) => {
     if (!asNewInstance) {
       const children = isMap(base.childSessions) ? base.childSessions : {};
@@ -235,23 +261,7 @@ export async function attachCompositionChild(id: string, blockId: string, childS
     if (existing.includes(child.id)) return { childSessionGroups: groups }; // already attached - no-op
     return { childSessionGroups: { ...groups, [expectedChild.blockId]: [...existing, child.id] } };
   };
-  const updated = await prisma.compositionSession.updateMany({ where: { id: record.id, revision: record.revision }, data: { ...patientFields, ...nextData(record), status: 'in_progress', revision: { increment: 1 } } });
-  if (updated.count === 0) {
-    const fresh = await prisma.compositionSession.findUnique({ where: { id: record.id } });
-    if (!fresh) throw new HttpError(404, 'Composition session not found');
-    if (!asNewInstance) {
-      const freshChildren = isMap(fresh.childSessions) ? fresh.childSessions : {};
-      if (freshChildren[expectedChild.blockId] === child.id) return publicSession(fresh, actor); // another request already attached the same block/session - no-op
-    } else {
-      const freshGroups = isGroupMap(fresh.childSessionGroups) ? fresh.childSessionGroups : {};
-      if ((freshGroups[expectedChild.blockId] || []).includes(child.id)) return publicSession(fresh, actor);
-    }
-    const retried = await prisma.compositionSession.update({ where: { id: record.id }, data: { patientId: canonicalParentId, patientNamespace: parentPatient?.patientNamespace || fresh.patientNamespace, ehrId: parentPatient?.ehrId || fresh.ehrId, ...nextData(fresh), status: 'in_progress', revision: { increment: 1 } } });
-    return publicSession(retried, actor);
-  }
-  const fresh = await prisma.compositionSession.findUnique({ where: { id: record.id } });
-  if (!fresh) throw new HttpError(404, 'Composition session not found');
-  return publicSession(fresh, actor);
+  return updateLinks(record, actor, current => ({ ...patientFields, ...nextData(current), status: 'in_progress' }));
 }
 
 /**
@@ -270,34 +280,37 @@ export async function removeCompositionInstance(id: string, blockId: string, chi
   if (!expectedChild) throw new HttpError(404, 'Composition form block not found');
   if (!expectedChild.manualAdd) throw new HttpError(422, `Composition block '${expectedChild.blockId}' does not allow multiple instances`);
   const sessionId = text(childSessionId, 'childSessionId');
-  const child = await getFormSession(sessionId, actor).catch(() => undefined);
+  assertWritableMode(record.mode);
+  const child = await getFormSession(sessionId, actor);
   if (child && (child.status === 'submitted')) throw new HttpError(409, 'Bereits abgesendete Einträge können nicht entfernt werden.');
   const removeFrom = (groups: unknown): ChildGroupMap => {
     const map = isGroupMap(groups) ? groups : {};
     const existing = map[expectedChild.blockId] || [];
     return { ...map, [expectedChild.blockId]: existing.filter((existingId) => existingId !== sessionId) };
   };
-  const updated = await prisma.compositionSession.updateMany({ where: { id: record.id, revision: record.revision }, data: { childSessionGroups: removeFrom(record.childSessionGroups), revision: { increment: 1 } } });
-  if (updated.count === 0) {
-    const fresh = await prisma.compositionSession.findUnique({ where: { id: record.id } });
-    if (!fresh) throw new HttpError(404, 'Composition session not found');
-    const retried = await prisma.compositionSession.update({ where: { id: record.id }, data: { childSessionGroups: removeFrom(fresh.childSessionGroups), revision: { increment: 1 } } });
-    return publicSession(retried, actor);
-  }
-  const fresh = await prisma.compositionSession.findUnique({ where: { id: record.id } });
-  if (!fresh) throw new HttpError(404, 'Composition session not found');
-  return publicSession(fresh, actor);
+  return updateLinks(record, actor, current => ({ childSessionGroups: removeFrom(current.childSessionGroups) }));
 }
 
-export async function validateCompositionSession(id: string, actor: CompositionSessionActor): Promise<{ session: PublicCompositionSession; valid: boolean; children: ChildSummary[] }> {
+export async function validateCompositionSession(id: string, actor: CompositionSessionActor, expectedRevisions?: Record<string, number>): Promise<{ session: PublicCompositionSession; valid: boolean; children: ChildSummary[] }> {
   const record = await prisma.compositionSession.findUnique({ where: { id: text(id, 'id') } });
   if (!record) throw new HttpError(404, 'Composition session not found'); owner(record, actor);
+  assertWritableMode(record.mode);
   const baseline = await publicSession(record, actor);
+  const conflict = () => new HttpError(409, 'Ein Formularteil wurde inzwischen geändert. Bitte neu laden.', { code: 'SESSION_REVISION_CONFLICT' });
+  const expected = new Map(Object.entries(expectedRevisions ?? {}));
+  for (const [key, revision] of expected) {
+    if (!baseline.children.some(child => child.sessionId === key && child.revision === revision)) throw conflict();
+  }
+  const checked = new Map<string, number>();
   for (const child of baseline.children) {
     if (!child.sessionId || child.status === 'submitted') continue;
-    await validateFormSession(child.sessionId, actor);
+    const result = await validateFormSession(child.sessionId, actor, child.revision);
+    checked.set(child.sessionId, result.session.revision);
   }
   const session = await getCompositionSession(record.id, actor);
+  if (session.revision !== baseline.revision || session.children.some(child =>
+    child.sessionId && checked.has(child.sessionId) && checked.get(child.sessionId) !== child.revision
+  )) throw conflict();
   const valid = session.children.length > 0 && session.children.every((child) => child.status === 'ready' || child.status === 'submitted');
   return { session, valid, children: session.children };
 }

@@ -244,6 +244,7 @@ model ClinicalTransaction {
   createdAt            DateTime                  @default(now()) @map("created_at")
   updatedAt            DateTime                  @updatedAt @map("updated_at")
 
+  compositionRevision Int? @map("composition_revision")
   operations ClinicalTransactionOperation[]
 
   @@unique([compositionSessionId, clientRequestId])
@@ -259,6 +260,8 @@ model ClinicalTransactionOperation {
   formSessionId     String                             @map("form_session_id")
   blockId           String?                            @map("block_id")
   type              ClinicalTransactionOperationType
+  preparedRevision  Int?                               @map("prepared_revision")
+  operationIndex    Int?                               @map("operation_index")
   // Required for modification/amendment (the version this operation
   // expected as its base when the transaction was prepared - re-checked
   // immediately before commit); absent for create.
@@ -275,6 +278,7 @@ model ClinicalTransactionOperation {
   createdAt         DateTime                           @default(now()) @map("created_at")
   updatedAt         DateTime                           @updatedAt @map("updated_at")
 
+  @@unique([transactionId, operationIndex])
   @@index([transactionId])
   @@index([formSessionId])
   @@map("clinical_transaction_operations")

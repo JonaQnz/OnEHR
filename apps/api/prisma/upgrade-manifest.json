@@ -64,6 +64,10 @@
     {
       "name": "20260904000000_schema_parity",
       "checksum": "4533b60b0bc9fc30f05a0b64ca67176cd987bbcd98ddb01a4dd64f5301944ab7"
+    },
+    {
+      "name": "20261219000000_prepared_session_revisions",
+      "checksum": "84f73843be61216716844e991f3c0711f5a3a399ce66d8f45860f6dc8f15b5c8"
     }
   ]
 }

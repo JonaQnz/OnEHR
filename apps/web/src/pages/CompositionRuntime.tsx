@@ -1,3 +1,4 @@
+import { useDraftGuard, useGuardedExit } from '../hooks/useDraftGuard';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, ArrowLeft, CheckCircle2, ChevronDown, ListChecks, FileText, LayoutGrid, Loader2, Maximize2, Minimize2, Plus, Rows3, RefreshCw, Save, X } from 'lucide-react';
@@ -132,16 +133,12 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
   const [dirtyBlocks, setDirtyBlocks] = useState<Set<string>>(() => new Set());
   const anyDirty = dirtyBlocks.size > 0;
   const [pendingNav, setPendingNav] = useState<(() => void) | null>(null);
-  const guardedNavigate = (go: () => void) => { if (!anyDirty) { go(); return; } setPendingNav(() => go); };
-  useEffect(() => {
-    const handler = (event: BeforeUnloadEvent) => {
-      if (!anyDirty) return;
-      event.preventDefault();
-      event.returnValue = '';
-    };
-    window.addEventListener('beforeunload', handler);
-    return () => window.removeEventListener('beforeunload', handler);
-  }, [anyDirty]);
+  const guardedExit = useGuardedExit();
+  const guardedNavigate = (go: () => void) => {
+    if (guardedExit) { guardedExit(go); return; }
+    if (!anyDirty) { go(); return; }
+    setPendingNav(() => go);
+  };
   useEffect(() => {
     if (!id) return;
     let active = true;
@@ -481,6 +478,11 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
   const instanceKey = (child: Child) => child.sessionId && (child.manualAdd || session?.childSessionGroups?.[child.blockId]?.includes(child.sessionId))
     ? `${child.blockId}:${child.sessionId}` : child.blockId;
 
+  const expectedRevisions = () => Object.fromEntries([...sections.current.values()].flatMap(section => {
+    const snapshot = section.snapshot();
+    return snapshot ? [[snapshot.id, snapshot.revision]] : [];
+  }));
+
   const runSections = async (command: 'flush' | 'refresh') => {
     const results = await Promise.allSettled(Array.from(sections.current, async ([key, section]) => {
       try {
@@ -519,6 +521,8 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
     }
   };
 
+  const routerGuard = useDraftGuard(anyDirty, processing, () => withDrafts(async () => {}, false));
+
   const switchView = async (change: () => void) => {
     if (editingArea.current?.inert) return;
     if (!sections.current.size) { change(); return; }
@@ -539,7 +543,7 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
     try {
       await withDrafts(async () => {
         const result = await request<{ session: CompositionSession; valid: boolean }>(
-          `/composition-sessions/${encodeURIComponent(session.id)}/validate`, { method: 'POST' });
+          `/composition-sessions/${encodeURIComponent(session.id)}/validate`, { method: 'POST', body: JSON.stringify({ expectedRevisions: expectedRevisions() }) });
         setSession(result.session);
         if (result.valid) setNotice('Alle Formulare sind gültig.');
         else setTransactionError('Bitte fehlende oder ungültige Angaben prüfen.');
@@ -559,7 +563,7 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
         const prepared = await request<ClinicalTransaction>(
           `/composition-sessions/${encodeURIComponent(session.id)}/transaction`, {
             method: 'POST',
-            body: JSON.stringify({ description: record?.name, clientRequestId: transactionClientId.current }),
+            body: JSON.stringify({ description: record?.name, expectedRevisions: expectedRevisions(), clientRequestId: transactionClientId.current }),
           });
         const result = await request<ClinicalTransaction>(
           `/composition-sessions/transaction/${encodeURIComponent(prepared.id)}/commit`, { method: 'POST' });
@@ -711,7 +715,7 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
   const renderPageGrid = (target: CompositionPage) => <ClinicalGrid columns={target.columns || 1}>{target.blocks.filter((block) => !hiddenBlockIds.has(block.id)).map(renderBlock)}</ClinicalGrid>;
 
   return <div className="clinical-composition" style={{ maxWidth: embedded ? '100%' : 1280, margin: '0 auto', padding: embedded ? 0 : '1.5rem' }}>
-    {!embedded && <a href={returnUrl} onClick={(event) => { event.preventDefault(); guardedNavigate(() => navigate(returnUrl)); }} style={{ display: 'inline-flex', gap: '.4rem', alignItems: 'center', color: 'var(--text-muted)', textDecoration: 'none', marginBottom: '1rem', cursor: 'pointer' }}><ArrowLeft size={16} /> Zurück zur Patientenakte</a>}
+    {!embedded && <a href={returnUrl} onClick={(event) => { event.preventDefault(); if (routerGuard) navigate(returnUrl); else guardedNavigate(() => navigate(returnUrl)); }} style={{ display: 'inline-flex', gap: '.4rem', alignItems: 'center', color: 'var(--text-muted)', textDecoration: 'none', marginBottom: '1rem', cursor: 'pointer' }}><ArrowLeft size={16} /> Zurück zur Patientenakte</a>}
     <header className="clinical-heading">
       <div className="clinical-title">
         <h1>{record.name}</h1>

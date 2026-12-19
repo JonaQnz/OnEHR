@@ -626,6 +626,7 @@ describe('CompositionRuntime manualAdd (repeatable) blocks', () => {
         } else if (steps.includes('commit')) steps.push('refresh');
       }
       if (String(input).endsWith('/transaction')) {
+        expect(JSON.parse(String(init?.body)).expectedRevisions).toEqual({ one: 1 });
         steps.push('prepare');
         return jsonResponse({ id: 'group' });
       }
@@ -643,6 +644,40 @@ describe('CompositionRuntime manualAdd (repeatable) blocks', () => {
     fireEvent.click(screen.getByText('Alle finalisieren'));
     await screen.findByText(/gemeinsam gespeichert/);
     expect(steps).toEqual(['flush', 'prepare', 'commit', 'refresh']);
+  });
+
+  it('autosaves correction details on the child draft without contacting the provider', async () => {
+    stubBackendWithManualBlock({
+      childSessionGroups: { diagnosis: ['one'] },
+      children: [{ blockId: 'diagnosis', formId: 'diagnosis-form', sessionId: 'one',
+        manualAdd: true, instanceIndex: 1, status: 'in_progress' }],
+      progress: { started: 1, total: 1, ready: 0, submitted: 0 },
+    });
+    const previous = vi.mocked(fetch).getMockImplementation()!;
+    const patches: unknown[] = [];
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const result = await previous(input, init);
+      if (String(input).endsWith('/forms/diagnosis-form')) {
+        const form = await result.json();
+        form.canonical_json.settings.runtime = { autosaveEnabled: true, autosaveDebounceMs: 20 };
+        return jsonResponse(form);
+      }
+      if (String(input).endsWith('/form-sessions/one')) {
+        const patch = init?.body ? JSON.parse(String(init.body)) : {};
+        if (init?.method === 'PATCH') patches.push(patch);
+        return jsonResponse({ ...await result.json(), mode: 'edit', lifecycleState: 'complete',
+          changeType: 'amendment', changeDescription: 'Vorher', ...patch });
+      }
+      return result;
+    });
+    renderWithAuth(<MemoryRouter><CompositionRuntime formId={MANUAL_FORM_ID}
+      initialPatientId="p1" initialEhrId="ehr1" embedded /></MemoryRouter>);
+    const reason = await screen.findByDisplayValue('Vorher');
+    expect(screen.getByLabelText('Korrektur eines Dokumentationsfehlers')).toBeChecked();
+    fireEvent.change(reason, { target: { value: 'Korrigiert' } });
+    await waitFor(() => expect(patches).toHaveLength(1));
+    expect(patches[0]).toMatchObject({ changeType: 'amendment', changeDescription: 'Korrigiert', expectedRevision: 1 });
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes('/provider/'))).toBe(false);
   });
 
   it('retries just the unavailable section without replacing edits in its sibling', async () => {

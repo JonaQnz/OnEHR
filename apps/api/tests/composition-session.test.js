@@ -88,16 +88,16 @@ function installStore({ blocks, openEhrOptions } = {}) {
     return { count: 1 };
   };
   prisma.formSession.findMany = async ({ where }) => where.id.in.map((id) => childRows.get(id)).filter(Boolean);
-  patients.resolvePatientReference = async (patientId, namespace) => ({ patientId: patientId === 'local-ada' ? 'ada-1' : patientId, patientNamespace: namespace || 'tenant-a', ehrId: `ehr-${patientId}` });
+  patients.resolvePatientReference = async (patientId, namespace) => ({ patientId: patientId === 'local-ada' ? 'ada-1' : patientId, patientNamespace: namespace || 'tenant-a', ehrId: `ehr-${patientId === 'local-ada' ? 'ada-1' : patientId}` });
   formSessions.getFormSession = async (id) => {
     const row = childRows.get(id);
     if (!row) throw new Error('missing child session');
-    return { ...row, patientId: 'ada-1' };
+    return { patientNamespace: 'tenant-a', ehrId: 'ehr-ada-1', mode: 'create', ...row, patientId: 'ada-1' };
   };
   formSessions.validateFormSession = async (id) => {
     const current = childRows.get(id);
     childRows.set(id, { ...current, status: 'ready', validation: [] });
-    return { valid: true };
+    return { valid: true, session: childRows.get(id) };
   };
 
   return { records, childRows, restore: () => {
@@ -374,5 +374,45 @@ test('document reads batch definitions and child states without writing progress
     prisma.formSession.findMany = findMany;
     const next = await compositions.startCompositionSession(input, actor);
     assert.notEqual(next.id, parent.id);
+  } finally { store.restore(); }
+});
+
+test('same patient id in another namespace, EHR or mode cannot be attached', async () => {
+  const store = installStore();
+  try {
+    const parent = await compositions.startCompositionSession({ compositionFormId: 'composition-form', patientId: 'ada-1' }, actor);
+    for (const extra of [{ patientNamespace: 'tenant-b' }, { ehrId: 'other' }, { mode: 'view' }]) {
+      store.childRows.set('child', { id: 'child', formId: 'person-form', status: 'draft', ...extra });
+      await assert.rejects(compositions.attachCompositionChild(parent.id, 'person', 'child', actor),
+        { status: extra.mode ? 403 : 422 });
+    }
+    assert.equal(store.records.get(parent.id).revision, 0);
+  } finally { store.restore(); }
+});
+
+test('four concurrent additions preserve every instance even after repeated revision conflicts', async () => {
+  const store = installStore({ blocks: manualAddBlocks });
+  try {
+    const parent = await compositions.startCompositionSession({ compositionFormId: 'composition-form', patientId: 'ada-1' }, actor);
+    const ids = ['one', 'two', 'three', 'four'];
+    for (const id of ids) store.childRows.set(id, { id, formId: 'diagnosis-form', status: 'draft', validation: [] });
+    await Promise.all(ids.map(id => compositions.attachCompositionChild(parent.id, 'diagnosis', id, actor, { asNewInstance: true })));
+    const final = await compositions.getCompositionSession(parent.id, actor);
+    assert.deepEqual(final.childSessionGroups.diagnosis.sort(), ids.sort());
+    assert.equal(final.revision, ids.length);
+  } finally { store.restore(); }
+});
+
+test('stale child revision blocks validation before any sibling is touched', async () => {
+  const store = installStore();
+  try {
+    const parent = await compositions.startCompositionSession({ compositionFormId: 'composition-form', patientId: 'local-ada' }, actor);
+    store.childRows.set('child', { id: 'child', formId: 'person-form', status: 'draft', validation: [], revision: 4 });
+    await compositions.attachCompositionChild(parent.id, 'person', 'child', actor);
+    await assert.rejects(compositions.validateCompositionSession(parent.id, actor, { child: 3 }),
+      { status: 409, details: { code: 'SESSION_REVISION_CONFLICT' } });
+    assert.equal(store.childRows.get('child').status, 'draft');
+    const result = await compositions.validateCompositionSession(parent.id, actor, { child: 4 });
+    assert.equal(result.valid, true);
   } finally { store.restore(); }
 });

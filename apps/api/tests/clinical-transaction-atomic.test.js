@@ -6,6 +6,7 @@ const test = require('node:test');
 // fallback, exercised here with supportsContribution: true so builtOperations
 // (the desiredChangeType/precedingVersionUid pair actually sent to EHRbase)
 // is under test, not just the outer commit/fail bookkeeping.
+const patients = require('../dist/services/patientService');
 const prisma = require('../dist/db/prisma').default;
 const compositionSessions = require('../dist/services/compositionSessionService');
 const compositionRepo = require('../dist/services/compositionRepository');
@@ -26,6 +27,7 @@ const canonicalCompositionModule = require(require.resolve('openehr-engine').rep
 const actor = { userId: 'clinician-1', authMode: 'local' };
 
 const original = {
+  resolvePatientReference: patients.resolvePatientReference,
   transaction: prisma.$transaction,
   formFindUnique: prisma.form.findUnique,
   formSessionFindMany: prisma.formSession.findMany,
@@ -34,6 +36,7 @@ const original = {
   clinicalTransactionUpdate: prisma.clinicalTransaction.update,
   clinicalTransactionOperationFindMany: prisma.clinicalTransactionOperation.findMany,
   clinicalTransactionOperationUpdate: prisma.clinicalTransactionOperation.update,
+  clinicalTransactionOperationUpdateMany: prisma.clinicalTransactionOperation.updateMany,
   getCompositionSession: compositionSessions.getCompositionSession,
   getCompositionRepository: compositionRepo.getCompositionRepository,
   applySuccessfulProviderCommit: formSessions.applySuccessfulProviderCommit,
@@ -53,21 +56,22 @@ function installStore({ baseVersionUids = {}, sessionReferences = {} } = {}) {
   const forms = new Map([['form-a', childForm('form-a')], ['form-b', childForm('form-b')]]);
   const now = () => new Date('2026-09-02T10:00:00.000Z');
   let transaction = {
-    id: 'txn-1', compositionSessionId: 'session-1', ehrId: 'ehr-1', userId: actor.userId, authMode: actor.authMode,
+    id: 'txn-1', compositionRevision: 2, compositionSessionId: 'session-1', ehrId: 'ehr-1', userId: actor.userId, authMode: actor.authMode,
     status: 'ready', description: null, contributionUid: null, atomic: null, errorCode: null, errorMessage: null,
     revision: 0, createdAt: now(), updatedAt: now(),
   };
   let operations = [
-    { id: 'op-a', transactionId: 'txn-1', formSessionId: 'session-a', blockId: 'block-a', type: 'create', baseVersionUid: baseVersionUids.a ?? null, resultVersionUid: null, status: 'ready', changeDescription: null, errorCode: null, errorMessage: null, createdAt: now(), updatedAt: now() },
-    { id: 'op-b', transactionId: 'txn-1', formSessionId: 'session-b', blockId: 'block-b', type: 'create', baseVersionUid: baseVersionUids.b ?? null, resultVersionUid: null, status: 'ready', changeDescription: null, errorCode: null, errorMessage: null, createdAt: now(), updatedAt: now() },
+    { id: 'op-a', preparedRevision: 3, operationIndex: 0, transactionId: 'txn-1', formSessionId: 'session-a', blockId: 'block-a', type: 'create', baseVersionUid: baseVersionUids.a ?? null, resultVersionUid: null, status: 'ready', changeDescription: null, errorCode: null, errorMessage: null, createdAt: now(), updatedAt: now() },
+    { id: 'op-b', preparedRevision: 3, operationIndex: 1, transactionId: 'txn-1', formSessionId: 'session-b', blockId: 'block-b', type: 'create', baseVersionUid: baseVersionUids.b ?? null, resultVersionUid: null, status: 'ready', changeDescription: null, errorCode: null, errorMessage: null, createdAt: now(), updatedAt: now() },
   ];
   const sessionRows = new Map([
-    ['session-a', { id: 'session-a', formId: 'form-a', values: { field: 'a' }, draftReference: null, providerReference: null, ...sessionReferences.a }],
-    ['session-b', { id: 'session-b', formId: 'form-b', values: { field: 'b' }, draftReference: null, providerReference: null, ...sessionReferences.b }],
+    ['session-a', { id: 'session-a', status: 'ready', mode: 'create', patientId: 'patient-1', patientNamespace: 'default', userId: actor.userId, revision: 3, formId: 'form-a', values: { field: 'a' }, draftReference: null, providerReference: null, ...sessionReferences.a }],
+    ['session-b', { id: 'session-b', status: 'ready', mode: 'create', patientId: 'patient-1', patientNamespace: 'default', userId: actor.userId, revision: 3, formId: 'form-b', values: { field: 'b' }, draftReference: null, providerReference: null, ...sessionReferences.b }],
   ]);
   const committedSessions = [];
   const commitContributionCalls = [];
 
+  patients.resolvePatientReference = async () => ({ patientId: 'patient-1', patientNamespace: 'default', ehrId: 'ehr-1' });
   prisma.$transaction = async (arg) => (Array.isArray(arg) ? Promise.all(arg) : arg(prisma));
   prisma.form.findUnique = async ({ where }) => forms.get(where.id) || null;
   prisma.formSession.findMany = async ({ where }) => where.id.in.map((id) => sessionRows.get(id)).filter(Boolean);
@@ -82,11 +86,12 @@ function installStore({ baseVersionUids = {}, sessionReferences = {} } = {}) {
     return { ...transaction };
   };
   prisma.clinicalTransactionOperation.findMany = async () => operations.map((op) => ({ ...op }));
+  prisma.clinicalTransactionOperation.updateMany = async () => ({ count: operations.length });
   prisma.clinicalTransactionOperation.update = async ({ where, data }) => {
     operations = operations.map((op) => (op.id === where.id ? { ...op, ...data, updatedAt: now() } : op));
     return operations.find((op) => op.id === where.id);
   };
-  compositionSessions.getCompositionSession = async () => ({ id: 'session-1', compositionFormId: 'composition-form', patientId: 'patient-1', patientNamespace: 'default' });
+  compositionSessions.getCompositionSession = async () => ({ id: 'session-1', compositionFormId: 'composition-form', revision: 2, ehrId: 'ehr-1', mode: 'create', patientId: 'patient-1', patientNamespace: 'default' });
   ehrbaseService.getRemoteWebTemplate = async () => ({ tree: {} });
   canonicalCompositionModule.buildCanonicalComposition = () => ({ _type: 'COMPOSITION', name: { value: 'Test' } });
   compositionRepo.getCompositionRepository = () => ({
@@ -112,6 +117,7 @@ function installStore({ baseVersionUids = {}, sessionReferences = {} } = {}) {
     getOperations: () => operations,
     getTransaction: () => transaction,
     restore: () => {
+      patients.resolvePatientReference = original.resolvePatientReference;
       prisma.$transaction = original.transaction;
       prisma.form.findUnique = original.formFindUnique;
       prisma.formSession.findMany = original.formSessionFindMany;
@@ -120,6 +126,7 @@ function installStore({ baseVersionUids = {}, sessionReferences = {} } = {}) {
       prisma.clinicalTransaction.update = original.clinicalTransactionUpdate;
       prisma.clinicalTransactionOperation.findMany = original.clinicalTransactionOperationFindMany;
       prisma.clinicalTransactionOperation.update = original.clinicalTransactionOperationUpdate;
+      prisma.clinicalTransactionOperation.updateMany = original.clinicalTransactionOperationUpdateMany;
       compositionSessions.getCompositionSession = original.getCompositionSession;
       compositionRepo.getCompositionRepository = original.getCompositionRepository;
       formSessions.applySuccessfulProviderCommit = original.applySuccessfulProviderCommit;
@@ -169,4 +176,108 @@ test('a "create" op with no prior draft at all is still sent as a genuine creati
     assert.equal(sentB.desiredChangeType, 'creation');
     assert.equal(sentB.precedingVersionUid, undefined);
   } finally { store.restore(); }
+});
+
+test('children must still be validated, writable and in the prepared patient context', async () => {
+  for (const changed of [{ revision: 4 }, { status: 'in_progress' }, { mode: 'view' }, { patientNamespace: 'other' }, { lifecycleState: 'deleted' }]) {
+    const store = installStore({ sessionReferences: { a: changed } });
+    try {
+      await assert.rejects(clinicalTransactions.commitClinicalTransaction('txn-1', actor), { status: 409 });
+      assert.equal(store.commitContributionCalls.length, 0);
+    } finally { store.restore(); }
+  }
+});
+
+test('prefill never uses the source as predecessor and continues only its own draft', async () => {
+  const source = { mode: 'prefill', providerReference: 'source::sys::1' };
+  const store = installStore({
+    baseVersionUids: { b: 'draft::sys::1' },
+    sessionReferences: { a: source, b: { ...source, draftReference: 'draft::sys::1' } },
+  });
+  try {
+    await clinicalTransactions.commitClinicalTransaction('txn-1', actor);
+    const [a, b] = store.commitContributionCalls[0].operations;
+    assert.equal(a.desiredChangeType, 'creation');
+    assert.equal(a.precedingVersionUid, undefined);
+    assert.equal(b.precedingVersionUid, 'draft::sys::1');
+  } finally { store.restore(); }
+});
+
+test('preparation pins pending revisions and order while excluding submitted children and prefill sources', async t => {
+  const store = installStore({ sessionReferences: { a: { mode: 'prefill', providerReference: 'source::sys::1' } } });
+  const originalCreate = prisma.clinicalTransaction.create;
+  const originalCreateMany = prisma.clinicalTransactionOperation.createMany;
+  const originalList = prisma.clinicalTransactionOperation.findMany;
+  try {
+    const parent = await compositionSessions.getCompositionSession();
+    t.mock.method(compositionSessions, 'validateCompositionSession', async () => ({
+      valid: true, session: parent, children: [
+        { blockId: 'block-a', sessionId: 'session-a', status: 'ready', revision: 3 },
+        { blockId: 'block-b', sessionId: 'session-b', status: 'submitted' },
+      ],
+    }));
+    let operations;
+    prisma.clinicalTransaction.create = async ({ data }) => {
+      assert.equal(data.compositionRevision, parent.revision);
+      return { id: 'txn', ...data, createdAt: new Date(), updatedAt: new Date() };
+    };
+    prisma.clinicalTransactionOperation.createMany = async ({ data }) => { operations = data; };
+    prisma.clinicalTransactionOperation.findMany = async () => operations;
+    await clinicalTransactions.prepareClinicalTransaction('session-1', actor);
+    assert.deepEqual(operations, [{
+      transactionId: 'txn', formSessionId: 'session-a', blockId: 'block-a',
+      type: 'create', status: 'ready', operationIndex: 0, preparedRevision: 3,
+    }]);
+  } finally {
+    prisma.clinicalTransaction.create = originalCreate;
+    prisma.clinicalTransactionOperation.createMany = originalCreateMany;
+    prisma.clinicalTransactionOperation.findMany = originalList;
+    store.restore();
+  }
+});
+
+test('preparation carries each correction and its reason into its own operation', async t => {
+  const store = installStore({ sessionReferences: { a: { mode: 'edit', lifecycleState: 'complete', providerReference: 'source::sys::1', changeType: 'amendment', changeDescription: 'Korrektur' } } });
+  const originalCreate = prisma.clinicalTransaction.create;
+  const originalCreateMany = prisma.clinicalTransactionOperation.createMany;
+  const originalList = prisma.clinicalTransactionOperation.findMany;
+  try {
+    const parent = await compositionSessions.getCompositionSession();
+    t.mock.method(compositionSessions, 'validateCompositionSession', async () => ({
+      valid: true, session: parent, children: [
+        { blockId: 'block-a', sessionId: 'session-a', status: 'ready', revision: 3 },
+        { blockId: 'block-b', sessionId: 'session-b', status: 'submitted' },
+      ],
+    }));
+    let operations;
+    prisma.clinicalTransaction.create = async ({ data }) => {
+      assert.equal(data.compositionRevision, parent.revision);
+      return { id: 'txn', ...data, createdAt: new Date(), updatedAt: new Date() };
+    };
+    prisma.clinicalTransactionOperation.createMany = async ({ data }) => { operations = data; };
+    prisma.clinicalTransactionOperation.findMany = async () => operations;
+    await clinicalTransactions.prepareClinicalTransaction('session-1', actor);
+    assert.deepEqual(operations, [{
+      transactionId: 'txn', formSessionId: 'session-a', blockId: 'block-a',
+      type: 'amendment', status: 'ready', operationIndex: 0, preparedRevision: 3,
+      changeDescription: 'Korrektur', baseVersionUid: 'source::sys::1',
+    }]);
+  } finally {
+    prisma.clinicalTransaction.create = originalCreate;
+    prisma.clinicalTransactionOperation.createMany = originalCreateMany;
+    prisma.clinicalTransactionOperation.findMany = originalList;
+    store.restore();
+  }
+});
+
+test('a changed parent, view mode or reassigned EHR blocks the whole transaction', async () => {
+  for (const change of [{ revision: 3 }, { mode: 'view' }, { ehrId: 'different' }, { patientId: 'other' }]) {
+    const store = installStore();
+    try {
+      const parent = await compositionSessions.getCompositionSession();
+      compositionSessions.getCompositionSession = async () => ({ ...parent, ...change });
+      await assert.rejects(clinicalTransactions.commitClinicalTransaction('txn-1', actor), { status: 409 });
+      assert.equal(store.commitContributionCalls.length, 0);
+    } finally { store.restore(); }
+  }
 });

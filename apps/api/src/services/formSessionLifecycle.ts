@@ -76,3 +76,12 @@ export function submitChangeType(lifecycleState: unknown, requested: unknown, st
 export function assertOwner(record: { userId: string }, actor: SessionActor): void {
   if (record.userId !== actor.userId && actor.userId !== 'anonymous') throw new HttpError(403, 'You do not have access to this form session');
 }
+
+export function assertWritableMode(mode: unknown): void {
+  if (persistedMode(mode) === 'view') throw new HttpError(403, 'Session is read-only', { code: 'FORM_MODE_READ_ONLY' });
+}
+
+/** Provider references on create/prefill are sources, never update targets. */
+export function writeReference(session: { mode: unknown; draftReference: string | null; providerReference: string | null }): string | undefined {
+  return session.draftReference || (session.mode === 'edit' ? session.providerReference : undefined) || undefined;
+}
