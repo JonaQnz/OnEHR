@@ -169,3 +169,5 @@ export function resolveAqlResultPath(source: unknown, path: string): unknown {
 
   return current;
 }
+
+export * from './selectColumns';

@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import { BarChart3, Braces, Database, Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
-import type { CompositionDataBlock } from 'core';
+import { parseAqlSelectColumns, setAqlSelectColumnAlias, type AqlSelectColumn, type CompositionDataBlock } from 'core';
 import { WidgetDataCard, type WidgetDataState } from '../components/WidgetDataCard';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { API_BASE_URL } from '../integration/apiBaseUrl';
 
 const API = API_BASE_URL;
 type Display = 'line' | 'area' | 'bar' | 'metric' | 'table' | 'text' | 'matrix' | 'timeline';
-type Aql = { id: string; packageName: string; name: string; description: string; query: string; enabled: boolean };
+type Aql = { id: string; packageName: string; name: string; description: string; query: string; enabled: boolean; ehrbaseVersion?: string };
+/** Id of an "Eigene AQL" that exists only in this editor until Speichern defines it as a stored query on EHRbase. */
+const DRAFT_AQL_ID = '__draft__';
 type Range = { min?: number; max?: number; criticalLow?: number; criticalHigh?: number };
 type Widget = { id: string; name: string; description: string; aqlFunctionId: string; enabled: boolean; configuration: { display: Display; valueColumn?: string; labelColumn?: string; timeColumn?: string; limit?: number; referenceRange?: Range; packageName?: string } };
 type WidgetPackage = { id: string; label: string; available: boolean; widgets: Array<{ id: string; title: string; available: boolean; aqlFunction?: { packageName: string; name: string }; aqlFunctionId?: string; columns: { value: string; label?: string; time?: string }; chart: { type: string } }> };
@@ -35,12 +37,13 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   if (!response.ok) throw new Error(body.error || body.message || `Request failed (${response.status})`);
   return body as T;
 }
-function aliases(query?: string): string[] { return query ? [...new Set(Array.from(query.matchAll(/\bAS\s+([A-Za-z_][A-Za-z0-9_]*)\b/gi), (match) => match[1]))] : []; }
 
 export default function WidgetsAdmin() {
   useDocumentTitle('Widgets');
   const [widgets, setWidgets] = useState<Widget[]>([]);
   const [aql, setAql] = useState<Aql[]>([]);
+  const [draftAql, setDraftAql] = useState<Aql | null>(null);
+  const [aliasInputs, setAliasInputs] = useState<Record<number, string>>({});
   const [originalAql, setOriginalAql] = useState<Aql[]>([]);
   const [packages, setPackages] = useState<WidgetPackage[]>([]);
   const [draftPackages, setDraftPackages] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem('watehr_draft_packages') || '[]'); } catch { return []; } });
@@ -112,8 +115,33 @@ export default function WidgetsAdmin() {
       setPreviewData({ rows: result.rows });
     } catch (reason) { setPreviewData({ error: reason instanceof Error ? reason.message : 'Vorschau fehlgeschlagen.' }); }
   };
-  const selectedAql = useMemo(() => aql.find((item) => item.id === editor.aqlFunctionId), [aql, editor.aqlFunctionId]);
-  const columns = useMemo(() => aliases(selectedAql?.query), [selectedAql?.query]);
+  const isDraftSelected = editor.aqlFunctionId === DRAFT_AQL_ID && Boolean(draftAql);
+  const selectedAql = useMemo(() => (editor.aqlFunctionId === DRAFT_AQL_ID ? draftAql ?? undefined : aql.find((item) => item.id === editor.aqlFunctionId)), [aql, draftAql, editor.aqlFunctionId]);
+  const columns: AqlSelectColumn[] = useMemo(() => parseAqlSelectColumns(selectedAql?.query), [selectedAql?.query]);
+  const columnKeys = useMemo(() => columns.map((column) => column.key), [columns]);
+  // Pending alias inputs belong to the columns of one query - start fresh when another AQL is picked.
+  useEffect(() => { setAliasInputs({}); }, [editor.aqlFunctionId]);
+  const originalSelectedAql = selectedAql && !isDraftSelected ? originalAql.find((item) => item.id === selectedAql.id) : undefined;
+  const aqlChanged = Boolean(selectedAql && !isDraftSelected && originalSelectedAql && (selectedAql.query !== originalSelectedAql.query || selectedAql.description !== originalSelectedAql.description));
+  /** Edits the query text of whichever AQL is selected - the unsaved draft or a listed stored query. */
+  const setSelectedQuery = (query: string) => {
+    if (!selectedAql) return;
+    if (isDraftSelected) setDraftAql((current) => (current ? { ...current, query } : current));
+    else setAql((current) => current.map((item) => (item.id === selectedAql.id ? { ...item, query } : item)));
+  };
+  const applyAlias = (column: AqlSelectColumn) => {
+    if (!selectedAql) return;
+    const alias = (aliasInputs[column.index] || '').trim();
+    try {
+      setSelectedQuery(setAqlSelectColumnAlias(selectedAql.query, column.index, alias));
+      // Mappings that pointed at the technical name follow the column to its new alias.
+      const follow = (value?: string) => (value === column.key ? alias : value);
+      setEditor((current) => ({ ...current, configuration: { ...current.configuration, valueColumn: follow(current.configuration.valueColumn), labelColumn: follow(current.configuration.labelColumn), timeColumn: follow(current.configuration.timeColumn) } }));
+      setAliasInputs((current) => { const next = { ...current }; delete next[column.index]; return next; });
+      setError('');
+      setNotice(isDraftSelected ? `Alias "${alias}" gesetzt. Die AQL wird beim Speichern als Stored Query angelegt.` : `Alias "${alias}" gesetzt. Beim Speichern wird eine neue Version von ${selectedAql.packageName}::${selectedAql.name} auf EHRbase angelegt.`);
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Alias konnte nicht gesetzt werden.'); }
+  };
   const patch = (next: Partial<Widget>) => setEditor((current) => ({ ...current, ...next }));
   const config = (next: Partial<Widget['configuration']>) => setEditor((current) => ({ ...current, configuration: { ...current.configuration, ...next } }));
   const setRange = (key: keyof Range, raw: string) => {
@@ -124,22 +152,33 @@ export default function WidgetsAdmin() {
   const save = async () => {
     try {
       const widgetId = 'id' in editor ? editor.id : undefined;
-      const oAql = selectedAql ? originalAql.find(a => a.id === selectedAql.id) : undefined;
-      if (selectedAql && (!oAql || selectedAql.query !== oAql.query || selectedAql.description !== oAql.description)) {
-        const safePkg = sanitizeName(selectedAql.packageName, 'pkg');
-        const safeName = sanitizeName(selectedAql.name, 'w');
-        const payload = { ...selectedAql, packageName: safePkg, name: safeName };
-        await request(`/functions/aql/${selectedAql.id}`, { method: 'PUT', body: JSON.stringify(payload) });
+      let aqlFunctionId = editor.aqlFunctionId;
+      let aqlNotice = '';
+      if (isDraftSelected && draftAql) {
+        // First (and only) moment an "Eigene AQL" becomes a stored query on EHRbase.
+        const created = await request<Aql>('/functions/aql', { method: 'POST', body: JSON.stringify({ packageName: draftAql.packageName, name: draftAql.name, description: draftAql.description, query: draftAql.query, enabled: true }) });
+        aqlFunctionId = created.id;
+        // From here on it is a real stored query - a retry after a failing widget save must not define it again.
+        setDraftAql(null); setAql((current) => [...current, created]); setOriginalAql((current) => [...current, created]);
+        setEditor((current) => ({ ...current, aqlFunctionId: created.id }));
+        aqlNotice = ` Stored Query ${created.packageName}::${created.name} auf EHRbase angelegt (v${created.ehrbaseVersion ?? '?'}).`;
+      } else if (selectedAql && aqlChanged) {
+        const qualified = `${selectedAql.packageName}::${selectedAql.name}`;
+        if (!window.confirm(`Neue Version von ${qualified} auf EHRbase anlegen?\n\nAlle, die diese Stored Query nutzen, bekommen ab dann die geänderte Version (z. B. neue Spaltennamen).`)) return;
+        // Keep the EHRbase name exactly as listed (e.g. "org.vitagroup::hip-ps-mappings_base_diagnosis"):
+        // it identifies the stored query, and the API refuses any rename of an existing one.
+        const updated = await request<Aql>(`/functions/aql/${selectedAql.id}`, { method: 'PUT', body: JSON.stringify(selectedAql) });
+        aqlNotice = ` Neue Version von ${qualified} auf EHRbase angelegt (v${updated.ehrbaseVersion ?? '?'}).`;
       }
-      const saved = await request<Widget>(`/widgets${widgetId ? `/${widgetId}` : ''}`, { method: widgetId ? 'PUT' : 'POST', body: JSON.stringify(editor) });
-      await load(); setEditor(saved); setNotice('Widget und AQL gespeichert. Die Mapping-Spalten wurden gegen die AQL-Aliase geprüft.'); setError('');
+      const saved = await request<Widget>(`/widgets${widgetId ? `/${widgetId}` : ''}`, { method: widgetId ? 'PUT' : 'POST', body: JSON.stringify({ ...editor, aqlFunctionId }) });
+      await load(); setEditor(saved); setNotice(`Widget gespeichert.${aqlNotice}`); setError('');
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Speichern fehlgeschlagen.'); }
   };
   const remove = async () => {
     if (!('id' in editor)) return;
     try { await request(`/widgets/${editor.id}`, { method: 'DELETE' }); await load(); setEditor(empty()); setPreviewData({}); setNotice('Widget gelöscht.'); } catch (reason) { setError(reason instanceof Error ? reason.message : 'Löschen fehlgeschlagen.'); }
   };
-  const selectColumn = (value: string | undefined, set: (next: string | undefined) => void, label: string) => <label className="form-label">{label}<select className="form-input" value={value || ''} onChange={(event) => set(event.target.value || undefined)}><option value="">Nicht verwendet</option>{columns.map((column) => <option key={column} value={column}>{column}</option>)}</select></label>;
+  const selectColumn = (value: string | undefined, set: (next: string | undefined) => void, label: string) => <label className="form-label">{label}<select className="form-input" value={value || ''} onChange={(event) => set(event.target.value || undefined)}><option value="">Nicht verwendet</option>{value && !columnKeys.includes(value) && <option value={value}>{value} (nicht in der AQL)</option>}{columns.map((column) => <option key={column.key} value={column.key}>{column.alias ? column.key : `${column.key} · technisch · ${column.expression}`}</option>)}</select></label>;
 
   return <div style={{ padding: '1rem', minHeight: 'calc(100vh - 2rem)', boxSizing: 'border-box' }}>
     <header style={{ display: 'flex', alignItems: 'center', gap: '.65rem', marginBottom: '.8rem' }}><BarChart3 color="var(--primary)" /><div><strong>Klinische Widgets</strong><div style={{ color: 'var(--text-muted)', fontSize: '.82rem' }}>Technischer Editor für AQL, Ergebnis-Aliase, Datenmapping und Referenzbereiche.</div></div></header>
@@ -197,26 +236,26 @@ export default function WidgetsAdmin() {
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '.7rem' }}><label className="form-label">Name<input className="form-input" value={editor.name} onChange={(event) => patch({ name: event.target.value })} /></label><label className="form-label">Beschreibung<input className="form-input" value={editor.description} onChange={(event) => patch({ description: event.target.value })} /></label></div>
         <label className="form-label">AQL-Funktion
           <div style={{ display: 'flex', gap: '.5rem', alignItems: 'center' }}>
-            <select className="form-input" style={{ flex: 1 }} value={editor.aqlFunctionId} onChange={(event) => patch({ aqlFunctionId: event.target.value, configuration: { ...editor.configuration, valueColumn: undefined, labelColumn: undefined, timeColumn: undefined } })}><option value="">AQL auswählen…</option>{aql.map((item) => <option key={item.id} value={item.id}>{item.packageName}.{item.name}</option>)}</select>
-            <button className="btn btn-secondary" onClick={async () => {
-              try {
-                const safePkg = sanitizeName(editor.configuration.packageName || 'custom', 'pkg');
-                const safeName = sanitizeName(editor.name || `widget-${Date.now()}`, 'w') + '-' + Date.now().toString().slice(-4);
-                const savedAql = await request<Aql>('/functions/aql', { method: 'POST', body: JSON.stringify({ packageName: safePkg, name: safeName, description: 'Eigene AQL für Widget', query: 'SELECT e/ehr_id/value AS ehr_id FROM EHR e LIMIT 10', enabled: true }) });
-                setAql((current) => [...current, savedAql]);
-                patch({ aqlFunctionId: savedAql.id, configuration: { ...editor.configuration, valueColumn: undefined, labelColumn: undefined, timeColumn: undefined } });
-              } catch (reason) { setError(reason instanceof Error ? reason.message : 'AQL Erstellung fehlgeschlagen.'); }
+            <select className="form-input" style={{ flex: 1 }} value={editor.aqlFunctionId} onChange={(event) => patch({ aqlFunctionId: event.target.value, configuration: { ...editor.configuration, valueColumn: undefined, labelColumn: undefined, timeColumn: undefined } })}><option value="">AQL auswählen…</option>{draftAql && <option value={DRAFT_AQL_ID}>{draftAql.packageName}::{draftAql.name} (neu, wird beim Speichern angelegt)</option>}{aql.map((item) => <option key={item.id} value={item.id}>{item.packageName}::{item.name}</option>)}</select>
+            <button className="btn btn-secondary" onClick={() => {
+              // Only a local draft: nothing reaches EHRbase until Speichern.
+              const safePkg = sanitizeName(editor.configuration.packageName || 'custom', 'pkg');
+              const safeName = sanitizeName(editor.name || 'widget', 'w') + '-' + Date.now().toString().slice(-4);
+              setDraftAql({ id: DRAFT_AQL_ID, packageName: safePkg, name: safeName, description: 'Eigene AQL für Widget', query: 'SELECT e/ehr_id/value AS ehr_id FROM EHR e[ehr_id/value = $ehrId]', enabled: true });
+              setAliasInputs({});
+              patch({ aqlFunctionId: DRAFT_AQL_ID, configuration: { ...editor.configuration, valueColumn: undefined, labelColumn: undefined, timeColumn: undefined } });
+              setNotice('Neue AQL als Entwurf angelegt. Sie wird erst beim Speichern als Stored Query auf EHRbase definiert.'); setError('');
             }}><Plus size={15} /> Eigene AQL</button>
           </div>
         </label>
-        {selectedAql && <section style={{ border: '1px solid #dbe3ef', borderRadius: 8, background: '#0f172a', color: '#e2e8f0', padding: '.75rem', margin: '.9rem 0' }}><div style={{ display: 'flex', gap: '.4rem', alignItems: 'center', color: '#bfdbfe', fontSize: '.8rem', marginBottom: '.45rem' }}><Braces size={15} /> {selectedAql.packageName}.{selectedAql.name}</div><textarea style={{ width: '100%', margin: 0, whiteSpace: 'pre-wrap', fontSize: '.75rem', minHeight: 160, background: 'transparent', color: 'inherit', border: 0, padding: 0, outline: 'none', resize: 'vertical' }} value={selectedAql.query} onChange={(e) => setAql((current) => current.map((item) => item.id === selectedAql.id ? { ...item, query: e.target.value } : item))} /></section>}
-        <section style={{ padding: '.85rem', border: '1px solid #dbe3ef', borderRadius: 8, marginBottom: '.85rem' }}><strong><Database size={15} style={{ verticalAlign: 'text-bottom', marginRight: '.35rem' }} />Benannte AQL-Ergebnisfelder</strong><p style={{ color: 'var(--text-muted)', fontSize: '.8rem', margin: '.35rem 0 .65rem' }}>Nur Aliase aus <code>AS name</code> können gemappt werden. Das verhindert positionsabhängige Charts.</p>{columns.length ? <div style={{ display: 'flex', flexWrap: 'wrap', gap: '.35rem' }}>{columns.map((column) => <code key={column} style={{ padding: '.2rem .42rem', borderRadius: 4, background: '#eff6ff', color: '#1d4ed8' }}>{column}</code>)}</div> : <small style={{ color: '#b45309' }}>Diese AQL enthält keine erkennbaren <code>AS</code>-Aliase. Ergänze erst konkrete Ergebnisnamen im AQL-Editor.</small>}</section>
+        {selectedAql && <section style={{ border: '1px solid #dbe3ef', borderRadius: 8, background: '#0f172a', color: '#e2e8f0', padding: '.75rem', margin: '.9rem 0' }}><div style={{ display: 'flex', gap: '.4rem', alignItems: 'center', color: '#bfdbfe', fontSize: '.8rem', marginBottom: '.45rem', flexWrap: 'wrap' }}><Braces size={15} />{isDraftSelected && draftAql ? <><input aria-label="AQL-Namespace" className="form-input" style={{ width: 150, padding: '.15rem .35rem', fontSize: '.78rem' }} value={draftAql.packageName} onChange={(event) => setDraftAql({ ...draftAql, packageName: event.target.value.trim() })} />::<input aria-label="AQL-Name" className="form-input" style={{ width: 230, padding: '.15rem .35rem', fontSize: '.78rem' }} value={draftAql.name} onChange={(event) => setDraftAql({ ...draftAql, name: event.target.value.trim() })} /><span style={{ color: '#fcd34d' }}>Entwurf – wird beim Speichern auf EHRbase angelegt</span></> : <>{selectedAql.packageName}::{selectedAql.name}{selectedAql.ehrbaseVersion ? ` · v${selectedAql.ehrbaseVersion}` : ''}{aqlChanged && <span style={{ color: '#fcd34d' }}>geändert – Speichern legt eine neue Version auf EHRbase an</span>}</>}</div><textarea style={{ width: '100%', margin: 0, whiteSpace: 'pre-wrap', fontSize: '.75rem', minHeight: 160, background: 'transparent', color: 'inherit', border: 0, padding: 0, outline: 'none', resize: 'vertical' }} value={selectedAql.query} onChange={(e) => setSelectedQuery(e.target.value)} /></section>}
+        <section style={{ padding: '.85rem', border: '1px solid #dbe3ef', borderRadius: 8, marginBottom: '.85rem' }}><strong><Database size={15} style={{ verticalAlign: 'text-bottom', marginRight: '.35rem' }} />AQL-Ergebnisspalten</strong><p style={{ color: 'var(--text-muted)', fontSize: '.8rem', margin: '.35rem 0 .65rem' }}>Spalten mit <code>AS name</code> werden über ihren Alias zugeordnet. Spalten ohne Alias heißen bei EHRbase technisch <code>#0</code>, <code>#1</code>, … nach ihrer Position – zuordenbar, aber sie verschieben sich, wenn sich die SELECT-Liste ändert. Vergib besser einen Alias: Beim Speichern wird die Stored Query dann mit neuer Version auf EHRbase aktualisiert.</p>{columns.length ? <div style={{ display: 'grid', gap: '.35rem' }}>{columns.map((column) => <div key={column.index} style={{ display: 'flex', alignItems: 'center', gap: '.45rem', flexWrap: 'wrap', fontSize: '.8rem' }}><code style={{ padding: '.2rem .42rem', borderRadius: 4, background: column.alias ? '#eff6ff' : '#fffbeb', color: column.alias ? '#1d4ed8' : '#b45309', minWidth: 34, textAlign: 'center' }}>{column.key}</code>{!column.alias && <small style={{ color: '#b45309' }}>technisch</small>}<code style={{ color: '#475569', overflowWrap: 'anywhere', flex: '1 1 220px' }}>{column.expression}</code><input aria-label={`Alias für Spalte ${column.key}`} className="form-input" style={{ width: 150, padding: '.2rem .4rem', fontSize: '.78rem' }} placeholder={column.alias ? 'Alias ändern' : 'Alias vergeben'} value={aliasInputs[column.index] ?? ''} onChange={(event) => setAliasInputs((current) => ({ ...current, [column.index]: event.target.value }))} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); applyAlias(column); } }} /><button className="btn btn-secondary" style={{ padding: '.2rem .5rem', fontSize: '.75rem' }} disabled={!(aliasInputs[column.index] || '').trim()} onClick={() => applyAlias(column)}>Alias setzen</button></div>)}</div> : <small style={{ color: '#b45309' }}>{selectedAql ? 'In dieser AQL wurde keine SELECT-Liste erkannt.' : 'Wähle eine AQL-Funktion, um ihre Spalten zu sehen.'}</small>}</section>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '.7rem' }}><label className="form-label">Darstellung<select className="form-input" value={editor.configuration.display} onChange={(event) => config({ display: event.target.value as Display })}><option value="line">Linie</option><option value="area">Fläche</option><option value="bar">Balken</option><option value="metric">Kennzahl</option><option value="table">Tabelle</option><option value="text">Text</option><option value="matrix">Matrix (Parameter × Zeit)</option><option value="timeline">Zeitleiste</option></select></label><label className="form-label">Max. Zeilen<input className="form-input" type="number" min="1" max="1000" value={editor.configuration.limit || 100} onChange={(event) => config({ limit: Number(event.target.value) || 100 })} /></label></div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '.7rem' }}>{selectColumn(editor.configuration.valueColumn, (valueColumn) => config({ valueColumn }), 'Wertspalte')}{selectColumn(editor.configuration.labelColumn, (labelColumn) => config({ labelColumn }), 'Beschriftung')}{selectColumn(editor.configuration.timeColumn, (timeColumn) => config({ timeColumn }), 'Zeitspalte')}</div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '.65rem' }}><label className="form-label">Referenz min.<input className="form-input" type="number" value={editor.configuration.referenceRange?.min ?? ''} onChange={(event) => setRange('min', event.target.value)} /></label><label className="form-label">Referenz max.<input className="form-input" type="number" value={editor.configuration.referenceRange?.max ?? ''} onChange={(event) => setRange('max', event.target.value)} /></label><label className="form-label">Kritisch tief<input className="form-input" type="number" value={editor.configuration.referenceRange?.criticalLow ?? ''} onChange={(event) => setRange('criticalLow', event.target.value)} /></label><label className="form-label">Kritisch hoch<input className="form-input" type="number" value={editor.configuration.referenceRange?.criticalHigh ?? ''} onChange={(event) => setRange('criticalHigh', event.target.value)} /></label></div>
         <div style={{ display: 'flex', gap: '.6rem', marginTop: '1rem' }}><button className="btn btn-secondary" disabled={!('id' in editor)} onClick={() => void remove()}><Trash2 size={15} /> Löschen</button><button className="btn" onClick={() => void save()}><Save size={15} /> Speichern</button></div>
       </main>
-      <aside style={{ padding: '1rem', borderLeft: '1px solid var(--border)', overflow: 'auto' }}><div style={{ fontSize: '.72rem', fontWeight: 800, letterSpacing: '.08em', color: 'var(--text-muted)', marginBottom: '.65rem' }}>WIDGET-SUMMARY</div><strong>{editor.name || 'Unbenannt'}</strong><p style={{ color: 'var(--text-muted)', fontSize: '.84rem', lineHeight: 1.45 }}>{editor.description || 'Keine Beschreibung.'}</p><dl style={{ margin: 0, display: 'grid', gap: '.6rem', fontSize: '.82rem' }}><div><dt style={{ color: 'var(--text-muted)' }}>AQL</dt><dd style={{ margin: '.15rem 0 0' }}>{selectedAql ? `${selectedAql.packageName}.${selectedAql.name}` : 'nicht gewählt'}</dd></div><div><dt style={{ color: 'var(--text-muted)' }}>Mapping</dt><dd style={{ margin: '.15rem 0 0' }}>Wert: <code>{editor.configuration.valueColumn || '—'}</code><br />Zeit: <code>{editor.configuration.timeColumn || '—'}</code><br />Label: <code>{editor.configuration.labelColumn || '—'}</code></dd></div><div><dt style={{ color: 'var(--text-muted)' }}>Runtime</dt><dd style={{ margin: '.15rem 0 0' }}>Patient und EHR-ID sind verpflichtend. Die AQL läuft ausschließlich serverseitig.</dd></div></dl></aside>
+      <aside style={{ padding: '1rem', borderLeft: '1px solid var(--border)', overflow: 'auto' }}><div style={{ fontSize: '.72rem', fontWeight: 800, letterSpacing: '.08em', color: 'var(--text-muted)', marginBottom: '.65rem' }}>WIDGET-SUMMARY</div><strong>{editor.name || 'Unbenannt'}</strong><p style={{ color: 'var(--text-muted)', fontSize: '.84rem', lineHeight: 1.45 }}>{editor.description || 'Keine Beschreibung.'}</p><dl style={{ margin: 0, display: 'grid', gap: '.6rem', fontSize: '.82rem' }}><div><dt style={{ color: 'var(--text-muted)' }}>AQL</dt><dd style={{ margin: '.15rem 0 0' }}>{selectedAql ? `${selectedAql.packageName}::${selectedAql.name}${isDraftSelected ? ' (Entwurf)' : ''}` : 'nicht gewählt'}</dd></div><div><dt style={{ color: 'var(--text-muted)' }}>Mapping</dt><dd style={{ margin: '.15rem 0 0' }}>Wert: <code>{editor.configuration.valueColumn || '—'}</code><br />Zeit: <code>{editor.configuration.timeColumn || '—'}</code><br />Label: <code>{editor.configuration.labelColumn || '—'}</code></dd></div><div><dt style={{ color: 'var(--text-muted)' }}>Runtime</dt><dd style={{ margin: '.15rem 0 0' }}>Patient und EHR-ID sind verpflichtend. Die AQL läuft ausschließlich serverseitig.</dd></div></dl></aside>
     </div>
     <div className="card" style={{ marginTop: '1rem', padding: '1.15rem' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: '.5rem', marginBottom: '.8rem' }}><BarChart3 size={17} color="var(--primary)" /><strong>Vorschau</strong><span style={{ color: 'var(--text-muted)', fontSize: '.8rem' }}>Führt die AQL live gegen einen echten Patienten aus.</span></div>

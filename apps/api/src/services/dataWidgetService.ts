@@ -1,3 +1,4 @@
+import { parseAqlSelectColumns, AQL_COLUMN_ALIAS, AQL_TECHNICAL_COLUMN } from 'core';
 import prisma from '../db/prisma';
 import { HttpError } from '../middleware/errorHandler';
 import { executeStoredAqlFunctionRecord } from './aqlFunctionService';
@@ -6,7 +7,7 @@ const displays = ['metric', 'table', 'line', 'bar', 'area', 'text', 'matrix', 't
 type Display = (typeof displays)[number];
 type Config = { display: Display; valueColumn?: string; labelColumn?: string; timeColumn?: string; limit?: number; referenceRange?: Record<string, number>; packageName?: string };
 const isRecord = (value: unknown): value is Record<string, unknown> => Boolean(value && typeof value === 'object' && !Array.isArray(value));
-const columnName = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const isColumnName = (column: string) => AQL_COLUMN_ALIAS.test(column) || AQL_TECHNICAL_COLUMN.test(column);
 
 function requiredColumns(definition: Config): string[] {
   const required = [definition.valueColumn];
@@ -23,16 +24,18 @@ function requiredColumns(definition: Config): string[] {
 }
 
 /**
- * Widgets deliberately bind to AQL aliases instead of positional result cells. It
- * makes the stored chart mapping stable and lets the editor show meaningful names.
+ * Widgets bind to the result-column names EHRbase reports for the stored
+ * query: its `AS` alias, or - for a column without one - EHRbase's technical
+ * `#<position>` name. Aliases are preferred (stable, meaningful); the
+ * technical name is the fallback for stored queries nobody has aliased yet.
  */
-function assertNamedAqlColumns(query: string, definition: Config): void {
+export function assertNamedAqlColumns(query: string, definition: Config): void {
   const required = requiredColumns(definition);
   if (required.length === 0) throw new HttpError(422, 'Widget configuration requires a named value column');
-  const aliases = new Set(Array.from(query.matchAll(/\bAS\s+([A-Za-z_][A-Za-z0-9_]*)\b/gi), (match) => match[1]));
-  const missing = required.filter((column) => !aliases.has(column));
+  const available = new Set(parseAqlSelectColumns(query).map((column) => column.key));
+  const missing = required.filter((column) => !available.has(column));
   if (missing.length > 0) {
-    throw new HttpError(422, `Widget mappings must reference named AQL columns (AS alias): ${missing.join(', ')}`);
+    throw new HttpError(422, `Widget mappings must reference result columns of the AQL (an AS alias, or #<position> for a column without one): ${missing.join(', ')}`);
   }
 }
 function config(value: unknown): Config {
@@ -42,7 +45,7 @@ function config(value: unknown): Config {
   const text = (key: 'valueColumn' | 'labelColumn' | 'timeColumn' | 'packageName') => typeof (value as any)[key] === 'string' && (value as any)[key].trim() ? (value as any)[key].trim() : undefined;
   const parsed = { display: (value as any).display as Display, ...(text('valueColumn') ? { valueColumn: text('valueColumn') } : {}), ...(text('labelColumn') ? { labelColumn: text('labelColumn') } : {}), ...(text('timeColumn') ? { timeColumn: text('timeColumn') } : {}), ...(text('packageName') ? { packageName: text('packageName') } : {}), limit, ...(isRecord((value as any).referenceRange) ? { referenceRange: (value as any).referenceRange as Record<string, number> } : {}) };
   for (const column of [parsed.valueColumn, parsed.labelColumn, parsed.timeColumn].filter((column): column is string => Boolean(column))) {
-    if (!columnName.test(column)) throw new HttpError(400, `Widget column "${column}" must be a valid AQL result alias`);
+    if (!isColumnName(column)) throw new HttpError(400, `Widget column "${column}" must be an AQL result alias or a technical column name (#0, #1, ...)`);
   }
   if (requiredColumns(parsed).length === 0) throw new HttpError(400, 'Widget configuration requires valueColumn');
   if ((parsed.display === 'line' || parsed.display === 'area') && !parsed.timeColumn) throw new HttpError(400, `${parsed.display} widgets require timeColumn`);

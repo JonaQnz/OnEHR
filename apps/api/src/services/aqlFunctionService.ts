@@ -8,6 +8,10 @@ import { executeStoredQuery, listStoredQueries, putStoredQuery, rowsFromResultSe
 
 const IDENTIFIER = /^[A-Za-z][A-Za-z0-9_]*$/;
 const NAME_SEGMENT = /^[A-Za-z][A-Za-z0-9_-]*$/;
+/** The namespace half of an openEHR stored-query name (`{namespace}::{name}`)
+ * - by spec a reverse-domain name such as `org.vitagroup`, so dot-separated
+ * segments are allowed here (but not in the query name itself). */
+const NAMESPACE = /^[A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z][A-Za-z0-9_-]*)*$/;
 const UNSAFE_AQL = /\b(INSERT|UPDATE|DELETE|CREATE|ALTER|DROP|TRUNCATE|GRANT|REVOKE)\b/i;
 const CODE_IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 const UNSAFE_CODE = /\b(import|require|fetch|XMLHttpRequest|WebSocket|eval|Function)\b/;
@@ -105,15 +109,14 @@ export function ehrbaseQueryName(packageName: string, name: string): string {
 }
 
 /** Splits an EHRbase-reported qualified query name ("pkg::name") back into
- * its parts. Returns null for anything not shaped like one of ours (a
- * single "::" separating two lower-case/number/hyphen segments) - stored
- * queries defined by other tools against this same EHRbase instance are
- * deliberately left alone rather than guessed at. */
+ * its parts: a namespace (dot-separated, e.g. "org.vitagroup") and a name.
+ * Returns null for anything not shaped like an openEHR qualified query name
+ * (exactly one "::"), which is then left alone rather than guessed at. */
 function splitEhrbaseName(fullName: string): { packageName: string; name: string } | null {
   const parts = fullName.split('::');
   if (parts.length !== 2) return null;
   const [packageName, name] = parts;
-  if (!NAME_SEGMENT.test(packageName) || !NAME_SEGMENT.test(name)) return null;
+  if (!NAMESPACE.test(packageName) || !NAME_SEGMENT.test(name)) return null;
   return { packageName, name };
 }
 
@@ -133,8 +136,8 @@ export function validateAqlFunctionInput(value: unknown): {
   const packageName = typeof value.packageName === 'string' ? value.packageName.trim() : '';
   const name = typeof value.name === 'string' ? value.name.trim() : '';
   const query = typeof value.query === 'string' ? value.query.trim() : '';
-  if (!NAME_SEGMENT.test(packageName) || !NAME_SEGMENT.test(name)) {
-    throw new HttpError(400, 'packageName and name must each start with a letter and contain only letters, digits, hyphens or underscores: ' + packageName + '::' + name);
+  if (!NAMESPACE.test(packageName) || !NAME_SEGMENT.test(name)) {
+    throw new HttpError(400, 'packageName (a namespace such as org.example, dot-separated) and name must each start with a letter and contain only letters, digits, hyphens or underscores: ' + packageName + '::' + name);
   }
   if (!/^SELECT\b/i.test(query) || UNSAFE_AQL.test(query) || query.includes(';')) {
     throw new HttpError(400, 'Only one read-only SELECT AQL query is allowed');
