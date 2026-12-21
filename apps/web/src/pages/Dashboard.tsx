@@ -5,6 +5,8 @@ import { collectRuntimeFields } from 'core';
 import { CreateFormModal } from '../components/CreateFormModal';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { API_BASE_URL } from '../integration/apiBaseUrl';
+import { isFormBundle, type BundlePlan } from '../integration/formBundle';
+import { BundleImportDialog } from '../components/FormBundleViews';
 
 type LibraryTab = 'forms' | 'sections';
 
@@ -29,6 +31,10 @@ export default function Dashboard() {
 
   const [remoteTemplates, setRemoteTemplates] = useState<any[]>([]);
 
+
+  const [bundleImport, setBundleImport] = useState<{ bundle: unknown; plan: BundlePlan } | null>(null);
+  const [bundleImporting, setBundleImporting] = useState(false);
+  const [bundleImportError, setBundleImportError] = useState('');
 
   useEffect(() => {
     void fetchForms();
@@ -73,6 +79,10 @@ export default function Dashboard() {
     reader.onload = async (event) => {
       try {
         const json = JSON.parse(event.target?.result as string);
+        if (isFormBundle(json)) {
+          await startBundleImport(json);
+          return;
+        }
         const res = await fetch(`${API_BASE_URL}/forms/import/full`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -99,6 +109,50 @@ export default function Dashboard() {
 
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
+    }
+  };
+
+  // Komplett-Paket: dry run first, the real import only after confirmation.
+  const startBundleImport = async (bundle: unknown) => {
+    setBundleImportError('');
+    const res = await fetch(`${API_BASE_URL}/forms/import/bundle/plan`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(bundle),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      alert(`Paket konnte nicht geprüft werden: ${data.error || 'Unbekannter Fehler'}`);
+      return;
+    }
+    setBundleImport({ bundle, plan: data as BundlePlan });
+  };
+
+  const confirmBundleImport = async () => {
+    if (!bundleImport) return;
+    setBundleImporting(true);
+    setBundleImportError('');
+    try {
+      const res = await fetch(`${API_BASE_URL}/forms/import/bundle`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(bundleImport.bundle),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (data.plan) setBundleImport({ bundle: bundleImport.bundle, plan: data.plan });
+        setBundleImportError(data.error || 'Import fehlgeschlagen.');
+        return;
+      }
+      setBundleImport(null);
+      await fetchForms();
+      const root = data.rootFormId as string | undefined;
+      const rootEntry = (data.plan as BundlePlan | undefined)?.entries.at(-1);
+      if (root) navigate(rootEntry?.type === 'composition' ? `/compositions/${root}/builder` : `/forms/${root}/builder`);
+    } catch {
+      setBundleImportError('Import fehlgeschlagen.');
+    } finally {
+      setBundleImporting(false);
     }
   };
 
@@ -235,7 +289,7 @@ export default function Dashboard() {
                 accept=".json"
                 onChange={handleFileChange}
               />
-              <button className="btn btn-secondary" onClick={handleImportClick}>
+              <button className="btn btn-secondary" onClick={handleImportClick} title="Formular-Export (1:1) oder Komplett-Paket importieren">
                 <UploadCloud size={18} /> Import Form
               </button>
             </>
@@ -546,6 +600,16 @@ export default function Dashboard() {
           kind={createModalKind}
           onClose={() => setCreateModalKind(null)}
           onCreated={handleFormCreated}
+        />
+      )}
+
+      {bundleImport && (
+        <BundleImportDialog
+          plan={bundleImport.plan}
+          importing={bundleImporting}
+          error={bundleImportError}
+          onConfirm={() => { void confirmBundleImport(); }}
+          onClose={() => { setBundleImport(null); setBundleImportError(''); }}
         />
       )}
     </div>

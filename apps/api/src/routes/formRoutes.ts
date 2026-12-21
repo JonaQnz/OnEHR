@@ -7,6 +7,8 @@ import {
   exportFullForm,
   importFullForm,
 } from '../services/formTransferService';
+import { BundleImportBlockedError, exportFormBundle, importFormBundle, planFormBundleImport } from '../services/formBundleService';
+import { hasPermission } from '../services/authorizationService';
 import { requireNonEmptyString } from '../validation/formValidation';
 import { getCompositionDefinition, migrateCanonicalFormToV1 } from 'core';
 import { verifyFhirForSubmission } from '../services/fhirVerificationService';
@@ -429,6 +431,33 @@ router.get('/:id/export/full', asyncHandler(async (req, res) => {
 router.post('/import/full', asyncHandler(async (req, res) => {
   const form = await importFullForm(req.body);
   res.status(201).json({ message: 'Form imported', form });
+}));
+
+// Komplett-Paket (bundleVersion 2.0) - see services/formBundleService.ts and
+// docs/form-bundles.md. The export carries script code, so it needs
+// form.design even though it is a GET.
+router.get('/:id/export/bundle', requirePermission('form.design'), asyncHandler(async (req, res) => {
+  const formId = requireNonEmptyString(req.params.id, 'id');
+  res.json(await exportFormBundle(formId));
+}));
+
+router.post('/import/bundle/plan', asyncHandler(async (req, res) => {
+  res.json(await planFormBundleImport(req.body));
+}));
+
+router.post('/import/bundle', asyncHandler(async (req, res) => {
+  const plan = await planFormBundleImport(req.body);
+  const createsTerminology = plan.entries.some((entry) => entry.type === 'terminology' && entry.action === 'create');
+  if (createsTerminology && !(req.principal && hasPermission(req.principal, 'terminology.manage') && hasPermission(req.principal, 'terminology.publish'))) {
+    throw new HttpError(403, 'Das Paket legt Terminologien an - dafür ist die Berechtigung terminology.manage/terminology.publish nötig.');
+  }
+  try {
+    const result = await importFormBundle(req.body);
+    res.status(201).json({ message: 'Bundle imported', ...result });
+  } catch (error) {
+    if (error instanceof BundleImportBlockedError) return res.status(error.status).json({ error: error.message, ...(error.details || {}), plan: error.plan });
+    throw error;
+  }
 }));
 
 export default router;

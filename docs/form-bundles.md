@@ -1,0 +1,107 @@
+# Formular-Pakete ("Komplett-Paket", bundleVersion 2.0)
+
+Ein Formular-Paket ist eine einzelne JSON-Datei, mit der ein Formular samt
+allem, was es braucht, auf eine andere onEHR-Instanz übertragen wird. Der
+Manifest-Teil ist bewusst stabil gehalten, damit ein späterer "App Store für
+Formulare" ihn direkt als Store-Eintrag verwenden kann.
+
+Code: `apps/api/src/services/formBundleService.ts`, Tests:
+`apps/api/tests/form-bundle.test.js`, UI: `apps/web/src/pages/FormExport.tsx`
+(Export), `apps/web/src/pages/Dashboard.tsx` + `components/FormBundleViews.tsx`
+(Import mit Vorschau); Styles aus `pages/studio.css`.
+
+## API
+
+| Methode | Pfad | Zweck |
+|---|---|---|
+| `GET` | `/api/forms/:id/export/bundle` | Paket erzeugen (Berechtigung `form.design`, da Script-Code enthalten ist) |
+| `POST` | `/api/forms/import/bundle/plan` | Dry-Run: prüft das Paket, schreibt nichts |
+| `POST` | `/api/forms/import/bundle` | Import; `409` mit `plan`, wenn etwas blockiert |
+
+Der bisherige 1:1-Export (`/export/full`, `exportVersion: '1.0'`) und sein
+Import (`/import/full`) bleiben unverändert. Der Import-Button auf der Seite „Formulare“ (`/forms`)
+erkennt am Feld `bundleVersion` automatisch, welches Format vorliegt.
+Pakete dürfen bis 50 MB groß sein (WebTemplates und OPTs).
+
+## Inhalt
+
+Ausgehend vom gewählten Formular wird rekursiv gesammelt (Besuchsliste gegen
+Zyklen, jedes Formular kommt genau einmal vor):
+
+| Typ (`items[].type`) | Woher | Im Paket |
+|---|---|---|
+| `form`, `composition` | das Formular und jeder Block `{type:'form', formId}`, auch in verschachtelten Kompositionen | vollständige Definition |
+| `template` | `sourceTemplates[{id, version}]` | WebTemplate + OPT von EHRbase |
+| `stored-query` | `formbuilder.function-imports.aqlFunctionIds`, Widgets, alte Datenblöcke mit `aqlFunctionId` | `namespace::name`, AQL-Text und Version von EHRbase |
+| `widget` | Blöcke `{type:'data', widgetId}` | Konfiguration + Verweis auf seine Stored Query |
+| `code-function` | `formbuilder.function-imports.codePackages` (ganze Pakete) | Quelltext |
+| `terminology` | `codeMappings`-Option, deren Binding ein Anbieter mit `manage` selbst verwaltet | alle Konzepte |
+| `terminology-reference` | jede andere `codeMappings`-Option mit `providerId` (ICD-10-GM, SNOMED CT, LOINC, ...) | nur System-URL, Value Set, Version |
+| `script-connector` | `allowedOperations` des Form Scripts (Plugin-Operationen) | nur Referenz |
+
+Das Form Script und Kompositions-Scripts stecken in der Formulardefinition
+selbst und reisen damit automatisch mit.
+
+## Aufbau
+
+```jsonc
+{
+  "bundleVersion": "2.0",
+  "manifest": {
+    "format": "onehr.form-bundle",
+    "bundleId": "uuid",
+    "name": "Aufnahme", "version": "1.0.0", "description": "...",
+    "createdAt": "2026-12-21T10:00:00.000Z",
+    "source": { "instance": "...", "application": "onEHR", "formId": "...", "lineageId": "..." },
+    "root": "form:<id>",
+    "items": [{ "key": "form:<id>", "type": "composition", "id": "<id>", "name": "...", "version": "1.0.0", "checksum": "sha256:...", "embedded": true }],
+    "dependencies": [{ "from": "form:<id>", "to": "widget:<id>" }],
+    "requirements": { "scriptConnectors": [], "terminologyProviders": [], "externalTerminologies": [] }
+  },
+  "content": { "forms": [], "templates": [], "storedQueries": [], "widgets": [], "codeFunctions": [], "terminologies": [], "terminologyReferences": [], "scriptConnectors": [] },
+  "warnings": []
+}
+```
+
+- `key` verbindet Manifest-Eintrag und Inhalt; Format `<typ>:<id auf der Quelle>`.
+- `checksum` ist SHA-256 über den Inhaltseintrag mit sortierten Schlüsseln.
+  Der Import prüft jede Prüfsumme; ein verändertes Paket wird abgelehnt.
+- `embedded: false` heißt: das Zielsystem muss das bereitstellen (Referenz).
+- `warnings` (z. B. "EHRbase nicht erreichbar, AQL aus lokalem Cache") gehört
+  nicht zum Manifest.
+
+## Import
+
+1. **Prüfen** (Dry-Run): Für jeden Eintrag wird `create`, `reuse`, `conflict`
+   oder `reference` ermittelt. Nur `blocking`-Einträge verhindern den Import:
+   fehlender Script-Connector, Template fehlt und kein OPT im Paket, EHRbase
+   oder Terminologie-Anbieter nicht erreichbar, ungültiges Paket.
+2. **Reihenfolge**: Terminologie → Templates → Stored Queries → Widgets →
+   Scripts → Unterformulare (Blätter zuerst) → Wurzelformular.
+3. **Nie überschreiben**: Gibt es eine Stored Query, Code-Funktion,
+   Terminologie oder ein Template gleichen Namens mit anderem Inhalt, wird das
+   Vorhandene verwendet und als nicht-blockierender Konflikt gemeldet. Es wird
+   keine neue EHRbase-Version einer fremden Stored Query angelegt.
+4. **Formulare** werden immer als Entwurf angelegt (`<version>-draft`). Jedes
+   importierte Formular trägt `extensions['onehr.bundleOrigin']`
+   (Quelle, Quell-ID, Prüfsumme). Daran erkennt ein späterer Import:
+   - gleiche Prüfsumme → wird wiederverwendet,
+   - gleiche Quell-ID, andere Prüfsumme → neuer Entwurf in der bestehenden
+     Formularlinie (neue Version), veröffentlichte Zeilen bleiben unberührt.
+5. **Id-Umschreibung**: Alle neuen Formular-IDs werden vorab vergeben, dann
+   werden `formId`, `widgetId`, `aqlFunctionId`, `aqlFunctionIds` und die
+   Binding-IDs eigener Terminologien (die je Instanz anders lauten) auf das
+   Zielsystem umgeschrieben. Dadurch funktionieren auch zyklische
+   Kompositionen.
+6. Eigene Terminologien werden angelegt, alle Konzepte eingespielt und, falls
+   in der Quelle veröffentlicht, veröffentlicht. Dafür braucht der Importeur
+   `terminology.manage` und `terminology.publish`.
+
+Danach: Unterformulare veröffentlichen, dann die Komposition (eine
+Komposition kann nur veröffentlichte Formulare einbetten).
+
+## App-Store-Hinweise
+
+`manifest` ist die Store-Listung (Name, Version, Beschreibung, Quelle,
+Bestandteile, Abhängigkeiten, Anforderungen). Neue Felder nur ergänzen, nie
+umbenennen; eine inkompatible Änderung bekommt eine neue `bundleVersion`.

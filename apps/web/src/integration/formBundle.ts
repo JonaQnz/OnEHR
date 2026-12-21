@@ -1,0 +1,110 @@
+/**
+ * Client-side view of the "Komplett-Paket" (form bundle, bundleVersion 2.0)
+ * the API builds in apps/api/src/services/formBundleService.ts - only the
+ * fields the export preview and the import dry-run dialog show.
+ */
+
+export type BundleItemType =
+  | 'form'
+  | 'composition'
+  | 'template'
+  | 'stored-query'
+  | 'widget'
+  | 'code-function'
+  | 'terminology'
+  | 'terminology-reference'
+  | 'script-connector';
+
+export interface BundleManifestItem {
+  key: string;
+  type: BundleItemType;
+  id: string;
+  name: string;
+  version: string;
+  checksum: string;
+  embedded: boolean;
+}
+
+export interface FormBundle {
+  bundleVersion: '2.0';
+  manifest: {
+    bundleId: string;
+    name: string;
+    version: string;
+    description: string;
+    createdAt: string;
+    source: { instance: string; formId: string };
+    root: string;
+    items: BundleManifestItem[];
+    dependencies: Array<{ from: string; to: string }>;
+  };
+  warnings: string[];
+}
+
+export type PlanAction = 'create' | 'reuse' | 'conflict' | 'reference';
+
+export interface BundlePlanEntry {
+  key: string;
+  type: BundleItemType;
+  name: string;
+  version: string;
+  action: PlanAction;
+  blocking: boolean;
+  message: string;
+}
+
+export interface BundlePlan {
+  valid: boolean;
+  bundle: { name: string; version: string; description: string; createdAt: string; source?: { instance: string } };
+  entries: BundlePlanEntry[];
+  summary: Record<PlanAction, number> & { blocking: number };
+  errors: string[];
+}
+
+/** Display order = import order (terminology first, root form last). */
+export const BUNDLE_TYPE_ORDER: BundleItemType[] = [
+  'terminology',
+  'terminology-reference',
+  'template',
+  'stored-query',
+  'widget',
+  'code-function',
+  'script-connector',
+  'form',
+  'composition',
+];
+
+export const BUNDLE_TYPE_LABELS: Record<BundleItemType, string> = {
+  form: 'Formulare',
+  composition: 'Kompositionen',
+  template: 'openEHR-Templates',
+  'stored-query': 'AQL Stored Queries',
+  widget: 'Widgets',
+  'code-function': 'Code-Funktionen',
+  terminology: 'Eigene Terminologien',
+  'terminology-reference': 'Referenz-Terminologien',
+  'script-connector': 'Script-Connectoren',
+};
+
+export const PLAN_ACTION_LABELS: Record<PlanAction, string> = {
+  create: 'Neu',
+  reuse: 'Vorhanden',
+  conflict: 'Konflikt',
+  reference: 'Referenz',
+};
+
+export function isFormBundle(value: unknown): value is FormBundle {
+  return Boolean(value && typeof value === 'object' && (value as { bundleVersion?: unknown }).bundleVersion === '2.0');
+}
+
+/** Groups by type in BUNDLE_TYPE_ORDER, dropping empty groups. */
+export function groupByType<T extends { type: BundleItemType }>(items: T[]): Array<{ type: BundleItemType; label: string; items: T[] }> {
+  return BUNDLE_TYPE_ORDER
+    .map((type) => ({ type, label: BUNDLE_TYPE_LABELS[type], items: items.filter((item) => item.type === type) }))
+    .filter((group) => group.items.length > 0);
+}
+
+export function bundleFileName(name: string, version: string): string {
+  const safe = (value: string) => value.trim().replace(/[^\p{L}\p{N}._-]+/gu, '_').replace(/^_+|_+$/g, '');
+  return `${safe(name) || 'Formular'}_${safe(version) || 'v'}_Paket.json`;
+}

@@ -62,6 +62,24 @@ export async function getRemoteTemplateOpt(templateId: string): Promise<string> 
   }
 }
 
+/**
+ * Uploads an OPT (ADL 1.4 operational template XML) to EHRbase - the only
+ * way to define a template there. EHRbase answers 409 when the template_id
+ * already exists; callers decide beforehand (listRemoteTemplates) whether an
+ * upload is needed at all, so an existing template is never replaced.
+ */
+export async function uploadTemplateOpt(optXml: string): Promise<void> {
+  const { ehrbaseUrl, headers, auth } = await getEhrbaseRequestConfig();
+  headers['Content-Type'] = 'application/xml';
+  headers['Accept'] = 'application/json, application/xml';
+  try {
+    await axios.post(`${ehrbaseUrl}/definition/template/adl1.4`, optXml, { headers, auth, transformRequest: (data) => data });
+  } catch (error: any) {
+    console.error('[ehrbaseService] Failed to upload OPT');
+    throw new Error('Failed to upload template to EHRbase: ' + (error.response?.data?.message || error.message));
+  }
+}
+
 export interface EhrbaseStoredQueryDefinition {
   /** The fully qualified name EHRbase stores it under, e.g. "custom::aktive-diagnosen-anzahl". */
   name: string;

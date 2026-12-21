@@ -41,6 +41,8 @@ export function createApp(): Express {
   app.use('/api', attachAuth);
 
   app.use(cors({ origin: process.env.WEB_ORIGIN || 'http://localhost:3000', credentials: true, exposedHeaders: ['ETag'] }));
+  // Form bundles carry WebTemplates and OPTs - far beyond the 100 kB default.
+  app.use(['/api/forms/import/bundle', '/api/forms/import/bundle/plan'], express.json({ limit: '50mb' }));
   app.use(express.json());
 
   app.use('/api/auth', authRoutes);

@@ -2,6 +2,10 @@ import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { API_BASE_URL } from '../integration/apiBaseUrl';
+import { bundleFileName, type FormBundle } from '../integration/formBundle';
+import { BundleContentsList } from '../components/FormBundleViews';
+import { GitBranch, Package, Tag } from 'lucide-react';
+import './studio.css';
 
 function downloadJson(data: any, filename: string) {
   if (!data) return;
@@ -22,6 +26,8 @@ export default function FormExport() {
   const [cambio, setCambio] = useState<any>(null);
   const [mappings, setMappings] = useState<any>(null);
   const [fullExport, setFullExport] = useState<any>(null);
+  const [bundle, setBundle] = useState<FormBundle | null>(null);
+  const [bundleError, setBundleError] = useState('');
   const [formName, setFormName] = useState<string>('Form');
   useDocumentTitle(`${formName} (Export)`);
 
@@ -62,6 +68,17 @@ export default function FormExport() {
       .then(data => setMappings(data))
       .catch(err => setMappings({ error: err.message }));
 
+    setBundle(null);
+    setBundleError('');
+    fetch(`${API_BASE_URL}/forms/${id}/export/bundle`)
+      .then(async res => {
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || `Paket-Export fehlgeschlagen (Status ${res.status})`);
+        return data as FormBundle;
+      })
+      .then(data => setBundle(data))
+      .catch(err => setBundleError(err.message));
+
     fetch(`${API_BASE_URL}/forms/${id}/export/full`)
       .then(async res => {
         if (!res.ok) {
@@ -81,7 +98,52 @@ export default function FormExport() {
   return (
     <div>
       <h1>Export Form</h1>
-      
+
+      <div className="studio-page" style={{ margin: '0 0 2rem', maxWidth: 'none' }}>
+        <section className="studio-panel" aria-label="Komplett-Paket">
+          <div className="studio-panel-head">
+            <div>
+              <h2>Komplett-Paket</h2>
+              <small>
+                Formular mit allen Unterformularen, Scripts, openEHR-Templates, Widgets samt AQL Stored Queries und eigenen Terminologien.
+                Große Referenz-Terminologien (ICD-10-GM, SNOMED CT, LOINC …) werden nur referenziert.
+              </small>
+            </div>
+            <div className="studio-actions">
+              <button
+                className="btn"
+                onClick={() => bundle && downloadJson(bundle, bundleFileName(bundle.manifest.name, bundle.manifest.version))}
+                disabled={!bundle}
+              >
+                <Package size={16} /> Komplett-Paket herunterladen
+              </button>
+            </div>
+          </div>
+          <div className="studio-panel-body" style={{ display: 'flex', flexDirection: 'column', gap: '.9rem' }}>
+            {bundleError && <div className="studio-error" role="alert">{bundleError}</div>}
+            {!bundle && !bundleError && <div className="studio-empty">Paket wird zusammengestellt …</div>}
+            {bundle && (
+              <>
+                <div className="studio-kpis">
+                  <div className="studio-kpi"><div className="studio-kpi-icon"><Package size={18} /></div><div><strong>{bundle.manifest.items.length}</strong><span>Bestandteile</span></div></div>
+                  <div className="studio-kpi"><div className="studio-kpi-icon is-blue"><GitBranch size={18} /></div><div><strong>{bundle.manifest.dependencies.length}</strong><span>Abhängigkeiten</span></div></div>
+                  <div className="studio-kpi"><div className="studio-kpi-icon is-green"><Tag size={18} /></div><div><strong>{bundle.manifest.version}</strong><span>Version</span></div></div>
+                </div>
+                {bundle.warnings.length > 0 && (
+                  <ul className="bundle-warnings">
+                    {bundle.warnings.map((warning) => <li key={warning}>{warning}</li>)}
+                  </ul>
+                )}
+                <BundleContentsList items={bundle.manifest.items} />
+                <div className="studio-muted" style={{ fontSize: '.78rem' }}>
+                  Import über „Import Form“ auf der Seite „Formulare“ – vor dem Import wird eine Vorschau angezeigt.
+                </div>
+              </>
+            )}
+          </div>
+        </section>
+      </div>
+
       <div style={{ display: 'flex', gap: '2rem' }}>
         <div className="card" style={{ flex: 1 }}>
           <h3 style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
