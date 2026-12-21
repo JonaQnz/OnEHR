@@ -59,8 +59,8 @@ test.describe('Form Builder + Form Sections: UI Export/Import Roundtrip', () => 
     expect(exportedPayload?.form, 'Downloaded full export contains no form definition').toBeTruthy();
 
     // ── import that exact file through the Dashboard UI import ────────────
-    await page.goto('/');
-    await expect(page.getByRole('heading', { name: 'Bibliothek' }), 'Dashboard (Bibliothek) did not load').toBeVisible();
+    await page.goto('/forms');
+    await expect(page.getByRole('heading', { name: 'Formulare', level: 1 }), 'Dashboard (Formulare) did not load').toBeVisible();
     const importButton = page.getByRole('button', { name: /Import Form/ });
     await expect(importButton, 'Dashboard has no "Import Form" button').toBeVisible();
 

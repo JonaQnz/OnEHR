@@ -4,16 +4,16 @@
   --font-family: 'Inter', system-ui, -apple-system, sans-serif;
   
   /* Color Palette - Light Mode */
-  --bg-body: #f8fafc;
+  --bg-body: #f7f8fb;
   --bg-card: #ffffff;
-  --bg-sidebar: #f1f5f9;
+  --bg-sidebar: #ffffff;
   
-  --text-main: #0f172a;
-  --text-muted: #64748b;
+  --text-main: #172035;
+  --text-muted: #758095;
   
-  --primary: #4f46e5;
-  --primary-hover: #4338ca;
-  --primary-light: #e0e7ff;
+  --primary: #6155d9;
+  --primary-hover: #4e43c4;
+  --primary-light: #efedff;
   
   --success: #10b981;
   --success-hover: #059669;
@@ -26,12 +26,17 @@
   --danger-hover: #dc2626;
   --danger-light: #fee2e2;
 
-  --border: #e2e8f0;
+  --border: #e4e8ef;
+
+  /* Page gutter of .main-content - full-bleed pages (e.g. Widgets) pull it back. */
+  --page-pad-y: 2rem;
+  --page-pad-x: 2.25rem;
 
   /* Shadows */
   --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
   --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
   --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+  --shadow-pop: 0 12px 40px rgb(31 44 73 / 0.11);
 
   /* ── "Instrument panel" tokens for engineering surfaces (Script Editor,
      later AQL Functions / Composition Script) ──────────────────────────

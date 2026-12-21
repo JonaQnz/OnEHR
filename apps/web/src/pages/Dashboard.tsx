@@ -1,23 +1,21 @@
 import { useEffect, useState, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Search, Plus, FileEdit, Download, Copy, UploadCloud, FolderOpen, ExternalLink, Archive, RotateCcw, ChevronDown, ChevronRight, Trash2, LayoutPanelTop, BarChart3 } from 'lucide-react';
+import { Search, Plus, FileEdit, Download, Copy, UploadCloud, FolderOpen, ExternalLink, Archive, RotateCcw, ChevronDown, ChevronRight, Trash2, LayoutPanelTop } from 'lucide-react';
 import { collectRuntimeFields } from 'core';
 import { CreateFormModal } from '../components/CreateFormModal';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { API_BASE_URL } from '../integration/apiBaseUrl';
 
-type LibraryTab = 'forms' | 'sections' | 'widgets';
+type LibraryTab = 'forms' | 'sections';
 
+// Widget Segments live on their own page (/widgets) - this page is only about forms.
 const TABS: Array<{ id: LibraryTab; label: string }> = [
-  { id: 'forms', label: 'Forms' },
+  { id: 'forms', label: 'Formulare' },
   { id: 'sections', label: 'Form Sections' },
-  { id: 'widgets', label: 'Widget Segments' },
 ];
 
-type WidgetSegment = { id: string; name: string; description: string; enabled: boolean; configuration: { display: string; packageName?: string } };
-
 export default function Dashboard() {
-  useDocumentTitle('Bibliothek');
+  useDocumentTitle('Formulare');
   const [activeTab, setActiveTab] = useState<LibraryTab>('forms');
   const [forms, setForms] = useState<any[]>([]);
   const [loadError, setLoadError] = useState('');
@@ -31,9 +29,6 @@ export default function Dashboard() {
 
   const [remoteTemplates, setRemoteTemplates] = useState<any[]>([]);
 
-  const [widgetSegments, setWidgetSegments] = useState<WidgetSegment[]>([]);
-  const [widgetsLoadError, setWidgetsLoadError] = useState('');
-  const [widgetsLoading, setWidgetsLoading] = useState(true);
 
   useEffect(() => {
     void fetchForms();
@@ -44,11 +39,6 @@ export default function Dashboard() {
       })
       .catch(err => console.error(err));
   }, []);
-
-  useEffect(() => {
-    if (activeTab !== 'widgets' || widgetSegments.length > 0) return;
-    void fetchWidgetSegments();
-  }, [activeTab]);
 
   const fetchForms = async () => {
     try {
@@ -62,24 +52,6 @@ export default function Dashboard() {
       console.error('Failed to load forms:', error);
       setForms([]);
       setLoadError(error instanceof Error ? error.message : 'Formulare konnten nicht geladen werden.');
-    }
-  };
-
-  const fetchWidgetSegments = async () => {
-    setWidgetsLoading(true);
-    try {
-      const response = await fetch(`${API_BASE_URL}/widgets`, { credentials: 'include' });
-      const data: unknown = await response.json().catch(() => undefined);
-      if (!response.ok) throw new Error('Widget Segments konnten nicht geladen werden.');
-      const list = Array.isArray(data) ? data : Array.isArray((data as any)?.widgets) ? (data as any).widgets : [];
-      setWidgetSegments(list);
-      setWidgetsLoadError('');
-    } catch (error) {
-      console.error('Failed to load widget segments:', error);
-      setWidgetSegments([]);
-      setWidgetsLoadError(error instanceof Error ? error.message : 'Widget Segments konnten nicht geladen werden.');
-    } finally {
-      setWidgetsLoading(false);
     }
   };
 
@@ -246,18 +218,16 @@ export default function Dashboard() {
     return true;
   });
 
-  const filteredWidgetSegments = widgetSegments.filter(w => !searchQuery || w.name.toLowerCase().includes(searchQuery.toLowerCase()));
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
         <div>
-          <h1 style={{ fontSize: '2rem', fontWeight: 700, margin: '0 0 0.5rem 0', letterSpacing: '-0.02em' }}>Bibliothek</h1>
-          <p style={{ margin: 0, color: 'var(--text-muted)' }}>Forms, Form Sections und Widget Segments verwalten und versionieren.</p>
+          <h1 style={{ fontSize: '2rem', fontWeight: 700, margin: '0 0 0.5rem 0', letterSpacing: '-0.02em' }}>Formulare</h1>
+          <p style={{ margin: 0, color: 'var(--text-muted)' }}>Formulare und Form Sections bearbeiten, versionieren und veröffentlichen.</p>
         </div>
         <div style={{ display: 'flex', gap: '1rem' }}>
-          {activeTab !== 'widgets' && (
-            <>
+          <>
               <input
                 type="file"
                 ref={fileInputRef}
@@ -269,7 +239,6 @@ export default function Dashboard() {
                 <UploadCloud size={18} /> Import Form
               </button>
             </>
-          )}
           {activeTab === 'forms' && (
             <button className="btn" onClick={() => setCreateModalKind('composition')}>
               <LayoutPanelTop size={18} /> Neue Form
@@ -279,11 +248,6 @@ export default function Dashboard() {
             <button className="btn" onClick={() => setCreateModalKind('form')}>
               <Plus size={18} /> Neue Form Section
             </button>
-          )}
-          {activeTab === 'widgets' && (
-            <Link className="btn" to="/widgets">
-              <BarChart3 size={18} /> Neues Widget Segment
-            </Link>
           )}
         </div>
       </div>
@@ -310,14 +274,9 @@ export default function Dashboard() {
         ))}
       </div>
 
-      {loadError && activeTab !== 'widgets' && (
+      {loadError && (
         <div className="card" style={{ marginBottom: '1.5rem', color: 'var(--danger-hover)', borderColor: '#fecaca' }}>
           {loadError}
-        </div>
-      )}
-      {widgetsLoadError && activeTab === 'widgets' && (
-        <div className="card" style={{ marginBottom: '1.5rem', color: 'var(--danger-hover)', borderColor: '#fecaca' }}>
-          {widgetsLoadError}
         </div>
       )}
 
@@ -326,14 +285,14 @@ export default function Dashboard() {
           <Search size={18} style={{ position: 'absolute', left: '1rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
           <input
             type="text"
-            placeholder={activeTab === 'widgets' ? 'Search widget segments...' : 'Search forms...'}
+            placeholder="Search forms..."
             className="form-input"
             style={{ paddingLeft: '2.5rem' }}
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
           />
         </div>
-        {activeTab !== 'widgets' && !viewDeleted && (
+        {!viewDeleted && (
           <select
             className="form-input"
             style={{ width: 'auto', minWidth: '150px' }}
@@ -345,61 +304,18 @@ export default function Dashboard() {
             <option value="published">Published</option>
           </select>
         )}
-        {activeTab !== 'widgets' && (
-          <button
+        <button
             className={`btn ${viewDeleted ? 'btn-primary' : 'btn-secondary'}`}
             onClick={() => setViewDeleted(!viewDeleted)}
           >
             <Trash2 size={18} /> {viewDeleted ? 'Back to Forms' : 'Deleted Forms'}
           </button>
-        )}
       </div>
 
-      {activeTab === 'widgets' ? (
-        <div className="card" style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', padding: 0 }}>
-          <div style={{ padding: '1.5rem', borderBottom: '1px solid var(--border)' }}>
-            <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 600 }}>Widget Segments</h3>
-          </div>
-          <div style={{ flex: 1, overflowY: 'auto', padding: '0 1.5rem 1.5rem 1.5rem' }}>
-            {widgetsLoading ? (
-              <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-muted)' }}>Lädt…</div>
-            ) : filteredWidgetSegments.length === 0 ? (
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '4rem 2rem', color: 'var(--text-muted)' }}>
-                <BarChart3 size={48} style={{ opacity: 0.5, marginBottom: '1rem' }} />
-                <h4 style={{ margin: '0 0 0.5rem 0', fontSize: '1.1rem', color: 'var(--text-main)' }}>Noch keine Widget Segments</h4>
-                <p style={{ margin: '0 0 1rem', textAlign: 'center', maxWidth: 420 }}>
-                  Widget Segments sind wiederverwendbare klinische Datenkarten (Kennzahl, Tabelle, Diagramm), die in Forms
-                  eingebettet werden können. Die Erstellung als eigenständiger Baustein hier in der Bibliothek folgt bald -
-                  bis dahin über die Widgets-Verwaltung anlegen.
-                </p>
-                <Link className="btn" to="/widgets"><BarChart3 size={16} /> Zu den Widgets</Link>
-              </div>
-            ) : (
-              <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
-                {filteredWidgetSegments.map(w => (
-                  <li key={w.id} style={{ borderBottom: '1px solid var(--border)', padding: '1.25rem 0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.25rem' }}>
-                        <strong style={{ fontSize: '1.05rem', color: 'var(--text-main)' }}>{w.name}</strong>
-                        <span className={`badge ${w.enabled ? 'badge-published' : 'badge-archived'}`}>{w.enabled ? 'enabled' : 'disabled'}</span>
-                        <span className="badge" style={{ background: '#eef2ff', color: '#4338ca' }}>{w.configuration?.display}</span>
-                      </div>
-                      {w.description && <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>{w.description}</div>}
-                    </div>
-                    <Link to="/widgets" className="btn btn-secondary btn-icon" title="In Widgets-Verwaltung öffnen">
-                      <FileEdit size={16} /> Bearbeiten
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </div>
-      ) : (
       <div className="card" style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', padding: 0 }}>
         <div style={{ padding: '1.5rem', borderBottom: '1px solid var(--border)' }}>
           <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 600 }}>
-            {viewDeleted ? 'Deleted Forms (Papierkorb)' : activeTab === 'forms' ? 'Existing Forms' : 'Existing Form Sections'}
+            {viewDeleted ? 'Deleted Forms (Papierkorb)' : activeTab === 'forms' ? 'Formulare' : 'Form Sections'}
           </h3>
         </div>
 
@@ -624,7 +540,6 @@ export default function Dashboard() {
           )}
         </div>
       </div>
-      )}
 
       {createModalKind && (
         <CreateFormModal

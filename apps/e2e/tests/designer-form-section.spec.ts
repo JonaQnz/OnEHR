@@ -509,11 +509,11 @@ async function publishViaDashboard(
   formName: string,
   kind: 'form' | 'composition' = 'form',
 ): Promise<void> {
-  await page.goto('/');
-  await expect(page.getByRole('link', { name: 'Bibliothek' }), 'Dashboard (Bibliothek) did not load').toBeVisible();
-  // The default 'Forms' tab lists only compositions (Dashboard.tsx:235-238);
+  await page.goto('/forms');
+  await expect(page.getByRole('heading', { name: 'Formulare', level: 1 }), 'Dashboard (Formulare) did not load').toBeVisible();
+  // The default 'Formulare' tab lists only compositions (Dashboard.tsx);
   // Form Sections live under the 'Form Sections' tab, so switch before searching.
-  await page.getByRole('button', { name: kind === 'form' ? 'Form Sections' : 'Forms', exact: true }).click();
+  await page.getByRole('button', { name: kind === 'form' ? 'Form Sections' : 'Formulare', exact: true }).click();
   const row = formRow(page, formName);
   await expect(row, `Form row for "${formName}" not found in Bibliothek`).toBeVisible();
   const publishButton = row.getByTitle('Publish Form');

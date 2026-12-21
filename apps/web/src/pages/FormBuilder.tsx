@@ -2087,7 +2087,7 @@ function FormBuilderContent() {
       <header className="workbench-header">
         <div className="workbench-title-area">
           <div className="workbench-title-row">
-            <Link to="/" aria-label="Zurück" style={{ color: '#475569', display: 'inline-flex', alignItems: 'center' }} onClick={(event) => { if (!confirmLeave()) event.preventDefault(); }}><ArrowLeft size={19} /></Link>
+            <Link to="/forms" aria-label="Zurück" style={{ color: '#475569', display: 'inline-flex', alignItems: 'center' }} onClick={(event) => { if (!confirmLeave()) event.preventDefault(); }}><ArrowLeft size={19} /></Link>
             <h2>{form.name}</h2>
             <span className={`workbench-badge ${isFormValid ? 'valid' : 'draft'}`}>
               {isFormValid ? '✓ Valid' : 'Draft'}

@@ -41,7 +41,7 @@ export default function Login({ mode, onAuthenticated }: LoginProps) {
   return (
     <main style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: 'var(--bg-body)' }}>
       <form className="card" style={{ width: 'min(420px, calc(100vw - 2rem))', padding: '2rem' }} onSubmit={submit}>
-        <img src="/onehr-logo.png" alt="OnEHR" style={{ display: 'block', width: '100%', maxWidth: 220, height: 'auto', margin: '0 auto 1.5rem' }} />
+        <img src="/onehr-logo.png" alt="OnEHR" style={{ display: 'block', width: '100%', maxWidth: 260, height: 'auto', margin: '0 auto 1.75rem' }} />
         <h1 style={{ marginTop: 0 }}>Sign in</h1>
         <p style={{ color: 'var(--text-muted)' }}>{mode === 'hip' ? 'Sign in with your HIP account. OnEHR verifies the credentials through the active HIP / Keycloak system plugin.' : 'Use your OnEHR account.'}</p>
         {error && <p style={{ color: 'var(--danger-hover)' }}>{error}</p>}

@@ -343,10 +343,10 @@ async function publishInLibrary(
   formName: string,
   kind: 'form' | 'composition',
 ): Promise<void> {
-  await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Bibliothek' }), 'Dashboard (Bibliothek) did not load').toBeVisible();
-  const tab = page.getByRole('button', { name: kind === 'form' ? 'Form Sections' : 'Forms', exact: true });
-  await expect(tab, `Dashboard has no "${kind === 'form' ? 'Form Sections' : 'Forms'}" tab`).toBeVisible();
+  await page.goto('/forms');
+  await expect(page.getByRole('heading', { name: 'Formulare', level: 1 }), 'Dashboard (Formulare) did not load').toBeVisible();
+  const tab = page.getByRole('button', { name: kind === 'form' ? 'Form Sections' : 'Formulare', exact: true });
+  await expect(tab, `Dashboard has no "${kind === 'form' ? 'Form Sections' : 'Formulare'}" tab`).toBeVisible();
   await tab.click();
 
   const row = page.locator('li').filter({ hasText: formName }).first();

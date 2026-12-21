@@ -28,6 +28,7 @@ import {
   setFormVersionStatus,
 } from '../services/formLifecycleService';
 import { deriveAuthMode, requirePermission } from '../middleware/auth';
+import { getLiveFormOverview } from '../services/liveFormOverviewService';
 import { buildSessionRuntimeContext, executeStoredAqlFunctionRecord } from '../services/aqlFunctionService';
 import { executeDataWidget } from '../services/dataWidgetService';
 import { resolveWidgetPatient } from '../services/patientService';
@@ -66,6 +67,11 @@ function ifMatchRevision(ifMatch: string | undefined): number | undefined {
   }
   return Number(value.slice(5, -1));
 }
+
+/** Start page "Live-Formulare": published forms with dependencies and usage. Read-only. */
+router.get('/live-overview', asyncHandler(async (_req, res) => {
+  res.json(await getLiveFormOverview());
+}));
 
 router.get('/', asyncHandler(async (req, res) => {
   // Both optional and additive - an unfiltered, non-summary call behaves

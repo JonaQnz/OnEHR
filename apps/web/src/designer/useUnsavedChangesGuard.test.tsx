@@ -195,7 +195,7 @@ async function renderCompositionBuilder(
     <MemoryRouter initialEntries={['/forms/comp-guard']}>
       <Routes>
         <Route path="/forms/:id" element={<CompositionBuilder />} />
-        <Route path="/" element={<div data-testid="home">Start</div>} />
+        <Route path="/forms" element={<div data-testid="home">Formulare</div>} />
       </Routes>
     </MemoryRouter>,
   );
@@ -204,7 +204,7 @@ async function renderCompositionBuilder(
 }
 
 function getBackLink(container: HTMLElement): HTMLAnchorElement {
-  const link = container.querySelector('a[href="/"]');
+  const link = container.querySelector('a[href="/forms"]');
   if (!link) throw new Error('Back link not found');
   return link as HTMLAnchorElement;
 }
