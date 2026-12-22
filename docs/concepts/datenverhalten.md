@@ -1,6 +1,6 @@
 # Datenverhalten von Formularabschnitten: Bestandsaufnahme und Plan
 
-Stand: 22.12.2026, Fassung 2 nach dem Review. **Stufe 0 bis 3 sind umgesetzt**, Stufe 4 bis 6 sind geplant.
+Stand: 22.12.2026, Fassung 2 nach dem Review. **Stufe 0 bis 4 sind umgesetzt**, Stufe 5 und 6 sind geplant.
 
 Grundlage sind der Konzeptvorschlag „onEHR-Diagnosen“ (ChatGPT), eine Prüfung des Codes auf `c6f540b` und das Review
 der ersten Fassung. Was der Vorschlag ausdrücklich nicht empfiehlt, ist nicht Teil des Plans (siehe
@@ -231,18 +231,45 @@ Entscheidungen bei der Umsetzung:
 Noch offen:
 
 - Je Öffnen entsteht eine Sitzung in der Datenbank, wie bei Nur-Anzeige-Abschnitten. Aufgeräumt werden sie noch nicht.
-- Das Kennzeichen „Übernommen“ kommt mit Stufe 4.
 
-### Stufe 4: Für Aufnahme übernehmen
+### Stufe 4: Für Aufnahme übernehmen (umgesetzt)
 
-| Paket | Inhalt | Aufwand |
-|---|---|---|
-| 4.1 | Zeilenaktion „Übernehmen“ mit fester Feldzuordnung. Ohne vollständige Zuordnung gesperrt | M |
-| 4.2 | Herkunft als `LINK` auf die Quellversion. Zeitpunkt und Person stehen im Versionsprotokoll | M |
-| 4.3 | Test: Spätere Änderung der Basisdiagnose verändert die alte Aufnahme nicht | S |
+| Paket | Ergebnis |
+|---|---|
+| 4.1 Übernehmen | Vierte Widget-Aktion. Im Widget-Editor wird festgelegt, in welchen Formularteil übernommen wird und woher jedes Feld seinen Wert bekommt |
+| 4.2 Herkunft | Das neue Dokument trägt einen `LINK` auf die genaue Quellversion. Er bleibt bei späteren Änderungen erhalten |
+| 4.3 Unabhängigkeit | Am echten EHRbase geprüft: Eine spätere Änderung der Basisdiagnose verändert das übernommene Dokument nicht |
 
-Übernommen werden zunächst nur bereits gespeicherte Diagnosen. Bei einer Diagnose, die im selben Vorgang entsteht, steht
-die Versions-UID vor dem Commit noch nicht fest.
+Ein Feld des neuen Dokuments bekommt seinen Wert aus genau einer Quelle:
+
+| Quelle | Beispiel |
+|---|---|
+| Feld des Dokuments | Diagnose → Diagnose. Angeboten wird nur, was ohne Umwandlung passt (Feldtyp, Auswahl, Einheiten) |
+| Fester Wert | Diagnosekategorie = Hauptdiagnose, Aufnahmediagnose = Ja |
+| Aktueller Fall | Fallnummer. Ohne ausgewählten Fall ist die Aktion gesperrt |
+
+Übernehmen ist mit Begründung gesperrt, solange die Zuordnung unvollständig ist: ein Pflichtfeld ohne Wert, ein Feld, das
+es nicht mehr gibt, oder ein Feld, das nicht passt. Geprüft wird bei jeder Abfrage gegen die veröffentlichten Formulare,
+nicht nur beim Einrichten. Die übrigen Aktionen des Widgets bleiben nutzbar.
+
+Entscheidungen bei der Umsetzung:
+
+- **Der Server liest das Dokument selbst** und wendet die Zuordnung an. Der Browser schickt nur den Verweis der Zeile.
+- **Übernommen wird, was die Liste zeigt.** Gibt es schon eine neuere Version, wird abgelehnt und die Liste aktualisiert.
+- **Übernehmen gilt als Eingabe.** Das neue Dokument wird gespeichert, auch wenn niemand etwas daran ändert. Die Werte
+  lassen sich vorher ändern oder der Eintrag schließen. In der Übersicht steht „Übernommen“.
+- **Einmal je Formular.** Dasselbe Dokument lässt sich in einem Vorgang nicht zweimal übernehmen.
+- **Format der Herkunft:** `ehr:/<EHR-ID>/compositions/<Versions-UID>`, Typ `taken over from`. Zeitpunkt und Person stehen
+  im Versionsprotokoll.
+
+Grenzen:
+
+- Übernommen werden nur gespeicherte Dokumente. Bei einem, das im selben Vorgang entsteht, steht die Versions-UID vor dem
+  Speichern noch nicht fest.
+- Felder in Wiederholungen lassen sich nicht zuordnen. Pflichtfelder darin füllt die Person nach dem Übernehmen aus.
+- Ein in EHRbase zwischengespeicherter Entwurf hat noch keinen `LINK`. Er kommt beim Finalisieren dazu.
+- Ob die Diagnose in einem früheren Vorgang desselben Falls schon übernommen wurde, wird nicht geprüft.
+- Die Abfrage des Widgets sollte übernommene Diagnosen ausschließen. Sonst erscheinen sie selbst in der Liste.
 
 ### Stufe 5 und 6: Komfort und Paket
 
@@ -256,8 +283,8 @@ die Versions-UID vor dem Commit noch nicht fest.
 |---|---|---|
 | Speicherung | Eine Composition je eigenständiger Diagnose | Umgang mit Dokumenten, die Nebendiagnosen enthalten |
 | Patientenweit | Ausdrückliche Kennzeichnung, fehlender Fall ist `unknown` | **Wo wird sie gespeichert?** `vg_Diagnosis` hat dafür kein Feld |
-| Ziel der Übernahme | Fallbezogene Diagnose-Composition mit fachlicher Rolle | Welche Rolle, z. B. Aufnahmediagnose (`diagnostic_category`, `admission_diagnosis`) |
-| Herkunft | `LINK` auf die Version plus übernommene Werte | Test mit EHRbase |
+| Ziel der Übernahme | Fallbezogene Diagnose-Composition mit fachlicher Rolle | Welche Rolle fachlich gilt. Einstellbar als fester Wert, mit `diagnostic_category` und `admission_diagnosis` geprüft |
+| Herkunft | `LINK` auf die Version plus übernommene Werte | Erledigt, mit EHRbase 2.30 geprüft |
 | Ordner | Folgeschritt bleibt vorerst getrennt | Ob EHRbase `FOLDER` in derselben CONTRIBUTION annimmt |
 
 ## Nicht geplant

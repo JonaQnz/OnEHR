@@ -37,6 +37,21 @@ export interface CanonicalCompositionContext {
   time?: string;
   composerName?: string;
   composerId?: string;
+  /** The document version this one was taken over from, stored as a LINK. */
+  takenFrom?: { ehrId: string; versionUid: string };
+}
+
+/** Marks the LINK to the document a new one was taken over from. */
+export const TAKEN_OVER_LINK_TYPE = 'taken over from';
+
+/** The version is named in full, so later versions of the source change nothing. */
+function sourceLink({ ehrId, versionUid }: { ehrId: string; versionUid: string }): Record<string, unknown> {
+  return {
+    _type: 'LINK',
+    meaning: { _type: 'DV_TEXT', value: 'Übernommen aus' },
+    type: { _type: 'DV_TEXT', value: TAKEN_OVER_LINK_TYPE },
+    target: { _type: 'DV_EHR_URI', value: `ehr:/${ehrId}/compositions/${versionUid}` },
+  };
 }
 
 type Canonical = Record<string, unknown>;
@@ -945,6 +960,7 @@ export function buildCanonicalComposition(
     composer: context.composerId
       ? { _type: 'PARTY_IDENTIFIED', name: context.composerName || 'Form Builder', external_ref: { _type: 'PARTY_REF', namespace: 'openehr', type: 'PERSON', id: { _type: 'HIER_OBJECT_ID', value: context.composerId } } }
       : { _type: 'PARTY_IDENTIFIED', name: context.composerName || 'Form Builder' },
+    ...(context.takenFrom ? { links: [sourceLink(context.takenFrom)] } : {}),
     context: buildEventContext(contextNode, values, index, context),
     content,
   };

@@ -32,6 +32,10 @@ export interface FormLaunchRequest {
    * false - repeated launches resume the existing attempt instead of
    * spawning a disconnected duplicate. Has no effect in create/view mode. */
   forceNew?: boolean;
+  /** Only for a widget's take-over action, with mode 'create': the stored
+   * document whose values the new one starts with. The server reads them
+   * itself and applies the mapping configured for the widget. */
+  takeFrom?: string;
   /** Opaque host correlation value, returned in browser events but never persisted as clinical data. */
   launchId?: string;
   encounterId?: string;

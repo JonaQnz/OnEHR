@@ -98,6 +98,7 @@ export interface FormSessionRow {
   providerId: string | null;
   providerReference: string | null;
   draftReference: string | null;
+  sourceReference?: string | null;
   lifecycleState: unknown;
   lifecycleConfirmed: boolean;
   changeType: unknown;
@@ -147,6 +148,7 @@ export function publicSession(
     ...(record.providerId ? { providerId: record.providerId } : {}),
     ...(record.providerReference ? { providerReference: record.providerReference } : {}),
     ...(record.draftReference ? { draftReference: record.draftReference } : {}),
+    ...(record.sourceReference ? { sourceReference: record.sourceReference } : {}),
     ...((record.draftReference || record.providerReference || undefined) ? { baseVersionUid: record.draftReference || record.providerReference || undefined } : {}),
     lifecycleState: persistedLifecycleState(record.lifecycleState),
     lifecycleConfirmed: Boolean(record.lifecycleConfirmed),

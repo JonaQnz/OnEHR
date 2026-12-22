@@ -96,9 +96,10 @@ describe('WidgetsAdmin actions', () => {
   const forms = [
     { id: 'old', parent_id: 'line', name: 'Diagnose', version: '1.0.0', status: 'archived', kind: 'form' },
     { id: 'new', parent_id: 'line', name: 'Diagnose', version: '1.1.0', status: 'published', kind: 'form' },
+    { id: 'admission', name: 'Aufnahmediagnose', version: '2.0.0', status: 'published', kind: 'form' },
     { id: 'host', name: 'Aufnahme', version: '1.0.0', status: 'published', kind: 'composition' },
   ];
-  function stub(widgets: unknown[] = []) {
+  function stub(widgets: unknown[] = [], fields: Record<string, unknown[]> = {}) {
     const fetchMock = stubApi();
     const base = fetchMock.getMockImplementation()!;
     const saved: any[] = [];
@@ -108,6 +109,8 @@ describe('WidgetsAdmin actions', () => {
       if (url.endsWith('/widgets')) return jsonResponse({ widgets });
       if (url.endsWith('/functions/aql')) return jsonResponse({ functions: [query] });
       if (url.includes('/forms?')) return jsonResponse(forms);
+      const form = url.match(/\/forms\/([^/?]+)$/)?.[1];
+      if (form) return jsonResponse({ id: form, canonical_json: { layout: { type: 'form', children: fields[form] || [] }, locales: {} } });
       return base(input);
     }) as typeof base);
     return saved;
@@ -117,16 +120,40 @@ describe('WidgetsAdmin actions', () => {
     const saved = stub();
     await pickStoredQuery();
     fireEvent.click(screen.getByRole('checkbox', { name: /Bearbeiten/ }));
-    expect(screen.getByText('Bitte ein Zielformular wählen.')).toBeInTheDocument();
+    expect(screen.getByText(/zu welchem Formularteil/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Speichern/ })).toBeDisabled();
-    const target = screen.getByLabelText('Zielformular');
-    expect(within(target).queryByText(/Aufnahme/)).toBeNull();
+    const target = screen.getByLabelText('Formular der Dokumente');
+    expect(within(target).queryByText(/Aufnahme ·/)).toBeNull();
     expect(within(target).queryByText(/1\.0\.0/)).toBeNull();
     fireEvent.change(target, { target: { value: 'new' } });
     expect(screen.getByLabelText('Dokument-UID')).toHaveValue('uid');
     fireEvent.click(screen.getByRole('button', { name: /Speichern/ }));
     await screen.findByText(/Widget gespeichert/);
     expect(saved[0].configuration.actions).toEqual({ formId: 'new', edit: true, referenceColumn: 'uid' });
+  });
+
+  it('maps the fields of a document onto a new one and names what is missing', async () => {
+    const field = (id: string, extra = {}) => ({ id, name: id, label: id, type: 'input-text', ...extra });
+    const saved = stub([], { new: [field('Diagnose'), field('Notiz')], admission: [field('Diagnose', { required: true }), field('Rolle', { required: true }), field('Fall')] });
+    await pickStoredQuery();
+    fireEvent.click(screen.getByRole('checkbox', { name: /Übernehmen/ }));
+    fireEvent.change(screen.getByLabelText('Formular der Dokumente'), { target: { value: 'new' } });
+    expect(screen.getByRole('button', { name: /Speichern/ })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Übernehmen in'), { target: { value: 'admission' } });
+    expect(await screen.findByText(/Pflichtfeld „Diagnose“ ist nicht zugeordnet/)).toHaveTextContent('Pflichtfeld „Rolle“');
+    fireEvent.click(screen.getByRole('button', { name: 'Gleiche Felder zuordnen (1)' }));
+    expect(screen.getByLabelText('Wert für Diagnose')).toHaveValue('from:Diagnose');
+    fireEvent.change(screen.getByLabelText('Wert für Rolle'), { target: { value: 'fixed' } });
+    fireEvent.change(screen.getByLabelText('Fester Wert für Rolle'), { target: { value: 'Aufnahmediagnose' } });
+    expect(screen.queryByText(/bleibt gesperrt/)).toBeNull();
+    expect(screen.queryByLabelText('Wert für Fall')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Alle 3 Felder zeigen' }));
+    fireEvent.change(screen.getByLabelText('Wert für Fall'), { target: { value: 'case' } });
+    fireEvent.click(screen.getByRole('button', { name: /Speichern/ }));
+    await screen.findByText(/Widget gespeichert/);
+    expect(saved[0].configuration.actions).toEqual({ formId: 'new', referenceColumn: 'uid', take: { formId: 'admission', fields: [
+      { to: 'Diagnose', from: 'Diagnose' }, { to: 'Rolle', value: 'Aufnahmediagnose' }, { to: 'Fall', fromCase: true },
+    ] } });
   });
 
   it('shows the published version of a form that was republished since', async () => {

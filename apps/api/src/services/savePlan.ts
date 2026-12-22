@@ -69,7 +69,7 @@ function planSection(section: PlannedSection, session: SessionRow | undefined, d
           message: 'Alle Angaben eines bestehenden Dokuments wurden entfernt. Bitte die Angaben wiederherstellen oder das Dokument zurückziehen.',
         };
       }
-    } else if (section.optional && (empty || (untouched && !section.saveDefaults))) {
+    } else if (section.optional && (empty || (untouched && !section.saveDefaults && !session.sourceReference))) {
       return { state: 'empty', operation: 'skip' };
     }
   }

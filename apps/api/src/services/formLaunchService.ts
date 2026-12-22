@@ -60,6 +60,9 @@ export async function launchForm(input: FormLaunchRequest, actor: SessionActor):
   if (!form) throw new HttpError(409, 'Only published forms can be launched through the integration API');
 
   const initialValues = objectValues(input.initialValues);
+  if (input.takeFrom !== undefined && (mode !== 'create' || load !== 'never' || input.providerReference || Object.keys(initialValues).length > 0)) {
+    throw new HttpError(400, 'takeFrom starts a new document and cannot be combined with other values');
+  }
   let session = await createFormSession({
     formId: form.id,
     patientId,
@@ -68,6 +71,7 @@ export async function launchForm(input: FormLaunchRequest, actor: SessionActor):
     values: load === 'never' ? initialValues : {},
     ...(input.providerReference ? { providerReference: nonEmptyText(input.providerReference, 'providerReference') } : {}),
     forceNew: input.forceNew === true,
+    ...(input.takeFrom !== undefined ? { takeFrom: input.takeFrom, ...(input.encounterId ? { encounterId: input.encounterId } : {}) } : {}),
     ...(input.compositionContext ? { compositionContext: input.compositionContext } : {}),
   }, actor);
   // A resumed session (revision > 0) already has real provider/draft data -

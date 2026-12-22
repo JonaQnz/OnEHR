@@ -69,7 +69,7 @@ npm workspaces (`apps/*`, `packages/*`):
   this Form Section regardless of which version was active" resolves by
   `parent_id`, not `id` (see `listFormSessions`'s `parentFormId` filter).
 - **Data widgets** - clinical-data cards, optionally with actions that open,
-  edit or create the listed documents (`widgetActionService.ts`) (list/text/trend/
+  edit, create or take over the listed documents (`widgetActionService.ts`; mapping rules in `packages/core/src/composition/widgetTake.ts`) (list/text/trend/
   metric/matrix/timeline display), each backed by a stored AQL function.
   `CompositionDataBlock['display']` (in `packages/core`) and
   `dataWidgetService.ts`'s own `displays` array are two independent

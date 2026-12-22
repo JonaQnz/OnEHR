@@ -71,7 +71,13 @@ async function scenario(mode, blocks) {
     sourceTemplates: [{ alias: ROOT, id: TEMPLATE, version: '1.1.1', type: 'openEhrWebTemplate' }],
     layout: { type: 'form', children: [{ ...field('name', 'at0002', 'problem_diagnosis_name'), required: true }, field('comment', 'at0069', 'comment')] },
   });
+  // The same template in another role, so the stored diagnosis and the one of this case stay two documents.
+  const admission = await add('Aufnahmediagnose', {
+    sourceTemplates: [{ alias: ROOT, id: TEMPLATE, version: '1.1.1', type: 'openEhrWebTemplate' }],
+    layout: { type: 'form', children: [{ ...field('diagnosis', 'at0002', 'problem_diagnosis_name'), required: true }, field('role', 'at0069', 'comment')] },
+  });
   for (const block of blocks.filter((item) => item.actions)) {
+    if (block.actions.take) block.actions.take = { formId: admission.id, ...block.actions.take };
     const query = await prisma.aqlFunction.create({ data: { packageName: 'test', name: `diagnosen-${block.id}-${ehrId}`, query: 'SELECT c/uid/value AS uid FROM EHR e CONTAINS COMPOSITION c' } });
     const widget = await prisma.dataWidget.create({ data: { name: 'Diagnosen', aqlFunctionId: query.id, configuration: { display: 'table', valueColumn: 'uid', actions: { formId: section.id, referenceColumn: 'uid', ...block.actions } } } });
     Object.assign(block, { type: 'data', title: 'Diagnosen', display: 'list', widgetId: widget.id, formId: undefined, actions: undefined });
@@ -119,11 +125,21 @@ async function scenario(mode, blocks) {
     if (action !== 'view') await compositions.attachCompositionChild(parent.id, blockId, session.id, actor, { asNewInstance: true });
     return session;
   };
+  // What the browser does for "Übernehmen": the server reads the document and applies the mapping.
+  const take = async (blockId, reference, extra = {}) => {
+    const { session } = await require('../../dist/services/formLaunchService').launchForm({
+      formId: admission.id, patient: { id: patientId, namespace: 'default' }, mode: 'create', load: 'never', forceNew: true, takeFrom: reference,
+      compositionContext: { compositionSessionId: parent.id, blockId }, ...extra,
+    }, actor);
+    await compositions.attachCompositionChild(parent.id, blockId, session.id, actor, { asNewInstance: true });
+    return session;
+  };
+  const read = async (uid) => (await cdr('GET', `/ehr/${ehrId}/composition/${uid}`)).data;
   // Somebody else saves a new version.
   const change = (uid, name) => cdr('PUT', `/ehr/${ehrId}/composition/${uid.split('::')[0]}?templateId=${TEMPLATE}&format=FLAT`, {
     'ctx/language': 'de', 'ctx/territory': 'DE', 'ctx/composer_name': 'Andere Person', [`${ROOT}/primary_diagnosis/problem_diagnosis_name`]: name,
   }, { 'If-Match': uid });
-  return { ehrId, patientId, act, launch, attach, change, parent, store, open, edit, save, versions, contributions, status: () => compositions.getCompositionSession(parent.id, actor), section };
+  return { ehrId, patientId, admission, take, read, act, launch, attach, change, parent, store, open, edit, save, versions, contributions, status: () => compositions.getCompositionSession(parent.id, actor), section };
 }
 
 test('only the changed diagnosis becomes a new version; finalizing again saves nothing', { skip }, async () => {
@@ -368,4 +384,84 @@ test('a widget starts only what it offers', { skip }, async () => {
   assert.equal((await viewer.act('list', 'view', readable)).values.name, 'Hypertonie');
   await assert.rejects(viewer.act('list', 'edit', readable), (error) => error.status === 403);
   await assert.rejects(viewer.act('list', 'create'), (error) => error.status === 403);
+});
+
+const TAKE = { fields: [{ to: 'diagnosis', from: 'name' }, { to: 'role', value: 'Aufnahmediagnose' }] };
+const linksOf = (composition) => (composition.links || []).map((link) => [link.type.value, link.target.value]);
+
+test('a stored diagnosis is taken over with its origin; later changes to it leave the admission alone', { skip }, async () => {
+  const run = await scenario('create', [{ id: 'list', actions: { ...ALL, take: TAKE } }]);
+  const base = await run.store('Hypertonie');
+  const taken = await run.take('list', base);
+  assert.deepEqual(taken.values, { diagnosis: 'Hypertonie', role: 'Aufnahmediagnose' });
+  assert.equal(taken.sourceReference, base);
+  assert.equal(taken.providerReference, undefined);
+  const [child] = (await run.status()).children;
+  assert.deepEqual([child.mode, child.source, child.reference], ['create', base, undefined]);
+
+  // Saved although nobody typed anything: taking over was the decision.
+  const saved = await run.save();
+  assert.deepEqual(saved.operations.map((op) => [op.blockId, op.type]), [['list', 'create']]);
+  const admission = saved.operations[0].resultVersionUid;
+  const link = [['taken over from', `ehr:/${run.ehrId}/compositions/${base}`]];
+  const before = await run.read(admission);
+  assert.deepEqual(linksOf(before), link);
+  assert.match(JSON.stringify(before), /Hypertonie/);
+  assert.deepEqual(await run.versions(), [1, 1]);
+
+  const next = (await run.change(base, 'Sekundäre Hypertonie')).uid;
+  assert.match(next, /::2$/);
+  assert.deepEqual(await run.read(admission), before);
+  assert.match(JSON.stringify(await run.read(base)), /"Hypertonie"/);
+
+  // Correcting the admission later keeps its origin.
+  const later = await scenario('edit', [{ id: 'list', actions: { edit: true } }]);
+  await services.prisma.compositionSession.update({ where: { id: later.parent.id }, data: { patientId: run.patientId, ehrId: run.ehrId } });
+  const { session } = await require('../../dist/services/formLaunchService').launchForm({
+    formId: later.section.id, patient: { id: run.patientId, namespace: 'default' }, mode: 'edit', load: 'provider', forceNew: true, providerReference: admission,
+    compositionContext: { compositionSessionId: later.parent.id, blockId: 'list' },
+  }, actor);
+  await services.compositions.attachCompositionChild(later.parent.id, 'list', session.id, actor, { asNewInstance: true });
+  await later.edit(session.id, { name: 'Hypertensive Krise' });
+  const corrected = (await later.save()).operations[0].resultVersionUid;
+  assert.match(corrected, /::2$/);
+  assert.deepEqual(linksOf(await run.read(corrected)), link);
+});
+
+test('a section submitted on its own stores the origin as well', { skip }, async () => {
+  const run = await scenario('create', [{ id: 'list', actions: { take: TAKE } }]);
+  const base = await run.store('Hypertonie');
+  const taken = await run.take('list', base);
+  const { session } = await services.forms.submitFormSessionToProvider(taken.id, 'ehrbase', actor);
+  assert.deepEqual(linksOf(await run.read(session.providerReference)), [['taken over from', `ehr:/${run.ehrId}/compositions/${base}`]]);
+});
+
+test('taking over is refused twice, for outdated or foreign documents and without a complete mapping', { skip }, async () => {
+  const run = await scenario('create', [
+    { id: 'list', actions: { take: TAKE } }, { id: 'open', actions: { open: true } },
+    { id: 'gap', actions: { take: { fields: [{ to: 'role', from: 'name' }] } } },
+    { id: 'case', actions: { take: { fields: [{ to: 'diagnosis', from: 'name' }, { to: 'role', fromCase: true }] } } },
+  ]);
+  const base = await run.store('Hypertonie');
+  const changed = await run.store('Diabetes mellitus');
+  await run.change(changed, 'Diabetes mellitus Typ 2');
+  const status = (code, detail) => (error) => { assert.equal(error.status, code, error.message); if (detail) assert.match(`${error.message} ${error.details?.code}`, detail); return true; };
+  await assert.rejects(run.take('list', changed), status(409, /SOURCE_OUTDATED/));
+  await assert.rejects(run.take('open', base), status(422));
+  await assert.rejects(run.take('gap', base), status(422, /Pflichtfeld „diagnosis“/));
+  await assert.rejects(run.take('case', base), status(422, /Fall/));
+  assert.equal((await run.take('case', base, { encounterId: 'F-1' })).values.role, 'F-1');
+  // Values never come from the caller.
+  await assert.rejects(run.take('list', base, { initialValues: { diagnosis: 'x' } }), status(400));
+  const other = await scenario('create', [{ id: 'main' }]);
+  await assert.rejects(run.take('list', await other.store('Fremde Diagnose')), (error) => {
+    assert.doesNotMatch(JSON.stringify([error.message, error.details]), /Fremde Diagnose/);
+    return error.status === 404;
+  });
+  await assert.rejects(run.take('list', base), status(409, /DOCUMENT_ALREADY_TAKEN/));
+  const [mine] = (await run.status()).children;
+  await services.compositions.removeCompositionInstance(run.parent.id, 'case', mine.sessionId, actor);
+  await run.take('list', base);
+  const viewer = await scenario('view', [{ id: 'list', actions: { take: TAKE } }]);
+  await assert.rejects(viewer.take('list', await viewer.store('Hypertonie')), status(403));
 });

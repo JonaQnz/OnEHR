@@ -33,7 +33,7 @@ Zyklen, jedes Formular kommt genau einmal vor):
 | `form`, `composition` | das Formular und jeder Block `{type:'form', formId}`, auch in verschachtelten Kompositionen | vollständige Definition |
 | `template` | `sourceTemplates[{id, version}]` | WebTemplate + OPT von EHRbase |
 | `stored-query` | `formbuilder.function-imports.aqlFunctionIds`, Widgets, alte Datenblöcke mit `aqlFunctionId` | `namespace::name`, AQL-Text und Version von EHRbase |
-| `widget` | Blöcke `{type:'data', widgetId}` | Konfiguration + Verweis auf seine Stored Query. Das Zielformular seiner Aktionen kommt mit ins Paket und wird vor dem Widget angelegt |
+| `widget` | Blöcke `{type:'data', widgetId}` | Konfiguration + Verweis auf seine Stored Query. Die Formulare seiner Aktionen (auch das, in das übernommen wird) kommen mit ins Paket und werden vor dem Widget angelegt |
 | `code-function` | `formbuilder.function-imports.codePackages` (ganze Pakete) | Quelltext |
 | `terminology` | `codeMappings`-Option, deren Binding ein Anbieter mit `manage` selbst verwaltet | alle Konzepte |
 | `terminology-reference` | jede andere `codeMappings`-Option mit `providerId` (ICD-10-GM, SNOMED CT, LOINC, ...) | nur System-URL, Value Set, Version |

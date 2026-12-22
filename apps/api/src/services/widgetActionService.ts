@@ -1,4 +1,4 @@
-import { getCompositionDefinition, normalizeWidgetActions, type CompositionBlock, type FormRuntimeMode, type JsonValue, type WidgetActions } from 'core';
+import { getCompositionDefinition, migrateCanonicalFormToV1, normalizeWidgetActions, widgetTakeProblems, type CompositionBlock, type FormDefinitionV1, type FormRuntimeMode, type JsonValue, type WidgetActions, type WidgetTake } from 'core';
 import type { CompositionSession } from '@prisma/client';
 import prisma from '../db/prisma';
 import { HttpError } from '../middleware/errorHandler';
@@ -11,7 +11,7 @@ import { compositionUidFromReference, formLineageId, resolvePublishedVersion } f
  */
 
 /** Actions as the runtime needs them, with the form version to launch. */
-export type ResolvedWidgetActions = WidgetActions & { unavailable?: string };
+export type ResolvedWidgetActions = WidgetActions & { unavailable?: string; /** Only taking over is locked. */ takeUnavailable?: string };
 
 type FormRow = { id: string; parent_id: string | null; status: string; canonical_json: unknown };
 
@@ -23,33 +23,78 @@ export function compositionBlock(form: { canonical_json: unknown }, blockId: str
 /** The target is saved with the widget, so mistakes show up there. */
 export async function assertWidgetActionForm(actions: WidgetActions | undefined): Promise<void> {
   if (!actions) return;
-  const form = await prisma.form.findUnique({ where: { id: actions.formId } });
-  if (!form) throw new HttpError(422, 'Das Zielformular der Widget-Aktionen gibt es nicht.');
-  if ((form.canonical_json as { extensions?: Record<string, unknown> } | null)?.extensions?.['watehr.composition']) {
-    throw new HttpError(422, 'Widget-Aktionen öffnen einen Formularteil, kein zusammengesetztes Formular.');
+  for (const id of new Set([actions.formId, ...(actions.take ? [actions.take.formId] : [])])) {
+    const form = await prisma.form.findUnique({ where: { id } });
+    if (!form) throw new HttpError(422, 'Das Zielformular der Widget-Aktionen gibt es nicht.');
+    if ((form.canonical_json as { extensions?: Record<string, unknown> } | null)?.extensions?.['watehr.composition']) {
+      throw new HttpError(422, 'Widget-Aktionen öffnen einen Formularteil, kein zusammengesetztes Formular.');
+    }
   }
+}
+
+export const formDefinition = (form: { id: string; canonical_json: unknown }): FormDefinitionV1 =>
+  migrateCanonicalFormToV1({ ...(form.canonical_json as Record<string, unknown>), id: form.id }, form.id);
+
+async function publishedForm(id: string) {
+  const form = await prisma.form.findUnique({ where: { id } });
+  return form && await resolvePublishedVersion(form);
+}
+
+/**
+ * The forms a take-over reads from and writes to, as published now. Either
+ * may have changed since the mapping was made, so it is checked every time.
+ */
+export async function resolveWidgetTake(actions: WidgetActions & { take: WidgetTake }, caseId?: string) {
+  const [source, target] = await Promise.all([publishedForm(actions.formId), publishedForm(actions.take.formId)]);
+  if (!source || !target) return { unavailable: 'Übernehmen ist gesperrt: Eines der beiden Formulare ist nicht veröffentlicht.' };
+  const problems = widgetTakeProblems(formDefinition(source), formDefinition(target), actions.take);
+  if (problems.length) return { target, unavailable: `Übernehmen ist gesperrt, die Feldzuordnung ist unvollständig: ${problems.join(' ')}` };
+  // A missing case is unknown, never "valid for the whole patient".
+  if (!caseId && actions.take.fields.some((field) => field.fromCase)) return { target, unavailable: 'Übernehmen ist gesperrt: Dafür muss ein Fall ausgewählt sein.' };
+  return { source, target };
 }
 
 /** A widget is no release: it always opens the latest published version. */
-export async function resolveWidgetActions(configuration: unknown): Promise<ResolvedWidgetActions | undefined> {
+export async function resolveWidgetActions(configuration: unknown, caseId?: string): Promise<ResolvedWidgetActions | undefined> {
   const actions = normalizeWidgetActions((configuration as { actions?: unknown } | null)?.actions);
   if (!actions) return undefined;
-  const target = await prisma.form.findUnique({ where: { id: actions.formId } });
-  const form = target && await resolvePublishedVersion(target);
-  return form ? { ...actions, formId: form.id } : { ...actions, unavailable: 'Das Zielformular ist nicht veröffentlicht.' };
+  const form = await publishedForm(actions.formId);
+  if (!form) return { ...actions, unavailable: 'Das Zielformular ist nicht veröffentlicht.' };
+  const resolved = { ...actions, formId: form.id };
+  if (!actions.take) return resolved;
+  const take = await resolveWidgetTake({ ...actions, take: actions.take }, caseId);
+  return {
+    ...resolved, take: { ...actions.take, ...(take.target ? { formId: take.target.id } : {}) },
+    ...(take.unavailable ? { takeUnavailable: take.unavailable } : {}),
+  };
 }
 
-/** Whether the widget in this block lets the user start `form` in `mode`. */
-export async function assertWidgetAction(block: Extract<CompositionBlock, { type: 'data' }>, form: FormRow, mode: FormRuntimeMode, parentMode: string, reference?: string | null): Promise<void> {
+/** Whether the widget in this block lets the user start `form` in `mode`; with
+ * `source`, as a new document taken over from that one. Returns its actions. */
+export async function assertWidgetAction(block: Extract<CompositionBlock, { type: 'data' }>, form: FormRow, mode: FormRuntimeMode, parentMode: string, reference?: string | null, source?: string | null): Promise<WidgetActions> {
   const widget = block.widgetId ? await prisma.dataWidget.findFirst({ where: { id: block.widgetId, enabled: true } }) : null;
   const actions = normalizeWidgetActions((widget?.configuration as { actions?: unknown } | undefined)?.actions);
-  const target = actions && await prisma.form.findUnique({ where: { id: actions.formId } });
+  const targetId = source ? actions?.take?.formId : actions?.formId;
+  const target = targetId && await prisma.form.findUnique({ where: { id: targetId } });
   if (!actions || !target || formLineageId(target) !== formLineageId(form)) {
     throw new HttpError(422, 'This Form Section is not an action of the referenced widget');
   }
-  const allowed = mode === 'view' ? actions.open : mode === 'edit' ? actions.edit : mode === 'create' && actions.create;
+  const allowed = source ? mode === 'create' : mode === 'view' ? actions.open : mode === 'edit' ? actions.edit : mode === 'create' && actions.create;
   if (!allowed || (parentMode === 'view' && mode !== 'view')) throw new HttpError(403, 'Diese Aktion ist hier nicht erlaubt.');
-  if (mode !== 'create' && !compositionUidFromReference(reference)) throw new HttpError(422, 'Diese Zeile verweist auf kein Dokument.');
+  if ((source || mode !== 'create') && !compositionUidFromReference(source || reference)) throw new HttpError(422, 'Diese Zeile verweist auf kein Dokument.');
+  return actions;
+}
+
+/** Within one form a document is taken over once, whether already saved or not. */
+export async function assertNotTakenOver(parent: Pick<CompositionSession, 'childSessionGroups'>, reference: string, ownSessionId?: string): Promise<void> {
+  const uid = compositionUidFromReference(reference);
+  const ids = Object.values((parent.childSessionGroups || {}) as Record<string, string[]>).flat().filter((id) => id !== ownSessionId);
+  const taken = ids.length ? await prisma.formSession.findMany({
+    where: { id: { in: ids }, sourceReference: { not: null }, status: { not: 'cancelled' } }, select: { sourceReference: true },
+  }) : [];
+  if (taken.some((row) => compositionUidFromReference(row.sourceReference) === uid)) {
+    throw new HttpError(409, 'Dieses Dokument wurde in diesem Formular bereits übernommen.', { code: 'DOCUMENT_ALREADY_TAKEN' });
+  }
 }
 
 /**

@@ -330,12 +330,17 @@ const formKey = (id: string) => `form:${id}`;
 const templateKey = (id: string) => `template:${id}`;
 const queryKey = (qualifiedName: string) => `stored-query:${qualifiedName}`;
 const widgetKey = (id: string) => `widget:${id}`;
-const widgetFormId = (configuration: unknown): string | undefined => {
-  const formId = isRecord(configuration) && isRecord(configuration.actions) ? configuration.actions.formId : undefined;
-  return typeof formId === 'string' && formId ? formId : undefined;
+/** The forms a widget's actions open: its documents' form and the one they are taken over into. */
+const widgetFormIds = (configuration: unknown): string[] => {
+  const actions = isRecord(configuration) && isRecord(configuration.actions) ? configuration.actions : {};
+  return [actions.formId, isRecord(actions.take) ? actions.take.formId : undefined].filter((id): id is string => typeof id === 'string' && id !== '');
 };
-const withWidgetForm = (configuration: Record<string, unknown>, formId: string | undefined): Record<string, unknown> =>
-  (formId && widgetFormId(configuration) ? { ...configuration, actions: { ...(configuration.actions as Record<string, unknown>), formId } } : configuration);
+const withWidgetForms = (configuration: Record<string, unknown>, forms: Map<string, string>): Record<string, unknown> => {
+  if (!widgetFormIds(configuration).length) return configuration;
+  const actions = configuration.actions as Record<string, unknown>;
+  const mapped = <T extends Record<string, unknown>>(entry: T): T => ({ ...entry, formId: forms.get(entry.formId as string) ?? entry.formId });
+  return { ...configuration, actions: { ...mapped(actions), ...(isRecord(actions.take) ? { take: mapped(actions.take) } : {}) } };
+};
 const codeKey = (packageName: string, name: string) => `code-function:${packageName}.${name}`;
 const terminologyKey = (providerId: string, terminologyId: string) => `terminology:${providerId}:${terminologyId}`;
 const terminologyRefKey = (option: { providerId: string; bindingId?: string; namespace?: string; bindingVersion?: string; namespaceVersion?: string }) =>
@@ -404,12 +409,12 @@ export async function exportFormBundle(formId: string, deps: BundleDeps = defaul
       if (block?.type === 'data') {
         if (typeof block.widgetId === 'string' && block.widgetId) {
           addDependency(key, widgetKey(block.widgetId));
-          const targetId = widgetIds.has(block.widgetId) ? undefined : widgetFormId((await deps.findWidget(block.widgetId))?.configuration);
+          const targetIds = widgetIds.has(block.widgetId) ? [] : widgetFormIds((await deps.findWidget(block.widgetId))?.configuration);
           widgetIds.add(block.widgetId);
-          if (targetId) {
+          for (const targetId of targetIds) {
             const target = await deps.findWidgetForm(targetId);
             if (!target) throw new HttpError(422, `Export nicht möglich: Zielformular ${targetId} eines Widgets existiert nicht.`, { code: 'BUNDLE_SUBFORM_MISSING' });
-            widgetForms.set(block.widgetId, target.id);
+            widgetForms.set(targetId, target.id);
             addDependency(widgetKey(block.widgetId), formKey(target.id));
             if (!forms.has(target.id)) pending.push(target.id);
           }
@@ -440,7 +445,7 @@ export async function exportFormBundle(formId: string, deps: BundleDeps = defaul
     if (!widget) throw new HttpError(422, `Export nicht möglich: Widget ${id} existiert nicht.`, { code: 'BUNDLE_WIDGET_MISSING' });
     aqlIds.add(widget.aqlFunctionId);
     widgetQueryIds.set(id, widget.aqlFunctionId);
-    widgets.push({ key: widgetKey(id), id, name: widget.name, description: widget.description || '', storedQuery: '', configuration: withWidgetForm(isRecord(widget.configuration) ? widget.configuration : {}, widgetForms.get(id)) });
+    widgets.push({ key: widgetKey(id), id, name: widget.name, description: widget.description || '', storedQuery: '', configuration: withWidgetForms(isRecord(widget.configuration) ? widget.configuration : {}, widgetForms) });
   }
 
   // Stored queries: EHRbase is the source of truth, the local row a cache.
@@ -637,8 +642,7 @@ export function validateFormBundle(input: unknown): { bundle?: FormBundle; error
   }
   for (const widget of (content as any).widgets as any[]) {
     if (!entries.has(widget.storedQuery)) errors.push(`Widget ${widget.key} verweist auf fehlende Stored Query ${widget.storedQuery}.`);
-    const target = widgetFormId(widget.configuration);
-    if (target && !(content as any).forms.some((form: any) => form.id === target)) errors.push(`Widget ${widget.key} verweist auf ein fehlendes Formular ${target}.`);
+    for (const target of widgetFormIds(widget.configuration)) if (!(content as any).forms.some((form: any) => form.id === target)) errors.push(`Widget ${widget.key} verweist auf ein fehlendes Formular ${target}.`);
   }
   return errors.length > 0 ? { errors } : { bundle: input as unknown as FormBundle, errors };
 }
@@ -669,7 +673,7 @@ function importOrder(bundle: FormBundle): string[] {
   visit(manifest.root);
   const withoutRoot = formOrder.filter((key) => key !== manifest.root);
   const compositions = new Set(content.forms.filter((form) => form.isComposition).map((form) => form.key));
-  const withForm = new Set(content.widgets.filter((widget) => widgetFormId(widget.configuration)).map((widget) => widget.key));
+  const withForm = new Set(content.widgets.filter((widget) => widgetFormIds(widget.configuration).length).map((widget) => widget.key));
   return [
     ...content.terminologies.map((entry) => entry.key),
     ...content.terminologyReferences.map((entry) => entry.key),
@@ -813,10 +817,10 @@ export async function planFormBundleImport(input: unknown, deps: BundleDeps = de
   const existingWidgets = content.widgets.length > 0 ? await deps.listWidgets() : [];
   for (const widget of content.widgets) {
     const query = content.storedQueries.find((entry) => entry.key === widget.storedQuery)!;
-    const target = widgetFormId(widget.configuration);
-    const form = target ? entries.get(formKey(target)) : undefined;
+    const targets = widgetFormIds(widget.configuration).map((id) => ({ id, entry: entries.get(formKey(id)) }));
+    const reused = new Map(targets.flatMap(({ id, entry }) => (entry?.action === 'reuse' && entry.targetId ? [[id, entry.targetId] as const] : [])));
     const localQuery = await deps.findAqlFunctionByName(query.packageName, query.name);
-    const match = localQuery && existingWidgets.find((entry) => entry.name === widget.name && entry.aqlFunctionId === localQuery.id && sameWidgetConfiguration(entry.configuration, withWidgetForm(widget.configuration, form?.targetId)) && (!target || form?.action === 'reuse'));
+    const match = localQuery && existingWidgets.find((entry) => entry.name === widget.name && entry.aqlFunctionId === localQuery.id && sameWidgetConfiguration(entry.configuration, withWidgetForms(widget.configuration, reused)) && targets.every(({ id }) => reused.has(id)));
     if (match) put(widget.key, 'widget', widget.name, '', 'reuse', 'Identisches Widget vorhanden.', { targetId: match.id });
     else if (existingWidgets.some((entry) => entry.name === widget.name)) put(widget.key, 'widget', widget.name, '', 'create', 'Ein Widget gleichen Namens mit anderer Konfiguration existiert - es wird ein zusätzliches Widget angelegt.');
     else put(widget.key, 'widget', widget.name, '', 'create', 'Wird angelegt.');
@@ -959,11 +963,11 @@ export async function importFormBundle(input: unknown, deps: BundleDeps = defaul
     const entry = entryOf.get(widget.key)!;
     if (entry.action === 'reuse' && entry.targetId) { widgetMap.set(widget.id, entry.targetId); note(widget.key, 'widget', entry.targetId, false); return; }
     const query = content.storedQueries.find((candidate) => candidate.key === widget.storedQuery)!;
-    const createdWidget = await deps.createWidget({ name: widget.name, description: widget.description, aqlFunctionId: aqlMap.get(query.id)!, configuration: withWidgetForm(widget.configuration, formMap.get(widgetFormId(widget.configuration) || '')) });
+    const createdWidget = await deps.createWidget({ name: widget.name, description: widget.description, aqlFunctionId: aqlMap.get(query.id)!, configuration: withWidgetForms(widget.configuration, formMap) });
     widgetMap.set(widget.id, createdWidget.id);
     note(widget.key, 'widget', createdWidget.id, true);
   };
-  for (const widget of content.widgets) if (!widgetFormId(widget.configuration)) await importWidget(widget);
+  for (const widget of content.widgets) if (!widgetFormIds(widget.configuration).length) await importWidget(widget);
 
   // 5. Scripts (code functions; script connectors are references)
   for (const fn of content.codeFunctions) {
@@ -983,7 +987,7 @@ export async function importFormBundle(input: unknown, deps: BundleDeps = defaul
   const maps = { forms: formMap, widgets: widgetMap, aql: aqlMap, terminology: terminologyMap };
   for (const key of plan.order) {
     const widget = content.widgets.find((candidate) => candidate.key === key);
-    if (widget && widgetFormId(widget.configuration)) await importWidget(widget);
+    if (widget && widgetFormIds(widget.configuration).length) await importWidget(widget);
     const form = content.forms.find((candidate) => candidate.key === key);
     if (!form) continue;
     const entry = entryOf.get(form.key)!;

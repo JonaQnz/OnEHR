@@ -41,6 +41,25 @@ test('actions are stored with the widget and checked against query and form', as
   await assert.rejects(create({ formId: 'host', create: true }), /zusammengesetztes/);
 });
 
+const text = (id, extra) => ({ type: 'input-text', id, name: id, label: id, ...extra });
+const withFields = (id, children) => ({ id, parent_id: null, status: 'published', canonical_json: { name: id, version: '1.0.0', layout: { type: 'form', children } } });
+
+test('taking over is locked with a reason until both forms and the mapping fit', async () => {
+  forms.base = withFields('base', [text('name'), text('comment')]);
+  forms.admission = withFields('admission', [text('diagnosis', { required: true }), text('case')]);
+  const state = async (fields, caseId, target = 'admission') => (await resolveWidgetActions({ actions: { formId: 'base', referenceColumn: 'uid', open: true, take: { formId: target, fields } } }, caseId));
+  const complete = [{ to: 'diagnosis', from: 'name' }];
+  assert.equal((await state(complete)).takeUnavailable, undefined);
+  const gap = await state([{ to: 'case', from: 'name' }]);
+  assert.match(gap.takeUnavailable, /„diagnosis“ ist nicht zugeordnet/);
+  assert.equal(gap.unavailable, undefined); // opening still works
+  assert.match((await state(complete, undefined, 'draft')).takeUnavailable, /nicht veröffentlicht/);
+  assert.match((await state([...complete, { to: 'case', fromCase: true }])).takeUnavailable, /Fall/);
+  assert.equal((await state([...complete, { to: 'case', fromCase: true }], 'F-1')).takeUnavailable, undefined);
+  await assert.rejects(create({ formId: 'section', referenceColumn: 'uid', take: { formId: 'missing', fields: [] } }), /gibt es nicht/);
+  assert.throws(() => normalizeWidgetActions({ formId: 'section', take: { formId: 'x', fields: [] } }), /document UID/);
+});
+
 test('a widget opens the published version of its form', async () => {
   const actions = { formId: 'old', create: true };
   assert.deepEqual(await resolveWidgetActions({ actions }), { formId: 'section', create: true });

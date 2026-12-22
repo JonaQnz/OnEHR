@@ -405,6 +405,7 @@ async function commitSequentialFallback(
         values: session.values as any,
         ...(op.baseVersionUid ? { reference: op.baseVersionUid } : {}),
         continuesDraft: Boolean(session.draftReference),
+        ...(session.sourceReference ? { sourceReference: session.sourceReference } : {}),
         desiredLifecycleState: 'complete',
         ...(opType !== 'create' ? { desiredChangeType: opType } : {}),
         ...(op.changeDescription ? { changeDescription: op.changeDescription } : {}),
@@ -600,7 +601,10 @@ export async function commitClinicalTransaction(id: string, actor: ClinicalTrans
         try {
           data = session.mode === 'edit' && op.baseVersionUid && repository!.buildEdit
             ? await repository!.buildEdit(context, { id: form.id, version: form.version, definition }, op.baseVersionUid, session.values as FormSessionValues)
-            : buildCanonicalComposition(definition, session.values as RuntimeValues, webTemplateTree, { composerName: actor.userId });
+            : buildCanonicalComposition(definition, session.values as RuntimeValues, webTemplateTree, {
+              composerName: actor.userId,
+              ...(session.sourceReference ? { takenFrom: { ehrId: record.ehrId, versionUid: session.sourceReference } } : {}),
+            });
         } catch (error) {
           const code = error instanceof RuntimeValueError ? 'INVALID_OPEN_EHR_VALUE' : (error as { code?: string })?.code;
           if (!(error instanceof Error) || !['INVALID_OPEN_EHR_VALUE', 'COMPOSITION_NOT_PRESERVABLE'].includes(code || '')) throw error;

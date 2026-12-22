@@ -76,6 +76,6 @@ export async function executeDataWidget(id: string, patient: { patientId: string
   const definition = config(widget.configuration);
   const rows = await executeStoredAqlFunctionRecord(aql, clinicalQueryParameters(aql.parameters, patient));
   const result = Array.isArray(rows) ? rows.slice(0, definition.limit) : [];
-  const actions = await resolveWidgetActions(definition);
+  const actions = await resolveWidgetActions(definition, patient.encounterId?.trim());
   return { widget: publicWidget(widget), rows: result, ...(actions ? { actions } : {}) };
 }

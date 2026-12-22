@@ -1,6 +1,9 @@
 import type { JsonValue } from '../canonical';
 import type { DocumentSelection, FormLaunchLoadPolicy } from '../form-launch';
 import type { FormRuntimeMode } from '../form-session';
+import { normalizeWidgetTake, type WidgetTake } from './widgetTake';
+
+export * from './widgetTake';
 
 /** Key used in FormDefinition.extensions for the composite form document. */
 export const COMPOSITION_EXTENSION_KEY = 'watehr.composition' as const;
@@ -111,7 +114,7 @@ export interface CompositionDataBlock {
  * widget; opened documents become part of the surrounding form and are saved
  * together with it.
  */
-export type WidgetAction = 'create' | 'open' | 'edit';
+export type WidgetAction = 'create' | 'open' | 'edit' | 'take';
 export interface WidgetActions {
   /** The form section that shows such a document. */
   formId: string;
@@ -120,6 +123,8 @@ export interface WidgetActions {
   create?: boolean;
   open?: boolean;
   edit?: boolean;
+  /** Copies a row's document into a new one of another form section. */
+  take?: WidgetTake;
 }
 
 /** Undefined when nothing is configured; throws on a combination that cannot work. */
@@ -129,12 +134,13 @@ export function normalizeWidgetActions(value: unknown): WidgetActions | undefine
   const input = value as Record<string, unknown>;
   const text = (key: string) => (typeof input[key] === 'string' && (input[key] as string).trim()) || undefined;
   const { create, open, edit } = { create: input.create === true, open: input.open === true, edit: input.edit === true };
-  if (!create && !open && !edit) return undefined;
+  const take = normalizeWidgetTake(input.take);
+  if (!create && !open && !edit && !take) return undefined;
   const formId = text('formId');
   const referenceColumn = text('referenceColumn');
   if (!formId) throw new Error('Widget actions require a target form');
-  if ((open || edit) && !referenceColumn) throw new Error('Opening or editing a row requires the column with the document UID');
-  return { formId, ...(referenceColumn ? { referenceColumn } : {}), ...(create ? { create } : {}), ...(open ? { open } : {}), ...(edit ? { edit } : {}) };
+  if ((open || edit || take) && !referenceColumn) throw new Error('Opening, editing or taking over a row requires the column with the document UID');
+  return { formId, ...(referenceColumn ? { referenceColumn } : {}), ...(create ? { create } : {}), ...(open ? { open } : {}), ...(edit ? { edit } : {}), ...(take ? { take } : {}) };
 }
 
 export interface CompositionTextBlock {

@@ -94,6 +94,8 @@ export interface FormDataProviderSubmitInput {
    * ever handed a reference the caller already knows is safe to continue.
    */
   continuesDraft?: boolean;
+  /** The document version a new document was taken over from; stored with it. */
+  sourceReference?: string;
 }
 
 export interface FormDataProviderSubmitResult {

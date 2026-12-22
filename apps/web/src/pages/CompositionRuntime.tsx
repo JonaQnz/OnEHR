@@ -22,13 +22,13 @@ type ViewMode = 'tabs' | 'stacked';
 type FormRecord = { id: string; name: string; canonical_json: FormDefinitionV1 };
 type Launch = { sessionId?: string; error?: string; loading?: boolean; candidates?: DocumentCandidate[] };
 type FormBlock = Extract<CompositionBlock, { type: 'form' }>;
-type Child = { blockId: string; sessionId?: string; formId: string; status: string; valid?: boolean; issues?: Array<{ path: string; code: string; message: string }>; manualAdd?: boolean; instanceIndex?: number; optional?: boolean; saveDefaults?: boolean; readOnly?: boolean; whenMissing?: 'create' | 'none'; mode?: Mode; reference?: string; plan?: SectionPlan };
+type Child = { blockId: string; sessionId?: string; formId: string; status: string; valid?: boolean; issues?: Array<{ path: string; code: string; message: string }>; manualAdd?: boolean; instanceIndex?: number; optional?: boolean; saveDefaults?: boolean; readOnly?: boolean; whenMissing?: 'create' | 'none'; mode?: Mode; reference?: string; source?: string; plan?: SectionPlan };
 // What the server will do with a section when saving - see savePlan.ts.
 type SectionPlan = { state: string; operation: 'creation' | 'modification' | 'amendment' | 'skip' | 'blocked'; message?: string };
 /** Document id of a version UID or reference; the version itself may differ. */
 const documentOf = (reference?: string) => reference?.split('/').pop()?.split('::')[0];
 const versionOf = (reference?: string) => reference?.split('::')[2];
-const planLabels: Record<string, string> = { creation: 'Neu', modification: 'Geändert', amendment: 'Korrigiert', unchanged: 'Unverändert', empty: 'Nicht ausgefüllt' };
+const planLabels: Record<string, string> = { creation: 'Neu', modification: 'Geändert', amendment: 'Korrigiert', unchanged: 'Unverändert', empty: 'Nicht ausgefüllt', taken: 'Übernommen' };
 type CompositionSession = { id: string; compositionFormId: string; patientId: string; patientNamespace?: string; ehrId?: string; mode: Mode; status: string; childSessions: Record<string, string>; childSessionGroups: Record<string, string[]>; children: Child[]; progress: { total: number; started: number; ready: number; submitted: number } };
 type DataState = WidgetDataState;
 type PatientOption = { id: string; patientId: string; patientNamespace?: string; namespace?: string; ehrId?: string | null; firstName?: string; lastName?: string };
@@ -478,9 +478,10 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
     try {
       const parent = await ensureSession(); if (!parent) return;
       const launch = await launchEmbeddedForm({
-        formId: actions.formId, patient: { id: patientId.trim(), ...(namespace.trim() ? { namespace: namespace.trim() } : {}) },
-        mode: action === 'open' ? 'view' : action, load: action === 'create' ? 'never' : 'provider', forceNew: true,
-        ...(reference ? { providerReference: reference } : {}),
+        patient: { id: patientId.trim(), ...(namespace.trim() ? { namespace: namespace.trim() } : {}) }, forceNew: true,
+        // The server reads the document itself and applies the widget's mapping.
+        ...(action === 'take' ? { formId: actions.take!.formId, mode: 'create' as const, load: 'never' as const, takeFrom: reference, ...(encounterId ? { encounterId } : {}) }
+          : { formId: actions.formId, mode: action === 'open' ? 'view' : action, load: action === 'create' ? 'never' : 'provider', ...(reference ? { providerReference: reference } : {}) }),
         launchId: `${parent.id}:${block.id}:${crypto.randomUUID()}`, compositionContext: { compositionSessionId: parent.id, blockId: block.id },
       });
       if (epoch !== dataRequestEpoch.current) return;
@@ -498,6 +499,7 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
     } catch (reason) {
       if (epoch !== dataRequestEpoch.current) return;
       setNotice(reason instanceof Error ? reason.message : 'Das Dokument konnte nicht geöffnet werden.');
+      if (reason instanceof FormLaunchError && reason.code === 'SOURCE_OUTDATED') refreshData(block.id, true);
     } finally {
       setAddingInstance((current) => ({ ...current, [block.id]: false }));
     }
@@ -515,7 +517,7 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
   }, [focusKey, session, viewing]);
   // A form of widgets alone starts its session only once a widget can add documents.
   const needsSession = mode !== 'view' && !session && Boolean(composition) && !composition?.pages.some(item => item.blocks.some(block => block.type === 'form'))
-    && Object.values(data).some(item => item.actions?.create || item.actions?.edit);
+    && Object.values(data).some(item => item.actions?.create || item.actions?.edit || item.actions?.take);
   useEffect(() => {
     if (needsSession) void ensureSession().catch((reason: unknown) => setError(reason instanceof Error ? reason.message : 'Form-Vorgang konnte nicht gestartet werden.'));
   }, [needsSession]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -791,7 +793,7 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
       return {
         key: instanceKey(child), section: sectionName(child), summary: sections.current.get(instanceKey(child))?.summary(),
         saved: !child.readOnly && operation !== 'skip',
-        label: child.readOnly ? 'Nur Anzeige' : planLabels[(operation === 'skip' ? child.plan?.state : operation) || ''] || (operation === 'skip' ? sectionLabels.skipped : 'Wird gespeichert'),
+        label: child.readOnly ? 'Nur Anzeige' : planLabels[(operation === 'skip' ? child.plan?.state : operation === 'creation' && child.source ? 'taken' : operation) || ''] || (operation === 'skip' ? sectionLabels.skipped : 'Wird gespeichert'),
       };
     }));
   };
@@ -861,6 +863,7 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
       <div style={{ display: 'grid', gap: '.75rem', minWidth: 0 }}>
         <WidgetDataCard block={block} state={data[block.id]} busy={processing || addingInstance[block.id]}
           onPick={(row) => scriptClient.current?.pickData(block.id, row)}
+          isTaken={(reference) => widgetChildren.some(child => child.source && documentOf(child.source) === documentOf(reference))}
           onAction={(action, reference) => void runWidgetAction(block, action, reference)} />
         {shown && session && (
           <section className="card" style={{ padding: 0, overflow: 'hidden' }} data-section={`${block.id}:view`} tabIndex={-1} aria-label="Geöffnetes Dokument">
@@ -876,7 +879,7 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
           const removable = child.status !== 'submitted' && mode !== 'view';
           return (
             <section key={child.sessionId} className="card" style={{ padding: 0, overflow: 'hidden' }}>
-              {documentHead(`${child.mode === 'edit' ? 'Dokument bearbeiten' : 'Neuer Eintrag'} #${child.instanceIndex ?? 1}`,
+              {documentHead(`${child.source ? 'Übernommen' : child.mode === 'edit' ? 'Dokument bearbeiten' : 'Neuer Eintrag'} #${child.instanceIndex ?? 1}${child.source && versionOf(child.source) ? ` · aus Version ${versionOf(child.source)}` : ''}`,
                 removable ? <button type="button" className="btn btn-secondary" style={small} disabled={processing || removingInstance[child.sessionId!]} onClick={() => closeInstance(child)}>Schließen</button>
                   : child.status === 'submitted' && <span style={{ fontSize: '.8rem', color: 'var(--text-muted)' }}>{sectionLabels.submitted}</span>)}
               {outdated.has(child.sessionId!) && <p role="status" style={{ margin: 0, padding: '.6rem .85rem', background: '#fffbeb', color: '#92400e', fontSize: '.85rem' }}>Das Dokument wurde inzwischen geändert. Geöffnet ist der aktuelle Stand.</p>}

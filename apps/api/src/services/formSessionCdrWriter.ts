@@ -157,6 +157,7 @@ export async function commitSubmission(args: {
   values: Record<string, unknown>;
   submitReference?: string;
   continuesDraft: boolean;
+  sourceReference?: string;
   desiredChangeType?: FormSessionChangeType;
   changeDescription?: string;
 }): Promise<ProviderCommitOutcome> {
@@ -169,6 +170,7 @@ export async function commitSubmission(args: {
         values: args.values,
         ...(args.submitReference ? { reference: args.submitReference } : {}),
         continuesDraft: args.continuesDraft,
+        ...(args.sourceReference ? { sourceReference: args.sourceReference } : {}),
         desiredLifecycleState: 'complete',
         ...(args.desiredChangeType ? { desiredChangeType: args.desiredChangeType } : {}),
         ...(args.changeDescription ? { changeDescription: args.changeDescription } : {}),
@@ -180,6 +182,7 @@ export async function commitSubmission(args: {
       values: args.values,
       ...(args.submitReference ? { reference: args.submitReference } : {}),
       continuesDraft: args.continuesDraft,
+      ...(args.sourceReference ? { sourceReference: args.sourceReference } : {}),
     });
   } catch (error) {
     return mapProviderError(error);

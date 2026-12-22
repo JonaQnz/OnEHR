@@ -17,6 +17,9 @@ import {
   type FormSessionValues,
   type RuntimeValues,
   type SessionValidationIssue,
+  type WidgetActions,
+  type WidgetTake,
+  applyWidgetTake,
   type DocumentSelection,
   isBlockingIssue,
   sectionBehavior,
@@ -42,7 +45,7 @@ import { getOpenEhrFormOptions } from 'openehr-engine';
 import { getDataProvider } from './dataProviderRegistry';
 import { commitSubmission, mapProviderError, pushDraftToProvider, withdrawComposition } from './formSessionCdrWriter';
 import { hasPinnedSections, compositionUidFromReference } from './formIdentity';
-import { assertDocumentNotOpen, assertWidgetAction, compositionBlock } from './widgetActionService';
+import { assertDocumentNotOpen, assertNotTakenOver, assertWidgetAction, compositionBlock, formDefinition, resolveWidgetTake } from './widgetActionService';
 import { recordCompositionVersionEvent, recordCompositionVersionEventInTransaction } from './compositionVersionEvents';
 import { getConfig, resolveSessionAlwaysNew } from './configService';
 import { pluginRegistry } from '../plugins/pluginRegistry';
@@ -71,6 +74,10 @@ export interface CreateSessionInput {
     compositionSessionId: string;
     blockId: string;
   };
+  /** The document a widget's take-over action starts from. Its values are
+   * read here, never accepted from the caller. */
+  takeFrom?: string;
+  encounterId?: string;
 }
 type SessionHookInput = {
   name: PluginHookName;
@@ -198,7 +205,7 @@ async function resolveSessionPatient(
 
 function providerContext(
   patient: ResolvedSessionPatient,
-  sessionId: string,
+  sessionId: string | undefined,
   actor: SessionActor,
   mode: FormRuntimeMode,
 ): FormDataProviderContext {
@@ -207,7 +214,7 @@ function providerContext(
     patientId: patient.patientId,
     ...(patient.patientNamespace ? { patientNamespace: patient.patientNamespace } : {}),
     ...(patient.ehrId ? { ehrId: patient.ehrId } : {}),
-    sessionId,
+    ...(sessionId ? { sessionId } : {}),
     userId: actor.userId,
     authMode: actor.authMode,
   };
@@ -259,7 +266,8 @@ async function assertFormSectionLaunchAllowed(
   actor: SessionActor,
   patient: { patientId: string; patientNamespace?: string | null; ehrId?: string | null },
   providerReference?: string,
-): Promise<void> {
+  takeFrom?: string,
+): Promise<WidgetActions | undefined> {
   const isComposition = Boolean(
     (form.canonical_json as { extensions?: Record<string, unknown> } | null)?.extensions?.['watehr.composition'],
   );
@@ -288,9 +296,10 @@ async function assertFormSectionLaunchAllowed(
   const block = compositionBlock(parentForm, compositionContext.blockId);
   if (block?.type === 'data') {
     if (form.status !== 'published') throw new HttpError(409, 'Only released sections can be launched');
-    await assertWidgetAction(block, form, mode, parent.mode, providerReference);
+    const actions = await assertWidgetAction(block, form, mode, parent.mode, providerReference, takeFrom);
     if (mode === 'edit') await assertDocumentNotOpen(parent, providerReference);
-    return;
+    if (takeFrom) await assertNotTakenOver(parent, takeFrom);
+    return actions;
   }
   const modeMatches = block?.type === 'form' && block.mode ? mode === sectionBehavior(block, parent.mode).mode : (parent.mode === 'view') === (mode === 'view');
   if (!modeMatches) throw new HttpError(403, 'Session mode does not match the composition');
@@ -301,6 +310,35 @@ async function assertFormSectionLaunchAllowed(
   if (!block || block.type !== 'form' || (pinned ? block.formId !== form.id : !(await formsShareLineage(block.formId, form.id)))) {
     throw new HttpError(422, 'This Form Section is not a block of the referenced composition session');
   }
+}
+
+/**
+ * The values of a new document taken over from a stored one, and the exact
+ * version they came from. The provider checks that the document belongs to
+ * this patient and to the form the mapping was made for.
+ */
+async function takeOver(actions: WidgetActions & { take: WidgetTake }, reference: string, patient: ResolvedSessionPatient, actor: SessionActor, encounterId?: string): Promise<{ values: FormSessionValues; reference: string }> {
+  const caseId = typeof encounterId === 'string' ? encounterId.trim() || undefined : undefined;
+  const { source, unavailable } = await resolveWidgetTake(actions, caseId);
+  if (!source) throw new HttpError(422, unavailable || 'Übernehmen ist nicht möglich.');
+  const definition = formDefinition(source);
+  const providerId = definition.settings?.submission?.providerId || 'ehrbase';
+  // Read like an edit: that resolves to the document's current version and
+  // refuses a withdrawn one.
+  const { result, values } = await readFromProvider({
+    session: { patientId: patient.patientId, values: {} },
+    context: providerContext(patient, undefined, actor, 'edit'),
+    provider: getDataProvider(providerId),
+    form: { id: source.id, version: source.version, definition },
+  }, actor, providerId, { reference });
+  if (!result.reference) throw new HttpError(502, 'Das Dokument konnte nicht gelesen werden.');
+  // The user decided on what the list showed, not on a newer version.
+  if (reference.includes('::') && result.reference !== reference) {
+    throw new HttpError(409, 'Das Dokument wurde inzwischen geändert. Die Liste wird aktualisiert, bitte prüfen und erneut übernehmen.', { code: 'SOURCE_OUTDATED' });
+  }
+  const taken = applyWidgetTake(actions.take, values as RuntimeValues, caseId);
+  if (!actions.take.fields.some((field) => field.from && taken[field.to] !== undefined)) throw new HttpError(422, 'Das Dokument enthält keine Angaben, die übernommen werden können.');
+  return { values: taken as FormSessionValues, reference: result.reference };
 }
 
 export async function createFormSession(input: CreateSessionInput, actor: SessionActor): Promise<FormSession> {
@@ -322,7 +360,11 @@ export async function createFormSession(input: CreateSessionInput, actor: Sessio
   const mode = input.mode === undefined ? 'create' : input.mode;
   if (!isFormRuntimeMode(mode)) throw new HttpError(400, 'mode must be create, edit, view, or prefill');
 
-  await assertFormSectionLaunchAllowed(form, input.compositionContext, mode, actor, patient, input.providerReference);
+  const takeFrom = input.takeFrom === undefined ? undefined : requiredText(input.takeFrom, 'takeFrom');
+  const actions = await assertFormSectionLaunchAllowed(form, input.compositionContext, mode, actor, patient, input.providerReference, takeFrom);
+  if (takeFrom && !actions?.take) throw new HttpError(422, 'Only a widget with this action can take a document over');
+  const taken = takeFrom && actions?.take ? await takeOver({ ...actions, take: actions.take }, takeFrom, patient, actor, input.encounterId) : undefined;
+  const startValues = taken?.values ?? input.values ?? {};
 
   // Editing (or resuming a prefill of) something that already exists should
   // never spawn a second, disconnected editing attempt at the same
@@ -404,9 +446,10 @@ export async function createFormSession(input: CreateSessionInput, actor: Sessio
     userId: actor.userId,
     authMode: actor.authMode,
     status: 'draft',
-    values: (input.values || {}) as unknown as Prisma.InputJsonValue,
+    values: startValues as unknown as Prisma.InputJsonValue,
     // Every other mode only knows its starting point after loading.
-    ...(mode === 'create' ? { baseValues: (input.values || {}) as unknown as Prisma.InputJsonValue } : {}),
+    ...(mode === 'create' ? { baseValues: startValues as unknown as Prisma.InputJsonValue } : {}),
+    ...(taken ? { sourceReference: taken.reference } : {}),
     validation: [] as unknown as Prisma.InputJsonValue,
     runtimeContext: { aql: {}, codeFunctions: [] } as unknown as Prisma.InputJsonValue,
     revision: 0,
@@ -629,7 +672,8 @@ export async function resolveFormSessionHistoryContext(id: string, actor: Sessio
 }
 
 /** Reads a document through the provider and the form's load hooks. */
-async function readFromProvider(input: Awaited<ReturnType<typeof providerInput>>, actor: SessionActor, providerId: string, target: { reference?: string; mode?: FormRuntimeMode; onMultiple?: DocumentSelection }) {
+type ProviderReadInput = Pick<Awaited<ReturnType<typeof providerInput>>, 'context' | 'provider' | 'form'> & { session: { id?: string; patientId: string; values: unknown } };
+async function readFromProvider(input: ProviderReadInput, actor: SessionActor, providerId: string, target: { reference?: string; mode?: FormRuntimeMode; onMultiple?: DocumentSelection }) {
   const form = input.form.definition;
   const hook = { formId: input.form.id, form, patientId: input.session.patientId, sessionId: input.session.id, actor, metadata: { providerId } };
   const beforeLoad = await runRequiredHook({ ...hook, name: 'beforeLoad', data: (input.session.values || {}) as Record<string, unknown> });
@@ -965,6 +1009,7 @@ export async function submitFormSessionToProvider(
     values: submitValues,
     ...(submitReference ? { submitReference } : {}),
     continuesDraft: Boolean(draftReference),
+    ...(input.session.sourceReference ? { sourceReference: input.session.sourceReference } : {}),
     ...(desiredChangeType ? { desiredChangeType } : {}),
     ...(changeDescription ? { changeDescription } : {}),
   });

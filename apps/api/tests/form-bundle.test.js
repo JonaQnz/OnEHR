@@ -459,7 +459,9 @@ test('conflicts never overwrite: different stored query / code reuse the existin
 test('a widget with actions brings its target form along and points to the imported one', async () => {
   const { deps, state: source } = seedSource();
   source.forms.set('form-target', { ...source.forms.get('form-sub'), id: 'form-target', parent_id: null, name: 'Gewicht erfassen' });
-  source.widgets.get('widget-trend').configuration.actions = { formId: 'form-target', create: true };
+  source.forms.set('form-taken', { ...source.forms.get('form-sub'), id: 'form-taken', parent_id: null, name: 'Aufnahmegewicht' });
+  const take = { formId: 'form-taken', fields: [{ to: 'weight', from: 'weight' }] };
+  source.widgets.get('widget-trend').configuration.actions = { formId: 'form-target', referenceColumn: 'uid', create: true, take };
   const bundle = JSON.parse(JSON.stringify(await exportFormBundle('comp-root', deps)));
   assert.ok(bundle.content.forms.some((form) => form.id === 'form-target'));
   assert.ok(bundle.manifest.dependencies.some((edge) => edge.from === 'widget:widget-trend' && edge.to === 'form:form-target'));
@@ -471,6 +473,8 @@ test('a widget with actions brings its target form along and points to the impor
   const result = await importFormBundle(bundle, target.deps);
   const id = (key) => result.created.find((entry) => entry.key === key).targetId;
   assert.equal(target.state.widgets.get(id('widget:widget-trend')).configuration.actions.formId, id('form:form-target'));
+  assert.deepEqual(target.state.widgets.get(id('widget:widget-trend')).configuration.actions.take, { ...take, formId: id('form:form-taken') });
+  assert.ok(at('form:form-taken') < at('widget:widget-trend'));
   assert.ok(blocksOf(target.state.forms.get(result.rootFormId)).some((block) => block.widgetId === id('widget:widget-trend')));
 
   const again = await importFormBundle(bundle, target.deps);

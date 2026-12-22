@@ -83,8 +83,8 @@ export function buildLiveFormOverview(input: { forms: FormRow[]; widgets: Widget
     const blocks = composition ? compositionBlocks(form.canonical_json) : [];
     // Forms opened by a widget's actions belong to the form just like embedded ones.
     const opened = blocks.flatMap((block): Array<Record<string, any>> => {
-      const target = block.type === 'data' && (widgetsById.get(block.widgetId)?.configuration as any)?.actions?.formId;
-      return typeof target === 'string' ? [{ type: 'form', formId: target }] : [];
+      const actions = block.type === 'data' ? (widgetsById.get(block.widgetId)?.configuration as any)?.actions : undefined;
+      return [actions?.formId, actions?.take?.formId].filter((id): id is string => typeof id === 'string').map((formId) => ({ type: 'form', formId }));
     });
     const sections = [...blocks, ...opened].filter((block) => block.type === 'form' && typeof block.formId === 'string').map((block) => {
       const section = formsById.get(block.formId);

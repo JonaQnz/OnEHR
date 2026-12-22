@@ -8,13 +8,13 @@ import { formsShareLineage, getFormSession, validateFormSession, type SessionAct
 import { resolvePatientReference } from './patientService';
 import { assertWritableMode } from './formSessionLifecycle';
 import { getConfig, resolveSessionAlwaysNew } from './configService';
-import { assertDocumentNotOpen, assertWidgetAction, compositionBlock } from './widgetActionService';
+import { assertDocumentNotOpen, assertNotTakenOver, assertWidgetAction, compositionBlock } from './widgetActionService';
 import { planSections, type SectionPlan, type SkippedSection } from './savePlan';
 
 export type CompositionSessionActor = SessionActor;
 type ChildMap = Record<string, string>;
 type ChildGroupMap = Record<string, string[]>;
-type ChildSummary = { revision?: number; blockId: string; sessionId?: string; formId: string; status: string; valid?: boolean; issues?: Array<{ path: string; code: string; message: string }>; manualAdd?: boolean; instanceIndex?: number; optional?: boolean; saveDefaults?: boolean; readOnly?: boolean; whenMissing?: 'create' | 'none'; mode?: string; reference?: string; plan?: SectionPlan };
+type ChildSummary = { revision?: number; blockId: string; sessionId?: string; formId: string; status: string; valid?: boolean; issues?: Array<{ path: string; code: string; message: string }>; manualAdd?: boolean; instanceIndex?: number; optional?: boolean; saveDefaults?: boolean; readOnly?: boolean; whenMissing?: 'create' | 'none'; mode?: string; reference?: string; /** The document version it was taken over from. */ source?: string; plan?: SectionPlan };
 type ExpectedChild = { blockId: string; formId: string; manualAdd: boolean; requireAtLeastOne: boolean; optional: boolean; saveDefaults: boolean; block: CompositionFormBlock; widget?: boolean };
 
 export interface PublicCompositionSession {
@@ -71,7 +71,7 @@ function childLinks(record: { childSessions: unknown; childSessionGroups?: unkno
 async function childIndex(ids: string[]) {
   const rows = ids.length ? await prisma.formSession.findMany({
     where: { id: { in: [...new Set(ids)] } },
-    select: { id: true, status: true, revision: true, validation: true, formId: true, mode: true, providerReference: true, draftReference: true },
+    select: { id: true, status: true, revision: true, validation: true, formId: true, mode: true, providerReference: true, draftReference: true, sourceReference: true },
   }) : [];
   return new Map(rows.map(row => [row.id, row]));
 }
@@ -131,7 +131,7 @@ function summarizeSession(record: any, expected: ExpectedChild[], links: ReturnT
       ...(isReadOnlySection(expectedChild.block, record.mode) ? { readOnly: true } : {}),
       ...(expectedChild.block.whenMissing ? { whenMissing: expectedChild.block.whenMissing } : {}),
       ...(instanceIndex !== undefined ? { instanceIndex } : {}),
-      ...(session ? { mode: session.mode, ...(session.providerReference || session.draftReference ? { reference: (session.providerReference || session.draftReference)! } : {}) } : {}),
+      ...(session ? { mode: session.mode, ...(session.providerReference || session.draftReference ? { reference: (session.providerReference || session.draftReference)! } : {}), ...(session.sourceReference ? { source: session.sourceReference } : {}) } : {}),
     };
   };
   const children = expected.flatMap((expectedChild): ChildSummary[] => {
@@ -270,7 +270,8 @@ export async function attachCompositionChild(id: string, blockId: string, childS
     const block = compositionBlock(form, expectedChild.blockId);
     const section = await prisma.form.findUnique({ where: { id: child.formId } });
     if (block?.type !== 'data' || !section || child.mode === 'view') throw new HttpError(422, 'Child form session does not match this composition context');
-    await assertWidgetAction(block, section, child.mode, record.mode, child.providerReference);
+    await assertWidgetAction(block, section, child.mode, record.mode, child.providerReference, child.sourceReference);
+    if (child.sourceReference) await assertNotTakenOver(record, child.sourceReference, child.id);
     if (child.mode === 'edit') await assertDocumentNotOpen(record, child.providerReference, { ownSessionId: child.id });
   } else if (child.mode === 'edit') {
     await assertDocumentNotOpen(record, child.providerReference, { ownSessionId: child.id, widgetBlockIds: expected.filter((item) => item.widget).map((item) => item.blockId) });

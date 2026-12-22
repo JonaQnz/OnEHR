@@ -297,6 +297,14 @@
 .wa-action:has(input:checked) { border-color: var(--primary); background: #f5f7ff; }
 .wa-action strong, .wa-action small { display: block; }
 .wa-action small { color: var(--text-muted); line-height: 1.4; margin-top: .1rem; }
+.wa-take { display: grid; gap: .7rem; margin-top: .9rem; padding: .8rem; border: 1px solid var(--border); border-radius: 8px; }
+.wa-take-fields { width: 100%; border-collapse: collapse; font-size: .85rem; }
+.wa-take-fields th { text-align: left; font-size: .78rem; font-weight: 500; color: var(--text-muted); padding: 0 .5rem .3rem 0; }
+.wa-take-fields td { padding: .3rem .5rem .3rem 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+.wa-take-fields td:first-child { width: 42%; }
+.wa-take-fields .form-input { padding: .35rem .5rem; font-size: .85rem; min-width: 0; flex: 1 1 140px; }
+.wa-take-source, .wa-take-foot { display: flex; flex-wrap: wrap; gap: .5rem; }
+.wa-take-required, .wa-take-none { font-size: .75rem; color: var(--text-muted); }
 .wa-range { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .3rem .6rem; flex: 1 1 420px; margin: 0; padding: 0; border: 0; min-width: 0; }
 .wa-range-label { grid-column: 1 / -1; font-size: .78rem; font-weight: 600; color: var(--text-main); }
 .wa-range-label small { font-weight: 400; color: var(--text-muted); }

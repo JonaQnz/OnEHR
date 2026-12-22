@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AlertTriangle, AreaChart, BarChart3, Check, ChevronDown, Code2, Database, GanttChartSquare, Grid3x3, Hash, LineChart, Pencil, Plus, RefreshCw, Save, Search, Table2, Trash2, Type, Undo2, X } from 'lucide-react';
-import { parseAqlSelectColumns, setAqlSelectColumnAlias, type AqlSelectColumn, type CompositionDataBlock, type WidgetAction, type WidgetActions } from 'core';
+import { parseAqlSelectColumns, setAqlSelectColumnAlias, type AqlSelectColumn, type CompositionDataBlock, type CanonicalForm, type WidgetAction, type WidgetActions } from 'core';
+import { WidgetTakeEditor } from '../components/WidgetTakeEditor';
 import { WidgetDataCard, type WidgetDataState } from '../components/WidgetDataCard';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { API_BASE_URL } from '../integration/apiBaseUrl';
@@ -24,6 +25,7 @@ const ACTIONS: Array<{ id: WidgetAction; label: string; hint: string }> = [
   { id: 'create', label: 'Neu', hint: 'Legt ein weiteres Dokument an.' },
   { id: 'open', label: 'Öffnen', hint: 'Zeigt das Dokument der Zeile in genau dieser Version, ohne etwas zu ändern.' },
   { id: 'edit', label: 'Bearbeiten', hint: 'Öffnet das Dokument der Zeile zum Ändern.' },
+  { id: 'take', label: 'Übernehmen', hint: 'Legt aus dem Dokument der Zeile ein neues in einem anderen Formularteil an. Das Original bleibt unverändert.' },
 ];
 /** The column holding the document's version UID, if the query returns one. */
 const uidColumn = (query?: string) => parseAqlSelectColumns(query).find((column) => /\/uid\/value$/.test(column.expression.trim()))?.key;
@@ -228,19 +230,24 @@ export default function WidgetsAdmin() {
   const missingMappings = ROLES.filter((role) => editor.configuration[role.id] && !columnKeys.includes(editor.configuration[role.id] as string));
 
   const actions = editor.configuration.actions;
-  const rowActions = Boolean(actions?.open || actions?.edit);
+  const rowActions = Boolean(actions?.open || actions?.edit || actions?.take);
   // The widget keeps the version it was set up with; the list shows the published one.
   const lineage = (form?: SectionForm) => form && (form.parent_id || form.id);
   const publishedForms = sectionForms.filter((form) => form.status === 'published').sort((a, b) => a.name.localeCompare(b.name, 'de'));
-  const targetLineage = lineage(sectionForms.find((form) => form.id === actions?.formId));
-  const targetForm = publishedForms.find((form) => targetLineage && lineage(form) === targetLineage);
+  const publishedOf = (id?: string) => {
+    const line = lineage(sectionForms.find((form) => form.id === id));
+    return publishedForms.find((form) => line && lineage(form) === line);
+  };
+  const targetForm = publishedOf(actions?.formId);
+  const takeForm = publishedOf(actions?.take?.formId);
   const actionProblem = !actions || !(actions.create || rowActions) ? ''
-    : !actions.formId ? 'Bitte ein Zielformular wählen.'
-      : rowActions && !actions.referenceColumn ? 'Zum Öffnen und Bearbeiten braucht das Widget die Spalte mit der Dokument-UID (c/uid/value).'
+    : !actions.formId ? 'Bitte wählen, zu welchem Formularteil die Dokumente gehören.'
+      : actions.take && !actions.take.formId ? 'Bitte wählen, in welchen Formularteil übernommen wird.'
+      : rowActions && !actions.referenceColumn ? 'Zum Öffnen, Bearbeiten und Übernehmen braucht das Widget die Spalte mit der Dokument-UID (c/uid/value).'
         : rowActions && !columnKeys.includes(actions.referenceColumn!) ? `Dokument-UID: „${actions.referenceColumn}“ gibt es in dieser AQL nicht.` : '';
   const setActions = (next: Partial<WidgetActions>) => {
     const merged = { ...actions, ...next };
-    config({ actions: { ...merged, ...((merged.open || merged.edit) && !merged.referenceColumn ? { referenceColumn: uidColumn(selectedAql?.query) } : {}) } });
+    config({ actions: { ...merged, ...((merged.open || merged.edit || merged.take) && !merged.referenceColumn ? { referenceColumn: uidColumn(selectedAql?.query) } : {}) } });
   };
   /** Another query has other columns, so every column choice starts over. */
   const resetColumns = (query?: string) => ({ valueColumn: undefined, labelColumn: undefined, timeColumn: undefined, ...(actions ? { actions: { ...actions, referenceColumn: rowActions ? uidColumn(query) : undefined } } : {}) });
@@ -470,10 +477,10 @@ export default function WidgetsAdmin() {
 
           <Step number={4} title="Aktionen" hint="Optional. Öffnet Dokumente dieses Widgets in dem Formular, in dem es liegt. Neues und Geändertes wird gemeinsam mit dem Formular gespeichert.">
             <div className="wa-actions" role="group" aria-label="Aktionen">
-              {ACTIONS.map(({ id, label, hint }) => <label key={id} className="wa-action"><input type="checkbox" checked={Boolean(actions?.[id])} onChange={(event) => setActions({ [id]: event.target.checked })} /><span><strong>{label}</strong><small>{hint}</small></span></label>)}
+              {ACTIONS.map(({ id, label, hint }) => <label key={id} className="wa-action"><input type="checkbox" checked={Boolean(actions?.[id])} onChange={(event) => setActions(id === 'take' ? { take: event.target.checked ? { formId: '', fields: [] } : undefined } : { [id]: event.target.checked })} /><span><strong>{label}</strong><small>{hint}</small></span></label>)}
             </div>
             {(actions?.create || rowActions) && <div className="wa-settings-row">
-              <label className="wa-field wa-field-grow">Zielformular
+              <label className="wa-field wa-field-grow">Formular der Dokumente
                 <select className="form-input" value={targetForm?.id || ''} onChange={(event) => setActions({ formId: event.target.value || undefined })}>
                   <option value="">Formularteil wählen…</option>
                   {publishedForms.map((form) => <option key={form.id} value={form.id}>{form.name} · {form.version}</option>)}
@@ -486,7 +493,10 @@ export default function WidgetsAdmin() {
                 </select>
               </label>}
             </div>}
-            {actions?.formId && !targetForm && sectionForms.length > 0 && (actions.create || rowActions) && <div className="wa-empty is-warning"><AlertTriangle size={14} /> Das Zielformular ist nicht veröffentlicht. Bis dahin sind die Aktionen gesperrt.</div>}
+            {actions?.formId && !targetForm && sectionForms.length > 0 && (actions.create || rowActions) && <div className="wa-empty is-warning"><AlertTriangle size={14} /> Das Formular der Dokumente ist nicht veröffentlicht. Bis dahin sind die Aktionen gesperrt.</div>}
+            {actions?.take && <WidgetTakeEditor sourceId={targetForm?.id} targetId={takeForm?.id} forms={publishedForms} take={actions.take}
+              loadForm={(id) => request<{ canonical_json: CanonicalForm }>(`/forms/${encodeURIComponent(id)}`)} onChange={(take) => setActions({ take })} />}
+            {actions?.take?.formId && !takeForm && sectionForms.length > 0 && <div className="wa-empty is-warning"><AlertTriangle size={14} /> Das Formular, in das übernommen wird, ist nicht veröffentlicht. Bis dahin bleibt Übernehmen gesperrt.</div>}
             {actionProblem && <div className="wa-empty is-warning"><AlertTriangle size={14} /> {actionProblem}</div>}
           </Step>
           {previewPanel}

@@ -125,6 +125,9 @@ model FormSession {
   revision           Int                       @default(0)
   providerId         String?                   @map("provider_id")
   providerReference  String?                   @map("provider_reference")
+  // The exact document version a widget's take-over action copied this new
+  // document's values from. Stored with the document as an openEHR LINK.
+  sourceReference    String?                   @map("source_reference")
   // This session's OWN self-created draft composition on the provider, set
   // only by autosaveFormSessionDraft - distinct from providerReference,
   // which for a prefill-mode session is the SOURCE composition it copied

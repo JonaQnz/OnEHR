@@ -114,6 +114,8 @@ export interface FormSession {
    * providerReference (which for a prefill/edit-mode load is the SOURCE
    * composition and must never be silently overwritten by autosave). */
   draftReference?: string;
+  /** The document version this new document's values were taken over from. */
+  sourceReference?: string;
   /** `draftReference || providerReference` - the version this editing
    * session was based on, for conflict/If-Match purposes. */
   baseVersionUid?: string;

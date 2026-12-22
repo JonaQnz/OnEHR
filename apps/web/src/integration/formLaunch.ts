@@ -13,6 +13,8 @@ const API = API_BASE_URL;
 export class FormLaunchError extends Error {
   /** Set when the user has to choose the document first. */
   candidates?: DocumentCandidate[];
+  /** Reason the server gives where the page can act on it. */
+  code?: string;
 }
 
 export async function launchEmbeddedForm(request: FormLaunchRequest): Promise<FormLaunchResult> {
@@ -25,6 +27,7 @@ export async function launchEmbeddedForm(request: FormLaunchRequest): Promise<Fo
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
     const error = new FormLaunchError(body.error || body.message || `Form launch failed (${response.status})`);
+    if (typeof body.code === 'string') error.code = body.code;
     if (Array.isArray(body.candidates) && body.candidates.length) error.candidates = body.candidates;
     throw error;
   }

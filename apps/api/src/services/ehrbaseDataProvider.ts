@@ -1149,7 +1149,9 @@ export class EhrbaseDataProvider implements FormDataProvider {
     // canonical-JSON Contribution path; an in-progress autosave still goes
     // through FLAT below and simply can't carry the mapping yet, same as
     // it couldn't carry any other WebTemplate-invisible RM data.
-    const needsCanonicalComposition = label === 'submit' && hasCodeMappings(input.form.definition);
+    // The same goes for the LINK to a document this one was taken over from.
+    const takenFrom = mode !== 'edit' && input.sourceReference ? { ehrId, versionUid: input.sourceReference } : undefined;
+    const needsCanonicalComposition = label === 'submit' && (hasCodeMappings(input.form.definition) || Boolean(takenFrom));
     const wtTree = (requiresWebTemplateMapping(input.form.definition) || needsCanonicalComposition) ? await getWebTemplateTree(input.form.definition) : undefined;
 
     // draft() always trusts its given reference as an update target - the
@@ -1177,13 +1179,13 @@ export class EhrbaseDataProvider implements FormDataProvider {
       : undefined;
     const edited = edit && 'composition' in edit ? edit.composition : undefined;
     if (needsCanonicalComposition && edit && 'problem' in edit && edit.problem.problem === 'unsupported') notPreservable(edit.problem);
-    const encoderContext = { composerName: input.context.userId, ...(edit && 'rebuild' in edit ? edit.rebuild : {}) };
+    const encoderContext = { composerName: input.context.userId, ...(takenFrom ? { takenFrom } : {}), ...(edit && 'rebuild' in edit ? edit.rebuild : {}) };
 
     if (needsCanonicalComposition) {
       const canonical = edited ?? encodeComposition(() => buildCanonicalComposition(
         input.form.definition, input.values as unknown as RuntimeValues, wtTree, encoderContext,
       ));
-      console.info('[EhrbaseDataProvider] Submitting composition via Contribution (canonical JSON - codeMappings present, FLAT cannot carry TERM_MAPPING)', {
+      console.info('[EhrbaseDataProvider] Submitting composition via Contribution (canonical JSON - FLAT cannot carry its TERM_MAPPING or LINK)', {
         operation: versionUid ? 'update-existing' : 'create-new',
       });
       const contribution = await this.commitContribution({

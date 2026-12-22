@@ -954,7 +954,7 @@ describe('Widget actions in the running form', () => {
     },
   };
   /** A form consisting of one widget with two stored documents. */
-  function stub({ mode = 'edit', opened = 'doc-a::sys::2' } = {}) {
+  function stub({ mode = 'edit', opened = 'doc-a::sys::2', actions = {} as Record<string, unknown>, refuseTake = false } = {}) {
     const calls: Array<{ method: string; url: string; body: any }> = [];
     const sessions: Record<string, any> = {};
     let session: any = { id: 'parent', compositionFormId: HOST, patientId: 'p1', ehrId: 'ehr1', mode, status: 'draft', childSessions: {}, childSessionGroups: {}, children: [], progress: { total: 0, started: 0, ready: 0, submitted: 0 } };
@@ -965,18 +965,19 @@ describe('Widget actions in the running form', () => {
       if (method !== 'GET') calls.push({ method, url, body });
       if (url.endsWith(`/forms/${HOST}`)) return jsonResponse({ id: HOST, name: 'Übersicht', canonical_json: { extensions: { 'watehr.composition': { schemaVersion: '1.0', pages: [{ id: 'p', title: 'p', blocks: [{ id: 'list', type: 'data', title: 'Diagnosen', display: 'list', widgetId: 'w' }] }] } } } });
       if (url.includes('/forms/')) {
-        if (url.endsWith('/composition-data')) return jsonResponse({ rows: [{ name: 'Hypertonie', uid: 'doc-a::sys::1' }, { name: 'Asthma', uid: 'doc-b::sys::1' }], actions: { formId: 'diagnosis-form', referenceColumn: 'uid', create: true, open: true, edit: true } });
+        if (url.endsWith('/composition-data')) return jsonResponse({ rows: [{ name: 'Hypertonie', uid: 'doc-a::sys::1' }, { name: 'Asthma', uid: 'doc-b::sys::1' }], actions: { formId: 'diagnosis-form', referenceColumn: 'uid', create: true, open: true, edit: true, take: { formId: 'admission-form', fields: [] }, ...actions } });
         return jsonResponse(section);
       }
       if (url.endsWith('/form-launches')) {
+        if (body.takeFrom && refuseTake) return new Response(JSON.stringify({ error: 'Das Dokument wurde inzwischen geändert.', code: 'SOURCE_OUTDATED' }), { status: 409 });
         const id = `s${Object.keys(sessions).length + 1}`;
-        sessions[id] = { id, patientId: 'p1', formId: 'diagnosis-form', mode: body.mode, status: 'in_progress', revision: 1, values: { notes: `Inhalt ${id}` }, runtimeContext: { aql: {} }, ...(body.mode === 'create' ? {} : { providerReference: body.mode === 'edit' && body.providerReference.startsWith('doc-a') ? opened : body.providerReference }) };
+        sessions[id] = { ...(body.takeFrom ? { sourceReference: body.takeFrom } : {}), id, patientId: 'p1', formId: 'diagnosis-form', mode: body.mode, status: 'in_progress', revision: 1, values: { notes: `Inhalt ${id}` }, runtimeContext: { aql: {} }, ...(body.mode === 'create' ? {} : { providerReference: body.mode === 'edit' && body.providerReference.startsWith('doc-a') ? opened : body.providerReference }) };
         return jsonResponse({ session: sessions[id] });
       }
       if (url.includes('/form-sessions/')) return jsonResponse(sessions[url.split('/form-sessions/')[1].split('/')[0]]);
       if (url.endsWith('/instances')) {
         const child = sessions[body.childSessionId];
-        withChildren([...session.children, { blockId: 'list', sessionId: child.id, formId: 'diagnosis-form', status: 'in_progress', manualAdd: true, optional: true, instanceIndex: session.children.length + 1, mode: child.mode, reference: child.providerReference }]);
+        withChildren([...session.children, { blockId: 'list', sessionId: child.id, formId: 'diagnosis-form', status: 'in_progress', manualAdd: true, optional: true, instanceIndex: session.children.length + 1, mode: child.mode, reference: child.providerReference, source: child.sourceReference }]);
         return jsonResponse(session);
       }
       if (method === 'DELETE') { withChildren(session.children.filter((child: any) => !url.endsWith(child.sessionId))); return jsonResponse(session); }
@@ -1016,6 +1017,36 @@ describe('Widget actions in the running form', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Bearbeiten' })[1]);
     await screen.findByDisplayValue('Inhalt s2');
     expect(screen.getAllByText(/inzwischen geändert/)).toHaveLength(1);
+  });
+
+  it('takes a document over once, names its version and marks it in the overview', async () => {
+    const backend = stub();
+    fireEvent.click((await buttons('Übernehmen'))[0]);
+    await screen.findByDisplayValue('Inhalt s1');
+    const launch = backend.launches()[0];
+    expect(launch).toMatchObject({ formId: 'admission-form', mode: 'create', load: 'never', takeFrom: 'doc-a::sys::1', compositionContext: { compositionSessionId: 'parent', blockId: 'list' } });
+    expect(launch).not.toHaveProperty('providerReference');
+    expect(launch).not.toHaveProperty('initialValues');
+    expect(screen.getByText('Übernommen #1 · aus Version 1')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Übernommen' })).toBeDisabled();
+    expect(screen.getAllByRole('button', { name: 'Übernehmen' })).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: /finalisieren/i }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent(/Übernommen/);
+  });
+
+  it('refreshes the list when the document changed since', async () => {
+    const backend = stub({ refuseTake: true });
+    fireEvent.click((await buttons('Übernehmen'))[0]);
+    await screen.findByText('Das Dokument wurde inzwischen geändert.');
+    await waitFor(() => expect(backend.of('/composition-data').length).toBeGreaterThan(1));
+    expect(backend.of('/instances')).toEqual([]);
+  });
+
+  it('locks only taking over while the mapping is incomplete', async () => {
+    stub({ actions: { takeUnavailable: 'Übernehmen ist gesperrt: Es fehlt ein Feld.' } });
+    expect((await buttons('Übernehmen'))[0]).toBeDisabled();
+    expect(screen.getByText('Übernehmen ist gesperrt: Es fehlt ein Feld.')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Öffnen' })[0]).toBeEnabled();
   });
 
   it('shows what will be saved before saving', async () => {
