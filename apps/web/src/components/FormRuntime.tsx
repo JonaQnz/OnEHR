@@ -1021,6 +1021,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
     const invalid = Boolean(error);
     const style = {
       width: '100%',
+      boxSizing: 'border-box' as const,
       padding: '0.55rem 0.7rem',
       border: `1px solid ${invalid ? '#dc2626' : '#cbd5e1'}`,
       borderRadius: '6px',

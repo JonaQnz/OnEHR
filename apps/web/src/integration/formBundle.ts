@@ -61,6 +61,12 @@ export interface BundlePlan {
   errors: string[];
 }
 
+/** Only when the import was asked to publish. It stops at the first form that cannot be published. */
+export interface BundlePublication {
+  published: Array<{ id: string; name: string; version: string }>;
+  failed?: { id: string; name: string; message: string };
+}
+
 /** Display order = import order (terminology first, root form last). */
 export const BUNDLE_TYPE_ORDER: BundleItemType[] = [
   'terminology',

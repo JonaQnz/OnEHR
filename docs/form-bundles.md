@@ -16,7 +16,7 @@ Code: `apps/api/src/services/formBundleService.ts`, Tests:
 |---|---|---|
 | `GET` | `/api/forms/:id/export/bundle` | Paket erzeugen (Berechtigung `form.design`, da Script-Code enthalten ist) |
 | `POST` | `/api/forms/import/bundle/plan` | Dry-Run: prüft das Paket, schreibt nichts |
-| `POST` | `/api/forms/import/bundle` | Import; `409` mit `plan`, wenn etwas blockiert |
+| `POST` | `/api/forms/import/bundle` | Import; `409` mit `plan`, wenn etwas blockiert. Mit `?publish=true` werden die Formulare danach veröffentlicht (Berechtigung `form.publish`), Ergebnis in `publication` |
 
 Der bisherige 1:1-Export (`/export/full`, `exportVersion: '1.0'`) und sein
 Import (`/import/full`) bleiben unverändert. Der Import-Button auf der Seite „Formulare“ (`/forms`)
@@ -85,7 +85,8 @@ selbst und reisen damit automatisch mit.
 4. **Formulare** werden immer als Entwurf angelegt (`<version>-draft`). Jedes
    importierte Formular trägt `extensions['onehr.bundleOrigin']`
    (Quelle, Quell-ID, Prüfsumme). Daran erkennt ein späterer Import:
-   - gleiche Prüfsumme → wird wiederverwendet,
+   - gleiche Prüfsumme → wird wiederverwendet, die veröffentlichte Version vor
+     einem Entwurf; gelöschte und archivierte Versionen zählen nicht,
    - gleiche Quell-ID, andere Prüfsumme → neuer Entwurf in der bestehenden
      Formularlinie (neue Version), veröffentlichte Zeilen bleiben unberührt.
 5. **Id-Umschreibung**: Alle neuen Formular-IDs werden vorab vergeben, dann
@@ -98,7 +99,17 @@ selbst und reisen damit automatisch mit.
    `terminology.manage` und `terminology.publish`.
 
 Danach: Unterformulare veröffentlichen, dann die Komposition (eine
-Komposition kann nur veröffentlichte Formulare einbetten).
+Komposition kann nur veröffentlichte Formulare einbetten). Das erledigt auf
+Wunsch der Import („Formulare direkt veröffentlichen“). Er hält beim ersten
+Formular an, das sich nicht veröffentlichen lässt oder das hier schon
+bearbeitet wurde; der Rest bleibt Entwurf.
+
+Ein Widget gilt als vorhanden, wenn seine Aktionen dieselben Formulare öffnen,
+gleich in welcher Version.
+
+## Mitgelieferte Pakete
+
+Siehe [examples/bundles](../examples/bundles/README.md).
 
 ## App-Store-Hinweise
 

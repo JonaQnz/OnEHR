@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import '../pages/studio.css';
 import {
   groupByType,
@@ -90,9 +91,10 @@ export function BundleImportDialog({ plan, importing, error, onConfirm, onClose 
   plan: BundlePlan;
   importing: boolean;
   error: string;
-  onConfirm: () => void;
+  onConfirm: (publish: boolean) => void;
   onClose: () => void;
 }) {
+  const [publish, setPublish] = useState(false);
   return (
     <div
       role="presentation"
@@ -118,13 +120,23 @@ export function BundleImportDialog({ plan, importing, error, onConfirm, onClose 
           <BundlePlanList entries={plan.entries} />
           <div className="studio-muted" style={{ fontSize: '.78rem' }}>
             Formulare werden immer als Entwurf angelegt; veröffentlichte Formulare und vorhandene Inhalte werden nie überschrieben.
-            Unterformulare müssen vor der Komposition veröffentlicht werden.
           </div>
+          <label style={{ display: 'flex', gap: '.55rem', alignItems: 'flex-start', marginTop: '.8rem' }}>
+            <input type="checkbox" checked={publish} disabled={importing} onChange={(event) => setPublish(event.target.checked)} style={{ marginTop: '.2rem' }} />
+            <span>
+              Formulare direkt veröffentlichen
+              <span className="studio-muted" style={{ display: 'block', fontSize: '.78rem' }}>
+                {publish
+                  ? 'Die Formulare sind sofort nutzbar. Eine hier bereits veröffentlichte Version wird abgelöst.'
+                  : 'Sonst von Hand, zuerst die Formularteile. Bis dahin sind die Aktionen der Widgets gesperrt.'}
+              </span>
+            </span>
+          </label>
         </div>
         <div className="bundle-dialog-foot">
           {error && <span role="alert" className="studio-error">{error}</span>}
           <button className="btn btn-secondary" onClick={onClose} disabled={importing}>Abbrechen</button>
-          <button className="btn" onClick={onConfirm} disabled={!plan.valid || importing}>
+          <button className="btn" onClick={() => onConfirm(publish)} disabled={!plan.valid || importing}>
             {importing ? 'Importiere …' : 'Import bestätigen'}
           </button>
         </div>

@@ -27,7 +27,16 @@ describe('BundleImportDialog', () => {
     expect(screen.getByRole('region', { name: 'Kompositionen' })).toHaveTextContent('Aufnahme');
     expect(screen.getByText('2 Neu')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Import bestätigen' }));
-    expect(onConfirm).toHaveBeenCalledOnce();
+    expect(onConfirm).toHaveBeenCalledExactlyOnceWith(false);
+  });
+
+  it('publishes only when asked to', async () => {
+    const onConfirm = vi.fn();
+    render(<BundleImportDialog plan={plan()} importing={false} error="" onConfirm={onConfirm} onClose={() => {}} />);
+    await userEvent.click(screen.getByRole('checkbox', { name: /direkt veröffentlichen/ }));
+    expect(screen.getByText(/wird abgelöst/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Import bestätigen' }));
+    expect(onConfirm).toHaveBeenCalledExactlyOnceWith(true);
   });
 
   it('disables the import when the plan has blocking entries', () => {

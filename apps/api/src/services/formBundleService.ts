@@ -30,7 +30,7 @@ import {
 import prisma from '../db/prisma';
 import { HttpError } from '../middleware/errorHandler';
 import { prepareNewDefinition } from './formDefinitionPreparation';
-import { nextDraftVersion } from './formLifecycleService';
+import { nextDraftVersion, publishFormVersion } from './formLifecycleService';
 import { ehrbaseQueryName } from './aqlFunctionService';
 import { resolvePublishedVersion } from './formIdentity';
 import {
@@ -236,6 +236,12 @@ export interface BundleImportResult {
   reused: Array<{ key: string; type: BundleItemType; targetId: string }>;
 }
 
+/** What `publishImportedForms` did. It stops at the first form it cannot publish. */
+export interface BundlePublication {
+  published: Array<{ id: string; name: string; version: string }>;
+  failed?: { id: string; name: string; message: string };
+}
+
 type FormRow = { id: string; parent_id: string | null; name: string; version: string; status: string; canonical_json: unknown };
 type AqlRow = { id: string; packageName: string; name: string; description: string; query: string; ehrbaseVersion: string | null; parameters: unknown; autoload: boolean; enabled?: boolean };
 type WidgetRow = { id: string; name: string; description: string; aqlFunctionId: string; configuration: unknown; enabled?: boolean };
@@ -251,6 +257,7 @@ export interface BundleDeps {
   findFormsByOrigin(sourceFormId: string): Promise<FormRow[]>;
   nextDraftVersion(lineageId: string): Promise<string>;
   prepareDefinition(definition: Record<string, unknown>, id: string): Record<string, any>;
+  publishForm(id: string): Promise<{ version: string }>;
   createForm(row: { id: string; parent_id: string; name: string; version: string; status: 'draft'; canonical_json: unknown }): Promise<FormRow>;
   // templates
   getWebTemplate(templateId: string): Promise<unknown>;
@@ -806,8 +813,11 @@ export async function planFormBundleImport(input: unknown, deps: BundleDeps = de
   for (const form of content.forms) {
     const item = itemOf.get(form.key)!;
     const type: BundleItemType = form.isComposition ? 'composition' : 'form';
-    const previous = await deps.findFormsByOrigin(form.id);
-    const identical = previous.find((row) => (row.canonical_json as any)?.extensions?.[BUNDLE_ORIGIN_EXTENSION_KEY]?.checksum === item.checksum);
+    const previous = (await deps.findFormsByOrigin(form.id)).filter((row) => row.status !== 'deleted');
+    // A draft made from the published version still names the same origin, so
+    // the published one goes first. Archived versions cannot be embedded.
+    const matching = previous.filter((row) => (row.canonical_json as any)?.extensions?.[BUNDLE_ORIGIN_EXTENSION_KEY]?.checksum === item.checksum);
+    const identical = matching.find((row) => row.status === 'published') || matching.find((row) => row.status === 'draft');
     if (identical) { put(form.key, type, form.name, identical.version, 'reuse', `Bereits importiert (${identical.status}, ${identical.version}) - wird verwendet.`, { targetId: identical.id }); continue; }
     const lineage = previous[0] ? (previous[0].parent_id || previous[0].id) : undefined;
     put(form.key, type, form.name, form.version, 'create', lineage ? 'Neue Version als Entwurf in der bestehenden Formularlinie.' : 'Wird als Entwurf angelegt.', lineage ? { targetLineageId: lineage } : {});
@@ -815,12 +825,30 @@ export async function planFormBundleImport(input: unknown, deps: BundleDeps = de
 
   // Widgets - after the forms, whose reuse decides whether the actions match.
   const existingWidgets = content.widgets.length > 0 ? await deps.listWidgets() : [];
+  // A widget opens the latest version of a form, so any version of it matches.
+  const lineages = new Map<string, string>();
+  const withLineages = async (configuration: unknown): Promise<Record<string, unknown>> => {
+    const config = isRecord(configuration) ? configuration : {};
+    for (const id of widgetFormIds(config)) {
+      if (lineages.has(id)) continue;
+      const row = await deps.findForm(id);
+      lineages.set(id, row?.parent_id || id);
+    }
+    return withWidgetForms(config, lineages);
+  };
   for (const widget of content.widgets) {
     const query = content.storedQueries.find((entry) => entry.key === widget.storedQuery)!;
     const targets = widgetFormIds(widget.configuration).map((id) => ({ id, entry: entries.get(formKey(id)) }));
     const reused = new Map(targets.flatMap(({ id, entry }) => (entry?.action === 'reuse' && entry.targetId ? [[id, entry.targetId] as const] : [])));
     const localQuery = await deps.findAqlFunctionByName(query.packageName, query.name);
-    const match = localQuery && existingWidgets.find((entry) => entry.name === widget.name && entry.aqlFunctionId === localQuery.id && sameWidgetConfiguration(entry.configuration, withWidgetForms(widget.configuration, reused)) && targets.every(({ id }) => reused.has(id)));
+    let match: WidgetRow | undefined;
+    if (localQuery && targets.every(({ id }) => reused.has(id))) {
+      const wanted = await withLineages(withWidgetForms(widget.configuration, reused));
+      for (const entry of existingWidgets) {
+        if (entry.name !== widget.name || entry.enabled === false || entry.aqlFunctionId !== localQuery.id) continue;
+        if (sameWidgetConfiguration(await withLineages(entry.configuration), wanted)) { match = entry; break; }
+      }
+    }
     if (match) put(widget.key, 'widget', widget.name, '', 'reuse', 'Identisches Widget vorhanden.', { targetId: match.id });
     else if (existingWidgets.some((entry) => entry.name === widget.name)) put(widget.key, 'widget', widget.name, '', 'create', 'Ein Widget gleichen Namens mit anderer Konfiguration existiert - es wird ein zusätzliches Widget angelegt.');
     else put(widget.key, 'widget', widget.name, '', 'create', 'Wird angelegt.');
@@ -1022,6 +1050,32 @@ export async function importFormBundle(input: unknown, deps: BundleDeps = defaul
   return { plan, rootFormId: formMap.get(content.forms.find((form) => form.key === manifest.root)!.id)!, created, reused };
 }
 
+/**
+ * Publishes the drafts of an import in dependency order, so that a composed
+ * form finds its sections published. The import itself is complete either
+ * way: whatever fails here stays a draft and can be published by hand.
+ */
+export async function publishImportedForms(result: BundleImportResult, deps: BundleDeps = defaultBundleDeps): Promise<BundlePublication> {
+  const targets = new Map([...result.created, ...result.reused].map((entry) => [entry.key, entry]));
+  const publication: BundlePublication = { published: [] };
+  for (const key of result.plan.order) {
+    const entry = targets.get(key);
+    if (!entry || (entry.type !== 'form' && entry.type !== 'composition')) continue;
+    const form = await deps.findForm(entry.targetId);
+    if (!form || form.status === 'published') continue;
+    const fail = (message: string) => ({ ...publication, failed: { id: form.id, name: form.name, message } });
+    if (((form.canonical_json as { revision?: number } | null)?.revision ?? 0) > 0) return fail('Der Entwurf wurde hier bereits bearbeitet. Bitte prüfen und selbst veröffentlichen.');
+    try {
+      const { version } = await deps.publishForm(form.id);
+      publication.published.push({ id: form.id, name: form.name, version });
+    } catch (error) {
+      const details = error instanceof HttpError ? (error.details as { messages?: Array<{ message: string }> } | undefined)?.messages : undefined;
+      return fail([(error as Error).message, ...(details || []).map((item) => item.message)].join(' '));
+    }
+  }
+  return publication;
+}
+
 // ---------------------------------------------------------------------------
 // Default (production) dependencies
 // ---------------------------------------------------------------------------
@@ -1037,6 +1091,7 @@ export const defaultBundleDeps: BundleDeps = {
   }),
   nextDraftVersion: (lineageId) => nextDraftVersion(lineageId),
   prepareDefinition: (definition, id) => prepareNewDefinition(definition, id) as Record<string, any>,
+  publishForm: (id) => publishFormVersion(id),
   createForm: (row) => prisma.form.create({ data: { ...row, canonical_json: row.canonical_json as any } }),
   getWebTemplate: (templateId) => getRemoteWebTemplate(templateId),
   getTemplateOpt: (templateId) => getRemoteTemplateOpt(templateId),

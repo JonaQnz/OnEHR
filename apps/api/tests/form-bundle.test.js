@@ -4,6 +4,7 @@ const {
   exportFormBundle,
   planFormBundleImport,
   importFormBundle,
+  publishImportedForms,
   validateFormBundle,
   defaultBundleDeps,
   BundleImportBlockedError,
@@ -91,6 +92,14 @@ function makeInstance({ name, canonicalBase, terminologies = [], connectors = []
       return `9.${versions.length}.0-draft`;
     },
     prepareDefinition: defaultBundleDeps.prepareDefinition,
+    publishForm: async (id) => {
+      const row = state.forms.get(id);
+      const embedded = (row.canonical_json.extensions?.[COMPOSITION]?.pages || []).flatMap((page) => page.blocks).filter((block) => block.type === 'form');
+      if (embedded.some((block) => state.forms.get(block.formId).status !== 'published')) throw new Error('A Composition can only include published forms');
+      const published = { ...row, status: 'published', version: row.version.replace('-draft', '') };
+      state.forms.set(id, published);
+      return published;
+    },
     createForm: async (row) => { state.writes.push(['form', row.id]); state.forms.set(row.id, { ...row }); return row; },
     getWebTemplate: async (id) => { const t = state.remoteTemplates.get(id); if (!t) throw new Error('404'); return t.webTemplate; },
     getTemplateOpt: async (id) => { const t = state.remoteTemplates.get(id); if (!t) throw new Error('404'); return t.opt; },
@@ -484,4 +493,54 @@ test('a widget with actions brings its target form along and points to the impor
   bundle.content.forms = bundle.content.forms.filter((form) => form.id !== 'form-target');
   bundle.manifest.items = bundle.manifest.items.filter((item) => item.key !== 'form:form-target');
   assert.match((await planFormBundleImport(bundle, target.deps)).errors.join(), /fehlendes Formular/);
+});
+
+test('publishing an import goes from the sections to the form around them and stops at an edited draft', async () => {
+  const bundle = await exportFormBundle('comp-root', seedSource().deps);
+  const target = makeInstance({ name: 'ziel', canonicalBase: 'urn:ziel' });
+  const publication = await publishImportedForms(await importFormBundle(bundle, target.deps), target.deps);
+  assert.deepEqual(publication.published.map((form) => form.name), ['Vitalwerte', 'Verlauf', 'Aufnahme']);
+  assert.equal(publication.failed, undefined);
+  // Nothing is left to publish the second time.
+  assert.deepEqual(await publishImportedForms(await importFormBundle(bundle, target.deps), target.deps), { published: [] });
+
+  const other = makeInstance({ name: 'anderes', canonicalBase: 'urn:anderes' });
+  const result = await importFormBundle(bundle, other.deps);
+  const nested = [...other.state.forms.values()].find((row) => row.name === 'Verlauf');
+  nested.canonical_json.revision = 3;
+  const partial = await publishImportedForms(result, other.deps);
+  assert.deepEqual(partial.published.map((form) => form.name), ['Vitalwerte']);
+  assert.equal(partial.failed.name, 'Verlauf');
+  assert.match(partial.failed.message, /bereits bearbeitet/);
+});
+
+test('a second import never falls back to deleted or archived versions and prefers the published one', async () => {
+  const bundle = await exportFormBundle('form-sub', seedSource().deps);
+  const target = makeInstance({ name: 'ziel', canonicalBase: 'urn:ziel' });
+  const { rootFormId } = await importFormBundle(bundle, target.deps);
+  const row = target.state.forms.get(rootFormId);
+  const planned = async () => { const { action, targetId, targetLineageId } = (await planFormBundleImport(bundle, target.deps)).entries.find((entry) => entry.type === 'form'); return [action, targetId || targetLineageId]; };
+
+  row.status = 'published';
+  target.state.forms.set('local-draft', { ...row, id: 'local-draft', status: 'draft' });
+  assert.deepEqual(await planned(), ['reuse', rootFormId]);
+  target.state.forms.delete('local-draft');
+  row.status = 'archived';
+  assert.deepEqual(await planned(), ['create', row.parent_id]);
+  row.status = 'deleted';
+  assert.deepEqual(await planned(), ['create', undefined]);
+});
+
+test('the shipped bundle "Basisdiagnosen" is valid and matches its definition', async () => {
+  const { buildBasisdiagnosenBundle, target } = require('../scripts/basisdiagnosen-bundle');
+  const shipped = JSON.parse(require('node:fs').readFileSync(target, 'utf8'));
+  assert.deepEqual(validateFormBundle(shipped).errors, []);
+  assert.deepEqual(shipped.warnings, []);
+  assert.deepEqual(shipped, JSON.parse(JSON.stringify(await buildBasisdiagnosenBundle())), 'run: npm run bundle:basisdiagnosen --workspace=api');
+
+  const { normalizeWidgetActions, widgetTakeProblems } = require('core');
+  const [{ configuration }] = shipped.content.widgets;
+  assert.deepEqual(normalizeWidgetActions(configuration.actions), configuration.actions);
+  const form = (id) => shipped.content.forms.find((entry) => entry.id === id).definition;
+  assert.deepEqual(widgetTakeProblems(form(configuration.actions.formId), form(configuration.actions.take.formId), configuration.actions.take), []);
 });

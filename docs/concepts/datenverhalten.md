@@ -1,6 +1,6 @@
 # Datenverhalten von Formularabschnitten: Bestandsaufnahme und Plan
 
-Stand: 22.12.2026, Fassung 2 nach dem Review. **Stufe 0 bis 5 sind umgesetzt**, Stufe 6 ist geplant.
+Stand: 22.12.2026, Fassung 2 nach dem Review. **Alle Stufen (0 bis 6) sind umgesetzt.**
 
 Grundlage sind der Konzeptvorschlag „onEHR-Diagnosen“ (ChatGPT), eine Prüfung des Codes auf `c6f540b` und das Review
 der ersten Fassung. Was der Vorschlag ausdrücklich nicht empfiehlt, ist nicht Teil des Plans (siehe
@@ -297,9 +297,24 @@ Entscheidungen bei der Umsetzung:
 - **Folgeschritte** stehen zusätzlich im Debug-Reiter des Patienten und, soweit offen oder fehlgeschlagen, in den
   Einstellungen. „Jetzt ausführen“ wiederholt nur den Schritt, nie das Speichern, und wird protokolliert.
 
-### Stufe 6: Paket
+### Stufe 6: Paket „Basisdiagnosen“ (umgesetzt)
 
-- **6** Bundle „Basisdiagnosen“. Der vorhandene Export wird um Datenverhalten und Widget-Aktionen erweitert (M)
+| Paket | Ergebnis |
+|---|---|
+| 6.1 Export | Nimmt Datenverhalten, Widget-Aktionen, Feldzuordnung und deren Formulare mit |
+| 6.2 Import | Kann die Formulare gleich in der richtigen Reihenfolge veröffentlichen. Ein zweiter Import legt nichts doppelt an |
+| 6.3 Paket | `examples/bundles/basisdiagnosen.json`: Widget, zwei Formularteile, fertiges Formular, Abfrage und Template |
+
+Entscheidungen bei der Umsetzung:
+
+- **Direkt veröffentlichen ist eine Auswahl beim Import**, keine Voreinstellung. Scheitert ein Formular, bleibt es
+  Entwurf, und der Grund wird genannt. Hier bearbeitete Entwürfe werden nie automatisch veröffentlicht.
+- **Übernommen wird als „Aufnahmediagnose: Ja“ mit Fallnummer.** Ohne Fall bleibt „Übernehmen“ gesperrt. Beides ist im
+  Widget änderbar.
+- **Das Paket entsteht mit dem normalen Export** aus einer Definition im Code. Ein Test prüft, dass die Datei dazu
+  passt, ein zweiter den Weg vom Import bis zum gespeicherten Dokument am echten EHRbase.
+
+Grenzen stehen im [README der Pakete](../../examples/bundles/README.md).
 
 ## Entscheidungen
 

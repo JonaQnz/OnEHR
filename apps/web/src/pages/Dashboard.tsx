@@ -5,7 +5,7 @@ import { collectRuntimeFields } from 'core';
 import { CreateFormModal } from '../components/CreateFormModal';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { API_BASE_URL } from '../integration/apiBaseUrl';
-import { isFormBundle, type BundlePlan } from '../integration/formBundle';
+import { isFormBundle, type BundlePlan, type BundlePublication } from '../integration/formBundle';
 import { BundleImportDialog } from '../components/FormBundleViews';
 
 type LibraryTab = 'forms' | 'sections';
@@ -128,12 +128,12 @@ export default function Dashboard() {
     setBundleImport({ bundle, plan: data as BundlePlan });
   };
 
-  const confirmBundleImport = async () => {
+  const confirmBundleImport = async (publish: boolean) => {
     if (!bundleImport) return;
     setBundleImporting(true);
     setBundleImportError('');
     try {
-      const res = await fetch(`${API_BASE_URL}/forms/import/bundle`, {
+      const res = await fetch(`${API_BASE_URL}/forms/import/bundle${publish ? '?publish=true' : ''}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(bundleImport.bundle),
@@ -146,6 +146,11 @@ export default function Dashboard() {
       }
       setBundleImport(null);
       await fetchForms();
+      const publication = data.publication as BundlePublication | undefined;
+      const failed = publication?.failed;
+      // Ready to use: nothing left to edit, the list shows it as published.
+      if (publication && !failed) return;
+      if (failed) alert(`Das Paket ist importiert, aber „${failed.name}“ konnte nicht veröffentlicht werden: ${failed.message}`);
       const root = data.rootFormId as string | undefined;
       const rootEntry = (data.plan as BundlePlan | undefined)?.entries.at(-1);
       if (root) navigate(rootEntry?.type === 'composition' ? `/compositions/${root}/builder` : `/forms/${root}/builder`);
@@ -608,7 +613,7 @@ export default function Dashboard() {
           plan={bundleImport.plan}
           importing={bundleImporting}
           error={bundleImportError}
-          onConfirm={() => { void confirmBundleImport(); }}
+          onConfirm={(publish) => { void confirmBundleImport(publish); }}
           onClose={() => { setBundleImport(null); setBundleImportError(''); }}
         />
       )}

@@ -7,7 +7,7 @@ import {
   exportFullForm,
   importFullForm,
 } from '../services/formTransferService';
-import { BundleImportBlockedError, exportFormBundle, importFormBundle, planFormBundleImport } from '../services/formBundleService';
+import { BundleImportBlockedError, exportFormBundle, importFormBundle, planFormBundleImport, publishImportedForms } from '../services/formBundleService';
 import { hasPermission } from '../services/authorizationService';
 import { requireNonEmptyString } from '../validation/formValidation';
 import { getCompositionDefinition, migrateCanonicalFormToV1 } from 'core';
@@ -448,9 +448,12 @@ router.post('/import/bundle', asyncHandler(async (req, res) => {
   if (createsTerminology && !(req.principal && hasPermission(req.principal, 'terminology.manage') && hasPermission(req.principal, 'terminology.publish'))) {
     throw new HttpError(403, 'Das Paket legt Terminologien an - dafür ist die Berechtigung terminology.manage/terminology.publish nötig.');
   }
+  const publish = req.query.publish === 'true';
+  if (publish && !(req.principal && hasPermission(req.principal, 'form.publish'))) throw new HttpError(403, 'Für das direkte Veröffentlichen ist die Berechtigung form.publish nötig.');
   try {
     const result = await importFormBundle(req.body);
-    res.status(201).json({ message: 'Bundle imported', ...result });
+    const publication = publish ? await publishImportedForms(result) : undefined;
+    res.status(201).json({ message: 'Bundle imported', ...result, ...(publication ? { publication } : {}) });
   } catch (error) {
     if (error instanceof BundleImportBlockedError) return res.status(error.status).json({ error: error.message, ...(error.details || {}), plan: error.plan });
     throw error;
