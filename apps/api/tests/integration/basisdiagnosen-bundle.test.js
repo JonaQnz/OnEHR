@@ -36,7 +36,7 @@ test.before(async () => {
   bundle = JSON.parse(readFileSync(require('../../scripts/basisdiagnosen-bundle').target, 'utf8'));
   // What an earlier run of this test imported.
   const { prisma } = services;
-  for (const { id } of bundle.content.forms) await prisma.form.deleteMany({ where: { canonical_json: { path: ['extensions', services.bundles.BUNDLE_ORIGIN_EXTENSION_KEY, 'sourceFormId'], equals: id } } });
+  for (const { lineageId } of bundle.content.forms) await prisma.form.deleteMany({ where: { canonical_json: { path: ['extensions', services.bundles.BUNDLE_ORIGIN_EXTENSION_KEY, 'sourceLineageId'], equals: lineageId } } });
   await prisma.dataWidget.deleteMany({ where: { name: 'Basisdiagnosen' } });
   await prisma.aqlFunction.deleteMany({ where: { packageName: 'basisdiagnosen' } });
 });
@@ -119,5 +119,23 @@ test('the shipped bundle works from import to the stored documents', { skip }, a
       ['Diabetes mellitus Typ 2', null, 'Yes', CASE, '1'],
       ['Pneumonie', null, 'Yes', CASE, '1'],
     ].sort());
+  });
+
+  await t.test('a newer package updates the section in place and the widget opens it', async () => {
+    const { id, lineageId } = bundle.content.forms.find((form) => form.name === 'Basisdiagnose');
+    // On the source, a new version is a row of its own in the same lineage.
+    const newer = JSON.parse(JSON.stringify(bundle).replaceAll(id, `${id}-2`));
+    Object.assign(newer.content.forms.find((form) => form.name === 'Basisdiagnose'), { lineageId, version: '1.1.0' });
+    const entries = new Map(Object.values(newer.content).flat().map((entry) => [entry.key, entry]));
+    for (const item of newer.manifest.items) item.checksum = bundles.checksumOf(entries.get(item.key));
+
+    const before = await prisma.form.findUnique({ where: { id: idOf('Basisdiagnose') } });
+    const update = await bundles.importFormBundle(newer);
+    assert.deepEqual(actions(update.plan), { Basisdiagnose: 'create', Aufnahmediagnose: 'reuse', Basisdiagnosen: 'reuse', 'Aufnahme mit Basisdiagnosen': 'reuse' });
+    assert.equal((await bundles.publishImportedForms(update)).failed, undefined);
+    const [created] = update.created;
+    assert.equal((await prisma.form.findUnique({ where: { id: created.targetId } })).parent_id, before.parent_id);
+    assert.equal(await formOf('edit'), created.targetId);
+    assert.equal(await prisma.dataWidget.count({ where: { name: 'Basisdiagnosen' } }), 1);
   });
 });

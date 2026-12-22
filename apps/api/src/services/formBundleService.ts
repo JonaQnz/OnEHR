@@ -32,7 +32,7 @@ import { HttpError } from '../middleware/errorHandler';
 import { prepareNewDefinition } from './formDefinitionPreparation';
 import { nextDraftVersion, publishFormVersion } from './formLifecycleService';
 import { ehrbaseQueryName } from './aqlFunctionService';
-import { resolvePublishedVersion } from './formIdentity';
+import { formLineageId, resolvePublishedVersion } from './formIdentity';
 import {
   getRemoteTemplateOpt,
   getRemoteWebTemplate,
@@ -41,7 +41,7 @@ import {
   putStoredQuery,
   uploadTemplateOpt,
 } from './ehrbaseService';
-import { createDataWidget } from './dataWidgetService';
+import { assertWidgetConfiguration, createDataWidget } from './dataWidgetService';
 import { createCodeFunction } from './aqlFunctionService';
 import { upsertTemplateFromWebTemplate } from './templateStore';
 import { terminologyProviderRegistry } from './terminologyProviderRegistry';
@@ -243,6 +243,7 @@ export interface BundlePublication {
 }
 
 type FormRow = { id: string; parent_id: string | null; name: string; version: string; status: string; canonical_json: unknown };
+type BundleOrigin = { sourceFormId?: string; sourceVersion?: string; checksum?: string };
 type AqlRow = { id: string; packageName: string; name: string; description: string; query: string; ehrbaseVersion: string | null; parameters: unknown; autoload: boolean; enabled?: boolean };
 type WidgetRow = { id: string; name: string; description: string; aqlFunctionId: string; configuration: unknown; enabled?: boolean };
 type CodeRow = { id?: string; packageName: string; name: string; description: string; source: string; enabled?: boolean };
@@ -254,7 +255,8 @@ export interface BundleDeps {
   newId(): string;
   // forms
   findForm(id: string): Promise<FormRow | null>;
-  findFormsByOrigin(sourceFormId: string): Promise<FormRow[]>;
+  /** Earlier imports of this source form or of another version of it, newest first. */
+  findFormsByOrigin(sourceFormId: string, sourceLineageId: string): Promise<FormRow[]>;
   nextDraftVersion(lineageId: string): Promise<string>;
   prepareDefinition(definition: Record<string, unknown>, id: string): Record<string, any>;
   publishForm(id: string): Promise<{ version: string }>;
@@ -625,6 +627,8 @@ export function validateFormBundle(input: unknown): { bundle?: FormBundle; error
   if (errors.length > 0) return { errors };
   for (const list of CONTENT_LISTS) if (!Array.isArray((content as any)[list])) errors.push(`content.${list} fehlt.`);
   if (!Array.isArray((manifest as any).items)) errors.push('manifest.items fehlt.');
+  const dependencies = (manifest as any).dependencies;
+  if (!Array.isArray(dependencies) || !dependencies.every((edge) => typeof edge?.from === 'string' && typeof edge.to === 'string')) errors.push('manifest.dependencies fehlt oder ist unvollständig.');
   if (errors.length > 0) return { errors };
 
   const entries = new Map<string, any>();
@@ -692,6 +696,16 @@ function importOrder(bundle: FormBundle): string[] {
     ...(withForm.size ? [...withoutRoot.filter((key) => !compositions.has(key)), ...withForm, ...withoutRoot.filter((key) => compositions.has(key))] : withoutRoot),
     manifest.root,
   ];
+}
+
+const compareVersions = (a: string, b: string): number => a.replace(/-draft$/, '').localeCompare(b.replace(/-draft$/, ''), undefined, { numeric: true });
+
+/** Why creating this widget here would fail, halfway through the import. */
+function widgetProblem(widget: BundleWidget, target: { query: string; disabled: boolean } | undefined): string | undefined {
+  if (!target) return undefined; // EHRbase unreachable, already blocking
+  if (target.disabled) return 'Die AQL-Funktion dieses Widgets ist hier deaktiviert. Bitte zuerst aktivieren.';
+  try { assertWidgetConfiguration(widget.configuration, target.query); return undefined; }
+  catch (error) { return `Das Widget passt nicht zur hier vorhandenen Stored Query, es fehlen Spalten oder Angaben: ${(error as Error).message}`; }
 }
 
 function sameWidgetConfiguration(a: unknown, b: unknown): boolean {
@@ -779,14 +793,17 @@ export async function planFormBundleImport(input: unknown, deps: BundleDeps = de
     try { remoteQueries = await deps.listStoredQueries(); }
     catch (error: any) { planErrors.push(`EHRbase nicht erreichbar (Stored Queries): ${error?.message || 'Fehler'}`); }
   }
-  const queryTarget = new Map<string, { exists: boolean }>();
+  /** What a widget created by this import will run on. */
+  const widgetQueries = new Map<string, { query: string; disabled: boolean }>();
   for (const query of content.storedQueries) {
     if (!remoteQueries) { put(query.key, 'stored-query', query.qualifiedName, query.version, 'conflict', 'EHRbase nicht erreichbar - Stored Query kann nicht geprüft werden.', { blocking: true }); continue; }
     const remote = remoteQueries.filter((entry) => entry.name === query.qualifiedName)
       .sort((a, b) => b.version.localeCompare(a.version, undefined, { numeric: true }))[0];
     const local = await deps.findAqlFunctionByName(query.packageName, query.name);
-    queryTarget.set(query.key, { exists: Boolean(remote) });
-    if (!remote) put(query.key, 'stored-query', query.qualifiedName, query.version, 'create', 'Wird als Stored Query auf EHRbase definiert.');
+    if (local) widgetQueries.set(query.key, { query: local.query, disabled: local.enabled === false });
+    else widgetQueries.set(query.key, { query: remote?.q ?? query.query, disabled: false });
+    if (local?.enabled === false) put(query.key, 'stored-query', query.qualifiedName, remote?.version || query.version, 'conflict', 'Die AQL-Funktion ist hier vorhanden, aber deaktiviert. Sie bleibt es und liefert keine Daten.', { targetId: local.id });
+    else if (!remote) put(query.key, 'stored-query', query.qualifiedName, query.version, 'create', 'Wird als Stored Query auf EHRbase definiert.');
     else if (remote.q.trim() === query.query.trim()) put(query.key, 'stored-query', query.qualifiedName, remote.version, 'reuse', 'Identische Stored Query vorhanden.', { ...(local ? { targetId: local.id } : {}) });
     else put(query.key, 'stored-query', query.qualifiedName, remote.version, 'conflict', `Stored Query existiert mit anderem AQL (Version ${remote.version}) - die vorhandene wird verwendet, nichts wird überschrieben.`, { ...(local ? { targetId: local.id } : {}) });
   }
@@ -796,6 +813,7 @@ export async function planFormBundleImport(input: unknown, deps: BundleDeps = de
     const name = `${fn.packageName}.${fn.name}`;
     const existing = await deps.findCodeFunction(fn.packageName, fn.name);
     if (!existing) put(fn.key, 'code-function', name, '', 'create', 'Wird angelegt.');
+    else if (existing.enabled === false) put(fn.key, 'code-function', name, '', 'conflict', 'Funktion ist hier vorhanden, aber deaktiviert. Sie bleibt es und steht dem Formular nicht zur Verfügung.', { ...(existing.id ? { targetId: existing.id } : {}) });
     else if (existing.source.trim() === fn.source.trim()) put(fn.key, 'code-function', name, '', 'reuse', 'Identischer Code vorhanden.', { ...(existing.id ? { targetId: existing.id } : {}) });
     else put(fn.key, 'code-function', name, '', 'conflict', 'Funktion existiert mit anderem Code - die vorhandene wird verwendet, nichts wird überschrieben.', { ...(existing.id ? { targetId: existing.id } : {}) });
   }
@@ -809,18 +827,31 @@ export async function planFormBundleImport(input: unknown, deps: BundleDeps = de
   // Forms: reuse an earlier import of exactly this item, otherwise create a
   // draft - in the lineage of an earlier import of the same source form when
   // there is one ("new version"), else in a new lineage. Never touches an
-  // existing row.
-  for (const form of content.forms) {
-    const item = itemOf.get(form.key)!;
-    const type: BundleItemType = form.isComposition ? 'composition' : 'form';
-    const previous = (await deps.findFormsByOrigin(form.id)).filter((row) => row.status !== 'deleted');
+  // existing row. On the source every published version is a row of its own,
+  // so another version is recognised by the lineage it came from.
+  const originOf = (row: FormRow): BundleOrigin => (row.canonical_json as any)?.extensions?.[BUNDLE_ORIGIN_EXTENSION_KEY] ?? {};
+  const candidates = await Promise.all(content.forms.map(async (form) => {
+    const previous = (await deps.findFormsByOrigin(form.id, form.lineageId || form.id)).filter((row) => row.status !== 'deleted');
     // A draft made from the published version still names the same origin, so
     // the published one goes first. Archived versions cannot be embedded.
-    const matching = previous.filter((row) => (row.canonical_json as any)?.extensions?.[BUNDLE_ORIGIN_EXTENSION_KEY]?.checksum === item.checksum);
+    const matching = previous.filter((row) => originOf(row).checksum === itemOf.get(form.key)!.checksum);
     const identical = matching.find((row) => row.status === 'published') || matching.find((row) => row.status === 'draft');
+    const own = identical || previous.find((row) => originOf(row).sourceFormId === form.id);
+    return { form, previous, identical, lineage: own && formLineageId(own) };
+  }));
+  // A package may contain two versions of one form. In one lineage, publishing
+  // one would archive the other, so each keeps a lineage of its own.
+  const claimed = new Set(candidates.flatMap(({ lineage }) => lineage ?? []));
+  for (const { form, previous, identical, ...own } of candidates) {
+    const type: BundleItemType = form.isComposition ? 'composition' : 'form';
     if (identical) { put(form.key, type, form.name, identical.version, 'reuse', `Bereits importiert (${identical.status}, ${identical.version}) - wird verwendet.`, { targetId: identical.id }); continue; }
-    const lineage = previous[0] ? (previous[0].parent_id || previous[0].id) : undefined;
-    put(form.key, type, form.name, form.version, 'create', lineage ? 'Neue Version als Entwurf in der bestehenden Formularlinie.' : 'Wird als Entwurf angelegt.', lineage ? { targetLineageId: lineage } : {});
+    const lineage = own.lineage ?? previous.map(formLineageId).find((id) => !claimed.has(id));
+    if (!lineage) { put(form.key, type, form.name, form.version, 'create', 'Wird als Entwurf angelegt.'); continue; }
+    claimed.add(lineage);
+    const newer = previous.filter((row) => formLineageId(row) === lineage).flatMap((row) => originOf(row).sourceVersion ?? [])
+      .filter((version) => compareVersions(version, form.version) > 0).sort(compareVersions).at(-1);
+    put(form.key, type, form.name, form.version, 'create',
+      `Neue Version als Entwurf in der bestehenden Formularlinie.${newer ? ` Achtung: Hier wurde bereits die neuere Version ${newer} importiert.` : ''}`, { targetLineageId: lineage });
   }
 
   // Widgets - after the forms, whose reuse decides whether the actions match.
@@ -839,7 +870,11 @@ export async function planFormBundleImport(input: unknown, deps: BundleDeps = de
   for (const widget of content.widgets) {
     const query = content.storedQueries.find((entry) => entry.key === widget.storedQuery)!;
     const targets = widgetFormIds(widget.configuration).map((id) => ({ id, entry: entries.get(formKey(id)) }));
-    const reused = new Map(targets.flatMap(({ id, entry }) => (entry?.action === 'reuse' && entry.targetId ? [[id, entry.targetId] as const] : [])));
+    const reused = new Map(targets.flatMap(({ id, entry }) => {
+      const known = entry?.action === 'reuse' ? entry.targetId : entry?.targetLineageId;
+      return known ? [[id, known] as const] : [];
+    }));
+    const problem = widgetProblem(widget, widgetQueries.get(widget.storedQuery));
     const localQuery = await deps.findAqlFunctionByName(query.packageName, query.name);
     let match: WidgetRow | undefined;
     if (localQuery && targets.every(({ id }) => reused.has(id))) {
@@ -849,7 +884,8 @@ export async function planFormBundleImport(input: unknown, deps: BundleDeps = de
         if (sameWidgetConfiguration(await withLineages(entry.configuration), wanted)) { match = entry; break; }
       }
     }
-    if (match) put(widget.key, 'widget', widget.name, '', 'reuse', 'Identisches Widget vorhanden.', { targetId: match.id });
+    if (problem && !match) put(widget.key, 'widget', widget.name, '', 'conflict', problem, { blocking: true });
+    else if (match) put(widget.key, 'widget', widget.name, '', 'reuse', 'Identisches Widget vorhanden.', { targetId: match.id });
     else if (existingWidgets.some((entry) => entry.name === widget.name)) put(widget.key, 'widget', widget.name, '', 'create', 'Ein Widget gleichen Namens mit anderer Konfiguration existiert - es wird ein zusätzliches Widget angelegt.');
     else put(widget.key, 'widget', widget.name, '', 'create', 'Wird angelegt.');
   }
@@ -1085,8 +1121,11 @@ export const defaultBundleDeps: BundleDeps = {
   now: () => new Date(),
   newId: () => uuidv4(),
   findForm: (id) => prisma.form.findUnique({ where: { id } }),
-  findFormsByOrigin: (sourceFormId) => prisma.form.findMany({
-    where: { canonical_json: { path: ['extensions', BUNDLE_ORIGIN_EXTENSION_KEY, 'sourceFormId'], equals: sourceFormId } },
+  findFormsByOrigin: (sourceFormId, sourceLineageId) => prisma.form.findMany({
+    where: { OR: [
+      { canonical_json: { path: ['extensions', BUNDLE_ORIGIN_EXTENSION_KEY, 'sourceFormId'], equals: sourceFormId } },
+      { canonical_json: { path: ['extensions', BUNDLE_ORIGIN_EXTENSION_KEY, 'sourceLineageId'], equals: sourceLineageId } },
+    ] },
     orderBy: { createdAt: 'desc' },
   }),
   nextDraftVersion: (lineageId) => nextDraftVersion(lineageId),

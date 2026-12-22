@@ -121,6 +121,24 @@ it('reconciles a draft changed in another window without losing the own input', 
   expect(screen.getByText('Finalisieren')).toBeEnabled();
 });
 
+it('keeps the decisions of a conflict when applying them fails', async () => {
+  let saves = 0;
+  const input = await openForm(async () => (++saves === 1
+    ? json({ code: 'SESSION_REVISION_CONFLICT', error: 'Veraltet' }, 409) : json({ error: 'Dienst nicht erreichbar' }, 503)));
+  fireEvent.change(input, { target: { value: 'Lokal' } });
+  fireEvent.click(screen.getByText('Entwurf speichern'));
+  const compare = await screen.findByText('Änderungen vergleichen');
+  const previous = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (url, init) => (!init?.body && String(url).endsWith('/form-sessions/draft')
+    ? json({ ...session, revision: 7, values: { notes: 'Anderes Fenster' } }) : previous(url, init)));
+  fireEvent.click(compare);
+  fireEvent.click(await screen.findByLabelText(/Aktueller Stand/));
+  fireEvent.click(screen.getByText('Übernehmen und weiter bearbeiten'));
+  await screen.findByText('Dienst nicht erreichbar');
+  expect(screen.getByLabelText(/Aktueller Stand/)).toBeChecked();
+  expect(screen.getByText('Übernehmen und weiter bearbeiten')).toBeEnabled();
+});
+
 it('renders inline and only acknowledges the parent after staging its current values', async () => {
   const parent = { postMessage: vi.fn() };
   vi.stubGlobal('parent', parent);

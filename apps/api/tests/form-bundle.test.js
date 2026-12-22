@@ -86,7 +86,10 @@ function makeInstance({ name, canonicalBase, terminologies = [], connectors = []
     now: () => new Date('2026-12-21T10:00:00.000Z'),
     newId: () => `${name}-id-${++counter}`,
     findForm: async (id) => state.forms.get(id) || null,
-    findFormsByOrigin: async (sourceFormId) => [...state.forms.values()].filter((row) => row.canonical_json?.extensions?.[BUNDLE_ORIGIN_EXTENSION_KEY]?.sourceFormId === sourceFormId).reverse(),
+    findFormsByOrigin: async (sourceFormId, sourceLineageId) => [...state.forms.values()].filter((row) => {
+      const origin = row.canonical_json?.extensions?.[BUNDLE_ORIGIN_EXTENSION_KEY];
+      return origin && (origin.sourceFormId === sourceFormId || origin.sourceLineageId === sourceLineageId);
+    }).reverse(),
     nextDraftVersion: async (lineageId) => {
       const versions = [...state.forms.values()].filter((row) => row.parent_id === lineageId).map((row) => row.version);
       return `9.${versions.length}.0-draft`;
@@ -213,6 +216,13 @@ function seedSource() {
   root.canonical_json.settings = { description: 'Aufnahme-Paket' };
   for (const form of [sub, nested, root]) state.forms.set(form.id, form);
   return source;
+}
+
+/** Widget actions need the document reference as a column of the query. */
+function withReferenceColumn(state) {
+  const query = 'SELECT c/uid/value AS uid, o/time AS t, o/value AS v FROM COMPOSITION c CONTAINS OBSERVATION o';
+  state.aqlFunctions.get('aql-trend').query = query;
+  state.storedQueries.find((entry) => entry.name === 'org.example::trend').q = query;
 }
 
 const blocksOf = (row) => row.canonical_json.extensions[COMPOSITION].pages[0].blocks;
@@ -399,6 +409,87 @@ test('a changed form is imported as a new draft in its existing lineage, publish
   assert.equal(JSON.stringify(target.state.forms.get(imported.rootFormId)), publishedSnapshot);
 });
 
+/** The next version of a form on the source: a row of its own, as publishing a new draft creates it. */
+function nextVersion(state, id, version) {
+  const row = state.forms.get(id);
+  const next = JSON.parse(JSON.stringify({ ...row, id: `${id}-${version}`, version, canonical_json: { ...row.canonical_json, version } }));
+  next.canonical_json.layout.children.push({ type: 'input-number', id: 'height', options: [] });
+  state.forms.set(next.id, next);
+  row.status = 'archived';
+  return next;
+}
+const copyOf = (value) => JSON.parse(JSON.stringify(value));
+
+test('the next version of a source form joins the lineage of the imported one', async () => {
+  const source = seedSource();
+  const first = copyOf(await exportFormBundle('form-sub', source.deps));
+  const target = makeInstance({ name: 'ziel', canonicalBase: 'urn:ziel' });
+  const { rootFormId } = await importFormBundle(first, target.deps);
+  const next = nextVersion(source.state, 'form-sub', '1.1.0');
+  const second = copyOf(await exportFormBundle(next.id, source.deps));
+
+  const result = await importFormBundle(second, target.deps);
+  assert.notEqual(result.rootFormId, rootFormId);
+  assert.equal(target.state.forms.get(result.rootFormId).parent_id, rootFormId);
+  // Going back to the older package is possible, but never unnoticed.
+  target.state.forms.get(rootFormId).status = 'archived';
+  const entry = (await planFormBundleImport(first, target.deps)).entries.find((item) => item.type === 'form');
+  assert.equal(entry.targetLineageId, rootFormId);
+  assert.match(entry.message, /neuere Version 1\.1\.0/);
+});
+
+test('two versions of one form in a package never share a lineage', async () => {
+  const source = seedSource();
+  const next = nextVersion(source.state, 'form-sub', '1.1.0');
+  source.state.forms.set('comp-both', composition('comp-both', 'Beide', [{ id: 'a', type: 'form', formId: 'form-sub' }, { id: 'b', type: 'form', formId: next.id }]));
+  const target = makeInstance({ name: 'ziel', canonicalBase: 'urn:ziel' });
+  // The older one is known already.
+  const { rootFormId } = await importFormBundle(copyOf(await exportFormBundle('form-sub', source.deps)), target.deps);
+  const result = await importFormBundle(copyOf(await exportFormBundle('comp-both', source.deps)), target.deps);
+  const [older, newer] = blocksOf(target.state.forms.get(result.rootFormId)).map((block) => target.state.forms.get(block.formId));
+  assert.equal(older.id, rootFormId);
+  assert.notEqual(newer.parent_id, older.parent_id);
+});
+
+test('an updated package keeps the widget whose actions follow the updated form', async () => {
+  const source = seedSource();
+  source.state.forms.set('form-target', { ...copyOf(source.state.forms.get('form-sub')), id: 'form-target', parent_id: 'form-target', name: 'Gewicht erfassen' });
+  withReferenceColumn(source.state);
+  source.state.widgets.get('widget-trend').configuration.actions = { formId: 'form-target', referenceColumn: 'uid', create: true };
+  const target = makeInstance({ name: 'ziel', canonicalBase: 'urn:ziel' });
+  await importFormBundle(copyOf(await exportFormBundle('comp-root', source.deps)), target.deps);
+  const next = nextVersion(source.state, 'form-target', '1.1.0');
+  source.deps.findWidgetForm = async () => next;
+  await importFormBundle(copyOf(await exportFormBundle('comp-root', source.deps)), target.deps);
+  assert.equal(target.state.widgets.size, 1);
+});
+
+test('whatever would stop the import halfway is found before anything is written', async () => {
+  const bundle = copyOf(await exportFormBundle('comp-root', seedSource().deps));
+  const target = makeInstance({ name: 'ziel', canonicalBase: 'urn:ziel' });
+  const local = { id: 't-trend', packageName: 'org.example', name: 'trend', description: '', query: 'SELECT 1 AS other FROM EHR e', ehrbaseVersion: '3.0.0', parameters: {}, autoload: false, enabled: true };
+  target.state.storedQueries.push({ name: 'org.example::trend', q: local.query, version: '3.0.0' });
+  const widget = async () => (await planFormBundleImport(bundle, target.deps)).entries.find((entry) => entry.type === 'widget');
+  // The existing query is used and lacks the columns, known here or only to EHRbase.
+  for (const known of [false, true]) {
+    if (known) target.state.aqlFunctions.set(local.id, local);
+    const entry = await widget();
+    assert.equal(entry.blocking, true);
+    assert.match(entry.message, /Spalten|columns/);
+  }
+  await assert.rejects(importFormBundle(bundle, target.deps), BundleImportBlockedError);
+  assert.deepEqual(target.state.writes, []);
+
+  local.query = target.state.storedQueries[0].q = 'SELECT o/time AS t, o/value AS v FROM OBSERVATION o';
+  assert.equal((await widget()).blocking, false);
+  local.enabled = false;
+  assert.equal((await widget()).blocking, true);
+  assert.match((await widget()).message, /deaktiviert/);
+
+  delete bundle.manifest.dependencies;
+  assert.match((await planFormBundleImport(bundle, target.deps)).errors.join(), /dependencies/);
+});
+
 test('cyclic compositions are exported once each and imported with cross-remapped ids', async () => {
   const source = makeInstance({ name: 'quelle', canonicalBase: 'urn:quelle' });
   source.state.forms.set('comp-a', composition('comp-a', 'A', [{ id: 'a1', type: 'form', formId: 'comp-b' }]));
@@ -469,6 +560,7 @@ test('a widget with actions brings its target form along and points to the impor
   const { deps, state: source } = seedSource();
   source.forms.set('form-target', { ...source.forms.get('form-sub'), id: 'form-target', parent_id: null, name: 'Gewicht erfassen' });
   source.forms.set('form-taken', { ...source.forms.get('form-sub'), id: 'form-taken', parent_id: null, name: 'Aufnahmegewicht' });
+  withReferenceColumn(source);
   const take = { formId: 'form-taken', fields: [{ to: 'weight', from: 'weight' }] };
   source.widgets.get('widget-trend').configuration.actions = { formId: 'form-target', referenceColumn: 'uid', create: true, take };
   const bundle = JSON.parse(JSON.stringify(await exportFormBundle('comp-root', deps)));

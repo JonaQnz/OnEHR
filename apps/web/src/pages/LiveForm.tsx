@@ -221,6 +221,9 @@ interface LiveSessionProps {
 }
 
 interface Conflict {
+  /** The own input when the comparison was opened. Kept, because new values
+   * would reset what the user has decided so far. */
+  mine: RuntimeValues;
   values: RuntimeValues;
   base?: RuntimeValues;
   author?: string;
@@ -834,12 +837,12 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
       // A refused save already moved the draft's revision on. Only a draft
       // with other content was really edited in another window.
       if (sessionConflict || signature(fresh.values || {}) !== signature(saved)) {
-        setConflict({ values: fresh.values || {}, base: saved, revision: fresh.revision });
+        setConflict({ mine: currentValues(), values: fresh.values || {}, base: saved, revision: fresh.revision });
       } else {
         const providerId = form?.canonical_json?.settings?.submission?.providerId || 'ehrbase';
         const found = await request<{ reference: string; values: RuntimeValues; baseValues?: RuntimeValues; author?: string }>(
           `${path}/provider/current?providerId=${encodeURIComponent(providerId)}`);
-        setConflict({ values: found.values, base: found.baseValues, author: found.author, reference: found.reference, revision: fresh.revision });
+        setConflict({ mine: currentValues(), values: found.values, base: found.baseValues, author: found.author, reference: found.reference, revision: fresh.revision });
       }
     } catch (reason) {
       setConflict(null);
@@ -1047,7 +1050,7 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
           {conflict && (
             <VersionConflictDialog
               form={form.canonical_json}
-              mine={currentValues()}
+              mine={conflict.mine}
               current={conflict.values}
               base={conflict.base}
               author={conflict.author}

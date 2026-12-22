@@ -59,6 +59,8 @@ function config(value: unknown): Config {
   if (parsed.display === 'timeline' && (!parsed.labelColumn || !parsed.timeColumn)) throw new HttpError(400, 'timeline widgets require both labelColumn and timeColumn');
   return parsed;
 }
+/** Throws unless a widget with this configuration can run on this query. */
+export function assertWidgetConfiguration(value: unknown, query: string): void { assertNamedAqlColumns(query, config(value)); }
 function payload(value: unknown) {
   if (!isRecord(value) || typeof value.name !== 'string' || !value.name.trim() || typeof value.aqlFunctionId !== 'string' || !value.aqlFunctionId.trim()) throw new HttpError(400, 'Widget name and AQL function are required');
   return { name: value.name.trim(), description: typeof value.description === 'string' ? value.description.trim() : '', aqlFunctionId: value.aqlFunctionId.trim(), configuration: config(value.configuration), enabled: value.enabled !== false };

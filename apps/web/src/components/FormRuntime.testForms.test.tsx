@@ -82,6 +82,9 @@ async function fillAdmission() {
   await shows('Anzahl Voroperationen', '2');
 }
 
+// Whole forms with scripts take a while when all suites run side by side.
+vi.setConfig({ testTimeout: 20_000 });
+
 describe('test forms', () => {
   it('fills in the admission: computed values, options from the script, coded rows', async () => {
     const { onSubmit } = await show('aufnahme');

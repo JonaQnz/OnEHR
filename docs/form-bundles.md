@@ -75,7 +75,8 @@ selbst und reisen damit automatisch mit.
 1. **Prüfen** (Dry-Run): Für jeden Eintrag wird `create`, `reuse`, `conflict`
    oder `reference` ermittelt. Nur `blocking`-Einträge verhindern den Import:
    fehlender Script-Connector, Template fehlt und kein OPT im Paket, EHRbase
-   oder Terminologie-Anbieter nicht erreichbar, ungültiges Paket.
+   oder Terminologie-Anbieter nicht erreichbar, ein Widget passt nicht zur
+   hier vorhandenen (oder deaktivierten) Stored Query, ungültiges Paket.
 2. **Reihenfolge**: Terminologie → Templates → Stored Queries → Widgets →
    Scripts → Unterformulare (Blätter zuerst) → Wurzelformular.
 3. **Nie überschreiben**: Gibt es eine Stored Query, Code-Funktion,
@@ -87,8 +88,11 @@ selbst und reisen damit automatisch mit.
    (Quelle, Quell-ID, Prüfsumme). Daran erkennt ein späterer Import:
    - gleiche Prüfsumme → wird wiederverwendet, die veröffentlichte Version vor
      einem Entwurf; gelöschte und archivierte Versionen zählen nicht,
-   - gleiche Quell-ID, andere Prüfsumme → neuer Entwurf in der bestehenden
-     Formularlinie (neue Version), veröffentlichte Zeilen bleiben unberührt.
+   - gleiche Quell-ID oder gleiche Formularlinie der Quelle, andere Prüfsumme →
+     neuer Entwurf in der bestehenden Formularlinie (neue Version),
+     veröffentlichte Zeilen bleiben unberührt. Wurde hier schon eine neuere
+     Version importiert, weist die Vorschau darauf hin. Zwei Versionen
+     desselben Formulars in einem Paket bekommen getrennte Linien.
 5. **Id-Umschreibung**: Alle neuen Formular-IDs werden vorab vergeben, dann
    werden `formId`, `widgetId`, `aqlFunctionId`, `aqlFunctionIds` und die
    Binding-IDs eigener Terminologien (die je Instanz anders lauten) auf das
