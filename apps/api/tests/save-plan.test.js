@@ -86,3 +86,10 @@ test('emptied, invalid, doubly edited and outdated documents block the save', as
   assert.deepEqual(await plan(t, [existing({ name: 'Hypertonie' })], {}, newer), ['unchanged/skip']);
   assert.deepEqual(await plan(t, [existing({ name: 'Neu' })], {}, async () => { throw new Error('offline'); }), ['dirty/modification']);
 });
+
+test('a section that only shows data never saves, an empty one may stay empty', async (t) => {
+  assert.deepEqual(await plan(t, [existing({ name: 'Geändert' }, { mode: 'view' })], { readOnly: true }), ['unchanged/skip']);
+  assert.deepEqual(await plan(t, [session({ mode: 'edit', lifecycleState: 'new' })], { whenMissing: 'none' }), ['empty/skip']);
+  assert.deepEqual(await plan(t, [undefined], { whenMissing: 'none' }), ['empty/skip']);
+  assert.deepEqual(await plan(t, [existing({ name: 'Geändert' })], { whenMissing: 'none' }), ['dirty/modification']);
+});

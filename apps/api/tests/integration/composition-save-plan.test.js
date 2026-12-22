@@ -96,7 +96,20 @@ async function scenario(mode, blocks) {
     return data.rows.map(([uid]) => Number(uid.split('::').pop())).sort();
   };
   const contributions = async () => (await prisma.clinicalTransaction.findMany({ where: { compositionSessionId: parent.id } })).filter((row) => row.contributionUid).length;
-  return { ehrId, parent, store, open, edit, save, versions, contributions, status: () => compositions.getCompositionSession(parent.id, actor), section };
+  // Opens a section the way the browser does, following its own data behaviour.
+  const launch = (block, extra = {}) => {
+    const { mode: started, load, onMultiple } = require('core').sectionBehavior(block, mode);
+    return require('../../dist/services/formLaunchService').launchForm({
+      formId: section.id, patient: { id: patientId, namespace: 'default' }, mode: started, load, onMultiple, forceNew: true, ...extra,
+      compositionContext: { compositionSessionId: parent.id, blockId: block.id },
+    }, actor);
+  };
+  const attach = (blockId, id) => compositions.attachCompositionChild(parent.id, blockId, id, actor);
+  // Somebody else saves a new version.
+  const change = (uid, name) => cdr('PUT', `/ehr/${ehrId}/composition/${uid.split('::')[0]}?templateId=${TEMPLATE}&format=FLAT`, {
+    'ctx/language': 'de', 'ctx/territory': 'DE', 'ctx/composer_name': 'Andere Person', [`${ROOT}/primary_diagnosis/problem_diagnosis_name`]: name,
+  }, { 'If-Match': uid });
+  return { ehrId, patientId, launch, attach, change, parent, store, open, edit, save, versions, contributions, status: () => compositions.getCompositionSession(parent.id, actor), section };
 }
 
 test('only the changed diagnosis becomes a new version; finalizing again saves nothing', { skip }, async () => {
@@ -167,4 +180,103 @@ test('a document changed elsewhere or emptied stops the save and names its secti
     return /zurückziehen/.test(error.details.messages[0].message);
   });
   assert.deepEqual(await run.versions(), [1, 2]);
+});
+
+test('several documents are offered; the chosen one is edited, an outdated reference opens the current version', { skip }, async () => {
+  const block = { id: 'one', mode: 'edit' };
+  const run = await scenario('create', [block]);
+  const first = await run.store('Hypertonie');
+  const second = await run.store('Diabetes mellitus');
+  await assert.rejects(run.launch(block), (error) => {
+    assert.equal(error.status, 409);
+    const { code, candidates } = error.details;
+    assert.equal(code, 'COMPOSITION_AMBIGUOUS');
+    assert.deepEqual(candidates.map((item) => item.reference).sort(), [first, second].sort());
+    assert.match(candidates.map((item) => item.summary).join(), /Hypertonie/);
+    assert.ok(candidates.every((item) => item.time && item.author === 'Test'));
+    return true;
+  });
+  await run.change(first, 'Bluthochdruck');
+  const { session } = await run.launch(block, { providerReference: first });
+  assert.equal(session.values.name, 'Bluthochdruck');
+  assert.match(session.providerReference, /::2$/);
+  await run.attach('one', session.id);
+  await run.edit(session.id, { name: 'Arterielle Hypertonie' });
+  // The form creates, the section edits: a new version, no new document.
+  assert.deepEqual((await run.save()).operations.map((op) => op.type), ['modification']);
+  assert.deepEqual(await run.versions(), [1, 3]);
+});
+
+test('a reference to another patient or another template is refused', { skip }, async () => {
+  const block = { id: 'one', mode: 'edit' };
+  const run = await scenario('create', [block]);
+  const stranger = await scenario('create', [block]);
+  const uid = await stranger.store('Fremde Diagnose');
+  await assert.rejects(run.launch(block, { providerReference: uid }), (error) => {
+    assert.equal(error.status, 404);
+    assert.doesNotMatch(JSON.stringify([error.message, error.details]), /Fremde Diagnose/);
+    return true;
+  });
+  await services.prisma.form.update({ where: { id: run.section.id }, data: { canonical_json: {
+    ...run.section.canonical_json, sourceTemplates: [{ ...run.section.canonical_json.sourceTemplates[0], id: 'other.v1' }],
+  } } });
+  await assert.rejects(run.launch(block, { providerReference: await run.store('Hypertonie') }), (error) => {
+    assert.ok([400, 409].includes(error.status), `${error.status} ${error.message}`);
+    return true;
+  });
+});
+
+test('a conflict is settled on top of the current version, another change has to be seen first', { skip }, async () => {
+  const run = await scenario('edit', [{ id: 'one' }]);
+  const uid = await run.store('Hypertonie');
+  const opened = await run.open('one', uid);
+  const mine = await run.edit(opened.id, { name: 'Arterielle Hypertonie' });
+  const second = (await run.change(uid, 'Bluthochdruck')).uid;
+  await assert.rejects(run.save(), (error) => error.status === 409);
+
+  const { forms } = services;
+  const current = await forms.getCurrentDocument(opened.id, 'ehrbase', actor);
+  assert.equal(current.reference, second);
+  assert.equal(current.values.name, 'Bluthochdruck');
+  assert.equal(current.baseValues.name, 'Hypertonie');
+  assert.equal(current.author, 'Andere Person');
+
+  // The refused save already moved the revision on; the browser reads it first.
+  const { revision } = await forms.getFormSession(opened.id, actor);
+  const decide = (reference) => forms.rebaseFormSession(opened.id, 'ehrbase', actor, { reference, values: mine.values, expectedRevision: revision });
+  const third = (await run.change(second, 'Hoher Blutdruck')).uid;
+  await assert.rejects(decide(second), (error) => error.details?.code === 'COMPOSITION_VERSION_CONFLICT');
+  assert.equal((await forms.getFormSession(opened.id, actor)).values.name, 'Arterielle Hypertonie');
+
+  assert.equal((await decide(third)).providerReference, third);
+  assert.deepEqual((await run.save()).operations.map((op) => op.type), ['modification']);
+  assert.deepEqual(await run.versions(), [4]);
+});
+
+test('a read-only section shows data and stays out of the save, a missing document may leave a section empty', { skip }, async () => {
+  const blocks = [{ id: 'main', mode: 'create' }, { id: 'shown', mode: 'view' }, { id: 'later', mode: 'edit', whenMissing: 'none' }];
+  const run = await scenario('create', blocks);
+  const missing = (await run.launch(blocks[2])).session;
+  await run.attach('later', missing.id);
+  assert.equal(missing.providerReference, undefined);
+  await run.store('Hypertonie');
+  const shown = (await run.launch(blocks[1])).session;
+  await run.attach('shown', shown.id);
+  assert.equal(shown.values.name, 'Hypertonie');
+  await assert.rejects(run.edit(shown.id, { name: 'x' }), (error) => error.status >= 400 && error.status < 500);
+  const main = (await run.launch(blocks[0])).session;
+  await run.attach('main', main.id);
+  await run.edit(main.id, { name: 'Pneumonie' });
+
+  // Attaching a session of another kind would bypass what the designer set.
+  await assert.rejects(run.attach('shown', main.id), (error) => error.status >= 400 && error.status < 500);
+  await assert.rejects(services.forms.createFormSession({
+    formId: run.section.id, patientId: run.patientId, patientNamespace: 'default', mode: 'edit', forceNew: true,
+    compositionContext: { compositionSessionId: run.parent.id, blockId: 'shown' },
+  }, actor), (error) => error.status >= 400 && error.status < 500);
+
+  const saved = await run.save();
+  assert.deepEqual(saved.operations.map((op) => [op.blockId, op.type]), [['main', 'create']]);
+  assert.deepEqual(await run.versions(), [1, 1]);
+  assert.equal((await run.status()).status, 'submitted');
 });

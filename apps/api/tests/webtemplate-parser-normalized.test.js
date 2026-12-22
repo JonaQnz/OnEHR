@@ -154,3 +154,30 @@ test('a DV_CODED_TEXT whose code input is inputs[1] takes its options from input
   const field = fieldByTechnicalName(parsed, 'status');
   assert.deepEqual(field.options, [{ value: 'at0007', text: 'Alpha' }]);
 });
+
+test('fields a template adds to the context are offered last and stay out of the generated layout', () => {
+  const content = {
+    id: 'entry', rmType: 'ADMIN_ENTRY', name: 'Entry', aqlPath: '/content[openEHR-EHR-ADMIN_ENTRY.x.v1]', min: 0, max: 1,
+    children: [leaf('status', 'DV_TEXT', '/content[openEHR-EHR-ADMIN_ENTRY.x.v1]/data[at0001]/items[at0002]/value')],
+  };
+  const context = {
+    id: 'context', rmType: 'EVENT_CONTEXT', name: 'context', aqlPath: '/context', min: 1, max: 1,
+    children: [
+      leaf('status', 'DV_TEXT', '/context/other_context[at0001]/items[at0005]/value'),
+      {
+        id: 'case_identification', rmType: 'CLUSTER', name: 'Case identification', localizedNames: { de: 'Fallidentifikation' }, min: 0, max: 1,
+        aqlPath: '/context/other_context[at0001]/items[openEHR-EHR-CLUSTER.case_identification.v0]',
+        children: [leaf('case_identifier', 'DV_TEXT', '/context/other_context[at0001]/items[openEHR-EHR-CLUSTER.case_identification.v0]/items[at0001]/value')],
+      },
+      leaf('start_time', 'DV_DATE_TIME', '/context/start_time', { inContext: true }),
+      leaf('setting', 'DV_CODED_TEXT', '/context/setting', { inContext: true }),
+    ],
+  };
+  const parsed = parseWebTemplate(template([context, content]));
+  assert.deepEqual(parsed.fields.map((field) => [field.fieldName, field.parentName, field.flatPath]), [
+    ['root_status', 'Entry', 'root/entry/status'],
+    ['root_status_2', 'Dokumentkontext', 'root/context/status'],
+    ['root_case_identifier', 'Dokumentkontext · Fallidentifikation', 'root/context/case_identification/case_identifier'],
+  ]);
+  assert.doesNotMatch(JSON.stringify(parsed.layout), /other_context/);
+});

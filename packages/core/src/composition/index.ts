@@ -1,5 +1,5 @@
 import type { JsonValue } from '../canonical';
-import type { FormLaunchLoadPolicy } from '../form-launch';
+import type { DocumentSelection, FormLaunchLoadPolicy } from '../form-launch';
 import type { FormRuntimeMode } from '../form-session';
 
 /** Key used in FormDefinition.extensions for the composite form document. */
@@ -13,8 +13,18 @@ export interface CompositionFormBlock {
   type: 'form';
   formId: string;
   title?: string;
+  /** What this section is for, independent of how the whole form was opened:
+   * enter something new, edit an existing document or only show it. Unset
+   * follows the mode of the form. See `sectionBehavior`. */
   mode?: FormRuntimeMode;
+  /** With `create`: start from the patient's existing data. */
   load?: FormLaunchLoadPolicy;
+  /** Several matching documents: take the latest, or let the user choose.
+   * Unset asks when editing, where a wrong guess would change a document. */
+  onMultiple?: DocumentSelection;
+  /** Only with `edit`: without a document, start a new one (default) or leave
+   * the section empty and read-only. */
+  whenMissing?: 'create' | 'none';
   /** Only optional fields may be hidden; required fields remain visible. */
   hiddenFieldIds?: string[];
   /** Per-instance display-label override, keyed by field id. Cosmetic only -
@@ -44,6 +54,29 @@ export interface CompositionFormBlock {
    * alone are already enough to save this block. */
   saveDefaults?: boolean;
 }
+
+export interface SectionBehavior {
+  mode: FormRuntimeMode;
+  load: FormLaunchLoadPolicy;
+  onMultiple: DocumentSelection;
+}
+
+/**
+ * How a section starts within a form opened in `formMode`. Server and runtime
+ * both decide with this function. A form opened for viewing never writes,
+ * whatever its sections say.
+ */
+export function sectionBehavior(block: Pick<CompositionFormBlock, 'mode' | 'load' | 'onMultiple'>, formMode: FormRuntimeMode): SectionBehavior {
+  if (!block.mode) {
+    const load = block.load || (formMode === 'create' ? 'never' : 'provider');
+    return { mode: formMode === 'create' && load === 'provider' ? 'prefill' : formMode, load, onMultiple: block.onMultiple || 'latest' };
+  }
+  const wanted = formMode === 'view' ? 'view' : block.mode === 'create' && block.load === 'provider' ? 'prefill' : block.mode;
+  return { mode: wanted, load: wanted === 'create' ? 'never' : 'provider', onMultiple: block.onMultiple || (wanted === 'edit' ? 'ask' : 'latest') };
+}
+
+/** Whether a section only shows data while the form around it is being filled in. */
+export const isReadOnlySection = (block: Pick<CompositionFormBlock, 'mode'>, formMode: FormRuntimeMode): boolean => block.mode === 'view' && formMode !== 'view';
 
 export interface CompositionDataBlock {
   id: string;
@@ -127,7 +160,9 @@ export type CompositionSessionStatus = 'draft' | 'in_progress' | 'ready' | 'subm
 export interface CompositionProgress { total: number; started: number; ready: number; submitted: number; }
 
 /** One source of truth for the parent session state derived from child forms. */
-export function summarizeCompositionSession(children: ReadonlyArray<{ status: string }>): { progress: CompositionProgress; status: CompositionSessionStatus } {
+export function summarizeCompositionSession(sections: ReadonlyArray<{ status: string; readOnly?: boolean }>): { progress: CompositionProgress; status: CompositionSessionStatus } {
+  // Sections that only show data have nothing to complete.
+  const children = sections.filter((section) => !section.readOnly);
   // 'skipped': the last grouped save deliberately left this section out.
   const skipped = children.filter((child) => child.status === 'skipped').length;
   const progress = {
@@ -345,7 +380,17 @@ export function normalizeCompositionDefinition(value: unknown): CompositionDefin
             if (rawBlock.saveDefaults !== undefined && typeof rawBlock.saveDefaults !== 'boolean') throw new Error(`Composition form block '${blockId}' saveDefaults must be a boolean`);
             if (rawBlock.optional === true && manualAdd) throw new Error(`Composition form block '${blockId}' optional cannot be combined with manualAdd`);
             if (rawBlock.saveDefaults === true && rawBlock.optional !== true) throw new Error(`Composition form block '${blockId}' saveDefaults requires optional`);
-            return { id: blockId, type: 'form', formId: requiredId(rawBlock.formId, `form block '${blockId}' formId`), ...(typeof rawBlock.title === 'string' && rawBlock.title.trim() ? { title: rawBlock.title.trim() } : {}), ...(mode ? { mode: mode as FormRuntimeMode } : {}), ...(load ? { load } : {}), ...(hiddenFieldIds ? { hiddenFieldIds } : {}), ...(fieldLabelOverrides ? { fieldLabelOverrides } : {}), ...(column ? { column } : {}), ...(manualAdd ? { manualAdd: true as const, ...(rawBlock.requireAtLeastOne === true ? { requireAtLeastOne: true as const } : {}) } : {}), ...(rawBlock.optional === true ? { optional: true as const, ...(rawBlock.saveDefaults === true ? { saveDefaults: true as const } : {}) } : {}) };
+            const invalid = (rule: string): never => { throw new Error(`Composition form block '${blockId}' ${rule}`); };
+            const { onMultiple, whenMissing } = rawBlock;
+            if (onMultiple !== undefined && onMultiple !== 'latest' && onMultiple !== 'ask') invalid('has an invalid onMultiple');
+            if (whenMissing !== undefined && whenMissing !== 'create' && whenMissing !== 'none') invalid('has an invalid whenMissing');
+            if (whenMissing !== undefined && mode !== 'edit') invalid("whenMissing requires mode 'edit'");
+            if ((mode === 'edit' || mode === 'view') && load === 'never') invalid(`mode '${mode}' requires existing data`);
+            // Every entry would open the same document.
+            if ((mode === 'edit' || mode === 'view') && manualAdd) invalid(`mode '${mode}' cannot be combined with manualAdd`);
+            if (mode === 'view' && rawBlock.optional === true) invalid("mode 'view' cannot be optional");
+            if (onMultiple !== undefined && mode === 'create' && load !== 'provider') invalid('onMultiple requires existing data');
+            return { id: blockId, type: 'form', formId: requiredId(rawBlock.formId, `form block '${blockId}' formId`), ...(typeof rawBlock.title === 'string' && rawBlock.title.trim() ? { title: rawBlock.title.trim() } : {}), ...(mode ? { mode: mode as FormRuntimeMode } : {}), ...(load ? { load } : {}), ...(onMultiple ? { onMultiple: onMultiple as DocumentSelection } : {}), ...(whenMissing ? { whenMissing: whenMissing as 'create' | 'none' } : {}), ...(hiddenFieldIds ? { hiddenFieldIds } : {}), ...(fieldLabelOverrides ? { fieldLabelOverrides } : {}), ...(column ? { column } : {}), ...(manualAdd ? { manualAdd: true as const, ...(rawBlock.requireAtLeastOne === true ? { requireAtLeastOne: true as const } : {}) } : {}), ...(rawBlock.optional === true ? { optional: true as const, ...(rawBlock.saveDefaults === true ? { saveDefaults: true as const } : {}) } : {}) };
           }
           if (rawBlock.type === 'data') {
             const display = rawBlock.display;

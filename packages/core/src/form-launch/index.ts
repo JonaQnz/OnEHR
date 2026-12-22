@@ -5,6 +5,9 @@ export const FORM_LAUNCH_PROTOCOL_VERSION = 'watehr.form-launch.v1' as const;
 
 export type FormLaunchLoadPolicy = 'never' | 'provider';
 
+/** Which document to load when several match and none was named. */
+export type DocumentSelection = 'latest' | 'ask';
+
 export interface FormLaunchPatient {
   id: string;
   namespace?: string;
@@ -21,6 +24,9 @@ export interface FormLaunchRequest {
   providerReference?: string;
   /** Lets a host opt into loading existing provider data before opening. */
   load?: FormLaunchLoadPolicy;
+  /** With load 'provider' and no providerReference: 'ask' answers several
+   * matching documents with COMPOSITION_AMBIGUOUS and `candidates`. */
+  onMultiple?: DocumentSelection;
   /** Skips reusing this user's own still-open edit/prefill session for the
    * same form+patient(+composition) and always starts a fresh one. Default
    * false - repeated launches resume the existing attempt instead of

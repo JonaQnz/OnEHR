@@ -840,6 +840,95 @@ describe('CompositionRuntime manualAdd (repeatable) blocks', () => {
     expect(calls.some(call => call.path.startsWith('PATCH'))).toBe(false);
   });
 
+  // One section with its own data behaviour; `respond` answers what the case is about.
+  function stubSection(block: Record<string, unknown>, session: Record<string, unknown>, respond: (url: string, body?: any) => unknown) {
+    const calls: Array<{ path: string; body?: any }> = [];
+    stubBackendWithManualBlock(session);
+    const previous = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const url = String(input);
+      const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+      calls.push({ path: `${init?.method || 'GET'} ${url.split('/api/').pop()}`, body });
+      const answer = respond(url, body);
+      if (answer instanceof Response) return answer;
+      if (answer) return jsonResponse(answer);
+      const result = await (await previous(input, init)).json();
+      if (url.endsWith(`/forms/${MANUAL_FORM_ID}`)) {
+        result.canonical_json.extensions['watehr.composition'].pages[0].blocks = [{ id: 'diagnosis', type: 'form', formId: 'diagnosis-form', title: 'Diagnose', ...block }];
+      }
+      return jsonResponse(result);
+    });
+    renderWithAuth(<MemoryRouter><CompositionRuntime formId={MANUAL_FORM_ID} initialPatientId="p1" initialEhrId="ehr1" embedded /></MemoryRouter>);
+    return calls;
+  }
+
+  it('asks which document to edit and opens exactly the chosen one', async () => {
+    const candidates = [
+      { reference: 'a::sys::1', summary: 'Diagnose: Hypertonie', time: '2024-03-01T10:00:00Z', author: 'Dr. A' },
+      { reference: 'b::sys::2', summary: 'Diagnose: Diabetes' },
+    ];
+    const calls = stubSection({ mode: 'edit' }, { children: [{ blockId: 'diagnosis', formId: 'diagnosis-form', status: 'not_started' }], progress: { total: 1, started: 0, ready: 0, submitted: 0 } },
+      (url, body) => url.endsWith('/form-launches') && !body.providerReference
+        ? new Response(JSON.stringify({ code: 'COMPOSITION_AMBIGUOUS', error: 'Mehrere Dokumente', candidates }), { status: 409 }) : undefined);
+    const choice = await screen.findByRole('button', { name: /Diabetes/ });
+    expect(screen.getByRole('button', { name: /Hypertonie.*Dr\. A/ })).toBeInTheDocument();
+    fireEvent.click(choice);
+    await screen.findByDisplayValue('Zweite');
+    expect(screen.queryByText(/Es gibt mehrere Dokumente/)).toBeNull();
+    const launches = calls.filter((call) => call.path.endsWith('form-launches')).map((call) => call.body);
+    expect(launches).toHaveLength(2);
+    expect(launches[0]).toMatchObject({ mode: 'edit', load: 'provider', onMultiple: 'ask' });
+    expect(launches[1]).toMatchObject({ mode: 'edit', providerReference: 'b::sys::2', forceNew: true });
+  });
+
+  it('reloads a section that only shows data and never lets it hold up finalizing', async () => {
+    const calls = stubSection({ mode: 'view' }, {
+      childSessions: { diagnosis: 'one' },
+      children: [{ blockId: 'diagnosis', formId: 'diagnosis-form', sessionId: 'one', status: 'in_progress', readOnly: true }],
+    }, (url) => {
+      if (url.endsWith('/form-sessions/diag-instance-1')) {
+        return { id: 'diag-instance-1', patientId: 'p1', formId: 'diagnosis-form', mode: 'view', status: 'in_progress', revision: 1, values: { notes: 'Aktuell' }, providerReference: 'a::sys::1', runtimeContext: { aql: {} } };
+      }
+    });
+    const input = await screen.findByDisplayValue('Aktuell');
+    expect(input).toBeDisabled();
+    expect(calls.filter((call) => call.path.endsWith('form-launches')).map((call) => call.body.mode)).toEqual(['view']);
+    expect(screen.getByText('Nur Anzeige')).toBeInTheDocument();
+    expect(calls.some((call) => call.path.startsWith('PATCH'))).toBe(false);
+  });
+
+  it('settles a document changed elsewhere in the dialog and keeps the own input', async () => {
+    const child = { blockId: 'diagnosis', formId: 'diagnosis-form', sessionId: 'one', status: 'in_progress' };
+    let rebased: any;
+    let refused = false;
+    const calls = stubSection({ mode: 'edit' }, { childSessions: { diagnosis: 'one' }, children: [child], progress: { total: 1, started: 1, ready: 0, submitted: 0 } }, (url, body) => {
+      if (url.endsWith('/save-plan')) return { children: [{ ...child, plan: { state: 'dirty', operation: 'modification' } }] };
+      if (url.includes('/provider/current')) return { reference: 'a::sys::2', values: { notes: 'Von anderen' }, baseValues: { notes: 'Alt' }, author: 'Dr. B' };
+      const record = { id: 'one', patientId: 'p1', formId: 'diagnosis-form', mode: 'edit', status: 'in_progress', providerReference: 'a::sys::1', runtimeContext: { aql: {} } };
+      if (url.endsWith('/provider/rebase')) { rebased = body; return { ...record, revision: 6, values: body.values, providerReference: body.reference }; }
+      // The refused save has already moved the draft's revision on.
+      if (url.endsWith('/form-sessions/one')) return { ...record, revision: rebased ? 6 : refused ? 5 : 1, values: rebased?.values || { notes: 'Erste' }, providerReference: rebased?.reference || 'a::sys::1' };
+      if (url.endsWith('/transaction')) {
+        if (rebased) return { id: 'group' };
+        refused = true;
+        return new Response(JSON.stringify({ error: 'Konflikt', messages: [{ code: 'COMPOSITION_VERSION_CONFLICT', path: 'diagnosis', sessionId: 'one', message: 'Inzwischen geändert' }] }), { status: 409 });
+      }
+      if (url.endsWith('/group/commit')) return { status: 'committed', operations: [{ status: 'committed' }] };
+    });
+    await screen.findByDisplayValue('Erste');
+    fireEvent.click(screen.getByText('Alle finalisieren'));
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.getByText('Von anderen')).toBeInTheDocument();
+    expect(calls.some((call) => call.path.endsWith('/commit'))).toBe(false);
+    fireEvent.click(dialog.getByLabelText(/Meine Eingabe/));
+    fireEvent.click(dialog.getByText('Übernehmen und weiter bearbeiten'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(rebased).toMatchObject({ reference: 'a::sys::2', values: { notes: 'Erste' }, expectedRevision: 5 });
+    expect(screen.getByDisplayValue('Erste')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Alle finalisieren'));
+    await screen.findByText('1 Dokument wurde gespeichert.');
+  });
+
   it('a block with requireAtLeastOne and zero instances shows the outstanding-required hint', async () => {
     stubBackendWithManualBlock({ children: [{ blockId: 'diagnosis', formId: 'diagnosis-form', status: 'not_started', manualAdd: true }], progress: { total: 1, started: 0, ready: 0, submitted: 0 } }, true);
     renderWithAuth(

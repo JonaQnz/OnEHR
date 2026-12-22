@@ -1988,6 +1988,8 @@ function FormBuilderContent() {
     const id = (field.technicalName || field.id || field.fieldName || '').toLowerCase();
     const aqlPath = (field.openehrPath || field.aqlPath || '').toLowerCase();
     const flatPath = (field.flatPath || '').toLowerCase();
+    // Added by the template itself (e.g. the case identifier), so real content.
+    if (aqlPath.startsWith('/context/other_context[')) return false;
 
     const pathSegments = aqlPath.split('/').filter(Boolean);
     const lastSegment = pathSegments[pathSegments.length - 1] || '';

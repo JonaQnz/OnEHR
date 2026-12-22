@@ -1,7 +1,7 @@
 import { hasPinnedSections } from './formIdentity';
 import prisma from '../db/prisma';
 import type { CompositionSession, Prisma } from '@prisma/client';
-import { getCompositionDefinition, isFormRuntimeMode, summarizeCompositionSession, type FormRuntimeMode } from 'core';
+import { getCompositionDefinition, isFormRuntimeMode, isReadOnlySection, sectionBehavior, summarizeCompositionSession, type CompositionFormBlock, type FormRuntimeMode } from 'core';
 import { getOpenEhrFormOptions } from 'openehr-engine';
 import { HttpError } from '../middleware/errorHandler';
 import { formsShareLineage, getFormSession, validateFormSession, type SessionActor } from './formSessionService';
@@ -13,8 +13,8 @@ import { planSections, type SectionPlan, type SkippedSection } from './savePlan'
 export type CompositionSessionActor = SessionActor;
 type ChildMap = Record<string, string>;
 type ChildGroupMap = Record<string, string[]>;
-type ChildSummary = { revision?: number; blockId: string; sessionId?: string; formId: string; status: string; valid?: boolean; issues?: Array<{ path: string; code: string; message: string }>; manualAdd?: boolean; instanceIndex?: number; optional?: boolean; saveDefaults?: boolean; plan?: SectionPlan };
-type ExpectedChild = { blockId: string; formId: string; manualAdd: boolean; requireAtLeastOne: boolean; optional: boolean; saveDefaults: boolean };
+type ChildSummary = { revision?: number; blockId: string; sessionId?: string; formId: string; status: string; valid?: boolean; issues?: Array<{ path: string; code: string; message: string }>; manualAdd?: boolean; instanceIndex?: number; optional?: boolean; saveDefaults?: boolean; readOnly?: boolean; whenMissing?: 'create' | 'none'; plan?: SectionPlan };
+type ExpectedChild = { blockId: string; formId: string; manualAdd: boolean; requireAtLeastOne: boolean; optional: boolean; saveDefaults: boolean; block: CompositionFormBlock };
 
 export interface PublicCompositionSession {
   id: string;
@@ -52,7 +52,7 @@ async function compositionFor(id: string, publishedOnly = false) {
 function expectedChildren(form: { canonical_json: unknown }) {
   const definition = getCompositionDefinition((form.canonical_json as any).extensions || {});
   if (!definition) throw new HttpError(422, 'Form is not a Composition');
-  const expected: ExpectedChild[] = definition.pages.flatMap((page) => page.blocks).filter((block) => block.type === 'form').map((block) => ({ blockId: block.id, formId: block.formId, manualAdd: block.manualAdd === true, requireAtLeastOne: block.requireAtLeastOne === true, optional: block.optional === true, saveDefaults: block.saveDefaults === true }));
+  const expected: ExpectedChild[] = definition.pages.flatMap((page) => page.blocks).filter((block): block is CompositionFormBlock => block.type === 'form').map((block) => ({ blockId: block.id, formId: block.formId, manualAdd: block.manualAdd === true, requireAtLeastOne: block.requireAtLeastOne === true, optional: block.optional === true, saveDefaults: block.saveDefaults === true, block }));
   return expected;
 }
 
@@ -123,6 +123,8 @@ function summarizeSession(record: any, expected: ExpectedChild[], links: ReturnT
       ...(expectedChild.optional ? { optional: true } : {}),
       ...(expectedChild.saveDefaults ? { saveDefaults: true } : {}),
       ...(expectedChild.manualAdd ? { manualAdd: true } : {}),
+      ...(isReadOnlySection(expectedChild.block, record.mode) ? { readOnly: true } : {}),
+      ...(expectedChild.block.whenMissing ? { whenMissing: expectedChild.block.whenMissing } : {}),
       ...(instanceIndex !== undefined ? { instanceIndex } : {}),
     };
   };
@@ -258,7 +260,8 @@ export async function attachCompositionChild(id: string, blockId: string, childS
   const parentPatient = await resolvePatientReference(record.patientId, record.patientNamespace || undefined);
   const canonicalParentId = parentPatient?.patientId || record.patientId;
   // Older compositions follow published siblings. New releases pin the exact row.
-  if ((record.mode === 'view') !== (child.mode === 'view')) throw new HttpError(403, 'Child session mode does not match this composition');
+  const modeMatches = expectedChild.block.mode ? child.mode === sectionBehavior(expectedChild.block, record.mode).mode : (record.mode === 'view') === (child.mode === 'view');
+  if (!modeMatches) throw new HttpError(403, 'Child session mode does not match this composition');
   if ((hasPinnedSections(form) ? child.formId !== expectedChild.formId : !(await formsShareLineage(child.formId, expectedChild.formId)))
     || child.patientId !== canonicalParentId
     || (child.patientNamespace ?? null) !== (parentPatient?.patientNamespace ?? record.patientNamespace ?? null)

@@ -13,9 +13,10 @@ import {
   Undo2,
   XCircle,
 } from 'lucide-react';
-import { collectRuntimeFields, FORM_LAUNCH_PROTOCOL_VERSION, summarizeRuntimeValues, isBlockingIssue, type FormDefinitionV1, type FormEmbedEventName, type RuntimeValues, type FormSessionRuntimeContext, type FormSessionLifecycleState, type FormSessionChangeType, type SaveState, type CompositionVersion } from 'core';
+import { collectRuntimeFields, comparableRuntimeValues, FORM_LAUNCH_PROTOCOL_VERSION, summarizeRuntimeValues, isBlockingIssue, type FormDefinitionV1, type FormEmbedEventName, type RuntimeValues, type FormSessionRuntimeContext, type FormSessionLifecycleState, type FormSessionChangeType, type SaveState, type CompositionVersion } from 'core';
 import FormRuntime, { type FormRuntimeHandle } from '../components/FormRuntime';
 import PluginHost from '../components/PluginHost';
+import { VersionConflictDialog } from '../components/VersionConflictDialog';
 import CompositionHistoryPanel from '../components/CompositionHistoryPanel';
 import HistoricalVersionView from '../components/HistoricalVersionView';
 import CompositionDiffView from '../components/CompositionDiffView';
@@ -204,18 +205,32 @@ export interface SectionHandle {
   flush(finalize?: boolean, withPreset?: boolean): Promise<void>;
   refresh(): Promise<void>;
   setField(name: string, value: unknown): boolean;
+  /** Lets the user reconcile the section with a document changed elsewhere. */
+  resolveConflict(): Promise<void>;
 }
 
 interface LiveSessionProps {
   parentId?: string;
   searchParams: URLSearchParams;
   onDirty?: (dirty: boolean) => void;
+  /** Without an existing document, leave the section empty and read-only. */
+  requiresDocument?: boolean;
+  onConflictResolved?: () => void;
+}
+
+interface Conflict {
+  values: RuntimeValues;
+  base?: RuntimeValues;
+  author?: string;
+  /** The document version shown; without it the session itself was changed. */
+  reference?: string;
+  revision: number;
 }
 
 // Internal sections share React context with the dashboard. Only the public
 // embed route communicates with a parent window.
 export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function LiveSession({
-  parentId, searchParams, onDirty,
+  parentId, searchParams, onDirty, requiresDocument, onConflictResolved,
 }, ref) {
   const inline = Boolean(onDirty);
   const instanceId = useId();
@@ -235,6 +250,8 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
   };
   // The CDR answered and has no such document - unlike a failed load.
   const [noExistingData, setNoExistingData] = useState(false);
+  const [newerVersion, setNewerVersion] = useState(false);
+  const locked = Boolean(requiresDocument && noExistingData);
   const [draftValues, setDraftValues] = useState<RuntimeValues>({});
   // Connection-wide autosave fallback (Configurable Settings roadmap) - a
   // form's own settings.runtime.autosaveEnabled/autosaveDebounceMs win when
@@ -444,6 +461,8 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
           baselinePendingRef.current = true;
           acceptSession(record);
           restoreChange(record);
+          setNoExistingData((record.mode === 'edit' || record.mode === 'view') && record.revision > 0
+            && !record.providerReference && !record.draftReference && record.status !== 'submitted');
           setEditorSource(record);
           setDraftValues(record.values || {});
           acknowledge(record.values || {});
@@ -489,12 +508,12 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
             // would silently overwrite whatever the user last saved.
             if (mode !== 'create' && current.revision === 0) {
               const submissionProviderId = formData.canonical_json?.settings?.submission?.providerId || 'ehrbase';
-              const loadResult = await request<{ session: SessionRecord; provider?: { metadata?: { noExistingData?: boolean } } }>(`/form-sessions/${current.id}/provider/load`, {
+              const loadResult = await request<{ session: SessionRecord; provider?: { metadata?: { newerVersion?: boolean } } }>(`/form-sessions/${current.id}/provider/load`, {
                 method: 'POST',
                 body: JSON.stringify({ providerId: submissionProviderId })
               });
               current = loadResult.session;
-              if (mounted.current) setNoExistingData(mode !== 'prefill' && Boolean(loadResult.provider?.metadata?.noExistingData));
+              if (mounted.current) setNewerVersion(Boolean(loadResult.provider?.metadata?.newerVersion));
             }
 
             if (!mounted.current) return;
@@ -683,7 +702,7 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
   }
 
   function setField(name: string, value: unknown) {
-    if (!form || !runtimeRef.current || submitted || session?.mode === 'view' || session?.lifecycleState === 'deleted') return false;
+    if (!form || !runtimeRef.current || submitted || locked || session?.mode === 'view' || session?.lifecycleState === 'deleted') return false;
     const field = collectRuntimeFields(form.canonical_json).find(item => item.id === name);
     if (!field || field.repeatableGroupId) return false;
     runtimeRef.current.applyValues({ [name]: value as RuntimeValues[string] }, 'script', true);
@@ -695,6 +714,7 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
     flush, refresh, setField,
     validate: () => checkSection(false),
     prepare: () => checkSection(true),
+    resolveConflict: openConflict,
   }));
 
   useEffect(() => {
@@ -778,6 +798,80 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
     }
   };
 
+  const [conflict, setConflict] = useState<Conflict | null>(null);
+  const [conflictBusy, setConflictBusy] = useState(false);
+  const [conflictError, setConflictError] = useState('');
+
+  function adopt(next: SessionRecord) {
+    baselinePendingRef.current = true;
+    acceptSession(next);
+    acknowledge(next.values || {});
+    setEditorSource(next);
+    setSubmitted(next.status === 'submitted');
+    conflictRef.current = false;
+    setSessionConflict(false);
+    setSaveState('idle');
+    setActionError('');
+    setValidationIssues(null);
+  }
+
+  /** Fetches what the own input has to be compared with. */
+  async function openConflict() {
+    const current = sessionRef.current;
+    if (!current || conflictBusy) return;
+    setConflictBusy(true);
+    setConflictError('');
+    try {
+      const path = `/form-sessions/${encodeURIComponent(current.id)}`;
+      const fresh = await request<SessionRecord>(path);
+      // Finished elsewhere: nothing left to decide here.
+      if (fresh.status === 'submitted') return adopt(fresh);
+      const saved = JSON.parse(savedSignature.current) as RuntimeValues;
+      const signature = (values: RuntimeValues) => JSON.stringify(comparableRuntimeValues(values));
+      // A refused save already moved the draft's revision on. Only a draft
+      // with other content was really edited in another window.
+      if (sessionConflict || signature(fresh.values || {}) !== signature(saved)) {
+        setConflict({ values: fresh.values || {}, base: saved, revision: fresh.revision });
+      } else {
+        const providerId = form?.canonical_json?.settings?.submission?.providerId || 'ehrbase';
+        const found = await request<{ reference: string; values: RuntimeValues; baseValues?: RuntimeValues; author?: string }>(
+          `${path}/provider/current?providerId=${encodeURIComponent(providerId)}`);
+        setConflict({ values: found.values, base: found.baseValues, author: found.author, reference: found.reference, revision: fresh.revision });
+      }
+    } catch (reason) {
+      setConflict(null);
+      conflictRef.current = true;
+      setSaveState('conflict');
+      setActionError(reason instanceof Error ? reason.message : 'Der aktuelle Stand konnte nicht geladen werden.');
+    } finally { setConflictBusy(false); }
+  }
+
+  async function applyConflict(values: RuntimeValues) {
+    const current = sessionRef.current;
+    if (!conflict || !current || conflictBusy) return;
+    setConflictBusy(true);
+    setConflictError('');
+    try {
+      const providerId = form?.canonical_json?.settings?.submission?.providerId || 'ehrbase';
+      const next = conflict.reference
+        ? await request<SessionRecord>(`/form-sessions/${encodeURIComponent(current.id)}/provider/rebase`, {
+            method: 'POST', body: JSON.stringify({ providerId, reference: conflict.reference, values, expectedRevision: conflict.revision }),
+          })
+        : await request<SessionRecord>(`/form-sessions/${encodeURIComponent(current.id)}`, {
+            method: 'PATCH', body: JSON.stringify({ ...change, values, expectedRevision: conflict.revision }),
+          });
+      adopt(next);
+      setConflict(null);
+      onConflictResolved?.();
+    } catch (reason) {
+      const code = reason instanceof RequestError ? reason.code : undefined;
+      setConflictBusy(false);
+      // Changed yet again: compare with the newest state, keep the input.
+      if (code === 'COMPOSITION_VERSION_CONFLICT' || code === 'SESSION_REVISION_CONFLICT') await openConflict();
+      setConflictError(reason instanceof Error ? reason.message : 'Übernehmen fehlgeschlagen.');
+    } finally { setConflictBusy(false); }
+  }
+
   const reloadLatestVersion = async () => {
     if (!session) return;
     try {
@@ -788,15 +882,9 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
         : (await request<{ session: SessionRecord }>(`${path}/provider/load`, {
             method: 'POST', body: JSON.stringify({ providerId }),
           })).session;
-      baselinePendingRef.current = true;
-      acceptSession(latest);
       restoreChange(latest);
-      setEditorSource(latest);
-      setSubmitted(latest.status === 'submitted');
-      conflictRef.current = false;
-      setSaveState('idle');
-      setActionError('');
-      setValidationIssues(null);
+      adopt(latest);
+      onConflictResolved?.();
     } catch (e: any) {
       setActionError(e.message || 'Neue Version konnte nicht geladen werden.');
       setValidationIssues(null);
@@ -911,10 +999,11 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
               tone="error"
               title="Diese Dokumentation wurde inzwischen von anderer Stelle geändert."
               actions={<>
-                <button className="btn btn-danger" onClick={reloadLatestVersion}>Lokale Änderungen verwerfen und neu laden</button>
+                <button className="btn btn-primary" disabled={conflictBusy} onClick={() => void openConflict()}>Änderungen vergleichen</button>
+                <button className="btn btn-danger" disabled={conflictBusy} onClick={reloadLatestVersion}>Lokale Änderungen verwerfen und neu laden</button>
               </>}
             >
-              {actionError} Ihre Eingaben bleiben sichtbar. Kopieren Sie benötigte Werte vor dem Neuladen.
+              {actionError} Ihre Eingaben bleiben erhalten.
             </AlertCard>
           )}
 
@@ -946,6 +1035,24 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
 
           {noExistingData && !submitted && (
             <AlertCard tone="neutral" title="Für dieses Formular sind noch keine Daten vorhanden." />
+          )}
+
+          {newerVersion && !submitted && (
+            <AlertCard tone="warning" title="Dieses Dokument wurde inzwischen geändert. Angezeigt wird der aktuelle Stand." />
+          )}
+
+          {conflict && (
+            <VersionConflictDialog
+              form={form.canonical_json}
+              mine={currentValues()}
+              current={conflict.values}
+              base={conflict.base}
+              author={conflict.author}
+              busy={conflictBusy}
+              error={conflictError}
+              onApply={(values) => void applyConflict(values)}
+              onCancel={() => { setConflict(null); if (conflict.reference) { conflictRef.current = true; setSaveState('conflict'); } }}
+            />
           )}
 
           {isModifyingComplete && (
@@ -993,7 +1100,7 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
               hiddenFieldIds={(searchParams.get('hiddenFieldIds') || '').split(',').map((id) => id.trim()).filter(Boolean)}
               fieldLabelOverrides={parseFieldLabelOverrides(searchParams.get('fieldLabelOverrides'))}
               runtimeContext={editorSource?.runtimeContext}
-              readOnly={busy || submitted || session.mode === 'view' || isWithdrawn}
+              readOnly={busy || submitted || locked || session.mode === 'view' || isWithdrawn}
               busy={busy}
               formElementId={instanceId}
               showSubmit={false}

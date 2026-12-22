@@ -1,0 +1,141 @@
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import {
+  collectRuntimeFields, collectRuntimeGroups, comparableRuntimeValues, createInitialRuntimeValues, formatRuntimeValue,
+  type FormDefinitionV1, type RuntimeFieldDescriptor, type RuntimeValue, type RuntimeValues,
+} from 'core';
+
+/**
+ * Shown when a document was changed elsewhere while it was being edited here.
+ * Lists every difference between the own input and the current state and lets
+ * the user decide per field. A decision is only suggested where one side left
+ * the field alone; where both changed it, there is no default.
+ */
+type Side = 'mine' | 'current';
+
+export interface VersionConflictDialogProps {
+  form: Pick<FormDefinitionV1, 'layout' | 'locales'>;
+  mine: RuntimeValues;
+  current: RuntimeValues;
+  /** What both sides started from, if known. */
+  base?: RuntimeValues;
+  author?: string;
+  busy?: boolean;
+  error?: string;
+  onApply: (values: RuntimeValues) => void;
+  onCancel: () => void;
+}
+
+interface Difference { key: string; label: string; mine: string[]; current: string[]; suggested?: Side }
+
+const same = (left: unknown, right: unknown) => JSON.stringify(comparableRuntimeValues(left)) === JSON.stringify(comparableRuntimeValues(right));
+
+function plain(value: unknown): string {
+  if (value === undefined || value === null || value === '') return '';
+  if (Array.isArray(value)) return value.map(plain).filter(Boolean).join(', ');
+  if (typeof value === 'object') return Object.values(value).map(plain).filter(Boolean).join(' ');
+  return String(value);
+}
+
+function display(field: RuntimeFieldDescriptor, value: RuntimeValue): string {
+  const text = formatRuntimeValue(field, value);
+  return text.includes('[object Object]') ? plain(value) : text;
+}
+
+export function findDifferences(form: VersionConflictDialogProps['form'], mine: RuntimeValues, current: RuntimeValues, base?: RuntimeValues): Difference[] {
+  const fields = collectRuntimeFields(form);
+  const groups = collectRuntimeGroups(form);
+  const defaults = createInitialRuntimeValues(form);
+  // The editor shows defaults on top of what was loaded; they are no change.
+  const sides = { mine: { ...defaults, ...mine }, current: { ...defaults, ...current }, base: base && { ...defaults, ...base } };
+  const order = [...new Set([...fields.map((field) => field.repeatableGroupId ?? field.id), ...groups.map((group) => group.id)])];
+  const keys = [...new Set([...order, ...Object.keys(sides.mine), ...Object.keys(sides.current)])];
+  return keys.flatMap((key): Difference[] => {
+    const [own, other] = [sides.mine[key], sides.current[key]];
+    if (same(own, other)) return [];
+    const field = fields.find((item) => item.id === key && !item.repeatableGroupId);
+    const members = fields.filter((item) => item.repeatableGroupId === key);
+    const lines = (value: RuntimeValue): string[] => {
+      if (field) return [display(field, value)].filter(Boolean);
+      if (!members.length || !Array.isArray(value)) return [plain(value)].filter(Boolean);
+      return value.map((row) => members.flatMap((member) => {
+        const text = display(member, (row as Record<string, RuntimeValue> | null)?.[member.id]);
+        return text ? [`${member.label}: ${text}`] : [];
+      }).join(' · ') || plain(row)).filter(Boolean);
+    };
+    const suggested = !sides.base ? undefined : same(own, sides.base[key]) ? 'current' : same(other, sides.base[key]) ? 'mine' : undefined;
+    return [{
+      key, label: field?.label ?? groups.find((group) => group.id === key)?.label ?? key,
+      mine: lines(own), current: lines(other), ...(suggested ? { suggested } : {}),
+    }];
+  });
+}
+
+export function VersionConflictDialog({ form, mine, current, base, author, busy, error, onApply, onCancel }: VersionConflictDialogProps) {
+  const id = useId();
+  const differences = useMemo(() => findDifferences(form, mine, current, base), [form, mine, current, base]);
+  const [chosen, setChosen] = useState<Record<string, Side>>({});
+  useEffect(() => setChosen({}), [differences]);
+  const choice = (item: Difference) => chosen[item.key] ?? item.suggested;
+  const open = differences.filter((item) => !choice(item)).length;
+  const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { title.current?.focus(); }, []);
+
+  const apply = () => {
+    const values = { ...mine };
+    for (const item of differences) {
+      if (choice(item) !== 'current') continue;
+      if (current[item.key] === undefined) delete values[item.key];
+      else values[item.key] = current[item.key];
+    }
+    onApply(values);
+  };
+
+  const option = (item: Difference, side: Side, heading: string) => (
+    <label style={{
+      display: 'flex', gap: '.5rem', alignItems: 'flex-start', padding: '.6rem .7rem', borderRadius: 8, cursor: 'pointer',
+      border: `1px solid ${choice(item) === side ? 'var(--primary, #4f46e5)' : 'var(--border, #e2e8f0)'}`,
+      background: choice(item) === side ? 'var(--primary-light, #e0e7ff)' : 'transparent',
+    }}>
+      <input type="radio" name={`${id}-${item.key}`} checked={choice(item) === side} disabled={busy}
+        onChange={() => setChosen((values) => ({ ...values, [item.key]: side }))} />
+      <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+        <small style={{ display: 'block', color: 'var(--text-muted, #475569)' }}>{heading}</small>
+        {item[side].length ? item[side].map((line, index) => <span key={index} style={{ display: 'block' }}>{line}</span>) : <em>leer</em>}
+      </span>
+    </label>
+  );
+
+  return createPortal(
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, .6)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 9999, padding: '1rem' }}
+      onKeyDown={(event) => { if (event.key === 'Escape' && !busy) onCancel(); }}>
+      <div role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} className="card" style={{ width: '100%', maxWidth: 720, maxHeight: '90vh', margin: 0, display: 'flex', flexDirection: 'column' }}>
+        <h2 id={`${id}-title`} ref={title} tabIndex={-1} style={{ margin: '0 0 .4rem', fontSize: '1.15rem', outline: 'none' }}>Dieses Dokument wurde inzwischen geändert</h2>
+        <p style={{ margin: '0 0 1rem', color: 'var(--text-muted, #475569)', fontSize: '.9rem' }}>
+          {author ? `Der aktuelle Stand ist von ${author}. ` : ''}Bitte festlegen, was gelten soll. Gespeichert wird erst beim Finalisieren.
+        </p>
+        <div style={{ overflowY: 'auto', display: 'grid', gap: '1rem' }}>
+          {differences.length === 0 && <p style={{ margin: 0 }}>Ihre Eingaben stimmen mit dem aktuellen Stand überein.</p>}
+          {differences.map((item) => (
+            <fieldset key={item.key} style={{ border: 0, margin: 0, padding: 0 }}>
+              <legend style={{ fontWeight: 600, fontSize: '.9rem', padding: 0, marginBottom: '.35rem' }}>
+                {item.label}{!item.suggested && base && <span style={{ marginLeft: '.5rem', color: '#92400e', fontWeight: 500 }}>von beiden geändert</span>}
+              </legend>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: '.5rem', fontSize: '.88rem' }}>
+                {option(item, 'mine', 'Meine Eingabe')}
+                {option(item, 'current', 'Aktueller Stand')}
+              </div>
+            </fieldset>
+          ))}
+        </div>
+        {error && <p role="alert" style={{ color: 'var(--danger, #dc2626)', margin: '.75rem 0 0' }}>{error}</p>}
+        <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '.6rem', flexWrap: 'wrap', marginTop: '1.1rem' }}>
+          {open > 0 && <span role="status" style={{ marginRight: 'auto', fontSize: '.85rem', color: 'var(--text-muted, #475569)' }}>{open === 1 ? 'Noch eine Angabe auswählen' : `Noch ${open} Angaben auswählen`}</span>}
+          <button type="button" className="btn btn-secondary" disabled={busy} onClick={onCancel}>Später entscheiden</button>
+          <button type="button" className="btn btn-primary" disabled={busy || open > 0} onClick={apply}>Übernehmen und weiter bearbeiten</button>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}

@@ -5,8 +5,10 @@ const {
   createEmptyCompositionScript,
   generateCompositionScriptTypes,
   insertCompositionBlock,
+  isReadOnlySection,
   moveCompositionBlock,
   normalizeCompositionDefinition,
+  sectionBehavior,
   summarizeCompositionSession,
 } = require('../dist');
 
@@ -277,4 +279,41 @@ test('a session is complete once every section was saved or deliberately left ou
   assert.equal(summary.status, 'submitted');
   assert.equal(summary.progress.submitted, 1);
   assert.equal(summarizeCompositionSession([{ status: 'ready' }, { status: 'skipped' }]).status, 'ready');
+});
+
+test('a section can have its own mode, but only in combinations that make sense', () => {
+  const block = (flags) => normalizeCompositionDefinition({
+    schemaVersion: COMPOSITION_SCHEMA_VERSION,
+    pages: [{ id: 'overview', title: 'Übersicht', blocks: [{ id: 'diagnosis', type: 'form', formId: 'diagnosis-form', ...flags }] }],
+  }).pages[0].blocks[0];
+  assert.deepEqual(block({ mode: 'edit', whenMissing: 'none', onMultiple: 'latest' }), { id: 'diagnosis', type: 'form', formId: 'diagnosis-form', mode: 'edit', onMultiple: 'latest', whenMissing: 'none' });
+  assert.equal(block({ mode: 'create', load: 'provider', onMultiple: 'ask' }).onMultiple, 'ask');
+  for (const flags of [
+    { mode: 'view', manualAdd: true }, { mode: 'edit', manualAdd: true }, { mode: 'view', optional: true },
+    { mode: 'view', load: 'never' }, { mode: 'edit', load: 'never' }, { whenMissing: 'none' }, { mode: 'view', whenMissing: 'none' },
+    { mode: 'create', onMultiple: 'ask' }, { onMultiple: 'first' }, { mode: 'edit', whenMissing: 'maybe' },
+  ]) assert.throws(() => block(flags), /Composition form block 'diagnosis'/, JSON.stringify(flags));
+});
+
+test('sectionBehavior: unset follows the form as before, a viewed form never writes', () => {
+  const start = (block, mode) => { const { mode: started, load, onMultiple } = sectionBehavior(block, mode); return `${started}/${load}/${onMultiple}`; };
+  assert.equal(start({}, 'create'), 'create/never/latest');
+  assert.equal(start({ load: 'provider' }, 'create'), 'prefill/provider/latest');
+  assert.equal(start({}, 'edit'), 'edit/provider/latest');
+  assert.equal(start({ load: 'never' }, 'view'), 'view/never/latest');
+  for (const mode of ['create', 'edit', 'prefill']) {
+    assert.equal(start({ mode: 'view' }, mode), 'view/provider/latest');
+    assert.equal(start({ mode: 'edit' }, mode), 'edit/provider/ask');
+    assert.equal(start({ mode: 'create' }, mode), 'create/never/latest');
+    assert.equal(start({ mode: 'create', load: 'provider' }, mode), 'prefill/provider/latest');
+  }
+  for (const mode of ['create', 'edit', 'view']) assert.equal(start({ mode }, 'view'), 'view/provider/latest');
+  assert.equal(isReadOnlySection({ mode: 'view' }, 'create'), true);
+  assert.equal(isReadOnlySection({ mode: 'view' }, 'view'), false);
+});
+
+test('sections that only show data do not count towards completion', () => {
+  const summary = summarizeCompositionSession([{ status: 'submitted' }, { status: 'in_progress', readOnly: true }]);
+  assert.equal(summary.status, 'submitted');
+  assert.equal(summary.progress.total, 1);
 });

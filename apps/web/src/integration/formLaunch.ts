@@ -1,5 +1,6 @@
 import {
   FORM_LAUNCH_PROTOCOL_VERSION,
+  type DocumentCandidate,
   type FormEmbedEvent,
   type FormEmbedEventName,
   type FormLaunchRequest,
@@ -9,6 +10,11 @@ import { API_BASE_URL } from './apiBaseUrl';
 
 const API = API_BASE_URL;
 
+export class FormLaunchError extends Error {
+  /** Set when the user has to choose the document first. */
+  candidates?: DocumentCandidate[];
+}
+
 export async function launchEmbeddedForm(request: FormLaunchRequest): Promise<FormLaunchResult> {
   const response = await fetch(`${API}/form-launches`, {
     method: 'POST',
@@ -17,7 +23,11 @@ export async function launchEmbeddedForm(request: FormLaunchRequest): Promise<Fo
     body: JSON.stringify({ ...request, protocolVersion: FORM_LAUNCH_PROTOCOL_VERSION }),
   });
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body.error || body.message || `Form launch failed (${response.status})`);
+  if (!response.ok) {
+    const error = new FormLaunchError(body.error || body.message || `Form launch failed (${response.status})`);
+    if (Array.isArray(body.candidates) && body.candidates.length) error.candidates = body.candidates;
+    throw error;
+  }
   return body as FormLaunchResult;
 }
 

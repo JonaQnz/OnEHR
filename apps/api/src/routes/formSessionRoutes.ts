@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { asyncHandler, HttpError } from '../middleware/errorHandler';
 import { deriveAuthMode, requirePermission } from '../middleware/auth';
-import { autosaveFormSessionDraft, createFormSession, getFormSession, listFormSessions, loadFormSessionFromProvider, patchFormSession, submitFormSession, submitFormSessionToProvider, validateFormSession, withdrawFormSessionFromProvider } from '../services/formSessionService';
+import { autosaveFormSessionDraft, createFormSession, getFormSession, listFormSessions, getCurrentDocument, loadFormSessionFromProvider, rebaseFormSession, patchFormSession, submitFormSession, submitFormSessionToProvider, validateFormSession, withdrawFormSessionFromProvider } from '../services/formSessionService';
 import { getCompositionHistory, getCompositionVersionDetail, getCompositionVersionsForCompare } from '../services/compositionHistoryService';
 
 const router = Router();
@@ -40,6 +40,21 @@ router.post('/:id/provider/draft', asyncHandler(async (req, res) => {
 router.post('/:id/provider/load', asyncHandler(async (req, res) => {
   const providerId = typeof req.body?.providerId === 'string' ? req.body.providerId : 'ehrbase';
   res.json(await loadFormSessionFromProvider(String(req.params.id), providerId, actor(req)));
+}));
+
+// The way out of a version conflict: look at the current document, then
+// continue the edit on top of it.
+router.get('/:id/provider/current', asyncHandler(async (req, res) => {
+  const providerId = typeof req.query.providerId === 'string' ? req.query.providerId : 'ehrbase';
+  res.json(await getCurrentDocument(String(req.params.id), providerId, actor(req)));
+}));
+
+router.post('/:id/provider/rebase', asyncHandler(async (req, res) => {
+  const providerId = typeof req.body?.providerId === 'string' ? req.body.providerId : 'ehrbase';
+  res.json(await rebaseFormSession(String(req.params.id), providerId, actor(req), {
+    reference: req.body?.reference, values: req.body?.values,
+    expectedRevision: typeof req.body?.expectedRevision === 'number' ? req.body.expectedRevision : undefined,
+  }));
 }));
 
 router.post('/:id/provider/submit', asyncHandler(async (req, res) => {

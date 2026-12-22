@@ -1,4 +1,4 @@
-import { createInitialRuntimeValues, migrateCanonicalFormToV1, type FormDataProviderContext, type FormDefinitionV1, type RuntimeValues } from 'core';
+import { comparableRuntimeValues, createInitialRuntimeValues, migrateCanonicalFormToV1, type FormDataProviderContext, type FormDefinitionV1, type RuntimeValues } from 'core';
 import type { FormSession as SessionRow } from '@prisma/client';
 import prisma from '../db/prisma';
 import { getCompositionRepository } from './compositionRepository';
@@ -24,45 +24,20 @@ export interface PlannedSection {
   status: string;
   optional?: boolean;
   saveDefaults?: boolean;
+  /** Only shows data; never saved. */
+  readOnly?: boolean;
+  whenMissing?: 'create' | 'none';
 }
 
-/**
- * Comparable content of a set of runtime values: without empty entries, with
- * sorted keys and numbers as text. Everything else, including the order of
- * repeated entries and values the form does not know, counts as a difference -
- * a needless new version is harmless, a silently dropped input is not.
- */
-function content(value: unknown): unknown {
-  if (value === undefined || value === null) return undefined;
-  if (typeof value === 'number') return String(value);
-  if (typeof value === 'string') return value.trim() ? value : undefined;
-  if (Array.isArray(value)) {
-    const items = value.map(content);
-    while (items.length && items[items.length - 1] === undefined) items.pop();
-    return items.length ? items.map((item) => item ?? null) : undefined;
-  }
-  if (typeof value === 'object') {
-    const record = value as Record<string, unknown>;
-    // A quantity whose unit is preselected still holds no measurement.
-    if ('magnitude' in record && content(record.magnitude) === undefined) return undefined;
-    const entries = Object.keys(record).sort().flatMap((key) => {
-      const item = content(record[key]);
-      return item === undefined ? [] : [[key, item]];
-    });
-    return entries.length ? Object.fromEntries(entries) : undefined;
-  }
-  return value;
-}
-
-const isEmpty = (values: unknown): boolean => content(values) === undefined;
+const isEmpty = (values: unknown): boolean => comparableRuntimeValues(values) === undefined;
 
 /** Whether the values still are what the session started from. The browser
  * shows a form's defaults on top of loaded values, so those count as well. */
 export function isUntouched(definition: Pick<FormDefinitionV1, 'layout' | 'locales'>, base: unknown, values: unknown): boolean {
-  const current = JSON.stringify(content(values));
+  const current = JSON.stringify(comparableRuntimeValues(values));
   const start = sessionValues(base);
-  return current === JSON.stringify(content(start))
-    || current === JSON.stringify(content({ ...createInitialRuntimeValues(definition), ...start } as RuntimeValues));
+  return current === JSON.stringify(comparableRuntimeValues(start))
+    || current === JSON.stringify(comparableRuntimeValues({ ...createInitialRuntimeValues(definition), ...start } as RuntimeValues));
 }
 
 /** The openEHR change a session's save stands for. */
@@ -71,14 +46,16 @@ export function sectionOperation(session: Pick<SessionRow, 'mode' | 'lifecycleSt
 }
 
 function planSection(section: PlannedSection, session: SessionRow | undefined, definition: FormDefinitionV1 | undefined, checked: boolean): SectionPlan {
+  if (section.readOnly) return { state: 'unchanged', operation: 'skip' };
   if (!session) {
-    return section.optional
+    return section.optional || section.whenMissing === 'none'
       ? { state: 'empty', operation: 'skip' }
       : { state: 'empty', operation: 'blocked', message: 'Dieser Formularteil wurde noch nicht geöffnet.' };
   }
   const empty = isEmpty(session.values);
   const target = writeReference(session);
   const existing = Boolean(target && !session.draftReference);
+  if (!target && session.mode === 'edit' && section.whenMissing === 'none') return { state: 'empty', operation: 'skip' };
   // A draft of our own already lives in the CDR: it has to be finalized even
   // when its content no longer changes.
   if (!session.draftReference) {

@@ -14,6 +14,7 @@ import { v4 as uuidv4 } from 'uuid';
 // labels/option text are actually read out of a WebTemplate node - no
 // change to how or in what language the template is fetched.
 const PREFERRED_LABEL_LANGUAGE = 'de';
+const CONTEXT_GROUP_LABEL = 'Dokumentkontext';
 
 function preferredLabel(node: any, fallback: string): string {
   return node?.localizedNames?.[PREFERRED_LABEL_LANGUAGE] || node?.name || fallback;
@@ -47,6 +48,10 @@ export function isContextOrIgnoredNode(node: any): boolean {
   const rmType = (node.rmType || '').toUpperCase();
   const aqlPath = (node.openehrPath || node.aqlPath || '').toLowerCase();
   const flatPath = (node.flatPath || '').toLowerCase();
+
+  // What a template adds to the context itself, e.g. the case identifier,
+  // is ordinary content - unlike the context's own technical attributes.
+  if (aqlPath.startsWith('/context/other_context[')) return false;
 
   const pathSegments = aqlPath.split('/').filter(Boolean);
   const lastSegment = pathSegments[pathSegments.length - 1] || '';
@@ -467,6 +472,18 @@ export function parseWebTemplate(webTemplate: any): {
 
   if (webTemplate.tree) {
     traverseFlat(webTemplate.tree, 'Other', '', alias);
+    // Offered as fields, but not part of the generated layout. They come last
+    // so that they never take over the name of an already known clinical field.
+    for (const context of (webTemplate.tree.children || []).filter((node: any) => node.rmType === 'EVENT_CONTEXT')) {
+      const contextPath = [webTemplate.tree.id, context.id].filter(Boolean).join('/');
+      for (const child of context.children || []) {
+        if (isContextOrIgnoredNode(child)) continue;
+        const first = fields.length;
+        traverseFlat(child, CONTEXT_GROUP_LABEL, contextPath, context.id || 'context');
+        const group = child.children?.length ? `${CONTEXT_GROUP_LABEL} · ${preferredLabel(child, child.id)}` : CONTEXT_GROUP_LABEL;
+        fields.slice(first).forEach((field) => { field.parentName = group; });
+      }
+    }
   }
 
   // Reset ID counts for layout unique field names mapping

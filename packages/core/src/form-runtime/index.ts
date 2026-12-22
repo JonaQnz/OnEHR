@@ -800,3 +800,31 @@ export function validateRuntimeValues(form: Pick<CanonicalForm, 'layout' | 'loca
   // always block, same as before severity existed at all.
   return { valid: !filtered.some(isBlockingIssue), issues: filtered };
 }
+
+/**
+ * Comparable content of a set of runtime values: without empty entries, with
+ * sorted keys and numbers as text. Everything else, including the order of
+ * repeated entries and values the form does not know, counts as a difference -
+ * a needless new version is harmless, a silently dropped input is not.
+ */
+export function comparableRuntimeValues(value: unknown): unknown {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value === 'number') return String(value);
+  if (typeof value === 'string') return value.trim() ? value : undefined;
+  if (Array.isArray(value)) {
+    const items = value.map(comparableRuntimeValues);
+    while (items.length && items[items.length - 1] === undefined) items.pop();
+    return items.length ? items.map((item) => item ?? null) : undefined;
+  }
+  if (typeof value === 'object') {
+    const record = value as Record<string, unknown>;
+    // A quantity whose unit is preselected still holds no measurement.
+    if ('magnitude' in record && comparableRuntimeValues(record.magnitude) === undefined) return undefined;
+    const entries = Object.keys(record).sort().flatMap((key) => {
+      const item = comparableRuntimeValues(record[key]);
+      return item === undefined ? [] : [[key, item]];
+    });
+    return entries.length ? Object.fromEntries(entries) : undefined;
+  }
+  return value;
+}

@@ -19,7 +19,9 @@ import {
   type JsonValue,
   type RuntimeValues,
   type SessionValidationIssue,
+  type DocumentSelection,
   isBlockingIssue,
+  sectionBehavior,
 } from 'core';
 import { HttpError } from '../middleware/errorHandler';
 import {
@@ -276,7 +278,6 @@ async function assertFormSectionLaunchAllowed(
   if (parent.userId !== actor.userId && actor.userId !== 'anonymous') {
     throw new HttpError(403, 'You do not have access to this composition session');
   }
-  if ((parent.mode === 'view') !== (mode === 'view')) throw new HttpError(403, 'Session mode does not match the composition');
   if ((parent.patientId && parent.patientId !== patient.patientId)
     || (parent.patientNamespace && parent.patientNamespace !== patient.patientNamespace)
     || (parent.ehrId && patient.ehrId && parent.ehrId !== patient.ehrId)) {
@@ -286,6 +287,8 @@ async function assertFormSectionLaunchAllowed(
   if (!parentForm) throw new HttpError(404, 'Composition not found');
   const definition = getCompositionDefinition((parentForm.canonical_json as { extensions?: Record<string, JsonValue> } | null)?.extensions || {});
   const block = definition?.pages.flatMap((page) => page.blocks).find((candidate) => candidate.id === compositionContext.blockId);
+  const modeMatches = block?.type === 'form' && block.mode ? mode === sectionBehavior(block, parent.mode).mode : (parent.mode === 'view') === (mode === 'view');
+  if (!modeMatches) throw new HttpError(403, 'Session mode does not match the composition');
   const pinned = hasPinnedSections(parentForm);
   if (form.status !== 'published' && !(pinned && form.status === 'archived')) {
     throw new HttpError(409, 'Only released sections can be launched');
@@ -620,21 +623,26 @@ export async function resolveFormSessionHistoryContext(id: string, actor: Sessio
   };
 }
 
-export async function loadFormSessionFromProvider(id: string, providerId: string, actor: SessionActor): Promise<{ session: FormSession; provider: unknown }> {
-  const input = await providerInput(id, providerId, actor);
+/** Reads a document through the provider and the form's load hooks. */
+async function readFromProvider(input: Awaited<ReturnType<typeof providerInput>>, actor: SessionActor, providerId: string, target: { reference?: string; mode?: FormRuntimeMode; onMultiple?: DocumentSelection }) {
   const form = input.form.definition;
-  const beforeLoad = await runRequiredHook({ name: 'beforeLoad', formId: input.form.id, form, data: (input.session.values || {}) as Record<string, unknown>, patientId: input.session.patientId, sessionId: input.session.id, actor, metadata: { providerId } });
-  let result;
-  try {
-    result = await input.provider.load({ 
-      context: input.context, 
-      form: input.form,
-      ...(input.session.providerReference ? { reference: input.session.providerReference } : {})
-    });
-  } catch (error) {
-    return mapProviderError(error);
-  }
-  const afterLoad = await runRequiredHook({ name: 'afterLoad', formId: input.form.id, form, data: (result.values || {}) as Record<string, unknown>, patientId: input.session.patientId, sessionId: input.session.id, actor, metadata: { providerId } });
+  const hook = { formId: input.form.id, form, patientId: input.session.patientId, sessionId: input.session.id, actor, metadata: { providerId } };
+  const beforeLoad = await runRequiredHook({ ...hook, name: 'beforeLoad', data: (input.session.values || {}) as Record<string, unknown> });
+  const result = await input.provider.load({
+    context: { ...input.context, ...(target.mode ? { mode: target.mode } : {}) },
+    form: input.form,
+    ...(target.reference ? { reference: target.reference } : {}),
+    ...(target.onMultiple ? { onMultiple: target.onMultiple } : {}),
+  }).catch(mapProviderError);
+  const afterLoad = await runRequiredHook({ ...hook, name: 'afterLoad', data: (result.values || {}) as Record<string, unknown> });
+  return { result, values: afterLoad.data, messages: [...beforeLoad.messages, ...afterLoad.messages] };
+}
+
+export async function loadFormSessionFromProvider(id: string, providerId: string, actor: SessionActor, options: { onMultiple?: DocumentSelection } = {}): Promise<{ session: FormSession; provider: unknown }> {
+  const input = await providerInput(id, providerId, actor);
+  const { result, values, messages } = await readFromProvider(input, actor, providerId, {
+    ...(input.session.providerReference ? { reference: input.session.providerReference } : {}), ...options,
+  });
   // A reference here means an existing Composition was actually loaded (the
   // data provider never sets one for prefill mode, precisely so a copied
   // source composition is never mistaken for what this session is editing).
@@ -644,8 +652,8 @@ export async function loadFormSessionFromProvider(id: string, providerId: string
   // lifecycleConfirmed stays false here.
   const loadedExistingComposition = Boolean(result.reference);
   const updated = await prisma.formSession.update({ where: { id: input.session.id, revision: input.session.revision }, data: {
-    values: afterLoad.data as unknown as Prisma.InputJsonValue,
-    baseValues: afterLoad.data as unknown as Prisma.InputJsonValue,
+    values: values as unknown as Prisma.InputJsonValue,
+    baseValues: values as unknown as Prisma.InputJsonValue,
     validation: [] as unknown as Prisma.InputJsonValue,
     status: transitionStatus(persistedStatus(input.session.status), 'in_progress'),
     providerId: result.providerId,
@@ -653,7 +661,64 @@ export async function loadFormSessionFromProvider(id: string, providerId: string
     ...(loadedExistingComposition ? { lifecycleState: 'complete' as const, lifecycleConfirmed: false } : {}),
     revision: { increment: 1 },
   } }).catch(handleWriteConflict);
-  return { session: publicSession(updated, [...beforeLoad.messages, ...afterLoad.messages], input.patient), provider: result };
+  return { session: publicSession(updated, messages, input.patient), provider: result };
+}
+
+export interface CurrentDocument {
+  reference: string;
+  values: Record<string, unknown>;
+  /** What this session started from. */
+  baseValues?: Record<string, unknown>;
+  author?: string;
+}
+
+async function readCurrentDocument(input: Awaited<ReturnType<typeof providerInput>>, providerId: string, actor: SessionActor) {
+  assertWritableMode(input.session.mode);
+  const target = writeReference(input.session);
+  if (!target) throw new HttpError(409, 'Zu diesem Formular gibt es noch kein gespeichertes Dokument.');
+  // Always as an edit: that is what resolves to the document's current version.
+  const { result, values } = await readFromProvider(input, actor, providerId, { reference: target, mode: 'edit' });
+  if (!result.reference) throw new HttpError(502, 'Der aktuelle Stand des Dokuments konnte nicht geladen werden.');
+  return { result, values, reference: result.reference };
+}
+
+/** The current state of the document a session wants to change; writes nothing. */
+export async function getCurrentDocument(id: string, providerId: string, actor: SessionActor): Promise<CurrentDocument> {
+  const input = await providerInput(id, providerId, actor);
+  const { result, values, reference } = await readCurrentDocument(input, providerId, actor);
+  return {
+    reference, values,
+    ...(isObject(input.session.baseValues) ? { baseValues: input.session.baseValues } : {}),
+    ...(typeof result.metadata?.author === 'string' ? { author: result.metadata.author } : {}),
+  };
+}
+
+/**
+ * Continues an edit on top of a version saved elsewhere in the meantime.
+ * `values` is what the user decided after seeing `reference`; if yet another
+ * version appeared since then, they have to look again.
+ */
+export async function rebaseFormSession(id: string, providerId: string, actor: SessionActor, decision: { reference: unknown; values: unknown; expectedRevision?: number }): Promise<FormSession> {
+  const reference = requiredText(decision.reference, 'reference');
+  if (!isObject(decision.values)) throw new HttpError(400, 'values must be an object');
+  const input = await providerInput(id, providerId, actor);
+  if (decision.expectedRevision !== undefined && decision.expectedRevision !== input.session.revision) throw sessionConflict();
+  const current = await readCurrentDocument(input, providerId, actor);
+  if (current.reference !== reference) {
+    throw new HttpError(409, 'Das Dokument wurde inzwischen erneut geändert. Bitte den neuen Stand prüfen.', { code: 'COMPOSITION_VERSION_CONFLICT' });
+  }
+  const hook = { formId: input.form.id, form: input.form.definition, patientId: input.session.patientId, sessionId: input.session.id, actor };
+  const beforeSave = await runRequiredHook({ ...hook, name: 'beforeSave', data: decision.values, metadata: { status: 'in_progress' } });
+  const updated = await prisma.formSession.update({ where: { id: input.session.id, revision: input.session.revision }, data: {
+    values: beforeSave.data as unknown as Prisma.InputJsonValue,
+    baseValues: current.values as unknown as Prisma.InputJsonValue,
+    validation: [] as unknown as Prisma.InputJsonValue,
+    status: transitionStatus(persistedStatus(input.session.status), 'in_progress'),
+    ...(input.session.draftReference ? { draftReference: reference } : { providerReference: reference }),
+    revision: { increment: 1 },
+  } }).catch(handleWriteConflict);
+  const afterSave = await runBestEffortHook({ ...hook, name: 'afterSave', data: sessionValues(updated.values), metadata: { status: updated.status } });
+  return publicSession(updated, [...beforeSave.messages, ...afterSave.messages], input.patient);
 }
 
 /**

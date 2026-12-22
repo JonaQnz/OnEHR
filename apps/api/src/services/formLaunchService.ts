@@ -41,6 +41,9 @@ export async function launchForm(input: FormLaunchRequest, actor: SessionActor):
   const load = input.load || 'never';
   if (load !== 'never' && load !== 'provider') throw new HttpError(400, 'load must be never or provider');
 
+  const onMultiple = input.onMultiple || 'latest';
+  if (onMultiple !== 'latest' && onMultiple !== 'ask') throw new HttpError(400, 'onMultiple must be latest or ask');
+
   const requestedForm = await prisma.form.findUnique({ where: { id: formId } });
   if (!requestedForm) throw new HttpError(404, 'Form not found');
   // Archived rows remain executable only as exact dependencies of a
@@ -73,7 +76,13 @@ export async function launchForm(input: FormLaunchRequest, actor: SessionActor):
   if (load === 'provider' && !resumed) {
     const providerId = (form.canonical_json as { settings?: { submission?: { providerId?: unknown } } })
       .settings?.submission?.providerId;
-    const loaded = await loadFormSessionFromProvider(session.id, typeof providerId === 'string' ? providerId : 'ehrbase', actor);
+    const loaded = await loadFormSessionFromProvider(session.id, typeof providerId === 'string' ? providerId : 'ehrbase', actor, { onMultiple }).catch(async (error) => {
+      // The user has to choose first; this attempt is not a started session.
+      if (error instanceof HttpError && error.details?.code === 'COMPOSITION_AMBIGUOUS') {
+        await prisma.formSession.updateMany({ where: { id: session.id, revision: session.revision }, data: { status: 'cancelled' } });
+      }
+      throw error;
+    });
     session = loaded.session;
     // Host values intentionally win over provider values, e.g. encounter-local
     // defaults supplied by a KIS.

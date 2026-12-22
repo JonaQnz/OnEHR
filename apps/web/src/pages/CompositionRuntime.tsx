@@ -2,9 +2,10 @@ import { useDraftGuard, useGuardedExit } from '../hooks/useDraftGuard';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, ArrowLeft, CheckCircle2, ChevronDown, ListChecks, FileText, LayoutGrid, Loader2, Maximize2, Minimize2, Plus, Rows3, RefreshCw, Save, X } from 'lucide-react';
-import { COMPOSITION_SCRIPTING_EXTENSION_KEY, getCompositionDefinition, normalizeCompositionScript, summarizeRuntimeValues, type CompositionBlock, type CompositionDataBlock, type CompositionDefinition, type CompositionPage, type FormDefinitionV1, type RuntimeValues } from 'core';
+import { COMPOSITION_SCRIPTING_EXTENSION_KEY, getCompositionDefinition, isReadOnlySection, sectionBehavior, normalizeCompositionScript, summarizeRuntimeValues, type CompositionBlock, type CompositionDataBlock, type CompositionDefinition, type CompositionPage, type DocumentCandidate, type FormDefinitionV1, type RuntimeValues } from 'core';
 import './clinicalRuntime.css';
-import { launchEmbeddedForm } from '../integration/formLaunch';
+import { FormLaunchError, launchEmbeddedForm } from '../integration/formLaunch';
+import { DocumentChoice } from '../components/DocumentChoice';
 import { LiveSession, type SectionHandle } from './LiveForm';
 import { ClinicalGrid, ClinicalStack, ClinicalTabs } from '../components/layout/ClinicalLayout';
 import { CompositionScriptClient } from '../scripting/runtime/CompositionScriptClient';
@@ -18,8 +19,9 @@ const API = API_BASE_URL;
 export type Mode = 'create' | 'edit' | 'view' | 'prefill';
 type ViewMode = 'tabs' | 'stacked';
 type FormRecord = { id: string; name: string; canonical_json: FormDefinitionV1 };
-type Launch = { sessionId?: string; error?: string; loading?: boolean };
-type Child = { blockId: string; sessionId?: string; formId: string; status: string; valid?: boolean; issues?: Array<{ path: string; code: string; message: string }>; manualAdd?: boolean; instanceIndex?: number; optional?: boolean; saveDefaults?: boolean; plan?: SectionPlan };
+type Launch = { sessionId?: string; error?: string; loading?: boolean; candidates?: DocumentCandidate[] };
+type FormBlock = Extract<CompositionBlock, { type: 'form' }>;
+type Child = { blockId: string; sessionId?: string; formId: string; status: string; valid?: boolean; issues?: Array<{ path: string; code: string; message: string }>; manualAdd?: boolean; instanceIndex?: number; optional?: boolean; saveDefaults?: boolean; readOnly?: boolean; whenMissing?: 'create' | 'none'; plan?: SectionPlan };
 // What the server will do with a section when saving - see savePlan.ts.
 type SectionPlan = { state: string; operation: 'creation' | 'modification' | 'amendment' | 'skip' | 'blocked'; message?: string };
 type CompositionSession = { id: string; compositionFormId: string; patientId: string; patientNamespace?: string; ehrId?: string; mode: Mode; status: string; childSessions: Record<string, string>; childSessionGroups: Record<string, string[]>; children: Child[]; progress: { total: number; started: number; ready: number; submitted: number } };
@@ -35,7 +37,7 @@ type ClinicalTransactionOp = { id: string; formSessionId: string; blockId?: stri
 // absent while still committing. status 'partial' means the fallback ran
 // and some, but not all, operations succeeded - never treated as success.
 type ClinicalTransaction = { id: string; status: string; contributionUid?: string; atomic?: boolean; operations: ClinicalTransactionOp[]; skipped?: Array<{ blockId: string }>; errorCode?: string; errorMessage?: string };
-class RequestError extends Error { messages?: Array<{ severity?: string; path?: string; message: string }>; }
+class RequestError extends Error { messages?: Array<{ severity?: string; code?: string; path?: string; sessionId?: string; message: string }>; }
 // Everything that identifies one data-widget fetch's clinical scope. A
 // response may only touch UI/cache while it still matches the scope of the
 // currently rendered patient/namespace context - changing patient,
@@ -335,7 +337,23 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
   // visible - and already-started blocks are skipped, so switching between
   // modes never re-launches or loses an in-progress editor.
   const launching = useRef(new Set<string>());
-  const startBlocks = async (blocks: CompositionBlock[]) => {
+  const launchBlock = (block: FormBlock, parent: CompositionSession, launchId: string, reference?: string, forceNew?: boolean) => {
+    const { mode: blockMode, load, onMultiple } = sectionBehavior(block, mode);
+    // compositionContext proves to the server this Form Section launch is a
+    // legitimate block of an already-started Composition session, not a
+    // standalone launch - Form Sections can't be launched on their own for a
+    // patient (see formSessionService's assertFormSectionLaunchAllowed).
+    return launchEmbeddedForm({
+      formId: block.formId, patient: { id: patientId.trim(), ...(namespace.trim() ? { namespace: namespace.trim() } : {}) },
+      mode: blockMode, load, ...(onMultiple === 'ask' ? { onMultiple } : {}),
+      ...(reference ? { providerReference: reference } : {}), ...(reference || forceNew ? { forceNew: true } : {}),
+      hiddenFieldIds: block.hiddenFieldIds, fieldLabelOverrides: block.fieldLabelOverrides,
+      launchId, compositionContext: { compositionSessionId: parent.id, blockId: block.id },
+    });
+  };
+  // `chosen`: the document the user picked for these blocks. `restart`: drop
+  // the attached session and start over, e.g. to pick another document.
+  const startBlocks = async (blocks: CompositionBlock[], { chosen, restart }: { chosen?: string; restart?: boolean } = {}) => {
     if (!contextReady || !record) return;
     const epoch = dataRequestEpoch.current;
     const allBlocks = composition?.pages.flatMap(candidate => candidate.blocks) || [];
@@ -369,23 +387,20 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
           return;
         }
         const launchKey = `${parent.id}:${block.id}`;
-        if (launches[block.id]?.sessionId || launches[block.id]?.loading || launching.current.has(launchKey)) return;
+        const again = Boolean(chosen || restart);
+        const known = launches[block.id];
+        if ((!again && (known?.sessionId || known?.candidates)) || known?.loading || launching.current.has(launchKey)) return;
         const childSessionId = parent.childSessions[block.id];
-        if (childSessionId) {
+        // What is only shown must be current, not from when the form was started.
+        const refresh = isReadOnlySection(block, mode) && parent.status !== 'submitted';
+        if (childSessionId && !again && !refresh) {
           setLaunches(current => ({ ...current, [block.id]: { sessionId: childSessionId } }));
           return;
         }
         launching.current.add(launchKey);
         setLaunches((current) => ({ ...current, [block.id]: { loading: true } }));
         try {
-          const blockLoad = block.load || (mode === 'create' ? 'never' : 'provider');
-          const blockMode = mode === 'create' && blockLoad === 'provider' ? 'prefill' : mode;
-          // compositionContext proves to the server this Form Section
-          // launch is a legitimate block of an already-started Composition
-          // session, not a standalone launch - Form Sections can't be
-          // launched on their own for a patient (see formSessionService's
-          // assertFormSectionLaunchAllowed).
-          const launch = await launchEmbeddedForm({ formId: block.formId, patient: { id: patientId.trim(), ...(namespace.trim() ? { namespace: namespace.trim() } : {}) }, mode: blockMode, load: blockLoad, hiddenFieldIds: block.hiddenFieldIds, fieldLabelOverrides: block.fieldLabelOverrides, launchId: `${parent.id}:${block.id}`, compositionContext: { compositionSessionId: parent.id, blockId: block.id } });
+          const launch = await launchBlock(block, parent, `${parent.id}:${block.id}`, chosen, restart);
           if (epoch !== dataRequestEpoch.current) return;
           // Not applying this call's own returned session snapshot here:
           // when several blocks attach concurrently, whichever PUT resolves
@@ -400,8 +415,9 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
           setLaunches((current) => ({ ...current, [block.id]: { sessionId: launch.session.id } }));
         } catch (reason) {
           if (epoch !== dataRequestEpoch.current) return;
+          const candidates = reason instanceof FormLaunchError ? reason.candidates : undefined;
           const error = reason instanceof Error ? reason.message : 'Formular konnte nicht gestartet werden.';
-          setLaunches(current => ({ ...current, [block.id]: { error } }));
+          setLaunches(current => ({ ...current, [block.id]: candidates ? { candidates } : { error } }));
         } finally { launching.current.delete(launchKey); }
       }));
       if (epoch !== dataRequestEpoch.current) return;
@@ -416,19 +432,19 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
   // appends rather than overwrites, so previously added instances are
   // never disturbed.
   const [addingInstance, setAddingInstance] = useState<Record<string, boolean>>({});
-  const addManualInstance = async (block: Extract<CompositionBlock, { type: 'form' }>) => {
+  const addManualInstance = async (block: FormBlock, chosen?: string) => {
     if (!contextReady || !record || addingInstance[block.id]) return;
     setAddingInstance((current) => ({ ...current, [block.id]: true }));
     try {
       const parent = await ensureSession(); if (!parent) return;
-      const blockLoad = block.load || (mode === 'create' ? 'never' : 'provider');
-      const blockMode = mode === 'create' && blockLoad === 'provider' ? 'prefill' : mode;
-      const launch = await launchEmbeddedForm({ formId: block.formId, patient: { id: patientId.trim(), ...(namespace.trim() ? { namespace: namespace.trim() } : {}) }, mode: blockMode, load: blockLoad, hiddenFieldIds: block.hiddenFieldIds, fieldLabelOverrides: block.fieldLabelOverrides, launchId: `${parent.id}:${block.id}:${crypto.randomUUID()}`, compositionContext: { compositionSessionId: parent.id, blockId: block.id } });
+      const launch = await launchBlock(block, parent, `${parent.id}:${block.id}:${crypto.randomUUID()}`, chosen);
       await request<CompositionSession>(`/composition-sessions/${encodeURIComponent(parent.id)}/blocks/${encodeURIComponent(block.id)}/instances`, { method: 'POST', body: JSON.stringify({ childSessionId: launch.session.id }) });
-      setLaunches((current) => ({ ...current, [`${block.id}:${launch.session.id}`]: { sessionId: launch.session.id } }));
+      setLaunches(({ [`${block.id}:new`]: _choice, ...current }) => ({ ...current, [`${block.id}:${launch.session.id}`]: { sessionId: launch.session.id } }));
       await refreshSession(parent.id);
     } catch (reason) {
-      setNotice(reason instanceof Error ? reason.message : 'Ein weiterer Eintrag konnte nicht hinzugefügt werden.');
+      const candidates = reason instanceof FormLaunchError ? reason.candidates : undefined;
+      if (candidates) setLaunches((current) => ({ ...current, [`${block.id}:new`]: { candidates } }));
+      else setNotice(reason instanceof Error ? reason.message : 'Ein weiterer Eintrag konnte nicht hinzugefügt werden.');
     } finally {
       setAddingInstance((current) => ({ ...current, [block.id]: false }));
     }
@@ -519,6 +535,12 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
     });
   };
 
+  const formBlocks = composition?.pages.flatMap(item => item.blocks).filter((block): block is FormBlock => block.type === 'form') || [];
+  const startConflict = (sessionIds: Array<string | undefined>) => {
+    const child = session?.children.find(item => item.sessionId && sessionIds.includes(item.sessionId));
+    if (child) void sections.current.get(instanceKey(child))?.resolveConflict();
+  };
+
   const runSections = async (command: 'flush' | 'refresh' | 'validate' | 'prepare', finalize = false, withPreset = false, skip = new Set<string>()) => {
     const results = await Promise.allSettled(Array.from(sections.current).filter(([key]) => !skip.has(key)).map(async ([key, section]) => {
       try {
@@ -548,7 +570,8 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
     if (!area || area.inert) throw new Error('Vorgang läuft bereits.');
     area.inert = true;
     try {
-      const unavailable = Object.keys(launches).find(key => launches[key]?.loading || launches[key]?.error);
+      const unavailable = Object.keys(launches).find(key => (launches[key]?.loading || launches[key]?.error)
+        && !session?.children.some(child => child.readOnly && instanceKey(child) === key));
       if (refresh && unavailable) {
         revealBlock(session?.children.find(child => instanceKey(child) === unavailable)?.blockId ?? unavailable);
         throw new Error('Zuerst alle Formularteile laden.');
@@ -556,7 +579,7 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
       if (refresh) {
         // Sections without anything to save need neither opening nor checking.
         const nothingToSave = new Set<string>();
-        if (session && (mode === 'edit' || session.children.some(child => child.optional))) {
+        if (session && (mode === 'edit' || formBlocks.some(block => block.optional || block.mode))) {
           await runSections('flush', false, true);
           const plan = await request<{ children: Child[] }>(`/composition-sessions/${encodeURIComponent(session.id)}/save-plan`);
           for (const child of plan.children) if (child.plan?.operation === 'skip') nothingToSave.add(instanceKey(child));
@@ -565,7 +588,7 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
           && (!child.sessionId || sections.current.get(instanceKey(child))?.snapshot()?.id !== child.sessionId));
         if (missing) {
           revealBlock(missing.blockId);
-          throw new Error(`${sectionName(missing)}: Bitte den Formularteil zuerst öffnen und prüfen.`);
+          throw new Error(`${sectionName(missing)}: ${launches[instanceKey(missing)]?.candidates ? 'Bitte zuerst ein Dokument auswählen.' : 'Bitte den Formularteil zuerst öffnen und prüfen.'}`);
         }
         await runSections(finalize ? 'prepare' : 'validate', false, false, nothingToSave);
       }
@@ -599,6 +622,7 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
     setChecking(true);
     setNotice('');
     setTransactionError('');
+    let conflicts: Array<string | undefined> = [];
     try {
       await withDrafts(async () => {
         const result = await request<{ session: CompositionSession; valid: boolean }>(
@@ -606,6 +630,7 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
         setSession(result.session);
         if (result.valid) setNotice('Alle Formulare sind gültig.');
         else {
+          conflicts = result.session.children.filter(child => child.plan?.state === 'conflict').map(child => child.sessionId);
           const blocked = result.session.children.find(child => (child.plan ? child.plan.operation === 'blocked' : child.valid === false || !child.sessionId));
           revealBlock(blocked?.blockId);
           setTransactionError(blocked?.plan?.message && blocked.plan.state !== 'invalid'
@@ -615,6 +640,7 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
     } catch (reason) {
       setTransactionError(reason instanceof Error ? reason.message : 'Gesamtprüfung fehlgeschlagen.');
     } finally { setChecking(false); }
+    startConflict(conflicts);
   };
 
   const commitTransaction = async (): Promise<boolean> => {
@@ -658,6 +684,7 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
     } catch (reason) {
       const err = reason instanceof RequestError ? reason : undefined;
       revealBlock(err?.messages?.[0]?.path);
+      startConflict(err?.messages?.filter((item) => item.code === 'COMPOSITION_VERSION_CONFLICT').map((item) => item.sessionId) || []);
       setTransactionError(err?.messages?.length ? err.messages.map((item) => item.message).join(' · ') : (reason instanceof Error ? reason.message : 'Speichern fehlgeschlagen.'));
       return false;
     } finally {
@@ -674,13 +701,22 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
   const issueCount = visibleChildren.filter(needsAttention).length;
   const sectionStatus = (child: Child) => {
     if (needsAttention(child)) return 'Bitte prüfen';
+    if (child.readOnly) return 'Nur Anzeige';
+    if (launches[instanceKey(child)]?.candidates) return 'Dokument auswählen';
     if (dirtyBlocks.has(instanceKey(child))) return 'Ungespeichert';
     if (child.plan?.operation === 'skip') return sectionLabels.skipped;
-    if (child.optional && child.status === 'not_started') return 'Optional';
+    if ((child.optional || child.whenMissing === 'none') && child.status === 'not_started') return 'Optional';
     return sectionLabels[child.status] || 'Offen';
   };
 
-  const renderSection = (block: Extract<CompositionBlock, { type: 'form' }>, key: string) => {
+  const pickAnother = (block: FormBlock) => {
+    if (window.confirm('Ein anderes Dokument wählen? Nicht finalisierte Eingaben in diesem Formularteil werden verworfen.')) {
+      updateDirty(block.id, false);
+      void startBlocks([block], { restart: true });
+    }
+  };
+
+  const renderSection = (block: FormBlock, key: string) => {
     const sessionId = launches[key]?.sessionId;
     if (!session || !sessionId) return null;
     const params = new URLSearchParams({ sessionId, patientId: session.patientId });
@@ -692,6 +728,8 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
         ref={props.initialBlockId === block.id && props.initialChildSessionId === sessionId ? focusPart : undefined}>
         <LiveSession key={sessionId} parentId={block.formId} searchParams={params}
           onDirty={dirty => updateDirty(key, dirty)}
+          requiresDocument={block.whenMissing === 'none'}
+          onConflictResolved={() => { setTransactionError(''); void refreshSession(); }}
           ref={handle => {
             if (handle) sections.current.set(key, handle);
             else sections.current.delete(key);
@@ -736,6 +774,7 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
                 </div>
               );
             })}
+            {launches[`${block.id}:new`]?.candidates && <DocumentChoice candidates={launches[`${block.id}:new`].candidates!} onPick={(chosen) => void addManualInstance(block, chosen)} />}
             <button type="button" className="btn btn-secondary" style={{ alignSelf: 'flex-start' }} disabled={mode === 'view' || addingInstance[block.id]} onClick={() => void addManualInstance(block)}>
               {addingInstance[block.id] ? <Loader2 size={15} className="lf-spin" /> : <Plus size={15} />} {block.title || 'Eintrag'} hinzufügen
             </button>
@@ -750,7 +789,11 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
           <div style={{ padding: '.85rem 1rem', display: 'flex', alignItems: 'center', gap: '.5rem', borderBottom: '1px solid var(--border)' }}>
             <FileText size={17} color="var(--primary)" />
             <strong>{block.title || 'Formular'}</strong>
+            {isReadOnlySection(block, mode) && <span style={{ color: 'var(--text-muted)', fontSize: '.78rem' }}>Nur Anzeige</span>}
             <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '.6rem' }}>
+              {launches[block.id]?.sessionId && sectionBehavior(block, mode).onMultiple === 'ask' && session?.children.some(child => child.blockId === block.id && child.status !== 'submitted') && (
+                <button type="button" className="btn btn-secondary" disabled={processing} style={{ fontSize: '.78rem', padding: '.3rem .6rem' }} onClick={() => pickAnother(block)}>Anderes Dokument</button>
+              )}
               <button type="button" onClick={() => toggleCompact(block.id)} title={isCompact ? 'Vollständig anzeigen' : 'Kompakt anzeigen'} style={{ display: 'flex', alignItems: 'center', border: '1px solid var(--border)', borderRadius: 6, background: 'transparent', color: 'var(--text-muted)', cursor: 'pointer', padding: '.3rem' }}>
                 {isCompact ? <Maximize2 size={14} /> : <Minimize2 size={14} />}
               </button>
@@ -771,6 +814,7 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
               {launches[block.id].error}
               <button type="button" className="btn btn-secondary" onClick={() => void startBlocks([block])}>Erneut laden</button>
             </div>}
+            {launches[block.id]?.candidates && <DocumentChoice candidates={launches[block.id].candidates!} onPick={(chosen) => void startBlocks([block], { chosen })} />}
             {renderSection(block, block.id)}
           </div>
         </section>

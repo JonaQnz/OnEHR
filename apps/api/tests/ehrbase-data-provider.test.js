@@ -34,6 +34,9 @@ const VITALS_TREE = {
     aqlPath: '/content[openEHR-EHR-EVALUATION.x.v1]/data[at0001]/items[at0002]/value',
   }],
 };
+// What the canonical format says about a document, next to its content.
+const stored = (flat, uid, options) => (options?.params?.format === 'FLAT' ? flat
+  : { uid: { value: uid }, archetype_details: { template_id: { value: 'vitals.v1' } }, composer: { name: 'bob' } });
 const withVitalsTemplate = (t) => t.mock.method(remote, 'getRemoteWebTemplate', async () => ({ templateId: 'vitals.v1', tree: VITALS_TREE }));
 
 test('uses the transport-independent openEHR mapping implementation', () => {
@@ -59,7 +62,7 @@ test('edit loads the template composition and creates a new version with PUT', a
     async get(url, options) {
       calls.push({ method: 'GET', url, options });
       if (url.endsWith('/ehr')) return { data: { ehr_id: { value: 'ehr-1' } } };
-      return { data: [{ 'vitals/name': 'Ada' }] };
+      return { data: stored([{ 'vitals/name': 'Ada' }], versionOne, options) };
     },
     async post(url, body, options) {
       calls.push({ method: 'POST', url, body, options });
@@ -100,7 +103,7 @@ test('edit resolves a missing reference before updating and never creates a comp
     async get(url, options) {
       calls.push({ method: 'GET', url, options });
       if (url.endsWith('/ehr')) return { data: { ehr_id: { value: 'ehr-1' } } };
-      if (url.includes('/composition/')) return { data: { 'vitals/name': 'Ada' } };
+      if (url.includes('/composition/')) return { data: stored({ 'vitals/name': 'Ada' }, versionUid, options) };
       throw new Error(`unexpected GET ${url}`);
     },
     async post(url, body, options) {
@@ -131,9 +134,9 @@ test('edit turns a stale version into a conflict instead of creating a second co
   const calls = [];
   const versionUid = '33333333-3333-3333-3333-333333333333::vitals.v1::1';
   const http = {
-    async get(url) {
+    async get(url, options) {
       calls.push({ method: 'GET', url });
-      return { data: url.includes('/composition/') ? { 'vitals/name': 'Ada' } : { ehr_id: { value: 'ehr-1' } } };
+      return { data: url.includes('/composition/') ? stored({ 'vitals/name': 'Ada' }, versionUid, options) : { ehr_id: { value: 'ehr-1' } } };
     },
     async post(url, body) {
       calls.push({ method: 'POST', url, body });
@@ -942,14 +945,14 @@ test('single submit writes the oximetry proportion type and rejects an invalid c
   assert.equal(post.mock.callCount(), 1);
 });
 
-function editProvider(stored, { rows, onPut } = {}) {
+function editProvider(content, { rows, onPut } = {}) {
   const calls = [];
   const http = {
     async get(url, options) {
       calls.push({ method: 'GET', url });
       if (url.includes('/composition/')) {
-        if (stored instanceof Error) throw stored;
-        return { data: typeof stored === 'function' ? stored(options?.params?.format) : stored };
+        if (content instanceof Error) throw content;
+        return { data: typeof content === 'function' ? content(options?.params?.format, url) : stored(content, 'doc::sys::1', options) };
       }
       return { data: { ehr_id: { value: 'ehr-1' } } };
     },
@@ -984,7 +987,7 @@ test('an edit sends the original document with only the change applied', async (
   withVitalsTemplate(t);
   const element = (id, value) => ({ _type: 'ELEMENT', name: { _type: 'DV_TEXT', value: id }, archetype_node_id: id, value: { _type: 'DV_TEXT', value } });
   const original = {
-    _type: 'COMPOSITION', uid: { value: 'doc::sys::1' }, archetype_node_id: 'openEHR-EHR-COMPOSITION.report.v1', name: { _type: 'DV_TEXT', value: 'vitals' },
+    _type: 'COMPOSITION', uid: { value: 'doc::sys::1' }, archetype_details: { template_id: { value: 'vitals.v1' } }, archetype_node_id: 'openEHR-EHR-COMPOSITION.report.v1', name: { _type: 'DV_TEXT', value: 'vitals' },
     context: { _type: 'EVENT_CONTEXT', start_time: { _type: 'DV_DATE_TIME', value: '2024-03-01T10:00:00+01:00' } },
     composer: { _type: 'PARTY_IDENTIFIED', name: 'bob' }, content: [element('at0002', 'Ada'), element('at0009', 'fremd')],
   };
@@ -1016,4 +1019,47 @@ test('several persistent documents are never resolved to an arbitrary one', asyn
 
   const events = editProvider({ 'vitals/name': 'Ada' }, { rows: [['b::sys::1', '2026-02-01T10:00:00Z'], ['a::sys::1', '2026-01-01T10:00:00Z']] });
   assert.equal((await events.provider.load(events.input('edit'))).reference, 'b::sys::1');
+});
+
+test('a reference is only a pointer: patient, template and version are checked before opening', async (t) => {
+  withVitalsTemplate(t);
+  const uid = '66666666-6666-6666-6666-666666666666';
+  const open = (mode, canonical) => {
+    const fake = editProvider((format) => (format === 'FLAT' ? { 'vitals/name': 'Ada' } : canonical));
+    return { ...fake, loaded: fake.provider.load({ ...fake.input(mode), reference: `${uid}::sys::1` }) };
+  };
+  const current = { uid: { value: `${uid}::sys::3` }, archetype_details: { template_id: { value: 'vitals.v1' } }, composer: { name: 'bob' } };
+
+  const editing = open('edit', current);
+  const loaded = await editing.loaded;
+  assert.equal(loaded.reference, `${uid}::sys::3`);
+  assert.deepEqual(loaded.metadata, { ehrId: 'ehr-1', templateId: 'vitals.v1', author: 'bob', newerVersion: true });
+  assert.match(editing.calls[0].url, new RegExp(`/ehr/ehr-1/composition/${uid}$`));
+
+  // Viewing shows exactly the version that was asked for.
+  const viewing = open('view', { ...current, uid: { value: `${uid}::sys::1` } });
+  assert.equal((await viewing.loaded).reference, `${uid}::sys::1`);
+  assert.match(decodeURIComponent(viewing.calls[0].url), /::sys::1$/);
+
+  await assert.rejects(open('edit', { ...current, archetype_details: { template_id: { value: 'other.v1' } } }).loaded, { code: 'COMPOSITION_TEMPLATE_MISMATCH', status: 409 });
+  await assert.rejects(open('edit', '').loaded, { code: 'COMPOSITION_WITHDRAWN', status: 409 });
+});
+
+test('several matching documents are offered for selection, if asked for', async (t) => {
+  withVitalsTemplate(t);
+  const rows = [['a::sys::1', '2024-03-01T10:00:00Z', 'bob'], ['b::sys::2', '2024-01-01T10:00:00Z', null]];
+  const { provider, input } = editProvider((format, url) => (format === 'FLAT' ? { 'vitals/name': url.includes('/a') ? 'Ada' : 'Grace' } : {}), { rows });
+  const edit = input('edit');
+  edit.form.definition.layout.children = [{ id: 'name', type: 'input-text', label: 'Name' }];
+  assert.equal((await provider.load(edit)).reference, 'a::sys::1');
+  await assert.rejects(provider.load({ ...edit, onMultiple: 'ask' }), (error) => {
+    assert.equal(error.code, 'COMPOSITION_AMBIGUOUS');
+    assert.deepEqual(error.candidates, [
+      { reference: 'a::sys::1', summary: 'Name: Ada', time: '2024-03-01T10:00:00Z', author: 'bob' },
+      { reference: 'b::sys::2', summary: 'Name: Grace', time: '2024-01-01T10:00:00Z' },
+    ]);
+    return true;
+  });
+  const single = editProvider({ 'vitals/name': 'Ada' }, { rows: rows.slice(0, 1) });
+  assert.equal((await single.provider.load({ ...single.input('edit'), onMultiple: 'ask' })).reference, 'a::sys::1');
 });

@@ -5,6 +5,7 @@ import axios, { type AxiosInstance } from 'axios';
 import type {
   CanonicalForm,
   CompositionVersion,
+  DocumentCandidate,
   FormDataProvider,
   FormDataProviderContext,
   FormDataProviderError,
@@ -17,7 +18,7 @@ import type {
   PartyReference,
   RuntimeValues,
 } from 'core';
-import { mapChangeType, mapLifecycleState, parseVersionNumber } from 'core';
+import { mapChangeType, mapLifecycleState, parseVersionNumber, summarizeRuntimeValues } from 'core';
 import {
   applyFormChanges,
   buildCanonicalComposition,
@@ -136,7 +137,7 @@ export class EhrbaseProviderError extends Error implements FormDataProviderError
   public readonly status?: number;
   public readonly code: string;
 
-  constructor(message: string, code = 'EHRBASE_REQUEST_FAILED', status?: number) {
+  constructor(message: string, code = 'EHRBASE_REQUEST_FAILED', status?: number, public readonly candidates?: DocumentCandidate[]) {
     super(message);
     this.name = 'EhrbaseProviderError';
     this.code = code;
@@ -248,6 +249,9 @@ function incrementVersionUid(versionUid: string): string | undefined {
   return `${match[1]}${Number(match[2]) + 1}`;
 }
 
+/** More than this nobody compares; the newest are listed. */
+const MAX_CANDIDATES = 20;
+
 function versionUidFromReference(reference: unknown): string | undefined {
   const value = text(reference);
   if (!value) return undefined;
@@ -265,6 +269,12 @@ function changeTypeCode(changeType: DesiredChangeType | 'creation' | 'modificati
 
 function notPreservable(error: Error): never {
   throw new EhrbaseProviderError(`${error.message} Es wurde nichts gespeichert.`, 'COMPOSITION_NOT_PRESERVABLE', 409);
+}
+
+function assertTemplate(document: Record<string, any>, form: FormDataProviderForm): void {
+  const found = text(document.archetype_details?.template_id?.value);
+  if (found === templateId(form)) return;
+  throw new EhrbaseProviderError(`Dieses Dokument gehört zu einer anderen Vorlage (${found || 'unbekannt'}) als das Formular (${templateId(form)}).`, 'COMPOSITION_TEMPLATE_MISMATCH', 409);
 }
 
 function correlationFailure(): never {
@@ -381,7 +391,7 @@ export class EhrbaseDataProvider implements FormDataProvider {
    * data. The returned value is a version UID, suitable for both GET and
    * optimistic PUT (`If-Match`).
    */
-  private async findLatestCompositionVersion(ehrId: string, templateId: string): Promise<string | undefined> {
+  private async findLatestCompositionVersion(ehrId: string, templateId: string, ask = false): Promise<string | undefined> {
     // EHRbase requires the ORDER BY expression to be selected as well.
     // `context/start_time` expresses the clinical event time and is the
     // established fallback ordering for forms that have no explicit reference.
@@ -391,13 +401,41 @@ export class EhrbaseDataProvider implements FormDataProvider {
     // A persistent Composition has no context, hence no start time. Two of
     // them cannot be ranked (EHRbase does not support ordering by commit
     // time either), and picking one would read or overwrite an arbitrary one.
-    if (rows.length > 1 && rows.some((row) => !text(row?.[1]))) {
-      throw new EhrbaseProviderError(
-        `Für dieses Formular gibt es mehrere dauerhafte Dokumente ('${templateId}'). Welches gemeint ist, lässt sich nicht automatisch bestimmen.`,
-        'COMPOSITION_AMBIGUOUS', 409,
-      );
+    if (rows.length > 1 && (ask || rows.some((row) => !text(row?.[1])))) {
+      throw new EhrbaseProviderError('Es gibt mehrere passende Dokumente. Bitte eines auswählen.', 'COMPOSITION_AMBIGUOUS', 409);
     }
     return text(rows[0]?.[0]);
+  }
+
+  /** What a user needs to tell the matching documents apart. */
+  private async listCandidates(ehrId: string, form: FormDataProviderForm, wtTree: unknown): Promise<DocumentCandidate[]> {
+    const aql = `SELECT c/uid/value, c/context/start_time/value, c/composer/name FROM EHR e [ehr_id/value='${ehrId}'] CONTAINS COMPOSITION c WHERE c/archetype_details/template_id/value='${templateId(form)}' ORDER BY c/context/start_time/value DESC LIMIT ${MAX_CANDIDATES}`;
+    const response = await this.http.post(`${await this.providerBaseUrl()}/query/aql`, { q: aql }, await this.requestOptions()) as ProviderResponse;
+    const rows: unknown[][] = Array.isArray(response.data?.rows) ? response.data.rows : [];
+    return Promise.all(rows.flatMap((row) => {
+      const reference = text(row?.[0]);
+      if (!reference) return [];
+      const [time, author] = [text(row[1]), text(row[2])];
+      // Best effort: an unreadable document can still be chosen by its date.
+      return this.readComposition(ehrId, reference, 'FLAT').then((flat) => {
+        const values = fromOpenEhrFlatComposition(form.definition, flat, wtTree) as RuntimeValues;
+        return summarizeRuntimeValues(form.definition, values, form.definition.settings?.reuse?.summaryFieldIds);
+      }, () => '').then((summary): DocumentCandidate => ({ reference, ...(summary ? { summary } : {}), ...(time ? { time } : {}), ...(author ? { author } : {}) }));
+    }));
+  }
+
+  /**
+   * Checks a reference that came from outside: the document must belong to
+   * this patient's EHR and to the form's template. An edit continues with the
+   * document's current version, everything else shows the version asked for.
+   */
+  private async resolveReference(ehrId: string, form: FormDataProviderForm, reference: string, latest: boolean): Promise<{ versionUid: string; author?: string }> {
+    const uid = latest ? reference.split('::')[0]! : reference;
+    const { data } = await this.http.get(`${await this.providerBaseUrl()}/ehr/${encodeURIComponent(ehrId)}/composition/${encodeURIComponent(uid)}`, await this.requestOptions()) as ProviderResponse;
+    const document = latestComposition(data);
+    if (!document) throw new EhrbaseProviderError('Dieses Dokument wurde zurückgezogen.', 'COMPOSITION_WITHDRAWN', 409);
+    assertTemplate(document, form);
+    return { versionUid: text(document.uid?.value) || reference, author: text(document.composer?.name) };
   }
 
   private async readComposition(ehrId: string, versionUid: string, format?: 'FLAT'): Promise<Record<string, any>> {
@@ -425,6 +463,7 @@ export class EhrbaseDataProvider implements FormDataProvider {
    */
   private async applyEdit(ehrId: string, form: FormDataProviderSubmitInput['form'], versionUid: string, values: FormSessionValues, wtTree: unknown, composerName?: string): Promise<{ composition: Record<string, unknown> } | { rebuild: { time?: string }; problem: CompositionMergeError }> {
     const [flat, original] = await Promise.all([this.readComposition(ehrId, versionUid, 'FLAT'), this.readComposition(ehrId, versionUid)]);
+    assertTemplate(original, form);
     try {
       return { composition: encodeComposition(() => applyFormChanges(form.definition, original, flat, values, wtTree, { composerName })) };
     } catch (error) {
@@ -540,11 +579,18 @@ export class EhrbaseDataProvider implements FormDataProvider {
 
     const wtTree = requiresWebTemplateMapping(input.form.definition) ? await getWebTemplateTree(input.form.definition) : undefined;
     let response: ProviderResponse;
-    let versionUid = versionUidFromReference(input.reference);
+    const requested = versionUidFromReference(input.reference);
+    let versionUid: string | undefined;
+    let author: string | undefined;
 
     try {
-      if (!versionUid) {
-        versionUid = await this.findLatestCompositionVersion(ehrId, id);
+      if (requested) {
+        ({ versionUid, author } = await this.resolveReference(ehrId, input.form, requested, mode === 'edit'));
+      } else {
+        versionUid = await this.findLatestCompositionVersion(ehrId, id, input.onMultiple === 'ask').catch(async (error) => {
+          if (!(error instanceof EhrbaseProviderError) || error.code !== 'COMPOSITION_AMBIGUOUS') throw error;
+          throw new EhrbaseProviderError(error.message, error.code, error.status, await this.listCandidates(ehrId, input.form, wtTree));
+        });
       }
 
       if (versionUid) {
@@ -568,7 +614,11 @@ export class EhrbaseDataProvider implements FormDataProvider {
       providerId: this.id,
       values: composition ? fromOpenEhrFlatComposition(input.form.definition, composition, wtTree) : {},
       reference: mode !== 'prefill' && composition ? (versionUid || referenceFrom(response)) : undefined,
-      metadata: { ehrId, templateId: id },
+      metadata: {
+        ehrId, templateId: id, ...(author ? { author } : {}),
+        // The document moved on since the reference was handed out.
+        ...(requested && versionUid !== requested ? { newerVersion: true } : {}),
+      },
     };
   }
 

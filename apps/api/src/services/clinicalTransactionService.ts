@@ -200,9 +200,9 @@ export async function prepareClinicalTransaction(
     // Per-form validity readout ("Discharge Summary valid / Medication 2
     // errors / Nursing Summary not started") so the UI can point the user at
     // exactly which child form needs fixing, not just "something's wrong".
-    const messages = children.flatMap((child): Array<{ severity: 'error'; code?: string; path: string; message: string }> => {
+    const messages = children.flatMap((child): Array<{ severity: 'error'; code?: string; path: string; sessionId?: string; message: string }> => {
       if (child.plan?.operation === 'blocked' && child.sessionId && child.plan.state !== 'invalid') {
-        return [{ severity: 'error' as const, code: child.plan.state === 'conflict' ? 'COMPOSITION_VERSION_CONFLICT' : 'SECTION_BLOCKED', path: child.blockId, message: child.plan.message || 'Nicht speicherbar' }];
+        return [{ severity: 'error' as const, code: child.plan.state === 'conflict' ? 'COMPOSITION_VERSION_CONFLICT' : 'SECTION_BLOCKED', path: child.blockId, sessionId: child.sessionId, message: child.plan.message || 'Nicht speicherbar' }];
       }
       if (child.plan?.operation === 'skip') return [];
       if (!child.sessionId) return [{ severity: 'error' as const, path: child.blockId, message: `${child.formId}: not started yet` }];
@@ -223,7 +223,7 @@ export async function prepareClinicalTransaction(
   assertWritableMode(validated.mode);
   if (!await currentPatientMatches(validated)) throw new HttpError(409, 'The patient context changed');
   const pending = children.filter(child => child.sessionId && child.status !== 'submitted' && child.plan?.operation !== 'skip');
-  const skipped = children.flatMap((child): SkippedSection[] => (child.plan?.operation === 'skip' ? [{
+  const skipped = children.flatMap((child): SkippedSection[] => (child.plan?.operation === 'skip' && !child.readOnly ? [{
     blockId: child.blockId, state: child.plan.state,
     ...(child.sessionId ? { formSessionId: child.sessionId, revision: child.revision } : {}),
   }] : []));

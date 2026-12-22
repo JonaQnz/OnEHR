@@ -42,7 +42,9 @@ test('a provider with a previously loaded template refuses a changed tree before
   };
   t.mock.method(remote, 'getRemoteWebTemplate', async () => template);
   await pinPublishedDefinition(definition);
-  const http = { get: t.mock.fn(async () => ({ data: { 'demo/text': 'initial' } })), post: t.mock.fn(), put: t.mock.fn() };
+  const http = { get: t.mock.fn(async (_url, options) => ({
+    data: options?.params?.format === 'FLAT' ? { 'demo/text': 'initial' } : { archetype_details: { template_id: { value: template.templateId } } },
+  })), post: t.mock.fn(), put: t.mock.fn() };
   const provider = new EhrbaseDataProvider({ http, config: { ehrbaseUrl: 'http://mock/rest/openehr/v1', authMode: 'none' } });
   const input = {
     context: { ehrId: 'ehr-1', userId: 'user', mode: 'edit' },

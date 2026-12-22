@@ -96,6 +96,31 @@ it('keeps both versions separate on conflict until an explicit reload', async ()
   await waitFor(() => expect(input).toHaveValue('Anfang'));
 });
 
+it('reconciles a draft changed in another window without losing the own input', async () => {
+  let saves = 0;
+  const bodies: Array<Record<string, unknown>> = [];
+  const input = await openForm(async (_url, body) => {
+    bodies.push(body);
+    if (++saves === 1) return json({ code: 'SESSION_REVISION_CONFLICT', error: 'Veraltet' }, 409);
+    return json({ ...session, revision: 8, values: body.values });
+  });
+  fireEvent.change(input, { target: { value: 'Lokal' } });
+  fireEvent.click(screen.getByText('Entwurf speichern'));
+  const compare = await screen.findByText('Änderungen vergleichen');
+  const previous = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (url, init) => (!init?.body && String(url).endsWith('/form-sessions/draft')
+    ? json({ ...session, revision: 7, values: { notes: 'Anderes Fenster' } }) : previous(url, init)));
+  fireEvent.click(compare);
+  await screen.findByText('Anderes Fenster');
+  expect(screen.getByText('von beiden geändert')).toBeInTheDocument();
+  fireEvent.click(screen.getByLabelText(/Meine Eingabe/));
+  fireEvent.click(screen.getByText('Übernehmen und weiter bearbeiten'));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(bodies[1]).toMatchObject({ values: { notes: 'Lokal' }, expectedRevision: 7 });
+  expect(input).toHaveValue('Lokal');
+  expect(screen.getByText('Finalisieren')).toBeEnabled();
+});
+
 it('renders inline and only acknowledges the parent after staging its current values', async () => {
   const parent = { postMessage: vi.fn() };
   vi.stubGlobal('parent', parent);

@@ -1,8 +1,9 @@
 import { safeStatus } from './diagnostics';
+import type { DocumentCandidate } from 'core';
 import { NextFunction, Request, RequestHandler, Response } from 'express';
 
 export class HttpError extends Error {
-  constructor(public readonly status: number, message: string, public readonly details?: { messages?: Array<{ severity: 'info' | 'warning' | 'error'; code?: string; path?: string; message: string }>; code?: string }) {
+  constructor(public readonly status: number, message: string, public readonly details?: { messages?: Array<{ severity: 'info' | 'warning' | 'error'; code?: string; path?: string; sessionId?: string; message: string }>; code?: string; candidates?: readonly DocumentCandidate[] }) {
     super(message);
     this.name = 'HttpError';
   }

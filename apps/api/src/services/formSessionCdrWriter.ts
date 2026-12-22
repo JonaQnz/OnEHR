@@ -38,7 +38,7 @@ export function isVersionConflict(error: unknown): boolean {
 export function mapProviderError(error: unknown): never {
   if (isFormDataProviderError(error)) {
     const status = typeof error.status === 'number' && error.status >= 400 && error.status < 600 ? error.status : 502;
-    throw new HttpError(status, error.message, { code: error.code, messages: error.messages ? [...error.messages] : [{ severity: 'error', code: error.code, message: error.message }] });
+    throw new HttpError(status, error.message, { code: error.code, messages: error.messages ? [...error.messages] : [{ severity: 'error', code: error.code, message: error.message }], ...(error.candidates ? { candidates: error.candidates } : {}) });
   }
   throw error;
 }

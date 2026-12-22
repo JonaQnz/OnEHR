@@ -1,3 +1,4 @@
+import { SectionBehaviorFields } from '../components/SectionBehaviorFields';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useDrag } from 'react-dnd';
@@ -273,13 +274,15 @@ export default function CompositionBuilder() {
           <div style={{ fontSize: '.74rem', fontWeight: 800, letterSpacing: '.08em', color: '#2563eb', marginBottom: '.65rem' }}>FORMULAR-EIGENSCHAFTEN</div>
           <strong style={{ display: 'block', fontSize: '.92rem', marginBottom: '.3rem' }}>{forms.find((form) => form.id === selectedBlock.formId)?.name || 'Formular auswählen'}</strong>
           <label className="form-label">Veröffentlichtes Formular<select className="form-input" value={selectedBlock.formId} onChange={(event) => { const formId = event.target.value; updateBlock(selectedBlock.id, { formId, title: forms.find((form) => form.id === formId)?.name }, { coalesceKey: `block:${selectedBlock.id}` }); if (formId) void loadFields(formId); }}><option value="">Formular auswählen…</option>{forms.map((form) => <option key={form.id} value={form.id}>{form.name} · v{form.version}</option>)}</select></label>
-          <p style={{ fontSize: '.78rem', color: '#64748b', lineHeight: 1.4, margin: '0 0 .8rem' }}>Der Modus dieser Form wird an dieses Formular vererbt. Pflichtfelder sind geschützt und können nicht ausgeblendet werden.</p>
+          <p style={{ fontSize: '.78rem', color: '#64748b', lineHeight: 1.4, margin: '0 0 .8rem' }}>Pflichtfelder sind geschützt und können nicht ausgeblendet werden.</p>
           <label className="form-label">Anzeigetitel<input className="form-input" value={selectedBlock.title || ''} onFocus={beginTextEdit} onBlur={commitTextEdit} onChange={(event) => updateBlock(selectedBlock.id, { title: event.target.value || undefined })} /></label>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '.75rem' }}>
             <label className="form-label">Darstellung (Höhe)<select className="form-input" value={selectedBlock.displayMode || 'auto'} onChange={(event) => updateBlock(selectedBlock.id, { displayMode: event.target.value as 'auto' | 'fixed' })}><option value="auto">Auto-Resize (100%)</option><option value="fixed">Fixe Höhe (Scroll)</option></select></label>
-            <label className="form-label">Daten vorausfüllen<select className="form-input" value={selectedBlock.load || 'never'} onChange={(event) => updateBlock(selectedBlock.id, { load: event.target.value as 'never' | 'provider' })}><option value="never">Nicht vorausfüllen</option><option value="provider">Aus EHR/KIS laden</option></select></label>
           </div>
           <div style={{ marginTop: '.85rem', paddingTop: '.75rem', borderTop: '1px solid #f1f5f9' }}>
+            <SectionBehaviorFields block={selectedBlock} onChange={(change) => updateBlock(selectedBlock.id, change)} />
+          </div>
+          {selectedBlock.mode !== 'edit' && selectedBlock.mode !== 'view' && <div style={{ marginTop: '.85rem', paddingTop: '.75rem', borderTop: '1px solid #f1f5f9' }}>
             <label style={{ display: 'flex', alignItems: 'flex-start', gap: '.45rem', fontSize: '.82rem', fontWeight: 600 }}>
               <input type="checkbox" checked={selectedBlock.manualAdd === true} onChange={(event) => updateBlock(selectedBlock.id, { manualAdd: event.target.checked || undefined, ...(event.target.checked ? { optional: undefined, saveDefaults: undefined } : { requireAtLeastOne: undefined }) })} />
               Manuell hinzufügen (+) statt automatisch starten
@@ -289,8 +292,8 @@ export default function CompositionBuilder() {
               <input type="checkbox" checked={selectedBlock.requireAtLeastOne === true} onChange={(event) => updateBlock(selectedBlock.id, { requireAtLeastOne: event.target.checked || undefined })} />
               Mindestens 1 Eintrag erforderlich
             </label>}
-          </div>
-          {!selectedBlock.manualAdd && <div style={{ marginTop: '.85rem', paddingTop: '.75rem', borderTop: '1px solid #f1f5f9' }}>
+          </div>}
+          {!selectedBlock.manualAdd && selectedBlock.mode !== 'view' && <div style={{ marginTop: '.85rem', paddingTop: '.75rem', borderTop: '1px solid #f1f5f9' }}>
             <label style={{ display: 'flex', alignItems: 'flex-start', gap: '.45rem', fontSize: '.82rem', fontWeight: 600 }}>
               <input type="checkbox" checked={selectedBlock.optional === true} onChange={(event) => updateBlock(selectedBlock.id, { optional: event.target.checked || undefined, saveDefaults: undefined })} />
               Optional: nur speichern, wenn etwas eingetragen wurde

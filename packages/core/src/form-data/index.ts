@@ -1,4 +1,5 @@
 import type { CanonicalForm, JsonValue } from '../canonical';
+import type { DocumentSelection } from '../form-launch';
 import type { FormSessionValues, FormRuntimeMode, UserAuthMode } from '../form-session';
 
 export const FORM_DATA_PROVIDER_API_VERSION = '1.0' as const;
@@ -53,8 +54,21 @@ export interface FormSubmissionEnvelope {
 export interface FormDataProviderLoadInput {
   context: FormDataProviderContext;
   form: FormDataProviderForm;
-  /** Existing provider-specific resource version to load, when one is known. */
+  /** Existing provider-specific resource version to load, when one is known.
+   * Untrusted: the provider checks that it belongs to this patient and form.
+   * In edit mode the document's current version is loaded. */
   reference?: string;
+  /** Without a reference: what to do if several documents match. */
+  onMultiple?: DocumentSelection;
+}
+
+/** One of several documents a user can choose from. */
+export interface DocumentCandidate {
+  reference: string;
+  /** Readable excerpt of its content. */
+  summary?: string;
+  time?: string;
+  author?: string;
 }
 
 export interface FormDataProviderLoadResult {
@@ -130,6 +144,8 @@ export interface FormDataProviderError extends Error {
   status?: number;
   code: string;
   messages?: readonly FormDataProviderMessage[];
+  /** With code COMPOSITION_AMBIGUOUS. */
+  candidates?: readonly DocumentCandidate[];
 }
 
 export function isFormDataProviderError(error: unknown): error is FormDataProviderError {
