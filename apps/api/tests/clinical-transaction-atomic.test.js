@@ -329,33 +329,34 @@ test('a serialization error names the affected section and stops before posting 
   } finally { store.restore(); }
 });
 
-test('a grouped save posts nothing when one edited document would lose content, and keeps the event time otherwise', async () => {
-  const edited = {
+test('a grouped save posts nothing when one edited document would lose content, and applies the change to the original otherwise', async () => {
+  const sessions = {
     baseVersionUids: { a: 'source::sys::1' },
     sessionReferences: { a: { mode: 'edit', lifecycleState: 'complete', providerReference: 'source::sys::1' } },
   };
   for (const lossy of [true, false]) {
-    const store = installStore(edited);
+    const store = installStore(sessions);
     const checked = [];
-    const contexts = [];
+    const edited = { _type: 'COMPOSITION', name: 'original with changes' };
     const repository = compositionRepo.getCompositionRepository();
     compositionRepo.getCompositionRepository = () => ({
       ...repository,
-      checkEditable: async (_context, form, versionUid) => {
+      buildEdit: async (_context, form, versionUid) => {
         checked.push([form.id, versionUid]);
         if (lossy) throw Object.assign(new Error('Angaben gehen verloren'), { code: 'COMPOSITION_NOT_PRESERVABLE', status: 409 });
-        return { startTime: '2024-03-01T10:00:00+01:00' };
+        return edited;
       },
     });
-    canonicalCompositionModule.buildCanonicalComposition = (_definition, _values, _tree, context) => { contexts.push(context.time); return { _type: 'COMPOSITION' }; };
     try {
       if (lossy) {
-        await assert.rejects(clinicalTransactions.commitClinicalTransaction('txn-1', actor), { status: 409, message: 'Angaben gehen verloren' });
+        await assert.rejects(clinicalTransactions.commitClinicalTransaction('txn-1', actor), (error) => error.status === 409
+          && error.details.messages[0].path === 'block-a' && error.details.messages[0].message === 'Angaben gehen verloren');
         assert.equal(store.commitContributionCalls.length, 0);
         assert.equal(store.getTransaction().status, 'failed');
       } else {
         await clinicalTransactions.commitClinicalTransaction('txn-1', actor);
-        assert.deepEqual(contexts.sort(), ['2024-03-01T10:00:00+01:00', undefined]);
+        assert.equal(store.commitContributionCalls[0].operations[0].data, edited);
+        assert.notEqual(store.commitContributionCalls[0].operations[1].data, edited);
       }
       // Newly created documents have nothing to lose.
       assert.deepEqual(checked, [['form-a', 'source::sys::1']]);

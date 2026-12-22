@@ -372,9 +372,21 @@ interface FieldIndex {
   byAqlPath: Map<string, RuntimeFieldDescriptor[]>;
   resolveField: (aqlPath: string, scope: RuntimeValues) => RuntimeFieldDescriptor | undefined;
   descendantGroupField: (aqlPath: string) => RuntimeFieldDescriptor | undefined;
+  /** Keep optional structures without content, so two builds can be compared. */
+  keepEmpty: boolean;
 }
 
-function buildFieldIndex(definition: CanonicalForm, tree: WebTemplateTreeNode): FieldIndex {
+/** Where a built node comes from; lets canonicalMerge find it in an existing document. */
+interface BuiltFrom {
+  node: WebTemplateTreeNode;
+  siblings: WebTemplateTreeNode[];
+  /** One of the rows a repeatable form group produced. */
+  row: boolean;
+}
+const origins = new WeakMap<object, BuiltFrom>();
+export const builtFrom = (built: object): BuiltFrom | undefined => origins.get(built);
+
+function buildFieldIndex(definition: CanonicalForm, tree: WebTemplateTreeNode, keepEmpty: boolean): FieldIndex {
   const fields = collectRuntimeFields(definition);
   const byAqlPath = new Map<string, RuntimeFieldDescriptor[]>();
   let flatPaths: ReturnType<typeof indexFlatPaths> | undefined;
@@ -404,7 +416,7 @@ function buildFieldIndex(definition: CanonicalForm, tree: WebTemplateTreeNode): 
   const groupFields = Array.from(byAqlPath.values()).flat().filter((field) => field.repeatableGroupId && field.aqlPath);
   const descendantGroupField = (aqlPath: string): RuntimeFieldDescriptor | undefined =>
     groupFields.find((field) => field.aqlPath === aqlPath || field.aqlPath!.startsWith(`${aqlPath}/`) || field.aqlPath!.startsWith(`${aqlPath}[`));
-  return { byAqlPath, resolveField, descendantGroupField };
+  return { byAqlPath, resolveField, descendantGroupField, keepEmpty };
 }
 
 /** Resolves the list of (scope, dvValueOverride?) instances a node should be
@@ -450,7 +462,9 @@ function buildChildren(children: WebTemplateTreeNode[], scope: RuntimeValues, in
     }
     for (const childScope of resolveScopes(child, scope, index)) {
       const built = buildNode(child, childScope, index, context);
-      if (built !== undefined) results.push(built as Canonical);
+      if (built === undefined) continue;
+      origins.set(built as Canonical, { node: child, siblings: children, row: childScope !== scope });
+      results.push(built as Canonical);
     }
   }
   return results;
@@ -536,7 +550,7 @@ function buildProtocol(node: WebTemplateTreeNode, scope: RuntimeValues, index: F
   const protocolChildren = (node.children || []).filter((child) => (child.aqlPath || '').includes('/protocol['));
   if (protocolChildren.length === 0) return undefined;
   const items = buildChildren(protocolChildren, scope, index, context);
-  if (items.length === 0) return undefined;
+  if (items.length === 0 && !index.keepEmpty) return undefined;
   return { _type: 'ITEM_TREE', name: dvText('Tree'), archetype_node_id: wrapperNodeId(protocolChildren, 'protocol') || 'at0004', items };
 }
 
@@ -594,6 +608,11 @@ function buildObservationData(node: WebTemplateTreeNode, scope: RuntimeValues, i
   // the one required event directly around this OBSERVATION's own data
   // branch (excluding ENTRY-level siblings like subject/language/encoding).
   return { _type: 'HISTORY', name: dvText(nodeLabel(node)), archetype_node_id: historyNodeId, origin, events: [{ _type: 'POINT_EVENT', name: dvText('Event'), archetype_node_id: 'at0002', time: origin, data: buildEntryData(node, scope, index, context, 'data') }] };
+}
+
+/** Whether a structure without content is left out of the document. */
+function isOptional(node: WebTemplateTreeNode, index: FieldIndex): boolean {
+  return !index.keepEmpty && (node.min ?? 0) === 0;
 }
 
 function buildNode(node: WebTemplateTreeNode, scope: RuntimeValues, index: FieldIndex, context: CanonicalCompositionContext = {}): unknown {
@@ -681,7 +700,7 @@ function buildNode(node: WebTemplateTreeNode, scope: RuntimeValues, index: Field
   switch (node.rmType) {
     case 'SECTION': {
       const items = buildStructuralChildren(node, scope, index);
-      if (items.length === 0 && (node.min ?? 0) === 0) return undefined;
+      if (items.length === 0 && isOptional(node, index)) return undefined;
       return { _type: 'SECTION', name: dvText(nodeLabel(node)), ...nodeIdentity(node), items };
     }
     case 'ADMIN_ENTRY': {
@@ -690,12 +709,12 @@ function buildNode(node: WebTemplateTreeNode, scope: RuntimeValues, index: Field
       // INSTRUCTION/ACTION below. Never call buildProtocol here even though
       // it shares its data-tree shape with EVALUATION.
       const data = buildEntryData(node, scope, index, context, 'data');
-      if ((data.items as unknown[]).length === 0 && (node.min ?? 0) === 0) return undefined;
+      if ((data.items as unknown[]).length === 0 && isOptional(node, index)) return undefined;
       return { _type: node.rmType, name: dvText(nodeLabel(node)), ...nodeIdentity(node), ...entryAttributes(context), data };
     }
     case 'EVALUATION': {
       const data = buildEntryData(node, scope, index, context, 'data');
-      if ((data.items as unknown[]).length === 0 && (node.min ?? 0) === 0) return undefined;
+      if ((data.items as unknown[]).length === 0 && isOptional(node, index)) return undefined;
       // `protocol` (0..1 on CARE_ENTRY, same as OBSERVATION/ACTION/
       // INSTRUCTION below) - EVALUATION is a CARE_ENTRY too, but this case
       // never called buildProtocol, unlike its three siblings (see
@@ -712,13 +731,13 @@ function buildNode(node: WebTemplateTreeNode, scope: RuntimeValues, index: Field
       const data = buildObservationData(node, scope, index, context);
       const events = data.events as Canonical[];
       const hasContent = events.some((event) => ((event.data as Canonical)?.items as unknown[])?.length > 0);
-      if (!hasContent && (node.min ?? 0) === 0) return undefined;
+      if (!hasContent && isOptional(node, index)) return undefined;
       const protocol = buildProtocol(node, scope, index, context);
       return { _type: 'OBSERVATION', name: dvText(nodeLabel(node)), ...nodeIdentity(node), ...entryAttributes(context), data, ...(protocol ? { protocol } : {}) };
     }
     case 'ACTION': {
       const data = buildEntryData(node, scope, index, context, 'description');
-      if ((data.items as unknown[]).length === 0 && (node.min ?? 0) === 0) return undefined;
+      if ((data.items as unknown[]).length === 0 && isOptional(node, index)) return undefined;
       const protocol = buildProtocol(node, scope, index, context);
       // `time` and `ism_transition/current_state` are real, submittable
       // ACTION attributes that the WebTemplate export never models as a
@@ -755,7 +774,7 @@ function buildNode(node: WebTemplateTreeNode, scope: RuntimeValues, index: Field
     case 'INSTRUCTION': {
       const activityNode = node.children?.find((child) => child.rmType === 'ACTIVITY');
       const description = activityNode ? buildEntryData(activityNode, scope, index, context, 'description') : buildEntryData(node, scope, index, context, 'description');
-      if ((description.items as unknown[]).length === 0 && (node.min ?? 0) === 0) return undefined;
+      if ((description.items as unknown[]).length === 0 && isOptional(node, index)) return undefined;
       // `protocol` (0..1 on INSTRUCTION, same RM shape as OBSERVATION/ACTION's
       // own protocol - see buildProtocol) is a sibling of `activities`, never
       // nested under the ACTIVITY - confirmed live (vg_ServiceRequest's
@@ -804,7 +823,7 @@ function buildNode(node: WebTemplateTreeNode, scope: RuntimeValues, index: Field
     case 'ITEM_TABLE':
     case 'ITEM_SINGLE': {
       const items = buildStructuralChildren(node, scope, index);
-      if (items.length === 0 && (node.min ?? 0) === 0) return undefined;
+      if (items.length === 0 && isOptional(node, index)) return undefined;
       return { _type: node.rmType === 'CLUSTER' ? 'CLUSTER' : 'ITEM_TREE', name: dvText(nodeLabel(node)), ...nodeIdentity(node), items };
     }
     default:
@@ -813,7 +832,7 @@ function buildNode(node: WebTemplateTreeNode, scope: RuntimeValues, index: Field
       // required-but-truly-unsupported node still surfaces (non-empty
       // items) instead of vanishing without a trace.
       { const items = buildStructuralChildren(node, scope, index);
-        if (items.length === 0) return undefined;
+        if (items.length === 0 && !index.keepEmpty) return undefined;
         return { _type: node.rmType, name: dvText(nodeLabel(node)), ...nodeIdentity(node), items }; }
   }
 }
@@ -857,7 +876,15 @@ function buildEventContext(node: WebTemplateTreeNode | undefined, scope: Runtime
   const otherContextNode = node?.children?.find((child) => child.id === 'other_context' || child.aqlPath?.endsWith('/context/other_context'));
   if (otherContextNode) {
     const otherContext = itemTree(otherContextNode, scope, index);
-    if ((otherContext.items as unknown[]).length > 0) eventContext.other_context = otherContext;
+    if ((otherContext.items as unknown[]).length > 0 || index.keepEmpty) eventContext.other_context = otherContext;
+  } else {
+    // EHRbase leaves the wrapping ITEM_TREE out and lists its items directly
+    // below the context, next to start_time and setting.
+    const children = (node?.children || []).filter((child) => child.aqlPath?.startsWith('/context/other_context['));
+    const items = buildChildren(children, scope, index, context);
+    if (children.length > 0 && (items.length > 0 || index.keepEmpty)) {
+      eventContext.other_context = { _type: 'ITEM_TREE', name: dvText('Tree'), archetype_node_id: wrapperNodeId(children, 'other_context') || 'at0001', items };
+    }
   }
   return eventContext;
 }
@@ -884,10 +911,11 @@ export function buildCanonicalComposition(
   values: RuntimeValues,
   webTemplateTree: unknown,
   context: CanonicalCompositionContext = {},
+  options: { keepEmpty?: boolean } = {},
 ): Canonical {
   const root = webTemplateTree as WebTemplateTreeNode | undefined;
   if (!root || root.rmType !== 'COMPOSITION') throw new Error('buildCanonicalComposition requires a WebTemplate tree rooted at a COMPOSITION node');
-  const index = buildFieldIndex(definition, root);
+  const index = buildFieldIndex(definition, root, options.keepEmpty === true);
   const categoryNode = root.children?.find((child) => child.id === 'category');
   const contextNode = root.children?.find((child) => child.rmType === 'EVENT_CONTEXT' || child.id === 'context');
   // The WebTemplate tree also exposes composer/language/territory as direct
@@ -902,7 +930,9 @@ export function buildCanonicalComposition(
     if (skipIds.has(child.id) || child === contextNode) continue;
     for (const childScope of resolveScopes(child, values, index)) {
       const built = buildNode(child, childScope, index, context);
-      if (built !== undefined) content.push(built as Canonical);
+      if (built === undefined) continue;
+      origins.set(built as Canonical, { node: child, siblings: root.children || [], row: childScope !== values });
+      content.push(built as Canonical);
     }
   }
   return {

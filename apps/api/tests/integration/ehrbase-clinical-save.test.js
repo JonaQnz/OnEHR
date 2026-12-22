@@ -39,7 +39,7 @@ async function request(method, path, body, headers = {}) {
   return { status: response.status, data, etag: response.headers.get('etag')?.replace(/"/g, '') };
 }
 
-function form(fields) {
+function form(fields, { layout = true } = {}) {
   const paths = {
     name: '/content[openEHR-EHR-EVALUATION.problem_diagnosis.v1 and name/value=\'primary diagnosis\']/data[at0001]/items[at0002]/value',
     comment: '/content[openEHR-EHR-EVALUATION.problem_diagnosis.v1 and name/value=\'primary diagnosis\']/data[at0001]/items[at0069]/value',
@@ -50,7 +50,7 @@ function form(fields) {
     definition: {
       id: 'form', name: 'Diagnose', version: '1.0.0', locales: {},
       sourceTemplates: [{ alias: ROOT, id: TEMPLATE, version: '1.1.1', type: 'openEhrWebTemplate' }],
-      layout: { type: 'form', children: [] },
+      layout: { type: 'form', children: layout ? fields.map((field) => ({ id: field, type: 'input-text', label: field })) : [] },
       bindings: Object.fromEntries(fields.map((field) => [field, {
         openehr: { path: paths[field], flatPath: `${ROOT}/primary_diagnosis/${ids[field]}`, rmType: 'DV_TEXT' },
       }])),
@@ -106,6 +106,7 @@ test('one contribution creates a document and changes another one', async () => 
   assert.match(uids[0], /::1$/);
   assert.equal(uids[1], existing.replace(/::1$/, '::2'));
   assert.deepEqual(await documents(ehrId), [...uids].sort());
+  assert.equal((await canonicalOf(ehrId, uids[1])).content[0].data.items[0].value.value, 'Arterielle Hypertonie');
 });
 
 test('a stale base version rejects the complete contribution, including the new document', async () => {
@@ -119,23 +120,143 @@ test('a stale base version rejects the complete contribution, including the new 
   assert.deepEqual(await documents(ehrId), [current]);
 });
 
-test('a document with content outside the form is locked for editing and stays untouched', async () => {
-  const ehrId = await newEhr();
+const diagnosis = (name) => `/content[openEHR-EHR-EVALUATION.problem_diagnosis.v1 and name/value='${name}']/data[at0001]/items`;
+const bound = (id, type, path, rmType, extra = {}) => ({ id, type, label: id, binding: { path, rmType }, ...extra });
+const richForm = (children) => {
+  const base = form([]);
+  return { ...base, id: 'rich', definition: { ...base.definition, layout: { type: 'form', children } } };
+};
+const nameField = bound('name', 'input-text', `${diagnosis('primary diagnosis')}[at0002]/value`, 'DV_TEXT');
+const commentField = bound('comment', 'input-text', `${diagnosis('primary diagnosis')}[at0069]/value`, 'DV_TEXT');
+const canonicalOf = async (ehrId, uid) => (await request('GET', `/ehr/${ehrId}/composition/${encodeURIComponent(uid)}`)).data;
+
+/** A document as another system may have written it. */
+async function storeForeign(ehrId) {
   const uid = await store(ehrId, {
     'problem_diagnosis_name|code': 'E11.9', 'problem_diagnosis_name|value': 'Diabetes mellitus Typ 2', 'problem_diagnosis_name|terminology': 'icd-10-gm',
-    comment: 'Kontrolle in 3 Monaten',
+    comment: 'Kontrolle in 3 Monaten', 'body_site:0': 'Pankreas', 'body_site:1': 'Fuß links',
+    'problem_diagnosis_qualifier/comment': 'Nur im anderen System',
   });
-  const plain = { context: context(ehrId), form: form(['name', 'comment']), reference: uid };
-  await assert.rejects(provider.load(plain), { code: 'COMPOSITION_NOT_PRESERVABLE' });
-  await assert.rejects(provider.submit({ ...plain, values: { name: 'Diabetes' } }), { code: 'COMPOSITION_NOT_PRESERVABLE' });
-  assert.equal((await provider.load({ ...plain, context: context(ehrId, 'view') })).values.name, 'Diabetes mellitus Typ 2');
+  const original = await canonicalOf(ehrId, uid);
+  original.context.health_care_facility = { _type: 'PARTY_IDENTIFIED', name: 'Andere Klinik' };
+  original.context.other_context = {
+    _type: 'ITEM_TREE', name: { _type: 'DV_TEXT', value: 'Tree' }, archetype_node_id: 'at0001',
+    items: [{
+      _type: 'CLUSTER', name: { _type: 'DV_TEXT', value: 'Case identification' }, archetype_node_id: 'openEHR-EHR-CLUSTER.case_identification.v0',
+      archetype_details: { _type: 'ARCHETYPED', archetype_id: { _type: 'ARCHETYPE_ID', value: 'openEHR-EHR-CLUSTER.case_identification.v0' }, rm_version: '1.0.4' },
+      items: [{ _type: 'ELEMENT', name: { _type: 'DV_TEXT', value: 'Case identifier' }, archetype_node_id: 'at0001', value: { _type: 'DV_TEXT', value: 'FALL-1' } }],
+    }],
+  };
+  const primary = original.content[0];
+  primary.links = [{ _type: 'LINK', meaning: { _type: 'DV_TEXT', value: 'follow up' }, type: { _type: 'DV_TEXT', value: 'problem' }, target: { _type: 'DV_EHR_URI', value: 'ehr://quelle' } }];
+  const element = primary.data.items.find((item) => item.archetype_node_id === 'at0069');
+  element.value.mappings = [{ _type: 'TERM_MAPPING', match: '=', target: { _type: 'CODE_PHRASE', terminology_id: { _type: 'TERMINOLOGY_ID', value: 'extern' }, code_string: 'K-1' } }];
+  for (const [index, text] of ['Hypertonie', 'Adipositas'].entries()) {
+    const secondary = JSON.parse(JSON.stringify(primary));
+    delete secondary.links;
+    secondary.name.value = 'secondary diagnosis';
+    secondary.data.items = [
+      { ...secondary.data.items.find((item) => item.archetype_node_id === 'at0002'), value: { _type: 'DV_TEXT', value: text } },
+      { _type: 'ELEMENT', name: { _type: 'DV_TEXT', value: 'Clinical description' }, archetype_node_id: 'at0009', value: { _type: 'DV_TEXT', value: `Detail ${index}` } },
+    ];
+    original.content.push(secondary);
+  }
+  const updated = await request('PUT', `/ehr/${ehrId}/composition/${uid.split('::')[0]}`, original, { 'If-Match': uid });
+  assert.equal(updated.status, 200, JSON.stringify(updated.data));
+  return updated.etag;
+}
+const withoutVersion = ({ uid, composer, ...content }) => content;
+
+test('an edit changes only its own fields in a document of another system', async () => {
+  const ehrId = await newEhr();
+  const uid = await storeForeign(ehrId);
+  const before = await canonicalOf(ehrId, uid);
+  const onset = bound('onset', 'input-datetime', `${diagnosis('primary diagnosis')}[at0077]/value`, 'DV_DATE_TIME');
+  const caseField = bound('case', 'input-text', '/context/other_context[at0001]/items[openEHR-EHR-CLUSTER.case_identification.v0]/items[at0001]/value', 'DV_TEXT');
+  const rich = richForm([nameField, onset, caseField]);
+  const loaded = await provider.load({ context: context(ehrId), form: rich, reference: uid });
+  assert.deepEqual(loaded.values, { name: 'Diabetes mellitus Typ 2', case: 'FALL-1' });
+
+  // Nothing changed: the next version says exactly the same.
+  const same = await provider.submit({ context: context(ehrId), form: rich, reference: uid, values: loaded.values });
+  assert.deepEqual(withoutVersion(await canonicalOf(ehrId, same.reference)), withoutVersion(before));
+
+  const saved = await provider.submit({ context: context(ehrId), form: rich, reference: same.reference, values: { ...loaded.values, onset: '2020-05-01T08:00:00+02:00', case: 'FALL-2' } });
+  const after = await canonicalOf(ehrId, saved.reference);
+  const expected = JSON.parse(JSON.stringify(before));
+  expected.context.other_context.items[0].items[0].value.value = 'FALL-2';
+  const added = after.content[0].data.items.find((item) => item.archetype_node_id === 'at0077');
+  assert.equal(added.value.value, '2020-05-01T08:00:00+02:00');
+  after.content[0].data.items.splice(after.content[0].data.items.indexOf(added), 1);
+  assert.deepEqual(withoutVersion(after), withoutVersion(expected));
+
+  // The same through a draft and a grouped save.
+  const draft = await provider.draft({ context: context(ehrId), form: rich, reference: saved.reference, values: loaded.values });
+  assert.deepEqual(withoutVersion(await canonicalOf(ehrId, draft.reference)), withoutVersion(before));
+  const grouped = await provider.commitContribution({ context: context(ehrId), operations: [{
+    operationIndex: 0, precedingVersionUid: draft.reference, desiredChangeType: 'modification',
+    data: await provider.buildEdit(context(ehrId), rich, draft.reference, { ...loaded.values, case: 'FALL-3' }),
+  }] });
+  expected.context.other_context.items[0].items[0].value.value = 'FALL-3';
+  assert.deepEqual(withoutVersion(await canonicalOf(ehrId, grouped.versions[0].versionUid)), withoutVersion(expected));
+});
+
+test('a change that would drop something the form does not show is refused and named', async () => {
+  const ehrId = await newEhr();
+  const uid = await storeForeign(ehrId);
+  const input = { context: context(ehrId), form: richForm([nameField, commentField]), reference: uid };
+  const { values } = await provider.load(input);
+  // The name carries an ICD code, the comment an external mapping.
+  for (const change of [{ name: 'Diabetes' }, { comment: 'Kontrolle in 6 Monaten' }]) {
+    for (const save of ['submit', 'draft']) {
+      await assert.rejects(provider[save]({ ...input, values: { ...values, ...change } }), (error) => {
+        assert.equal(error.code, 'COMPOSITION_NOT_PRESERVABLE');
+        assert.match(error.message, change.name ? /Problem\/Diagnosis name/ : /Comment/);
+        return true;
+      });
+    }
+  }
   assert.deepEqual(await documents(ehrId), [uid]);
+  // Removing the comment removes what belongs to it, that is what was asked for.
+  const saved = await provider.submit({ ...input, values: { name: values.name } });
+  const after = await canonicalOf(ehrId, saved.reference);
+  assert.deepEqual(after.content[0].data.items.map((item) => item.archetype_node_id).includes('at0069'), false);
+  assert.equal(after.content[0].data.items[0].value.defining_code.code_string, 'E11.9');
+});
+
+test('repeated entries keep what belongs to them, ambiguous changes are refused', async () => {
+  const ehrId = await newEhr();
+  let uid = await storeForeign(ehrId);
+  const secondary = richForm([{
+    id: 'others', type: 'container', repeatable: true, children: [
+      bound('other', 'input-text', `${diagnosis('secondary diagnosis')}[at0002]/value`, 'DV_TEXT'),
+      bound('note', 'input-text', `${diagnosis('secondary diagnosis')}[at0069]/value`, 'DV_TEXT'),
+    ],
+  }]);
+  const input = { context: context(ehrId), form: secondary };
+  const { values } = await provider.load({ ...input, reference: uid });
+  assert.deepEqual(values, { others: [{ other: 'Hypertonie' }, { other: 'Adipositas' }] });
+  const [first, second] = values.others;
+  const refused = [[second], [second, first], [second, { other: 'Neu' }], [first, { other: 'Neu' }]];
+  for (const others of refused) {
+    await assert.rejects(provider.submit({ ...input, reference: uid, values: { others } }), { code: 'COMPOSITION_NOT_PRESERVABLE' }, JSON.stringify(others));
+  }
+  const saved = await provider.submit({ ...input, reference: uid, values: { others: [first, { ...second, note: 'Ernährungsberatung' }, { other: 'Gicht' }] } });
+  const after = await canonicalOf(ehrId, saved.reference);
+  const summary = after.content.map((entry) => [entry.name.value, ...entry.data.items.map((item) => item.value?.value ?? '…')]);
+  assert.deepEqual(summary.slice(1), [
+    ['secondary diagnosis', 'Hypertonie', 'Detail 0'],
+    ['secondary diagnosis', 'Adipositas', 'Detail 1', 'Ernährungsberatung'],
+    ['secondary diagnosis', 'Gicht'],
+  ]);
+  assert.equal(after.content[0].links.length, 1);
 });
 
 test('an edit keeps the documented time of the original', async () => {
   const ehrId = await newEhr();
   const uid = await store(ehrId, { problem_diagnosis_name: 'Hypertonie' });
-  const input = { context: context(ehrId), form: form(['name']) };
+  // Without a layout the canonical builder knows no fields: written as FLAT.
+  const input = { context: context(ehrId), form: form(['name'], { layout: false }) };
   const loaded = await provider.load({ ...input, reference: uid });
   const saved = await provider.submit({ ...input, reference: loaded.reference, values: { name: 'Arterielle Hypertonie' } });
   const { data } = await request('GET', `/ehr/${ehrId}/composition/${encodeURIComponent(saved.reference)}?format=FLAT`);

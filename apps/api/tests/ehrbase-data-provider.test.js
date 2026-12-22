@@ -26,6 +26,16 @@ function definition() {
   };
 }
 
+const remote = require('../dist/services/ehrbaseService');
+const VITALS_TREE = {
+  id: 'vitals', name: 'vitals', rmType: 'COMPOSITION', nodeId: 'openEHR-EHR-COMPOSITION.report.v1', min: 1, max: 1,
+  children: [{
+    id: 'name', name: 'Name', rmType: 'DV_TEXT', nodeId: 'at0002', min: 0, max: 1,
+    aqlPath: '/content[openEHR-EHR-EVALUATION.x.v1]/data[at0001]/items[at0002]/value',
+  }],
+};
+const withVitalsTemplate = (t) => t.mock.method(remote, 'getRemoteWebTemplate', async () => ({ templateId: 'vitals.v1', tree: VITALS_TREE }));
+
 test('uses the transport-independent openEHR mapping implementation', () => {
   const values = { name: 'Ada', weight: { magnitude: 63, unit: 'kg' }, status: 'ok', active: true };
   const flat = toOpenEhrFlatComposition(definition(), values, { composerName: 'alice', time: '2026-01-01T00:00:00.000Z' });
@@ -40,7 +50,8 @@ test('uses the transport-independent openEHR mapping implementation', () => {
   assert.deepEqual(fromOpenEhrFlatComposition(definition(), flat), values);
 });
 
-test('edit loads the template composition and creates a new version with PUT', async () => {
+test('edit loads the template composition and creates a new version with PUT', async (t) => {
+  withVitalsTemplate(t);
   const calls = [];
   const versionOne = '11111111-1111-1111-1111-111111111111::vitals.v1::1';
   const versionTwo = '11111111-1111-1111-1111-111111111111::vitals.v1::2';
@@ -81,7 +92,8 @@ test('edit loads the template composition and creates a new version with PUT', a
   assert.equal(calls.filter((call) => call.method === 'POST' && /\/composition$/.test(call.url)).length, 0);
 });
 
-test('edit resolves a missing reference before updating and never creates a composition', async () => {
+test('edit resolves a missing reference before updating and never creates a composition', async (t) => {
+  withVitalsTemplate(t);
   const calls = [];
   const versionUid = '22222222-2222-2222-2222-222222222222::vitals.v1::3';
   const http = {
@@ -114,7 +126,8 @@ test('edit resolves a missing reference before updating and never creates a comp
   assert.equal(calls.filter((call) => call.method === 'POST' && /\/composition$/.test(call.url)).length, 0);
 });
 
-test('edit turns a stale version into a conflict instead of creating a second composition', async () => {
+test('edit turns a stale version into a conflict instead of creating a second composition', async (t) => {
+  withVitalsTemplate(t);
   const calls = [];
   const versionUid = '33333333-3333-3333-3333-333333333333::vitals.v1::1';
   const http = {
@@ -932,11 +945,11 @@ test('single submit writes the oximetry proportion type and rejects an invalid c
 function editProvider(stored, { rows, onPut } = {}) {
   const calls = [];
   const http = {
-    async get(url) {
+    async get(url, options) {
       calls.push({ method: 'GET', url });
       if (url.includes('/composition/')) {
         if (stored instanceof Error) throw stored;
-        return { data: stored };
+        return { data: typeof stored === 'function' ? stored(options?.params?.format) : stored };
       }
       return { data: { ehr_id: { value: 'ehr-1' } } };
     },
@@ -955,30 +968,33 @@ function editProvider(stored, { rows, onPut } = {}) {
   return { provider, calls, input };
 }
 
-test('a document holding content the form cannot write back can be viewed but not edited', async () => {
+test('a change is refused where the original has content the form does not show', async (t) => {
+  withVitalsTemplate(t);
+  // Bindings without a layout are written as FLAT, which would drop the allergy.
   const { provider, calls, input } = editProvider({ 'vitals/name': 'Ada', 'vitals/allergy|code': 'Z88', 'vitals/allergy|terminology': 'icd-10-gm' });
-  const viewed = await provider.load({ ...input('view'), reference: 'doc::sys::1' });
-  assert.equal(viewed.values.name, 'Ada');
-  await assert.rejects(provider.load({ ...input('edit'), reference: 'doc::sys::1' }), (error) => {
-    assert.equal(error.code, 'COMPOSITION_NOT_PRESERVABLE');
-    assert.equal(error.status, 409);
-    assert.match(error.message, /allergy/);
-    return true;
-  });
-  // The guard does not depend on the client having loaded the document first.
-  await assert.rejects(provider.submit({ ...input('edit'), reference: 'doc::sys::1', values: { name: 'Grace' } }), { code: 'COMPOSITION_NOT_PRESERVABLE' });
-  await assert.rejects(provider.draft({ ...input('edit'), reference: 'doc::sys::1', values: { name: 'Grace' } }), { code: 'COMPOSITION_NOT_PRESERVABLE' });
+  const loaded = await provider.load({ ...input('edit'), reference: 'doc::sys::1' });
+  assert.equal(loaded.values.name, 'Ada');
+  for (const save of ['submit', 'draft']) {
+    await assert.rejects(provider[save]({ ...input('edit'), reference: 'doc::sys::1', values: { name: 'Grace' } }), { code: 'COMPOSITION_NOT_PRESERVABLE', status: 409 });
+  }
   assert.equal(calls.filter((call) => call.method === 'PUT').length, 0);
 });
 
-test('an edit keeps the documented event time and checks each version only once', async () => {
-  const { provider, calls, input } = editProvider({ 'vitals/name': 'Ada', 'vitals/context/start_time': '2024-03-01T10:00:00+01:00' });
-  const loaded = await provider.load({ ...input('edit'), reference: 'doc::sys::1' });
-  await provider.draft({ ...input('edit'), reference: loaded.reference, values: { name: 'Grace' } });
-  await provider.submit({ ...input('edit'), reference: 'doc::sys::2', continuesDraft: true, values: { name: 'Grace H.' } });
-  const writes = calls.filter((call) => call.method === 'PUT');
-  assert.deepEqual(writes.map((call) => call.body['ctx/time']), ['2024-03-01T10:00:00+01:00', '2024-03-01T10:00:00+01:00']);
-  assert.equal(calls.filter((call) => call.method === 'GET' && call.url.includes('/composition/')).length, 1);
+test('an edit sends the original document with only the change applied', async (t) => {
+  withVitalsTemplate(t);
+  const element = (id, value) => ({ _type: 'ELEMENT', name: { _type: 'DV_TEXT', value: id }, archetype_node_id: id, value: { _type: 'DV_TEXT', value } });
+  const original = {
+    _type: 'COMPOSITION', uid: { value: 'doc::sys::1' }, archetype_node_id: 'openEHR-EHR-COMPOSITION.report.v1', name: { _type: 'DV_TEXT', value: 'vitals' },
+    context: { _type: 'EVENT_CONTEXT', start_time: { _type: 'DV_DATE_TIME', value: '2024-03-01T10:00:00+01:00' } },
+    composer: { _type: 'PARTY_IDENTIFIED', name: 'bob' }, content: [element('at0002', 'Ada'), element('at0009', 'fremd')],
+  };
+  const { provider, calls, input } = editProvider((format) => (format === 'FLAT' ? { 'vitals/name': 'Ada' } : original));
+  const edit = input('edit');
+  edit.form.definition.layout.children = [{ id: 'name', type: 'input-text', binding: { path: VITALS_TREE.children[0].aqlPath, flatPath: 'vitals/name', rmType: 'DV_TEXT' } }];
+  await provider.submit({ ...edit, reference: 'doc::sys::1', values: { name: 'Grace' } });
+  const [put] = calls.filter((call) => call.method === 'PUT');
+  const { uid, ...unchanged } = original;
+  assert.deepEqual(put.body, { ...unchanged, composer: { _type: 'PARTY_IDENTIFIED', name: 'alice' }, content: [element('at0002', 'Grace'), original.content[1]] });
 });
 
 test('"no data yet" is only reported when the query found nothing, never for a missing document', async () => {

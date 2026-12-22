@@ -23,12 +23,11 @@ export interface CompositionRepository {
   commit(input: CommitWithLifecycleInput, label: 'submit' | 'draft'): Promise<CommitWithLifecycleResult>;
   withdraw(input: WithdrawInput): Promise<WithdrawResult>;
   /**
-   * Rejects editing a version that holds content the form cannot write back,
-   * and returns the start time its next version has to keep. Optional: only
-   * needed by callers that build the Composition themselves; commit() already
-   * includes it.
+   * The canonical next version of an existing document, with the form's
+   * changes applied to the complete original. Optional: only needed by callers
+   * that commit the Composition themselves; commit() already includes it.
    */
-  checkEditable?(context: FormDataProviderContext, form: CommitWithLifecycleInput['form'], versionUid: string): Promise<{ startTime?: string }>;
+  buildEdit?(context: FormDataProviderContext, form: CommitWithLifecycleInput['form'], versionUid: string, values: CommitWithLifecycleInput['values']): Promise<Record<string, unknown>>;
   /** Lightweight version list (Epic 3) - metadata only, never full content. */
   getVersionHistory(context: FormDataProviderContext, compositionUid: string): Promise<CompositionVersion[]>;
   /** One version's full audit metadata + content, fetched lazily on demand. */
@@ -66,7 +65,7 @@ function ehrbaseRepository(): CompositionRepository {
   return {
     commit: (input, label) => ehrbaseDataProvider.commitWithLifecycle(input, label),
     withdraw: (input) => ehrbaseDataProvider.withdraw(input),
-    checkEditable: (context, form, versionUid) => ehrbaseDataProvider.checkEditable(context, form, versionUid),
+    buildEdit: (context, form, versionUid, values) => ehrbaseDataProvider.buildEdit(context, form, versionUid, values),
     getVersionHistory: (context, compositionUid) => ehrbaseDataProvider.getVersionHistory(context, compositionUid),
     getVersionContent: (context, versionUid) => ehrbaseDataProvider.getVersionContent(context, versionUid),
     // Confirmed live against the real sandbox EHRbase (Epic 4 research):

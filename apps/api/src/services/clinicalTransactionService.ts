@@ -17,7 +17,7 @@ import { checkedTree } from './templateBindingService';
  */
 import prisma from '../db/prisma';
 import { HttpError } from '../middleware/errorHandler';
-import { getCompositionDefinition, migrateCanonicalFormToV1, type FormDataProviderContext, type RuntimeValues } from 'core';
+import { getCompositionDefinition, migrateCanonicalFormToV1, type FormDataProviderContext, type FormSessionValues, type RuntimeValues } from 'core';
 import { buildCanonicalComposition, RuntimeValueError } from 'openehr-engine';
 import { getCompositionSession, validateCompositionSession, type CompositionSessionActor } from './compositionSessionService';
 import { getCompositionRepository } from './compositionRepository';
@@ -596,18 +596,16 @@ export async function commitClinicalTransaction(id: string, actor: ClinicalTrans
         const template = webTemplateCache.get(templateId) ?? getRemoteWebTemplate(templateId);
         webTemplateCache.set(templateId, template);
         const webTemplateTree = checkedTree(definition, await template);
-        const editable = session.mode === 'edit' && op.baseVersionUid
-          ? await repository!.checkEditable?.(context, { id: form.id, version: form.version, definition }, op.baseVersionUid)
-          : undefined;
         let data;
         try {
-          data = buildCanonicalComposition(definition, session.values as RuntimeValues, webTemplateTree, {
-            composerName: actor.userId, ...(editable?.startTime ? { time: editable.startTime } : {}),
-          });
+          data = session.mode === 'edit' && op.baseVersionUid && repository!.buildEdit
+            ? await repository!.buildEdit(context, { id: form.id, version: form.version, definition }, op.baseVersionUid, session.values as FormSessionValues)
+            : buildCanonicalComposition(definition, session.values as RuntimeValues, webTemplateTree, { composerName: actor.userId });
         } catch (error) {
-          if (!(error instanceof RuntimeValueError)) throw error;
-          throw new HttpError(422, error.message, {
-            code: 'INVALID_OPEN_EHR_VALUE',
+          const code = error instanceof RuntimeValueError ? 'INVALID_OPEN_EHR_VALUE' : (error as { code?: string })?.code;
+          if (!(error instanceof Error) || !['INVALID_OPEN_EHR_VALUE', 'COMPOSITION_NOT_PRESERVABLE'].includes(code || '')) throw error;
+          throw new HttpError(code === 'INVALID_OPEN_EHR_VALUE' ? 422 : 409, error.message, {
+            code,
             messages: [{ severity: 'error', path: op.blockId ?? undefined, message: error.message }],
           });
         }

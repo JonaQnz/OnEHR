@@ -26,7 +26,7 @@ function basePath(key: string): string {
   return key.replace(/\|.*$/, '');
 }
 
-function sameValue(left: unknown, right: unknown): boolean {
+export function sameValue(left: unknown, right: unknown): boolean {
   if (left === right || String(left) === String(right)) return true;
   if (typeof left === 'number' || typeof right === 'number') return Number(left) === Number(right);
   const isDateTime = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(value);

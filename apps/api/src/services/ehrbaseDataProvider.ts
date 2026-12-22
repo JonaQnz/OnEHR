@@ -19,8 +19,10 @@ import type {
 } from 'core';
 import { mapChangeType, mapLifecycleState, parseVersionNumber } from 'core';
 import {
+  applyFormChanges,
   buildCanonicalComposition,
   checkCompositionPreservation,
+  CompositionMergeError,
   RuntimeValueError,
   fromOpenEhrFlatComposition,
   toOpenEhrFlatComposition,
@@ -261,6 +263,10 @@ function changeTypeCode(changeType: DesiredChangeType | 'creation' | 'modificati
   return changeType === 'amendment' ? '250' : changeType === 'modification' ? '251' : '249';
 }
 
+function notPreservable(error: Error): never {
+  throw new EhrbaseProviderError(`${error.message} Es wurde nichts gespeichert.`, 'COMPOSITION_NOT_PRESERVABLE', 409);
+}
+
 function correlationFailure(): never {
   throw new EhrbaseProviderError('Contribution versions cannot be uniquely assigned to the prepared forms', 'CONTRIBUTION_CORRELATION_FAILED', 502);
 }
@@ -340,9 +346,6 @@ export class EhrbaseDataProvider implements FormDataProvider {
 
   private readonly http: ProviderHttp;
   private readonly configOverride?: ProviderConfig;
-  /** Start time of versions already proven safe to edit with a form.
-   * Versions are immutable, so an entry can never become outdated. */
-  private readonly preservedVersions = new Map<string, string | undefined>();
 
   constructor(options: { http?: ProviderHttp; config?: ProviderConfig } = {}) {
     this.http = options.http || axios;
@@ -397,58 +400,49 @@ export class EhrbaseDataProvider implements FormDataProvider {
     return text(rows[0]?.[0]);
   }
 
-  /**
-   * Guards an edit against silent data loss: an update replaces the complete
-   * Composition with what the form knows, so a version holding anything else
-   * must not be edited with that form. Returns the original start time, which
-   * the new version has to keep.
-   */
-  private async assertPreservable(form: FormDataProviderSubmitInput['form'], ehrId: string, versionUid: string, wtTree?: unknown): Promise<string | undefined> {
-    const cacheKey = this.preservationKey(form, versionUid);
-    if (this.preservedVersions.has(cacheKey)) return this.preservedVersions.get(cacheKey);
-    let response: ProviderResponse;
+  private async readComposition(ehrId: string, versionUid: string, format?: 'FLAT'): Promise<Record<string, any>> {
     try {
-      response = await this.http.get(`${await this.providerBaseUrl()}/ehr/${encodeURIComponent(ehrId)}/composition/${encodeURIComponent(versionUid)}`, {
+      const response = await this.http.get(`${await this.providerBaseUrl()}/ehr/${encodeURIComponent(ehrId)}/composition/${encodeURIComponent(versionUid)}`, {
         ...(await this.requestOptions()),
-        params: { format: 'FLAT' },
+        ...(format ? { params: { format } } : {}),
       }) as ProviderResponse;
+      const composition = latestComposition(response.data);
+      if (composition) return composition;
     } catch (error) {
+      if ((error as any)?.response?.status === 404) {
+        throw new EhrbaseProviderError('Das zu ändernde Dokument wurde im CDR nicht gefunden.', 'COMPOSITION_NOT_FOUND_FOR_EDIT', 404);
+      }
       return this.handleError(error);
     }
-    const composition = latestComposition(response.data);
-    if (!composition) throw new EhrbaseProviderError('Das zu ändernde Dokument konnte nicht gelesen werden. Es wurde nichts gespeichert.', 'COMPOSITION_UNREADABLE', 502);
-    return this.checkPreservable(form, versionUid, composition, wtTree);
+    throw new EhrbaseProviderError('Das zu ändernde Dokument konnte nicht gelesen werden. Es wurde nichts gespeichert.', 'COMPOSITION_UNREADABLE', 502);
   }
 
-  private checkPreservable(form: FormDataProviderSubmitInput['form'], versionUid: string, composition: Record<string, unknown>, wtTree?: unknown): string | undefined {
-    const { lostPaths, startTime } = checkCompositionPreservation(form.definition, composition, wtTree);
-    if (lostPaths.length > 0) {
-      const shown = lostPaths.slice(0, 3).map((path) => path.split('/').slice(1).join('/')).join(', ');
-      throw new EhrbaseProviderError(
-        `Dieses Dokument enthält Angaben, die das Formular nicht abbildet (${shown}${lostPaths.length > 3 ? ` und ${lostPaths.length - 3} weitere` : ''}). Bearbeiten ist gesperrt, weil sie sonst verloren gingen.`,
-        'COMPOSITION_NOT_PRESERVABLE', 409,
-      );
+  /**
+   * The next version of an existing document: the complete original with only
+   * the form's changes applied, so content the form does not know is kept.
+   * Where a change cannot be placed, the document may be rebuilt from the form
+   * instead, keeping its time - but only if that provably loses nothing.
+   */
+  private async applyEdit(ehrId: string, form: FormDataProviderSubmitInput['form'], versionUid: string, values: FormSessionValues, wtTree: unknown, composerName?: string): Promise<{ composition: Record<string, unknown> } | { rebuild: { time?: string }; problem: CompositionMergeError }> {
+    const [flat, original] = await Promise.all([this.readComposition(ehrId, versionUid, 'FLAT'), this.readComposition(ehrId, versionUid)]);
+    try {
+      return { composition: encodeComposition(() => applyFormChanges(form.definition, original, flat, values, wtTree, { composerName })) };
+    } catch (error) {
+      if (!(error instanceof CompositionMergeError)) throw error;
+      const { lostPaths, startTime } = checkCompositionPreservation(form.definition, flat, wtTree);
+      if (error.problem === 'hidden' || lostPaths.length > 0) return notPreservable(error);
+      return { rebuild: startTime ? { time: startTime } : {}, problem: error };
     }
-    this.rememberPreservable(form, versionUid, startTime);
-    return startTime;
   }
 
-  private preservationKey(form: FormDataProviderSubmitInput['form'], versionUid: string): string {
-    return `${form.id}@${form.version}|${versionUid}`;
-  }
-
-  private rememberPreservable(form: FormDataProviderSubmitInput['form'], versionUid: string, startTime: string | undefined): void {
-    if (this.preservedVersions.size >= 500) this.preservedVersions.delete(this.preservedVersions.keys().next().value as string);
-    this.preservedVersions.set(this.preservationKey(form, versionUid), startTime);
-  }
-
-  /** The same guard for a caller that builds the Composition itself
+  /** The same for a caller that commits the Composition itself
    * (clinicalTransactionService's grouped Contribution). */
-  public async checkEditable(context: FormDataProviderContext, form: FormDataProviderSubmitInput['form'], versionUid: string): Promise<{ startTime?: string }> {
-    const ehrId = await this.resolveEhrId(context);
-    const wtTree = requiresWebTemplateMapping(form.definition) ? await getWebTemplateTree(form.definition) : undefined;
-    const startTime = await this.assertPreservable(form, ehrId, versionUid, wtTree);
-    return startTime ? { startTime } : {};
+  public async buildEdit(context: FormDataProviderContext, form: FormDataProviderSubmitInput['form'], versionUid: string, values: FormSessionValues): Promise<Record<string, unknown>> {
+    const wtTree = await getWebTemplateTree(form.definition);
+    const edit = await this.applyEdit(await this.resolveEhrId(context), form, versionUid, values, wtTree, context.userId);
+    if ('composition' in edit) return edit.composition;
+    if (edit.problem.problem === 'unsupported') return notPreservable(edit.problem);
+    return encodeComposition(() => buildCanonicalComposition(form.definition, values as unknown as RuntimeValues, wtTree, { composerName: context.userId, ...edit.rebuild }));
   }
 
   private async resolveEhrId(context: FormDataProviderContext): Promise<string> {
@@ -570,7 +564,6 @@ export class EhrbaseDataProvider implements FormDataProvider {
       return this.handleError(error);
     }
     const composition = latestComposition(response.data);
-    if (mode === 'edit' && composition && versionUid) this.checkPreservable(input.form, versionUid, composition, wtTree);
     return {
       providerId: this.id,
       values: composition ? fromOpenEhrFlatComposition(input.form.definition, composition, wtTree) : {},
@@ -1129,11 +1122,15 @@ export class EhrbaseDataProvider implements FormDataProvider {
       }
     }
     // Only edit mode touches a document this session did not create itself.
-    const startTime = mode === 'edit' && versionUid ? await this.assertPreservable(input.form, ehrId, versionUid, wtTree) : undefined;
-    const encoderContext = { composerName: input.context.userId, ...(startTime ? { time: startTime } : {}) };
+    const edit = mode === 'edit' && versionUid
+      ? await this.applyEdit(ehrId, input.form, versionUid, input.values, wtTree ?? await getWebTemplateTree(input.form.definition), input.context.userId)
+      : undefined;
+    const edited = edit && 'composition' in edit ? edit.composition : undefined;
+    if (needsCanonicalComposition && edit && 'problem' in edit && edit.problem.problem === 'unsupported') notPreservable(edit.problem);
+    const encoderContext = { composerName: input.context.userId, ...(edit && 'rebuild' in edit ? edit.rebuild : {}) };
 
     if (needsCanonicalComposition) {
-      const canonical = encodeComposition(() => buildCanonicalComposition(
+      const canonical = edited ?? encodeComposition(() => buildCanonicalComposition(
         input.form.definition, input.values as unknown as RuntimeValues, wtTree, encoderContext,
       ));
       console.info('[EhrbaseDataProvider] Submitting composition via Contribution (canonical JSON - codeMappings present, FLAT cannot carry TERM_MAPPING)', {
@@ -1157,7 +1154,7 @@ export class EhrbaseDataProvider implements FormDataProvider {
       };
     }
 
-    const flatBody = encodeComposition(() => toOpenEhrFlatComposition(
+    const body = edited ?? encodeComposition(() => toOpenEhrFlatComposition(
       input.form.definition,
       input.values,
       encoderContext,
@@ -1168,7 +1165,7 @@ export class EhrbaseDataProvider implements FormDataProvider {
     if (extra?.auditHeaders) options.headers = { ...options.headers, ...extra.auditHeaders };
 
     console.info(`[EhrbaseDataProvider] ${label === 'draft' ? 'Autosaving draft composition' : 'Submitting composition'}`, {
-      fieldCount: Object.keys(flatBody).filter((key) => !key.startsWith('ctx/')).length,
+      fieldCount: Object.keys(input.values).length,
       operation: updatesExistingComposition ? 'update-existing' : 'create-new',
     });
 
@@ -1179,7 +1176,7 @@ export class EhrbaseDataProvider implements FormDataProvider {
             // No composition to update yet (e.g. edit-mode session whose
             // provider data hasn't loaded) - a draft write degrades to a
             // create instead of hard-failing the autosave.
-            response = await this.http.post(`${await this.providerBaseUrl()}/ehr/${encodeURIComponent(ehrId)}/composition`, flatBody, {
+            response = await this.http.post(`${await this.providerBaseUrl()}/ehr/${encodeURIComponent(ehrId)}/composition`, body, {
               ...options,
               params: { templateId: id, format: 'FLAT' },
               headers: { ...options.headers, Prefer: 'return=representation' },
@@ -1193,9 +1190,9 @@ export class EhrbaseDataProvider implements FormDataProvider {
           }
           try {
             const baseUid = versionUid.split('::')[0];
-            response = await this.http.put(`${await this.providerBaseUrl()}/ehr/${encodeURIComponent(ehrId)}/composition/${encodeURIComponent(baseUid)}`, flatBody, {
+            response = await this.http.put(`${await this.providerBaseUrl()}/ehr/${encodeURIComponent(ehrId)}/composition/${encodeURIComponent(baseUid)}`, body, {
               ...options,
-              params: { templateId: id, format: 'FLAT' },
+              ...(edited ? {} : { params: { templateId: id, format: 'FLAT' } }),
               headers: { ...options.headers, 'If-Match': versionUid, Prefer: 'return=representation' },
             }) as ProviderResponse;
           } catch (putErr: any) {
@@ -1209,7 +1206,7 @@ export class EhrbaseDataProvider implements FormDataProvider {
           }
         }
       } else {
-        response = await this.http.post(`${await this.providerBaseUrl()}/ehr/${encodeURIComponent(ehrId)}/composition`, flatBody, {
+        response = await this.http.post(`${await this.providerBaseUrl()}/ehr/${encodeURIComponent(ehrId)}/composition`, body, {
           ...options,
           params: { templateId: id, format: 'FLAT' },
           headers: { ...options.headers, Prefer: 'return=representation' },
@@ -1219,22 +1216,20 @@ export class EhrbaseDataProvider implements FormDataProvider {
       logIntegrationCall({
         protocol: 'openehr', resourceType: id, operation: 'commit-flat', method: updatesExistingComposition ? 'PUT' : 'POST',
         url: `${await this.providerBaseUrl()}/ehr/${encodeURIComponent(ehrId)}/composition`,
-        requestBody: flatBody, responseBody: error?.response?.data, statusCode: error?.response?.status,
+        requestBody: body, responseBody: error?.response?.data, statusCode: error?.response?.status,
         success: false, errorMessage: error instanceof Error ? error.message : String(error),
         ehrId, patientId: input.context.patientId,
       });
       return this.handleError(error);
     }
     const reference = referenceFrom(response);
-    // Written by this very form, so the next autosave needs no new check.
-    if (mode === 'edit' && reference?.includes('::')) this.rememberPreservable(input.form, reference, startTime);
     console.info('[EhrbaseDataProvider] Composition accepted', {
       status: safeStatus(response.status),
     });
     logIntegrationCall({
       protocol: 'openehr', resourceType: id, operation: 'commit-flat', method: updatesExistingComposition ? 'PUT' : 'POST',
       url: `${await this.providerBaseUrl()}/ehr/${encodeURIComponent(ehrId)}/composition`,
-      requestBody: flatBody, responseBody: response.data, statusCode: response.status, success: true,
+      requestBody: body, responseBody: response.data, statusCode: response.status, success: true,
       ehrId, patientId: input.context.patientId,
     });
     return {

@@ -20,6 +20,8 @@ export { compareRuntimeValues } from './diff';
 
 export { buildCanonicalComposition, type CanonicalCompositionContext, type WebTemplateTreeNode } from './canonicalComposition';
 
+export { applyFormChanges, CompositionMergeError, type CompositionMergeProblem } from './canonicalMerge';
+
 export { buildConstraintModelFromWebTemplate, mergeSemanticBindings, type WebTemplateJson, type WtNode, type WtInput, type WtOption } from './opt/buildConstraintModel';
 
 export { parseTermBindingsFromOpt, type SemanticBindingIndex } from './opt/parseOptXml';
