@@ -180,4 +180,8 @@ test('fields a template adds to the context are offered last and stay out of the
     ['root_case_identifier', 'Dokumentkontext · Fallidentifikation', 'root/context/case_identification/case_identifier'],
   ]);
   assert.doesNotMatch(JSON.stringify(parsed.layout), /other_context/);
+  // A form generated from the template stays as it was before.
+  const { generateDefinitionFromTemplate } = require('../dist/services/formDefinitionPreparation');
+  const form = generateDefinitionFromTemplate({ template_id: 'root', alias: 'root', parsed_registry_json: parsed }, 'form');
+  assert.deepEqual(Object.keys(form.bindings), ['root_status']);
 });

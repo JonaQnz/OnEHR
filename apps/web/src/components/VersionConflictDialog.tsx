@@ -132,7 +132,7 @@ export function VersionConflictDialog({ form, mine, current, base, author, busy,
         <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '.6rem', flexWrap: 'wrap', marginTop: '1.1rem' }}>
           {open > 0 && <span role="status" style={{ marginRight: 'auto', fontSize: '.85rem', color: 'var(--text-muted, #475569)' }}>{open === 1 ? 'Noch eine Angabe auswählen' : `Noch ${open} Angaben auswählen`}</span>}
           <button type="button" className="btn btn-secondary" disabled={busy} onClick={onCancel}>Später entscheiden</button>
-          <button type="button" className="btn btn-primary" disabled={busy || open > 0} onClick={apply}>Übernehmen und weiter bearbeiten</button>
+          <button type="button" className="btn btn-primary" disabled={busy || open > 0} style={busy || open > 0 ? { opacity: .5, cursor: 'not-allowed' } : undefined} onClick={apply}>Übernehmen und weiter bearbeiten</button>
         </div>
       </div>
     </div>,

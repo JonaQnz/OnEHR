@@ -1,6 +1,6 @@
 # Datenverhalten von Formularabschnitten: Bestandsaufnahme und Plan
 
-Stand: 22.12.2026, Fassung 2 nach dem Review. **Stufe 0 und 1 sind umgesetzt**, Stufe 2 bis 6 sind geplant.
+Stand: 22.12.2026, Fassung 2 nach dem Review. **Stufe 0 bis 2 sind umgesetzt**, Stufe 3 bis 6 sind geplant.
 
 Grundlage sind der Konzeptvorschlag „onEHR-Diagnosen“ (ChatGPT), eine Prüfung des Codes auf `c6f540b` und das Review
 der ersten Fassung. Was der Vorschlag ausdrücklich nicht empfiehlt, ist nicht Teil des Plans (siehe
@@ -45,16 +45,16 @@ geändert hat. Erster Anwendungsfall sind die Basisdiagnosen.
 |---|---|---|
 | 1 | Abfragen erwarten `$ehr_id` und `$case_id`, onEHR übergab `ehrId` und keinen Fall | Behoben |
 | 2 | Gemeinsames Finalisieren übersprang Ordnerablage, FHIR-Prüfung und Personenstatus | Behoben |
-| 3 | „Neueste Composition“ war bei dauerhaften Dokumenten Zufall | Behoben: bei mehreren Treffern Abbruch statt Raten. Eine Auswahl fehlt noch (Stufe 2) |
+| 3 | „Neueste Composition“ war bei dauerhaften Dokumenten Zufall | Behoben: bei mehreren Treffern Auswahl statt Raten |
 | 4 | „Nicht gefunden“ sah aus wie „keine Daten“ | Behoben |
-| 5 | Zurückschreiben konnte Inhalte verlieren und setzte den Zeitpunkt neu | Behoben durch Sperre. Verlustfreies Bearbeiten: Stufe 2 |
-| 6 | Der Modus gilt für das ganze Formular, `block.mode` wird nicht ausgewertet | Stufe 2 |
-| 7 | Nur-Lese-Abschnitte sind in bearbeitbaren Formularen gesperrt | Stufe 2 |
+| 5 | Zurückschreiben konnte Inhalte verlieren und setzte den Zeitpunkt neu | Behoben: Änderungen werden in das Original eingearbeitet |
+| 6 | Der Modus gilt für das ganze Formular, `block.mode` wird nicht ausgewertet | Behoben |
+| 7 | Nur-Lese-Abschnitte sind in bearbeitbaren Formularen gesperrt | Behoben |
 | 8 | Kein Überspringen: Alle Abschnitte müssen geöffnet und gültig sein, alle werden gespeichert | Behoben, für neue Abschnitte über die Option „Optional“ |
 | 9 | Der geladene Ausgangsstand wird nicht aufbewahrt | Behoben |
-| 10 | Aus einem Versionskonflikt führt kein Weg heraus | Stufe 2 |
+| 10 | Aus einem Versionskonflikt führt kein Weg heraus | Behoben |
 | 11 | Widgets sind reine Anzeige | Stufe 3 |
-| 12 | Der Template-Import lässt den gesamten Dokumentkontext weg, auch die Fallkennung. Formulare können sie deshalb weder zeigen noch setzen | Neu, Stufe 2 |
+| 12 | Der Template-Import lässt den gesamten Dokumentkontext weg, auch die Fallkennung. Formulare können sie deshalb weder zeigen noch setzen | Behoben für neu importierte Templates |
 
 Weitere offene Punkte:
 
@@ -118,8 +118,7 @@ Hinweise für den Betrieb:
 
 - Abfragen über Ordner (25 von 31) brauchen in EHRbase die experimentelle Option
   `EHRBASE_AQL_EXPERIMENTAL_AQLONFOLDER_ENABLED=true`. Sie ist standardmäßig aus.
-- Der Verlustschutz sperrt auch Dokumente, die bisher bearbeitet werden konnten und dabei unbemerkt Inhalte verloren.
-  Dokumente anderer Systeme mit Fallkennung oder Einrichtung im Kontext sind voraussichtlich alle betroffen.
+- Die Sperre aus 0.4 ist mit 2.4 weitgehend entfallen, siehe Stufe 2.
 - Nach zehn Fehlversuchen bleibt ein Folgeschritt als `failed` stehen. Eine Anzeige dafür gibt es noch nicht.
 
 ### Stufe 1: Speicherplan (umgesetzt)
@@ -159,28 +158,47 @@ Noch offen:
 
 - Ein **leerer, nicht optionaler** Abschnitt ohne Pflichtfelder erzeugt wie bisher ein leeres Dokument (an EHRbase 2.30.0
   geprüft). Ihn zu sperren, würde bestehende Formulare blockieren. Abhilfe ist die Option „Optional“.
-- „Nur Anzeige“ je Abschnitt folgt mit 2.2. Bisher gilt der Modus für das ganze Formular.
 - Einzeln geöffnete Formulare speichern weiterhin auch ohne Änderung.
 - Werte, die ein Skript oder eine Abfrage erst im Browser vorbelegt, zählen als Eingabe, sobald im Abschnitt irgendetwas
   geändert wurde.
 
-### Stufe 2: Datenverhalten und sicheres Bearbeiten
+### Stufe 2: Datenverhalten und sicheres Bearbeiten (umgesetzt)
 
-| Paket | Inhalt | Aufwand |
-|---|---|---|
-| 2.1 | Designer: Was ermöglicht der Abschnitt (neu, bearbeiten, anzeigen), welche Datenquelle, was ohne Daten. Nur gültige Kombinationen wählbar | M |
-| 2.2 | Laufzeit und Server werten den Modus je Abschnitt aus, inklusive Nur-Lese-Abschnitten | M |
-| 2.3 | Dokument über seine UID laden, mit Prüfung nach Leitregel 5. Auswahl bei mehreren Treffern | M |
-| 2.4 | **Verlustfreies Bearbeiten:** Änderungen in das vollständige Original einarbeiten statt es neu aufzubauen. Ersetzt die Sperre | L |
-| 2.5 | Einfacher Konfliktdialog: Eingaben behalten, aktuellen Stand laden, beide zeigen, entscheiden, auf neuer Basis speichern | M |
-| 2.6 | Kontextfelder aus Templates importieren, zuerst die Fallkennung | M |
+| Paket | Ergebnis |
+|---|---|
+| 2.1 Designer | „Was ermöglicht dieser Formularteil?“ mit Startwerten, Verhalten ohne Dokument und bei mehreren. Nur gültige Kombinationen wählbar, `core` prüft sie zusätzlich |
+| 2.2 Modus je Abschnitt | Laufzeit und Server verwenden dieselbe Regel (`sectionBehavior`). Der Server prüft beim Start, beim Zuordnen und beim Speichern |
+| 2.3 Dokument laden | Eine UID wird vor dem Öffnen und vor dem Speichern gegen Patient, Template und Version geprüft. Auswahl bei mehreren Treffern |
+| 2.4 Verlustfreies Bearbeiten | Änderungen werden in das vollständige kanonische Original eingearbeitet (`canonicalMerge.ts`) |
+| 2.5 Konfliktdialog | Zeigt je Feld die eigene Eingabe und den aktuellen Stand |
+| 2.6 Kontextfelder | Felder aus `other_context`, z. B. die Fallkennung, stehen im Designer unter „Dokumentkontext“ |
 
-2.4 arbeitet auf dem kanonischen Dokument, nicht auf FLAT. Für den Anfang genügen Änderungen an vorhandenen und neuen
-Einzelfeldern. Wiederholungen mit gelöschten oder umsortierten Einträgen bleiben gesperrt, bis Einträge eindeutig
-zugeordnet werden können.
+| Abschnitt | Verhalten |
+|---|---|
+| Nicht eingestellt | Wie bisher: folgt dem Modus des ganzen Formulars |
+| Neu erfassen | Immer ein neues Dokument, wahlweise mit Startwerten aus einem vorhandenen |
+| Bestehendes bearbeiten | Neue Version des gewählten Dokuments. Mehrere Treffer: nachfragen, einstellbar auf „das neueste“. Kein Treffer: neu beginnen oder leer lassen |
+| Nur anzeigen | Lädt bei jedem Öffnen den aktuellen Stand. Wird nie gespeichert und zählt nicht zum Fortschritt |
+| Ganzes Formular nur zur Ansicht | Alle Abschnitte sind nur lesbar, unabhängig von ihrer Einstellung |
 
-**2.4 muss vor Stufe 3 fertig sein.** Sonst wäre „Bearbeiten“ im Widget bei Dokumenten anderer Systeme meist gesperrt.
-**2.5 wird zusammen mit „Bearbeiten“ ausgeliefert**, nicht später.
+Entscheidungen bei der Umsetzung:
+
+- **Bearbeiten beginnt immer mit der aktuellen Version**, auch wenn eine ältere aufgerufen wurde. Ansehen zeigt genau
+  die aufgerufene.
+- **Der Konfliktdialog schlägt nur vor, was eindeutig ist.** Hat nur eine Seite ein Feld geändert, ist diese vorgewählt.
+  Haben beide es geändert, muss jemand entscheiden. Damit ist der Vergleich aus 5.1 im Kern schon enthalten.
+- **Nach der Entscheidung wird noch nicht gespeichert.** Ändert sich das Dokument währenddessen erneut, erscheint der
+  Dialog mit dem neuen Stand.
+- **Derselbe Dialog** erscheint, wenn der Entwurf in einem anderen Fenster geändert wurde.
+
+Hinweise für den Betrieb:
+
+- Bereits importierte Templates müssen **neu importiert** werden, damit ihre Kontextfelder erscheinen. Bestehende
+  Formulare und automatisch erzeugte Formulare ändern sich dadurch nicht.
+- Eine Änderung wird beim Speichern abgelehnt, wenn sie Inhalte träfe, die das Formular nicht zeigt, z. B. einen Code
+  oder gelöschte und umsortierte Einträge einer Wiederholung mit unbekannten Angaben. Das Dokument bleibt unverändert.
+- Die Auswahl zeigt höchstens 20 Dokumente, die neuesten zuerst.
+- Bei einem Nur-Anzeige-Abschnitt entsteht je Öffnen eine Sitzung in der Datenbank. Aufgeräumt werden sie noch nicht.
 
 ### Stufe 3: Widget-Aktionen
 
@@ -207,7 +225,7 @@ die Versions-UID vor dem Commit noch nicht fest.
 
 ### Stufe 5 und 6: Komfort und Paket
 
-- **5.1** Drei-Wege-Vergleich je Feld: ursprünglich, meine Änderung, aktueller Stand (L)
+- **5.1** Konfliktdialog um den ursprünglichen Wert und Vergleich einzelner Wiederholungen erweitern (M)
 - **5.2** Technische Details (JSON, AQL, Folgeschritte) für Administratoren (M)
 - **6** Bundle „Basisdiagnosen“. Der vorhandene Export wird um Datenverhalten und Widget-Aktionen erweitert (M)
 

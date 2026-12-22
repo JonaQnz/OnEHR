@@ -90,6 +90,8 @@ export function generateDefinitionFromTemplate(template: any, formId: string, fo
   const fields = isNewSchema ? (registryData.fields || []) : (registryData || []);
   const storedLayout = isNewSchema ? registryData.layout : undefined;
   const layout = storedLayout && layoutHasFields(storedLayout) ? storedLayout : undefined;
+  // Context fields are offered in the designer but not placed by themselves.
+  const placed = layout ? fields.filter((field: any) => !String(field.openehrPath || '').startsWith('/context/')) : fields;
 
   return prepareNewDefinition({
     ...generateCanonicalForm({
@@ -98,7 +100,7 @@ export function generateDefinitionFromTemplate(template: any, formId: string, fo
       templateId: template.template_id,
       alias: template.alias,
       templateVersion: template.version || '1.0.0',
-      fields,
+      fields: placed,
       layout,
     }),
     version: '0.1.0-draft',
