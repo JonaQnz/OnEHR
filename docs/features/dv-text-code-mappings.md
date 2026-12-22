@@ -78,16 +78,20 @@ updating for correctness:
      } }
    ] }
    ```
-2. **`packages/openehr-engine/src/index.ts`** (FLAT format, used by the
-   single-form provider-commit path) - `setFlatValue` writes an
-   underscore-prefixed `_mappings/N` key group alongside the bare value key
-   (EHRbase's documented convention for a LOCATABLE's non-value structural
-   attributes); `fromOpenEhrFlatComposition`/`readCodeMappings` reads it
-   back. **This convention is not verified against a live EHRbase
-   instance** - unlike the canonical path above, this app had no prior FLAT
-   `mappings` usage to confirm the exact key shape against. Treat it as
-   best-effort until confirmed against a real EHRbase FLAT round trip; the
-   canonical/Contribution path is the one to trust first.
+2. **`packages/openehr-engine/src/flat/flatCodec.ts`** (FLAT format, used by
+   drafts and by forms without attached codes) - `setFlatValue` writes a
+   `_mapping:N` key group alongside the bare value key;
+   `fromOpenEhrFlatComposition`/`readCodeMappings` reads it back. Verified
+   against a real EHRbase for writing and reading by
+   `apps/api/tests/integration/test-forms.test.js`. The terminology version
+   and the display text are not part of a TERM_MAPPING and are not stored.
+
+A field for text with attached codes may also hold the text alone, e.g. set by
+a script. It is stored as DV_TEXT, never as a code.
+
+The validation policy (`required`, `best-effort`, `none`) is applied in the
+browser. The server checks that a required code is there, not that the
+terminology server knows it.
 
 Both are additive and backward compatible: a `codeMappings`-disabled DV_TEXT
 field takes neither branch, unchanged from before this feature existed.
@@ -126,7 +130,7 @@ edits `match` directly.
   plain `DV_TEXT`).
 - `packages/openehr-engine/tests/code-mappings-flat.test.js` - 7 tests
   covering the FLAT write/read round trip, including a malformed/partial
-  `_mappings` group being dropped rather than fabricated.
+  `_mapping` group being dropped rather than fabricated.
 - `apps/web/src/components/FormRuntime.codeMappings.test.tsx` - 6 component
   tests (no visible catalog before a mapping is added, add/remove,
   `allowMultiple: false` capping, multi-terminology picker, disabled field

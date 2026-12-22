@@ -35,7 +35,7 @@ export function deriveAuthMode(authSource: Principal['authSource'] | undefined):
 
 function developmentPrincipal(): Principal | undefined {
   if (getUserAuthMode(getConfig()) !== 'disabled-development-only' || process.env.NODE_ENV === 'production') return undefined;
-  return { userId: 'development', subject: 'development', issuer: 'forms:development', authSource: 'local', displayName: 'Development user', roles: ['ADMIN'], permissions: ['patient.search', 'patient.read', 'form.execute', 'form-session.read-own', 'form-session.write-own', 'composition.read', 'composition.write', 'form.design', 'form.publish', 'plugin.configure', 'system.configure', 'user.manage', 'audit.read'] };
+  return { userId: 'development', subject: 'development', issuer: 'forms:development', authSource: 'local', displayName: 'Development user', roles: ['ADMIN'], permissions: ['patient.search', 'patient.read', 'form.execute', 'form-session.read-own', 'form-session.write-own', 'composition.read', 'composition.write', 'terminology.read', 'form.design', 'form.publish', 'plugin.configure', 'system.configure', 'user.manage', 'audit.read'] };
 }
 
 export function requireAuthentication(req: Request, res: Response, next: NextFunction): void {

@@ -1,0 +1,326 @@
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
+const test = require('node:test');
+const { testForm, testValues } = require('../support/testForms');
+
+// The forms in tests/fixtures/test-forms, over the real HTTP API with a real
+// database and a real EHRbase: saved with their scripts, published, filled in
+// and stored. What counts is the stored Composition, read back from EHRbase.
+const databaseUrl = process.env.FORMS_TEST_DATABASE_URL;
+const skip = databaseUrl ? false : 'FORMS_TEST_DATABASE_URL is not set';
+if (databaseUrl) process.env.DATABASE_URL = databaseUrl;
+const baseUrl = (process.env.EHRBASE_TEST_URL || 'http://localhost:8082/ehrbase/rest/openehr/v1').replace(/\/$/, '');
+const auth = {
+  username: process.env.EHRBASE_TEST_USER || 'ehrbase-user',
+  password: process.env.EHRBASE_TEST_PASSWORD || 'SuperSecretPassword',
+};
+const ICD = 'http://fhir.de/CodeSystem/bfarm/icd-10-gm';
+const root = join(__dirname, '../../../..');
+let server; let login; let prisma;
+
+async function cdr(method, path, body, headers = {}) {
+  const response = await fetch(`${baseUrl}${path}`, {
+    method,
+    headers: {
+      Authorization: `Basic ${Buffer.from(`${auth.username}:${auth.password}`).toString('base64')}`,
+      Accept: 'application/json', 'Content-Type': 'application/json', Prefer: 'return=representation', ...headers,
+    },
+    ...(body ? { body: typeof body === 'string' ? body : JSON.stringify(body) } : {}),
+  });
+  const text = await response.text();
+  try { return JSON.parse(text); } catch { return text; }
+}
+
+async function call(method, path, body) {
+  const response = await fetch(`${server.baseUrl}/api${path}`, {
+    method, headers: { 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  return { status: response.status, body: await response.json() };
+}
+async function api(method, path, body) {
+  const result = await call(method, path, body);
+  assert.ok(result.status < 300, `${method} ${path}: ${result.status} ${JSON.stringify(result.body)}`);
+  return result.body;
+}
+
+test.before(async () => {
+  if (skip) return;
+  require('../../dist/services/ehrbaseConnectionPlugins').getEhrbaseRequestConfig = async () => ({
+    ehrbaseUrl: baseUrl, auth, headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+  });
+  prisma = require('../../dist/db/prisma').default;
+  login = require('../support/testAuth').installTestAuth();
+  login.asAdmin();
+  server = await require('../support/httpServer').startTestServer();
+  for (const file of ['packages/openehr-engine/tests/fixtures/vg_Diagnosis.v1.1.1.opt.xml', 'tests/fixtures/ui-test-templates/ui_test_aufnahme.v1.opt.xml']) {
+    await cdr('POST', '/definition/template/adl1.4', readFileSync(join(root, file), 'utf8'), { 'Content-Type': 'application/xml', Accept: 'application/xml' });
+  }
+});
+test.after(async () => { login?.restore(); await server?.close(); await prisma?.$disconnect(); });
+
+/** Saves and publishes a test form the way the designer does. */
+async function publish(name, change = (form) => form) {
+  const { form } = await api('POST', '/forms', { name });
+  await api('PUT', `/forms/${form.id}`, change(testForm(name)));
+  return (await api('POST', `/forms/${form.id}/publish`)).form;
+}
+async function person() {
+  const ehrId = (await cdr('POST', '/ehr')).ehr_id.value;
+  await prisma.patient.create({ data: { patientId: `P-${ehrId}`, patientNamespace: 'default', ehrId, firstName: 'Test', lastName: 'Test' } });
+  return { ehrId, patientId: `P-${ehrId}` };
+}
+/** A published form with the two test forms as sections, and one session of it. */
+async function start(sections, patient) {
+  const { form } = await api('POST', '/forms', { name: 'Test: Aufnahme und Diagnose', kind: 'composition' });
+  await api('PUT', `/forms/${form.id}`, {
+    ...form.canonical_json, extensions: { ...form.canonical_json.extensions, 'watehr.composition': {
+      schemaVersion: '1.0', pages: [{ id: 'seite', title: 'Seite', blocks: Object.entries(sections).map(([id, section]) => ({ id, type: 'form', formId: section.id, title: id })) }],
+    } },
+  });
+  const host = (await api('POST', `/forms/${form.id}/publish`)).form;
+  return (mode = 'create') => api('POST', '/composition-sessions', { compositionFormId: host.id, patientId: patient.patientId, patientNamespace: 'default', mode });
+}
+async function open(parent, blockId, section, patient, reference) {
+  const { session } = await api('POST', '/form-launches', {
+    formId: section.id, patient: { id: patient.patientId, namespace: 'default' }, forceNew: true,
+    ...(reference ? { mode: 'edit', load: 'provider', providerReference: reference } : { mode: 'create', load: 'never' }),
+    compositionContext: { compositionSessionId: parent.id, blockId },
+  });
+  await api('PUT', `/composition-sessions/${parent.id}/blocks/${blockId}`, { childSessionId: session.id });
+  return session;
+}
+const fill = (session, values) => api('PATCH', `/form-sessions/${session.id}`, { values, expectedRevision: session.revision });
+async function save(parent) {
+  const { id } = await api('POST', `/composition-sessions/${parent.id}/transaction`, {});
+  return api('POST', `/composition-sessions/transaction/${id}/commit`);
+}
+const stored = (patient, reference) => cdr('GET', `/ehr/${patient.ehrId}/composition/${reference}`);
+/** Every value in a stored document by its archetype node id. */
+function elements(node, found = {}) {
+  if (Array.isArray(node)) node.forEach((item) => elements(item, found));
+  else if (node && typeof node === 'object') {
+    if (node._type === 'ELEMENT') (found[node.archetype_node_id] ??= []).push(node.value);
+    Object.values(node).forEach((item) => elements(item, found));
+  }
+  return found;
+}
+
+const coded = (code, value, terminology = 'local') => ({
+  _type: 'DV_CODED_TEXT', value, defining_code: { _type: 'CODE_PHRASE', terminology_id: { _type: 'TERMINOLOGY_ID', value: terminology }, code_string: code },
+});
+const mapping = (terminology, code, match) => ({
+  _type: 'TERM_MAPPING', match, target: { _type: 'CODE_PHRASE', terminology_id: { _type: 'TERMINOLOGY_ID', value: terminology }, code_string: code },
+});
+const text = (value, ...mappings) => ({ _type: 'DV_TEXT', value, ...(mappings.length ? { mappings } : {}) });
+const time = (value) => ({ _type: 'DV_DATE_TIME', value });
+const EXPECTED = {
+  aufnahme: {
+    at0002: [text('Akute Atemnot')], at0003: [time('2026-03-01T10:15:00')], at0004: [coded('at0005', 'Notfall')],
+    at0008: [{ _type: 'DV_QUANTITY', units: 'kg', magnitude: 96.5 }],
+    at0009: [{ _type: 'DV_ORDINAL', symbol: coded('at0011', 'Leichter Schmerz'), value: 1 }],
+    at0013: [{ _type: 'DV_BOOLEAN', value: false }],
+    // Computed by the script and stored. The BMI is computed for display only.
+    at0014: [{ _type: 'DV_COUNT', magnitude: 2 }], at0015: [text('BMI 31,2: Adipositas')],
+    at0018: [text('Arterielle Hypertonie', mapping(ICD, 'I10.90', '=')), text('Knieprobleme')],
+    at0019: [time('2015-06-01T00:00:00')], at0021: [coded('at0023', 'mittel')],
+  },
+  diagnose: {
+    at0002: [text('Vorhofflimmern', mapping(ICD, 'I48.9', '='), mapping('urn:test:hausliste', 'HERZ-07', '<'))],
+    at0073: [coded('at0076', 'Confirmed')], at0069: [text('Kodiert: I48.9, HERZ-07')],
+  },
+};
+
+let forms;
+/** Both forms published once, a new patient and a new session of the form around them. */
+async function scenario() {
+  forms ??= (async () => ({ aufnahme: await publish('aufnahme'), diagnose: await publish('diagnose') }))();
+  const sections = await forms;
+  const patient = await person();
+  const begin = await start(sections, patient);
+  const versions = async () => (await cdr('POST', '/query/aql', {
+    q: 'SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c WHERE e/ehr_id/value = $ehr_id', query_parameters: { ehr_id: patient.ehrId },
+  })).rows.map(([uid]) => Number(uid.split('::').pop())).sort();
+  return {
+    sections, begin, patient, versions,
+    open: (parent, name, reference) => open(parent, name, sections[name], patient, reference),
+    elements: async (reference) => elements((await stored(patient, reference)).content),
+  };
+}
+
+test('both forms are stored together: codes, mappings, units and computed values', { skip }, async () => {
+  const run = await scenario();
+  const parent = await run.begin();
+  for (const name of ['aufnahme', 'diagnose']) await fill(await run.open(parent, name), testValues(name));
+  const saved = await save(parent);
+  assert.equal(saved.status, 'committed');
+  for (const operation of saved.operations) assert.deepEqual(await run.elements(operation.resultVersionUid), EXPECTED[operation.blockId]);
+  assert.deepEqual(await run.versions(), [1, 1]);
+
+  // Reopened and saved again without a change: the same values, no new version.
+  const later = await run.begin('edit');
+  const opened = {};
+  for (const operation of saved.operations) opened[operation.blockId] = await run.open(later, operation.blockId, operation.resultVersionUid);
+  const { groesse, operationen, zeitpunkt, vorerkrankungen, ...same } = testValues('aufnahme');
+  for (const [id, value] of Object.entries(same)) assert.deepEqual(opened.aufnahme.values[id], value, id);
+  assert.deepEqual(opened.aufnahme.values.vorerkrankungen[1], vorerkrankungen[1]);
+  assert.deepEqual((await save(later)).operations, []);
+
+  // One answer changed: one new version, everything else as it was.
+  const changed = await run.begin('edit');
+  const sessions = {};
+  for (const operation of saved.operations) sessions[operation.blockId] = await run.open(changed, operation.blockId, operation.resultVersionUid);
+  const session = sessions.aufnahme;
+  await fill(session, { ...session.values, allergien: 'true' });
+  const [operation, ...others] = (await save(changed)).operations;
+  assert.deepEqual(others, []);
+  assert.deepEqual(await run.elements(operation.resultVersionUid), { ...EXPECTED.aufnahme, at0013: [{ _type: 'DV_BOOLEAN', value: true }] });
+  assert.deepEqual(await run.versions(), [1, 2]);
+});
+
+test('a draft and its submission store the same as the common save', { skip }, async () => {
+  const run = await scenario();
+  const parent = await run.begin();
+  for (const name of ['aufnahme', 'diagnose']) {
+    const session = await run.open(parent, name);
+    const draft = await api('POST', `/form-sessions/${session.id}/provider/draft`, { values: testValues(name), expectedRevision: session.revision });
+    assert.deepEqual(await run.elements(draft.draftReference), EXPECTED[name], `${name}: draft`);
+    const { session: submitted } = await api('POST', `/form-sessions/${session.id}/provider/submit`, {});
+    assert.deepEqual(await run.elements(submitted.providerReference), EXPECTED[name], `${name}: submitted`);
+  }
+});
+
+test('what a script or a user must not send is refused with the field', { skip }, async () => {
+  const run = await scenario();
+  const refused = async (name, change) => {
+    const session = await run.open(await run.begin(), name);
+    const patched = await fill(session, { ...testValues(name), ...change });
+    const result = await call('POST', `/form-sessions/${patched.id}/provider/submit`, {});
+    assert.equal(result.status, 422, JSON.stringify(result.body));
+    return result.body.messages.map((message) => message.path);
+  };
+  assert.deepEqual(await refused('aufnahme', { allergien: 'vielleicht' }), ['allergien']);
+  assert.deepEqual(await refused('aufnahme', { gewicht: { magnitude: 96.5, unit: 'g' } }), ['gewicht']);
+  assert.deepEqual(await refused('aufnahme', { operationen_anzahl: 1.5 }), ['operationen_anzahl']);
+  assert.deepEqual(await refused('diagnose', { diagnose: 'Vorhofflimmern' }), ['diagnose']);
+  assert.deepEqual(await run.versions(), []);
+});
+
+test('a script with a mistake is not saved, the message names its line', { skip }, async () => {
+  const { form } = await api('POST', '/forms', { name: 'Fehler im Script' });
+  const broken = testForm('aufnahme');
+  broken.formScript.source = broken.formScript.source.replace('form.field("grund")', '').replace('form.field("art").onChange', 'form.field("artt").onChange');
+  const { status, body } = await call('PUT', `/forms/${form.id}`, broken);
+  assert.equal(status, 422);
+  assert.match(body.messages[0].path, /^form-script\.ts:\d+:\d+$/);
+  assert.match(body.messages[0].message, /artt/);
+});
+
+test('a form without attached codes stores the same, yes and no included', { skip }, async () => {
+  const section = await publish('aufnahme', (form) => {
+    const drop = (node) => { delete node.codeMappings; (node.children || []).forEach(drop); };
+    drop(form.layout);
+    return form;
+  });
+  const patient = await person();
+  const begin = await start({ aufnahme: section }, patient);
+  const values = testValues('aufnahme');
+  values.vorerkrankungen.forEach((row) => { row.diagnose = row.diagnose.value; });
+  for (const answer of ['false', 'true']) {
+    const session = await open(await begin(), 'aufnahme', section, patient);
+    await fill(session, { ...values, allergien: answer });
+    const { session: submitted } = await api('POST', `/form-sessions/${session.id}/provider/submit`, {});
+    assert.deepEqual(elements((await stored(patient, submitted.providerReference)).content), {
+      ...EXPECTED.aufnahme, at0013: [{ _type: 'DV_BOOLEAN', value: answer === 'true' }], at0018: [text('Arterielle Hypertonie'), text('Knieprobleme')],
+    });
+    const reopened = await open(await begin('edit'), 'aufnahme', section, patient, submitted.providerReference);
+    assert.equal(reopened.values.allergien, answer);
+  }
+});
+
+test('a form generated from the template stores and reads every kind of field', { skip }, async () => {
+  const { template } = await api('POST', '/templates/remote/ui_test_aufnahme.v1/import');
+  const { form } = await api('POST', '/forms/generate-from-template', { templateId: template.id, formName: 'Aus dem Template' });
+  const section = (await api('POST', `/forms/${form.id}/publish`)).form;
+  const patient = await person();
+  const begin = await start({ aufnahme: section }, patient);
+  const values = {
+    aufnahmegrund: 'Akute Atemnot', aufnahmezeitpunkt: '2026-03-01T10:15', aufnahmeart: 'at0005', 'körpergewicht': { magnitude: 96.5, unit: 'kg' },
+    schmerzskala: 'at0011', allergien_bekannt: 'false', anzahl_voroperationen: 2, hinweis: ['Erster Hinweis', 'Zweiter Hinweis'],
+    vorerkrankung: [{ diagnose: 'Arterielle Hypertonie', seit: '2015-06-01T00:00', schweregrad: 'at0023' }, { diagnose: 'Knieprobleme' }],
+  };
+  const session = await open(await begin(), 'aufnahme', section, patient);
+  await fill(session, values);
+  const { session: submitted } = await api('POST', `/form-sessions/${session.id}/provider/submit`, {});
+  assert.deepEqual(elements((await stored(patient, submitted.providerReference)).content), {
+    ...EXPECTED.aufnahme, at0015: values.hinweis.map((value) => text(value)), at0018: [text('Arterielle Hypertonie'), text('Knieprobleme')],
+  });
+  const later = await begin('edit');
+  const { values: reopened } = await open(later, 'aufnahme', section, patient, submitted.providerReference);
+  const { aufnahmezeitpunkt, vorerkrankung, ...same } = values;
+  for (const [id, value] of Object.entries(same)) assert.deepEqual(reopened[id], value, id);
+  assert.deepEqual((await save(later)).operations, []);
+});
+
+const terminologyUrl = process.env.TERMINOLOGY_TEST_URL;
+/** The server indexes new codes in the background. */
+async function eventually(read, done) {
+  for (let attempt = 0; ; attempt += 1) {
+    const result = await read();
+    if (done(result) || attempt === 60) return result;
+    await new Promise((resolve) => { setTimeout(resolve, 500); });
+  }
+}
+test('codes from the terminology server and from an own list reach the Composition', { skip: skip || (terminologyUrl ? false : 'TERMINOLOGY_TEST_URL is not set') }, async (t) => {
+  // Names of its own, so that nothing on the server is replaced.
+  const stamp = Date.now().toString(36);
+  const icd = `urn:test:icd-10-gm:${stamp}`;
+  const before = process.env.TERMINOLOGY_SERVER_URL;
+  process.env.TERMINOLOGY_SERVER_URL = terminologyUrl;
+  const audit = require('../../dist/services/auditService');
+  const { writeAuditEvent } = audit;
+  const events = [];
+  // The signed-in test user is not in the database, which the log requires.
+  audit.writeAuditEvent = async (event) => { events.push(event.action); };
+  t.after(() => {
+    audit.writeAuditEvent = writeAuditEvent;
+    if (before === undefined) delete process.env.TERMINOLOGY_SERVER_URL; else process.env.TERMINOLOGY_SERVER_URL = before;
+  });
+  const loaded = await fetch(`${terminologyUrl}/CodeSystem/test-icd-${stamp}`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/fhir+json' }, body: JSON.stringify({
+      resourceType: 'CodeSystem', id: `test-icd-${stamp}`, url: icd, version: '2026', status: 'active', content: 'complete',
+      concept: [{ code: 'I10.90', display: 'Essentielle Hypertonie, nicht näher bezeichnet' }, { code: 'I48.9', display: 'Vorhofflimmern und Vorhofflattern, nicht näher bezeichnet' }],
+    }),
+  });
+  assert.ok(loaded.ok, await loaded.text());
+  await require('../../dist/plugins/pluginRegistry').loadPluginPackage('formbuilder-plugin-hapi-terminology');
+  const terminology = (path, params) => api('GET', `/terminology/${path}?${new URLSearchParams({ provider: 'hapi-terminology', ...params })}`);
+
+  const found = await eventually(() => call('GET', `/terminology/search?${new URLSearchParams({ provider: 'hapi-terminology', namespace: icd, query: 'vorhof' })}`), ({ body }) => body.length > 0);
+  assert.deepEqual(found.body.map((item) => [item.namespace, item.code]), [[icd, 'I48.9']]);
+  assert.equal((await terminology('validate', { namespace: icd, code: 'I48.9' })).status, 'valid');
+  assert.equal((await terminology('validate', { namespace: icd, code: 'Z99.99' })).status, 'invalid-code');
+
+  const manage = (method, path, body) => api(method, `/terminology/manage/terminologies${path}?provider=hapi-terminology`, body);
+  const list = await manage('POST', '', { id: `hausliste-${stamp}`, label: 'Hausliste' });
+  await manage('PUT', `/${list.terminologyId}/concepts`, { concept: { namespace: list.namespace, code: 'HERZ-07', display: 'Rhythmussprechstunde' }, expectedRevision: list.revision });
+  const published = await manage('POST', `/${list.terminologyId}/publish`);
+  assert.equal(published.status, 'published');
+  const own = await eventually(() => call('GET', `/terminology/search?${new URLSearchParams({ provider: 'hapi-terminology', bindingId: list.bindingId, query: 'rhythmus' })}`), ({ body }) => body.length > 0);
+  assert.deepEqual(own.body.map((item) => [item.namespace, item.code]), [[list.namespace, 'HERZ-07']]);
+  assert.deepEqual(events, ['terminology.created', 'terminology.concept.upsert', 'terminology.version.published']);
+
+  const section = await publish('diagnose', (form) => JSON.parse(JSON.stringify(form).replaceAll(ICD, icd).replaceAll('urn:test:hausliste', list.namespace)));
+  const patient = await person();
+  const parent = await (await start({ diagnose: section }, patient))();
+  const session = await open(parent, 'diagnose', section, patient);
+  const [icdCode] = found.body; const [ownCode] = own.body;
+  await fill(session, { ...testValues('diagnose'), diagnose: { value: 'Vorhofflimmern', mappings: [
+    { terminologyId: icdCode.namespace, code: icdCode.code, display: icdCode.display, match: '=' },
+    { terminologyId: ownCode.namespace, code: ownCode.code, display: ownCode.display, match: '<' },
+  ] } });
+  const [operation] = (await save(parent)).operations;
+  assert.deepEqual(elements((await stored(patient, operation.resultVersionUid)).content).at0002, [
+    text('Vorhofflimmern', mapping(icd, 'I48.9', '='), mapping(list.namespace, 'HERZ-07', '<')),
+  ]);
+});

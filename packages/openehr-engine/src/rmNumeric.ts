@@ -1,4 +1,4 @@
-import type { ProportionKind } from 'core';
+import { yesNoValue, type ProportionKind } from 'core';
 import { RuntimeValueError } from './opt/runtimeValue';
 
 const proportionCodes: Record<ProportionKind, number> = {
@@ -8,6 +8,13 @@ const proportionCodes: Record<ProportionKind, number> = {
 function numberValue(value: unknown): number {
   if (typeof value === 'number') return value;
   return typeof value === 'string' && value.trim() ? Number(value) : NaN;
+}
+
+/** Refuses what is neither yes nor no, instead of storing it as yes. */
+export function booleanValue(value: unknown, field: string): boolean {
+  const answer = yesNoValue(value);
+  if (answer === undefined) throw new RuntimeValueError(`${field}: Bitte Ja oder Nein auswählen.`);
+  return answer;
 }
 
 export function countMagnitude(value: unknown, field: string): number {

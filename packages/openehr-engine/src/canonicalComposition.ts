@@ -27,7 +27,8 @@ import type { CanonicalForm, RuntimeFieldDescriptor, RuntimeValue, RuntimeValues
 import { collectRuntimeFields } from 'core';
 import { fieldBinding, indexFlatPaths } from './webTemplate/binding';
 import { buildOpenEhrPathMap } from './webTemplate/pathIndex';
-import { countMagnitude, proportionParts } from './rmNumeric';
+import { codeMappedText } from './codeMappedText';
+import { booleanValue, countMagnitude, proportionParts } from './rmNumeric';
 import { wtProportionKinds } from './webTemplate/normalize';
 import { parseOpenEhrAqlPath } from './metadata';
 
@@ -169,7 +170,7 @@ function buildTermMappings(source: Record<string, unknown>): Canonical[] {
 
 function buildLeafDvValue(rmType: string | undefined, field: RuntimeFieldDescriptor | undefined, value: unknown, node?: WebTemplateTreeNode): unknown {
   if (isEmpty(value)) return undefined;
-  const source = isRecord(value) ? value : undefined;
+  const source = isRecord(value) ? value : codeMappedText(field, value);
   if (rmType === 'DV_QUANTITY') {
     // RM data_types.quantity 6.2.8: the mandatory (1..1) unit attribute on
     // DV_QUANTITY is named `units` (plural) - `unit` is not a real RM
@@ -273,7 +274,7 @@ function buildLeafDvValue(rmType: string | undefined, field: RuntimeFieldDescrip
       symbol: { _type: 'DV_CODED_TEXT', value: String(displayValue), defining_code: codePhrase(String(terminology), String(code)) },
     };
   }
-  if (rmType === 'DV_BOOLEAN') return { _type: 'DV_BOOLEAN', value: Boolean(value) };
+  if (rmType === 'DV_BOOLEAN') return { _type: 'DV_BOOLEAN', value: booleanValue(value, field?.label || node?.id || rmType) };
   if (rmType === 'DV_COUNT') {
     return { _type: 'DV_COUNT', magnitude: countMagnitude(value, field?.label || node?.id || rmType) };
   }

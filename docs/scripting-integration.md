@@ -127,8 +127,18 @@ defineFormScript(({ form, ui, events, logger, context, state, api }) => {
 - Berechnete Felder besitzen explizite Abhängigkeiten. Die Runtime führt nur
   betroffene Berechnungen erneut aus, erkennt Zyklen und protokolliert Laufzeit
   sowie Persistenzstatus.
+- Fehlt beim Öffnen eines gespeicherten Dokuments eine Abhängigkeit, bleibt der
+  gespeicherte Wert stehen. Das betrifft vor allem Eingabefelder ohne
+  Template-Bindung: Sie werden nicht gespeichert und sind beim nächsten Öffnen
+  leer. Ändert der Benutzer eine Abhängigkeit, wird neu gerechnet. Wer das
+  Ergebnis später nachrechnen will, bindet auch die Eingabefelder.
 - Werte mit `persist: false` bleiben im Worker und Renderer verfügbar, werden
   aber aus Save-/Submit-Werten entfernt.
+- `form.isValid()` richtet sich nach denselben Regeln wie das Formular:
+  Warnungen zählen nicht, ausgeblendete Pflichtfelder auch nicht.
+- Ja/Nein-Felder mit Auswahlliste liefern die Texte `"true"` und `"false"`.
+  In einer Bedingung ist auch `"false"` wahr, deshalb immer vergleichen:
+  `value === "true"`.
 - Feldvalidatoren dürfen synchron oder asynchron sein. Fehler werden am
   betreffenden Feld angezeigt und blockieren den Submit.
 - Wiederholbare Gruppen werden als typisierte Zeilenobjekte gespeichert,

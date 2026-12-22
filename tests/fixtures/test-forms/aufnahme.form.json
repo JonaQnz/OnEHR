@@ -1,0 +1,265 @@
+{
+ "name": "Test: Aufnahme mit Scripts",
+ "sourceTemplates": [
+  {
+   "alias": "ui-test_aufnahme",
+   "id": "ui_test_aufnahme.v1",
+   "version": "1.0.0",
+   "type": "openEhrWebTemplate"
+  }
+ ],
+ "layout": {
+  "type": "form",
+  "children": [
+   {
+    "type": "input-text",
+    "id": "grund",
+    "name": "grund",
+    "label": "Aufnahmegrund",
+    "required": true,
+    "binding": {
+     "templateAlias": "ui-test_aufnahme",
+     "rmType": "DV_TEXT",
+     "path": "/content[openEHR-EHR-EVALUATION.ui_test_admission.v0]/data[at0001]/items[at0002]/value",
+     "flatPath": "ui-test_aufnahme/ui-test_aufnahme/aufnahmegrund"
+    }
+   },
+   {
+    "type": "input-date-time",
+    "id": "zeitpunkt",
+    "name": "zeitpunkt",
+    "label": "Aufnahmezeitpunkt",
+    "required": true,
+    "binding": {
+     "templateAlias": "ui-test_aufnahme",
+     "rmType": "DV_DATE_TIME",
+     "path": "/content[openEHR-EHR-EVALUATION.ui_test_admission.v0]/data[at0001]/items[at0003]/value",
+     "flatPath": "ui-test_aufnahme/ui-test_aufnahme/aufnahmezeitpunkt"
+    }
+   },
+   {
+    "type": "input-select",
+    "id": "art",
+    "name": "art",
+    "label": "Aufnahmeart",
+    "required": true,
+    "options": [
+     {
+      "value": "at0005",
+      "text": "Notfall"
+     },
+     {
+      "value": "at0006",
+      "text": "Elektiv"
+     },
+     {
+      "value": "at0007",
+      "text": "Verlegung"
+     }
+    ],
+    "binding": {
+     "templateAlias": "ui-test_aufnahme",
+     "rmType": "DV_CODED_TEXT",
+     "path": "/content[openEHR-EHR-EVALUATION.ui_test_admission.v0]/data[at0001]/items[at0004]/value",
+     "flatPath": "ui-test_aufnahme/ui-test_aufnahme/aufnahmeart"
+    }
+   },
+   {
+    "type": "input-quantity",
+    "id": "gewicht",
+    "name": "gewicht",
+    "label": "Körpergewicht",
+    "unitOptions": [
+     {
+      "unit": "kg",
+      "min": 0,
+      "max": 1000
+     },
+     {
+      "unit": "[lb_av]",
+      "min": 0,
+      "max": 2200
+     }
+    ],
+    "binding": {
+     "templateAlias": "ui-test_aufnahme",
+     "rmType": "DV_QUANTITY",
+     "path": "/content[openEHR-EHR-EVALUATION.ui_test_admission.v0]/data[at0001]/items[at0008]/value",
+     "flatPath": "ui-test_aufnahme/ui-test_aufnahme/körpergewicht"
+    }
+   },
+   {
+    "type": "input-number",
+    "id": "groesse",
+    "name": "groesse",
+    "label": "Größe in cm"
+   },
+   {
+    "type": "input-number",
+    "id": "bmi",
+    "name": "bmi",
+    "label": "BMI"
+   },
+   {
+    "type": "input-select",
+    "id": "schmerz",
+    "name": "schmerz",
+    "label": "Schmerzskala",
+    "options": [
+     {
+      "value": "at0010",
+      "text": "Kein Schmerz",
+      "rmValue": "Kein Schmerz",
+      "ordinal": 0
+     },
+     {
+      "value": "at0011",
+      "text": "Leichter Schmerz",
+      "rmValue": "Leichter Schmerz",
+      "ordinal": 1
+     },
+     {
+      "value": "at0012",
+      "text": "Starker Schmerz",
+      "rmValue": "Starker Schmerz",
+      "ordinal": 2
+     }
+    ],
+    "binding": {
+     "templateAlias": "ui-test_aufnahme",
+     "rmType": "DV_ORDINAL",
+     "path": "/content[openEHR-EHR-EVALUATION.ui_test_admission.v0]/data[at0001]/items[at0009]/value",
+     "flatPath": "ui-test_aufnahme/ui-test_aufnahme/schmerzskala"
+    }
+   },
+   {
+    "type": "input-select",
+    "id": "allergien",
+    "name": "allergien",
+    "label": "Allergien bekannt",
+    "options": [
+     {
+      "value": "true",
+      "text": "Ja"
+     },
+     {
+      "value": "false",
+      "text": "Nein"
+     }
+    ],
+    "binding": {
+     "templateAlias": "ui-test_aufnahme",
+     "rmType": "DV_BOOLEAN",
+     "path": "/content[openEHR-EHR-EVALUATION.ui_test_admission.v0]/data[at0001]/items[at0013]/value",
+     "flatPath": "ui-test_aufnahme/ui-test_aufnahme/allergien_bekannt"
+    }
+   },
+   {
+    "type": "input-textarea",
+    "id": "operationen",
+    "name": "operationen",
+    "label": "Voroperationen, je Zeile eine",
+    "uiElement": "TextArea"
+   },
+   {
+    "type": "input-number",
+    "id": "operationen_anzahl",
+    "name": "operationen_anzahl",
+    "label": "Anzahl Voroperationen",
+    "binding": {
+     "templateAlias": "ui-test_aufnahme",
+     "rmType": "DV_COUNT",
+     "path": "/content[openEHR-EHR-EVALUATION.ui_test_admission.v0]/data[at0001]/items[at0014]/value",
+     "flatPath": "ui-test_aufnahme/ui-test_aufnahme/anzahl_voroperationen"
+    }
+   },
+   {
+    "type": "input-text",
+    "id": "hinweis",
+    "name": "hinweis",
+    "label": "Hinweis",
+    "binding": {
+     "templateAlias": "ui-test_aufnahme",
+     "rmType": "DV_TEXT",
+     "path": "/content[openEHR-EHR-EVALUATION.ui_test_admission.v0]/data[at0001]/items[at0015]/value",
+     "flatPath": "ui-test_aufnahme/ui-test_aufnahme/hinweis"
+    }
+   },
+   {
+    "type": "container",
+    "id": "vorerkrankungen",
+    "name": "vorerkrankungen",
+    "label": "Vorerkrankungen",
+    "repeatable": true,
+    "repeatMin": 0,
+    "repeatMax": -1,
+    "children": [
+     {
+      "type": "input-text",
+      "id": "diagnose",
+      "name": "diagnose",
+      "label": "Diagnose",
+      "required": true,
+      "codeMappings": {
+       "enabled": true,
+       "terminologies": [
+        {
+         "id": "http://fhir.de/CodeSystem/bfarm/icd-10-gm",
+         "label": "ICD-10-GM",
+         "match": "=",
+         "providerId": "hapi-terminology",
+         "namespace": "http://fhir.de/CodeSystem/bfarm/icd-10-gm"
+        }
+       ],
+       "allowMultiple": false
+      },
+      "binding": {
+       "templateAlias": "ui-test_aufnahme",
+       "rmType": "DV_TEXT",
+       "path": "/content[openEHR-EHR-EVALUATION.ui_test_admission.v0]/data[at0001]/items[at0016]/items[at0017]/items[at0018]/value",
+       "flatPath": "ui-test_aufnahme/ui-test_aufnahme/anamnese/vorerkrankung/diagnose"
+      }
+     },
+     {
+      "type": "input-date-time",
+      "id": "seit",
+      "name": "seit",
+      "label": "Seit",
+      "binding": {
+       "templateAlias": "ui-test_aufnahme",
+       "rmType": "DV_DATE_TIME",
+       "path": "/content[openEHR-EHR-EVALUATION.ui_test_admission.v0]/data[at0001]/items[at0016]/items[at0017]/items[at0019]/value",
+       "flatPath": "ui-test_aufnahme/ui-test_aufnahme/anamnese/vorerkrankung/seit"
+      }
+     },
+     {
+      "type": "input-select",
+      "id": "schweregrad",
+      "name": "schweregrad",
+      "label": "Schweregrad",
+      "options": [
+       {
+        "value": "at0022",
+        "text": "leicht"
+       },
+       {
+        "value": "at0023",
+        "text": "mittel"
+       },
+       {
+        "value": "at0024",
+        "text": "schwer"
+       }
+      ],
+      "binding": {
+       "templateAlias": "ui-test_aufnahme",
+       "rmType": "DV_CODED_TEXT",
+       "path": "/content[openEHR-EHR-EVALUATION.ui_test_admission.v0]/data[at0001]/items[at0016]/items[at0017]/items[at0020]/items[at0021]/value",
+       "flatPath": "ui-test_aufnahme/ui-test_aufnahme/anamnese/vorerkrankung/details/schweregrad"
+      }
+     }
+    ]
+   }
+  ]
+ }
+}

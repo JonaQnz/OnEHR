@@ -25,7 +25,14 @@ Folgeschritte und CONTRIBUTION.
 `examples/bundles/basisdiagnosen.json`, importiert es erneut und speichert damit Diagnosen: neu, geändert und
 übernommen in einer CONTRIBUTION.
 
-Beide brauchen zusätzlich eine leere Wegwerf-Datenbank mit allen Migrationen und werden ohne diese Angabe übersprungen:
+`test-forms.test.js` füllt die Testformulare aus `tests/fixtures/test-forms` aus (Aufnahme und Diagnose, mit
+Scripts, ICD-Codes und eigener Codeliste) und vergleicht die in EHRbase gespeicherte Composition Wert für Wert:
+gemeinsam gespeichert, als Entwurf, einzeln, ohne Codes und mit einem aus dem Template erzeugten Formular. Mit
+`TERMINOLOGY_TEST_URL=http://…/fhir` (Wegwerf-HAPI-Server) kommen die Codes aus einem echten Terminologieserver.
+Dieselben Formulare füllt `apps/web/src/components/FormRuntime.testForms.test.tsx` in der Oberfläche aus, mit dem
+echten Script-Worker. Beide Tests teilen sich die erwarteten Werte in `values.json`.
+
+Diese drei brauchen zusätzlich eine leere Wegwerf-Datenbank mit allen Migrationen und werden ohne diese Angabe übersprungen:
 
 ```bash
 FORMS_TEST_DATABASE_URL=postgresql://… npm run test:integration:ehrbase --workspace=api

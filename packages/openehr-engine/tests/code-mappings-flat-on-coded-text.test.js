@@ -50,6 +50,12 @@ test('a DV_CODED_TEXT-bound codeMappings.enabled field writes the bare-path/mapp
   assert.equal(flat[`${PATH}|terminology`], undefined);
 });
 
+test('a text set without codes, e.g. by a script, is not taken for a code', () => {
+  const flat = toOpenEhrFlatComposition(definition(), { diagnose_name: 'Pneumonie' });
+  assert.equal(flat[PATH], 'Pneumonie');
+  assert.equal(flat[`${PATH}|code`], undefined);
+});
+
 test('a DV_CODED_TEXT-bound codeMappings.enabled field with no value yet writes nothing', () => {
   const flat = toOpenEhrFlatComposition(definition(), {});
   assert.equal(Object.keys(flat).filter((key) => key.startsWith(PATH)).length, 0);

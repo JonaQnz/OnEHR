@@ -131,7 +131,12 @@ value: 'Severe', defining_code: {code_string: 'at0013',
 terminology_id: {value: 'local'}}}}` - exact spec shape, confirmed by
 direct AQL readback.
 
-**Caveat carried forward**: the per-option `ordinal` integer extraction
+**Resolved**: `apps/api/tests/integration/test-forms.test.js` generates a form
+from a real template with a populated DV_ORDINAL list. The field is called
+`ordinal`, and EHRbase stores the right number also via FLAT. The caveat as it
+stood before:
+
+the per-option `ordinal` integer extraction
 in `webTemplateParser.ts` is still best-effort by analogy to
 DV_SCALE's confirmed WebTemplate shape (`inputs[].list[].scale`) - no
 real DV_ORDINAL WebTemplate node with a populated `list` of options has

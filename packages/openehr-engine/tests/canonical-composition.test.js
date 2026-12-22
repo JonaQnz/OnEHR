@@ -587,6 +587,9 @@ test('codeMappings.enabled on a DV_CODED_TEXT binding falls back to plain DV_TEX
   }, webTemplateTree, { time: '2026-08-26T10:00:00.000Z' });
   const noteEl = composition.content[0].data.items.find((item) => item.archetype_node_id === 'at0003');
   assert.deepEqual(noteEl.value, { _type: 'DV_TEXT', value: 'Nur Text, noch kein Code' });
+  // A script may set the text alone. It is not a code either.
+  const plain = buildCanonicalComposition(codedDefinition, { notes: 'Nur Text' }, webTemplateTree);
+  assert.deepEqual(plain.content[0].data.items.find((item) => item.archetype_node_id === 'at0003').value, { _type: 'DV_TEXT', value: 'Nur Text' });
 });
 
 test('codeMappings.enabled: an explicit match type is preserved (e.g. "?" for an approximate/unknown reference mapping)', () => {

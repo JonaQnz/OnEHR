@@ -461,6 +461,16 @@ function validateIntervalBound(field: RuntimeFieldDescriptor, bound: unknown, pa
   return { magnitude, ...(typeof unit === 'string' ? { unit } : {}) };
 }
 
+/** The answer of a yes/no field. A field offered as a list or as radio buttons
+ * holds its option value, the text 'true' or 'false', instead of a boolean -
+ * and 'false' as a text is truthy. Undefined for anything that is neither. */
+export function yesNoValue(value: unknown): boolean | undefined {
+  const answer = Array.isArray(value) && value.length === 1 ? value[0] : value;
+  if (answer === true || answer === 'true') return true;
+  if (answer === false || answer === 'false') return false;
+  return undefined;
+}
+
 function validateOne(field: RuntimeFieldDescriptor, rawValue: RuntimeValue, path: string, issues: RuntimeValidationIssue[]): void {
   const value = unwrapCodeMappedValue(field, rawValue);
   if (empty(value)) { if (field.required) issue(issues, path, 'required', `${field.label} is required.`); return; }
@@ -631,6 +641,13 @@ function validateOne(field: RuntimeFieldDescriptor, rawValue: RuntimeValue, path
         issue(issues, path, 'number-precision', `${field.label} allows at most ${precision} decimal place(s), got ${number}.`, { severity: 'error' });
       }
     }
+  }
+  if (field.semanticType === 'DV_BOOLEAN' && field.type !== 'input-boolean') {
+    const answer = yesNoValue(value);
+    if (answer === undefined) issue(issues, path, 'type', `${field.label}: Bitte Ja oder Nein auswählen.`);
+    // An archetype may allow only one of the two answers.
+    else if (field.options.length > 0 && !field.options.some((option) => option.value === String(answer))) issue(issues, path, 'option', `${field.label} contains an unsupported option.`);
+    return;
   }
   if (field.type === 'input-boolean' && typeof value !== 'boolean') issue(issues, path, 'type', `${field.label} requires a boolean.`);
   if (['input-select', 'input-ordinal'].includes(field.type) && typeof value !== 'string' && !Array.isArray(value)) issue(issues, path, 'type', `${field.label} requires a selected option.`);

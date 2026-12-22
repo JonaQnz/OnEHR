@@ -1,0 +1,103 @@
+{
+ "name": "Test: Diagnose mit Terminologien",
+ "sourceTemplates": [
+  {
+   "alias": "vg_diagnosis.v1.1.1",
+   "id": "vg_Diagnosis.v1.1.1",
+   "version": "1.1.1",
+   "type": "openEhrWebTemplate"
+  }
+ ],
+ "layout": {
+  "type": "form",
+  "children": [
+   {
+    "type": "input-text",
+    "id": "diagnose",
+    "name": "diagnose",
+    "label": "Diagnose",
+    "required": true,
+    "codeMappings": {
+     "enabled": true,
+     "terminologies": [
+      {
+       "id": "http://fhir.de/CodeSystem/bfarm/icd-10-gm",
+       "label": "ICD-10-GM",
+       "match": "=",
+       "providerId": "hapi-terminology",
+       "namespace": "http://fhir.de/CodeSystem/bfarm/icd-10-gm"
+      },
+      {
+       "id": "urn:test:hausliste",
+       "label": "Hausliste",
+       "match": "<",
+       "validationPolicy": "none"
+      }
+     ],
+     "allowMultiple": true,
+     "requireMapping": true
+    },
+    "binding": {
+     "templateAlias": "vg_diagnosis.v1.1.1",
+     "rmType": "DV_TEXT",
+     "path": "/content[openEHR-EHR-EVALUATION.problem_diagnosis.v1 and name/value='primary diagnosis']/data[at0001]/items[at0002]/value",
+     "flatPath": "vg_diagnosis.v1.1.1/primary_diagnosis/problem_diagnosis_name"
+    }
+   },
+   {
+    "type": "input-select",
+    "id": "sicherheit",
+    "name": "sicherheit",
+    "label": "Diagnosesicherheit",
+    "options": [
+     {
+      "value": "at0074",
+      "text": "Verdacht",
+      "rmValue": "Suspected"
+     },
+     {
+      "value": "at0075",
+      "text": "Wahrscheinlich",
+      "rmValue": "Probable"
+     },
+     {
+      "value": "at0076",
+      "text": "Bestätigt",
+      "rmValue": "Confirmed"
+     }
+    ],
+    "binding": {
+     "templateAlias": "vg_diagnosis.v1.1.1",
+     "rmType": "DV_CODED_TEXT",
+     "path": "/content[openEHR-EHR-EVALUATION.problem_diagnosis.v1 and name/value='primary diagnosis']/data[at0001]/items[at0073]/value",
+     "flatPath": "vg_diagnosis.v1.1.1/primary_diagnosis/diagnostic_certainty"
+    }
+   },
+   {
+    "type": "input-date-time",
+    "id": "beginn",
+    "name": "beginn",
+    "label": "Beginn",
+    "binding": {
+     "templateAlias": "vg_diagnosis.v1.1.1",
+     "rmType": "DV_DATE_TIME",
+     "path": "/content[openEHR-EHR-EVALUATION.problem_diagnosis.v1 and name/value='primary diagnosis']/data[at0001]/items[at0077]/value",
+     "flatPath": "vg_diagnosis.v1.1.1/primary_diagnosis/date_time_of_onset"
+    }
+   },
+   {
+    "type": "input-textarea",
+    "id": "kommentar",
+    "name": "kommentar",
+    "label": "Kommentar",
+    "uiElement": "TextArea",
+    "binding": {
+     "templateAlias": "vg_diagnosis.v1.1.1",
+     "rmType": "DV_TEXT",
+     "path": "/content[openEHR-EHR-EVALUATION.problem_diagnosis.v1 and name/value='primary diagnosis']/data[at0001]/items[at0069]/value",
+     "flatPath": "vg_diagnosis.v1.1.1/primary_diagnosis/comment"
+    }
+   }
+  ]
+ }
+}

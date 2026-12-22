@@ -25,6 +25,7 @@ import type {
 import * as CoreRuntime from 'core';
 import { isBlockingIssue } from 'core';
 import { API_BASE_URL } from '../integration/apiBaseUrl';
+import { dateInputValue } from '../utils/dateInput';
 import { ExtensionSlot, ExtensionWrapperSlot, useFrontendPlugins } from './FrontendPluginRegistry';
 import { ClinicalGrid } from './layout/ClinicalLayout';
 import {
@@ -645,6 +646,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
   const [pendingPrefillConflicts, setPendingPrefillConflicts] = useState<PrefillConflictItem[]>([]);
   const valuesRef = useRef(values);
   const nonPersistedIdsRef = useRef(new Set<string>());
+  const shownDefinitionRef = useRef(definition);
   // Stable per-row React keys for repeatable groups (P0.2 audit, 2026-09-05).
   // Rows themselves carry no identity beyond array position (neither
   // openEHR's own repeating-structural-node RM shape nor this app's
@@ -723,13 +725,18 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
   }, [values]);
 
   useEffect(() => {
-    nonPersistedIdsRef.current.clear();
-    setValues(initialRuntimeValues);
-    valuesRef.current = initialRuntimeValues;
+    // Values a script computes only for display are not part of what the host
+    // hands over. They stay until the script computes them anew.
+    if (shownDefinitionRef.current !== definition) nonPersistedIdsRef.current.clear();
+    shownDefinitionRef.current = definition;
+    const next = { ...initialRuntimeValues };
+    nonPersistedIdsRef.current.forEach((id) => { next[id] = valuesRef.current[id]; });
+    setValues(next);
+    valuesRef.current = next;
     scriptClientRef.current?.syncValues(initialRuntimeValues, 'load', true);
     setSubmitted(false);
     setScriptErrors({});
-  }, [initialRuntimeValues]);
+  }, [definition, initialRuntimeValues]);
 
   useEffect(() => {
     onValuesChange?.(Object.fromEntries(
@@ -1034,12 +1041,18 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
       onChange(nextValue);
     };
 
+    const yesNo = field.semanticType === 'DV_BOOLEAN';
     if (node.uiElement === 'Checkboxes' && field.options.length > 0) {
-      const selected = Array.isArray(value) ? value : [];
-      return <div style={{ display: 'grid', gap: '0.4rem' }}>{field.options.map((option) => <label key={option.value} style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}><input type="checkbox" disabled={disabled} checked={selected.includes(option.value)} onChange={(event) => onChange(event.target.checked ? [...selected, option.value] : selected.filter((item) => item !== option.value))} />{option.text}</label>)}</div>;
+      // Yes and no exclude each other, but the answer can be taken back.
+      const selected = yesNo ? [String(CoreRuntime.yesNoValue(value))] : Array.isArray(value) ? value : [];
+      const toggle = (option: string, checked: boolean) => {
+        if (yesNo) onChange(checked ? option : null);
+        else onChange(checked ? [...selected, option] : selected.filter((item) => item !== option));
+      };
+      return <div style={{ display: 'grid', gap: '0.4rem' }}>{field.options.map((option) => <label key={option.value} style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}><input type="checkbox" disabled={disabled} checked={selected.includes(option.value)} onChange={(event) => toggle(option.value, event.target.checked)} />{option.text}</label>)}</div>;
     }
     if (node.uiElement === 'RadioButtons' && field.options.length > 0) {
-      return <div style={{ display: 'grid', gap: '0.4rem' }}>{field.options.map((option) => <label key={option.value} style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}><input type="radio" name={inputName} disabled={disabled} checked={value === option.value} onChange={() => onChange(option.value)} />{option.text}</label>)}</div>;
+      return <div style={{ display: 'grid', gap: '0.4rem' }}>{field.options.map((option) => <label key={option.value} style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}><input type="radio" name={inputName} disabled={disabled} checked={(yesNo ? String(CoreRuntime.yesNoValue(value)) : value) === option.value} onChange={() => onChange(option.value)} />{option.text}</label>)}</div>;
     }
     // "DV_CODED_TEXT + DV_TEXT -> Coded Choice + 'Other / free text'"
     // (architecture doc section 19) - only meaningful, and only ever set as
@@ -1226,7 +1239,11 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
         </div>
       );
     }
-    return <input style={style} type={inputType(node)} autoComplete="off" disabled={disabled} value={String(value ?? '')} placeholder={node.placeholder || ''} onChange={eventValue} />;
+    const shown = dateInputValue(inputType(node), value);
+    return <>
+      <input style={style} type={inputType(node)} autoComplete="off" disabled={disabled} value={shown.value} placeholder={node.placeholder || ''} onChange={eventValue} />
+      {shown.stored && <div style={{ marginTop: '0.25rem', fontSize: '0.8rem', color: '#64748b' }}>Gespeichert: {shown.stored}</div>}
+    </>;
   };
 
   // `compact`: table display mode's own cell rendering (P0.2 audit,
@@ -1634,7 +1651,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
     // clinical documentation tool that's a real risk of a clinician
     // unknowingly submitting stale/wrong data - never something to leave to
     // browser heuristics.
-    <form id={formElementId} autoComplete="off" onSubmit={(event) => void submit(event)} style={{ maxWidth: chromeless ? '100%' : '960px', margin: chromeless ? 0 : '0 auto' }}>
+    <form id={formElementId} autoComplete="off" noValidate onSubmit={(event) => void submit(event)} style={{ maxWidth: chromeless ? '100%' : '960px', margin: chromeless ? 0 : '0 auto' }}>
       <div style={chromeless ? { padding: 0 } : { background: 'white', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '1.5rem' }}>
         {toast && <div role={toast.level === 'error' ? 'alert' : 'status'} style={{ marginBottom: '1rem', padding: '0.75rem 1rem', borderRadius: '8px', background: toast.level === 'error' ? '#fef2f2' : toast.level === 'success' ? '#f0fdf4' : '#eff6ff', color: toast.level === 'error' ? '#b91c1c' : toast.level === 'success' ? '#15803d' : '#1d4ed8', display: 'flex', justifyContent: 'space-between', gap: '1rem' }}><span>{toast.message}</span><button type="button" aria-label="Meldung schließen" onClick={() => setToast(null)} style={{ border: 0, background: 'transparent', cursor: 'pointer' }}>×</button></div>}
         {showHeader && definition.name && <header style={{ marginBottom: '1.5rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}><div><h1 style={{ margin: 0 }}>{definition.name}</h1><div style={{ color: '#64748b', fontSize: '0.85rem' }}>Version {definition.version}</div></div><ExtensionSlot name="form:header:actions" context={{ readOnly }} /></header>}

@@ -2,7 +2,8 @@
  * into EHRbase's FLAT key space and reads them back out. */
 
 import type { CanonicalForm, CodeMappingConfig, FormSessionValues, ProportionKind } from 'core';
-import { countMagnitude, proportionParts } from '../rmNumeric';
+import { codeMappedText } from '../codeMappedText';
+import { booleanValue, countMagnitude, proportionParts } from '../rmNumeric';
 import { fieldBinding, indexFlatPaths } from '../webTemplate/binding';
 import { buildOpenEhrPathMap, resolveOpenEhrPath, type OpenEhrPathMapping } from '../webTemplate/pathIndex';
 
@@ -91,11 +92,15 @@ function setFlatValue(output: Record<string, unknown>, path: string, binding: Fi
   const { rmType } = binding;
   if (isEmpty(value) || (rmType && STRUCTURAL_RM_TYPES.has(rmType))) return;
   const key = indexedPath(path, index);
-  const source = isRecord(value) ? value : undefined;
+  const source = isRecord(value) ? value : codeMappedText(binding, value);
   if (rmType === 'DV_QUANTITY') {
     const magnitude = source?.magnitude ?? value;
     if (!isEmpty(magnitude)) output[`${key}|magnitude`] = typeof magnitude === 'string' && magnitude.trim() ? Number(magnitude) : magnitude;
     if (!isEmpty(source?.unit)) output[`${key}|unit`] = source?.unit;
+    return;
+  }
+  if (rmType === 'DV_BOOLEAN') {
+    output[key] = booleanValue(value, path);
     return;
   }
   if (rmType === 'DV_COUNT') {
@@ -164,23 +169,8 @@ function setFlatValue(output: Record<string, unknown>, path: string, binding: Fi
     return;
   }
   if (rmType === 'DV_CODED_TEXT' || rmType === 'CODE_PHRASE' || rmType === 'DV_ORDINAL') {
-    // DV_ORDINAL best-effort note: RM-wise this is {value: Integer, symbol:
-    // DV_CODED_TEXT} - a strictly richer structure than a plain
-    // DV_CODED_TEXT. Reusing this branch's |code/|value/|terminology write
-    // for it is a hypothesis, not a confirmed convention: no real
-    // WebTemplate example in this system has a populated DV_ORDINAL option
-    // list to test the FLAT wire format against (see
-    // docs/features/rm-type-spec-conformance.md). The reasoning: the
-    // value<->symbol pairing is entirely archetype-fixed per option (same
-    // as a DV_CODED_TEXT dropdown, where only the chosen code is ever
-    // submitted, never the full option metadata) - so EHRbase plausibly
-    // resolves the ordinal integer server-side from the code alone, the
-    // same way it already resolves everything else about a DV_CODED_TEXT
-    // option from its own WebTemplate value set. buildLeafDvValue's
-    // DV_ORDINAL branch (canonicalComposition.ts) is the one actually
-    // exercised on a real browser submission - correct there with higher
-    // confidence, matching the RM spec's unambiguous {value, symbol} shape
-    // directly rather than reusing this FLAT hypothesis.
+    // A DV_ORDINAL is written like a DV_CODED_TEXT: EHRbase adds the number
+    // of the chosen option itself (apps/api test-forms.test.js).
     // codeMappings.enabled on a DV_CODED_TEXT-bound field must be checked
     // BEFORE the generic CODE_PHRASE handling below, not after - this
     // branch used to live further down as a separate `if`, which a
@@ -225,16 +215,6 @@ function setFlatValue(output: Record<string, unknown>, path: string, binding: Fi
     return;
   }
   if (binding.codeMappings?.enabled && source) {
-    // EHRbase FLAT format's convention for a LOCATABLE's non-value
-    // structural attributes (TERM_MAPPING among them) is an underscore-
-    // prefixed segment - `_mappings` here, mirroring the same convention
-    // documented for e.g. `_uid`/`_name`. Unverified against a live
-    // EHRbase instance for this specific attribute (this app's own FLAT
-    // submit path had no prior mappings usage to confirm against) -
-    // canonicalComposition.ts's nested-RM-JSON path (used for the
-    // Contribution/atomic-commit flow) is the one built directly against
-    // the user's own confirmed-real example composition and is the
-    // higher-confidence path of the two.
     writeCodeMappingsFlat(output, key, source.value, source.mappings);
     return;
   }
@@ -267,6 +247,10 @@ interface FieldBinding {
    * instead of falling back to DV_TEXT (see setFlatValue's DV_CODED_TEXT
    * branch). */
   allowFreeText?: boolean;
+  /** Offers yes and no as options, so its value is the option's text. */
+  yesNoOptions?: boolean;
+  /** Holds one value even where the template allows several. */
+  single?: boolean;
   /** The id of the nearest enclosing `repeatable: true` container, if any -
    * mirrors core/form-runtime's own `repeatableGroupId` derivation exactly
    * (a repeatable container's own id, inherited by every descendant until
@@ -389,6 +373,8 @@ function collectFieldBindings(definition: CanonicalForm, pathMap?: Map<string, O
         ...(options?.length ? { options } : {}),
         ...(codeMappings ? { codeMappings } : {}),
         ...(allowFreeText ? { allowFreeText } : {}),
+        ...(binding.rmType === 'DV_BOOLEAN' && options?.length && nodeType !== 'input-boolean' ? { yesNoOptions: true } : {}),
+        ...(node.repeatable !== true && !['Checkboxes', 'Tags'].includes(String(node.uiElement)) ? { single: true } : {}),
         ...(proportionType ? { proportionType: proportionType as 'ratio' | 'unitary' | 'percent' | 'fraction' | 'integer_fraction' } : {}),
         // The group container's own id never applies to itself as a member -
         // only to its descendants (repeatableGroupId, not childGroupId).
@@ -738,7 +724,9 @@ export function fromOpenEhrFlatComposition(definition: CanonicalForm, compositio
   const { layoutBindings } = bindings;
   const processedPaths = new Set<string>();
   function readOne(binding: FieldBinding, flatPath: string, source = composition): unknown {
-    const value = readFlatValue(source, flatPath, binding.rmType, binding.codeMappings?.enabled);
+    let value = readFlatValue(source, flatPath, binding.rmType, binding.codeMappings?.enabled);
+    if (binding.single && Array.isArray(value) && value.length === 1) [value] = value;
+    if (binding.yesNoOptions && !isEmpty(value)) value = Array.isArray(value) ? value.map(String) : String(value);
     if (isEmpty(value) || !binding.codeMappings?.enabled) return value;
     const mappings = readCodeMappings(source, flatPath);
     return { value, ...(mappings.length > 0 ? { mappings } : {}) };

@@ -106,6 +106,8 @@ interface ComputedDefinition {
   persist: boolean;
   calculate: (values: Record<string, unknown>) => unknown | Promise<unknown>;
   lastDependencies?: Record<string, unknown>;
+  /** Holds a stored value the inputs at hand cannot explain. */
+  kept?: boolean;
 }
 interface ChangeHandlerRegistration {
   handler: Handler<ChangePayload & { signal: AbortSignal }>;
@@ -154,6 +156,7 @@ let context: Record<string, unknown> = {};
 let knownIds: InitMessage['ids'] = EMPTY_IDS;
 let requiredFields = new Set<string>();
 let uiRequiredFields = new Map<string, boolean>();
+const uiHiddenFields = new Set<string>();
 let activeEvent: string | undefined;
 let activeComponentId: string | undefined;
 const stateValues = new Map<string, unknown>();
@@ -342,10 +345,22 @@ function registerComputed(id: string, config: Record<string, unknown>): void {
   }
 }
 
-async function runComputed(definition: ComputedDefinition, force = false): Promise<void> {
+function dependsOn(definition: ComputedDefinition, id: string): boolean {
+  return definition.dependsOn.some((dependency) => {
+    const computed = computedDefinitions.get(dependency);
+    return dependency === id || Boolean(computed && dependsOn(computed, id));
+  });
+}
+
+async function runComputed(definition: ComputedDefinition, force = false, loading = false): Promise<void> {
   const dependencies = dependencySnapshot(definition);
   if (!force && definition.lastDependencies && equal(definition.lastDependencies, dependencies)) return;
   definition.lastDependencies = dependencies;
+  // An input the document does not contain (a field without a template
+  // binding) is empty when it is opened again. Calculating without it would
+  // replace the stored result, so that stays until the user changes an input.
+  definition.kept = loading && !isEmpty(values[definition.id]) && Object.values(dependencies).some(isEmpty);
+  if (definition.kept) return;
   const previousEvent = activeEvent;
   const previousComponent = activeComponentId;
   activeEvent = `${definition.id}.computed`;
@@ -353,7 +368,7 @@ async function runComputed(definition: ComputedDefinition, force = false): Promi
   const started = performance.now();
   try {
     const nextValue = await definition.calculate({ ...dependencies });
-    setFieldValue(definition.id, nextValue, { emitChange: true }, 'computed', definition.persist);
+    setFieldValue(definition.id, nextValue, { emitChange: true, initialLoad: loading }, 'computed', definition.persist);
     log(
       'debug',
       `${definition.id} neu berechnet${definition.persist ? '' : ' (nicht persistent)'}.`,
@@ -368,9 +383,15 @@ async function runComputed(definition: ComputedDefinition, force = false): Promi
   }
 }
 
-async function recomputeDependents(dependencyId: string): Promise<void> {
+async function recomputeDependents(dependencyId: string, loading: boolean): Promise<void> {
   for (const definition of computedDefinitions.values()) {
-    if (definition.dependsOn.includes(dependencyId)) await runComputed(definition);
+    if (definition.dependsOn.includes(dependencyId)) await runComputed(definition, false, loading);
+  }
+  if (loading) return;
+  // A computed value in between may stay the same, but the kept result no
+  // longer belongs to these inputs.
+  for (const definition of computedDefinitions.values()) {
+    if (definition.kept && dependsOn(definition, dependencyId)) await runComputed(definition, true);
   }
 }
 
@@ -381,7 +402,7 @@ async function runAllComputed(): Promise<void> {
     const definition = computedDefinitions.get(id);
     if (!definition) return;
     for (const dependency of definition.dependsOn) await run(dependency);
-    await runComputed(definition, true);
+    await runComputed(definition, true, true);
     visited.add(id);
   };
   changePumpSuspended += 1;
@@ -514,7 +535,7 @@ async function drainChanges(): Promise<void> {
     for (const registration of changeHandlers.get(change.id) || []) {
       await dispatchChangeHandler(registration, change);
     }
-    await recomputeDependents(change.id);
+    await recomputeDependents(change.id, change.initialLoad);
     await runValidatorsForField(change.id);
     activeEvent = previousEvent;
     activeComponentId = previousComponent;
@@ -554,7 +575,7 @@ async function waitForIdle(): Promise<void> {
 function setFieldValue(
   id: string,
   value: unknown,
-  options: { emitChange?: boolean } = {},
+  options: { emitChange?: boolean; initialLoad?: boolean } = {},
   source: ChangeSource = 'script',
   persist = true,
 ): void {
@@ -568,7 +589,7 @@ function setFieldValue(
   // last is what gets posted here.
   post('form:set-value', { id, value, persist, provenance: provenance.get(id) || null });
   if (options.emitChange !== false) {
-    enqueueChange({ id, value, previousValue, source, initialLoad: false });
+    enqueueChange({ id, value, previousValue, source, initialLoad: options.initialLoad === true });
   }
 }
 
@@ -655,6 +676,10 @@ function uiComponent(kind: 'fields' | 'groups' | 'sections' | 'tabs' | 'buttons'
   assertKnown(kind, id);
   const patch = (state: Record<string, unknown>) => {
     if (kind === 'fields' && typeof state.required === 'boolean') uiRequiredFields.set(id, state.required);
+    if (kind === 'fields' && typeof state.visible === 'boolean') {
+      if (state.visible) uiHiddenFields.delete(id);
+      else uiHiddenFields.add(id);
+    }
     post('ui:set-state', { kind, id, state });
   };
   return {
@@ -685,7 +710,9 @@ function isEmpty(value: unknown): boolean {
   return value === undefined
     || value === null
     || value === ''
-    || (Array.isArray(value) && value.length === 0);
+    || (Array.isArray(value) && value.length === 0)
+    // A coded text keeps its codes when the text itself is emptied.
+    || (typeof value === 'object' && 'value' in value && isEmpty(value.value));
 }
 
 function callApi(
@@ -894,13 +921,16 @@ function createSdk(functions: Record<string, any> = buildGlobalFunctionsObject()
         if (required) allRequired.add(id);
         else allRequired.delete(id);
       });
+      // The same rule the form itself applies: hidden fields are not asked
+      // for, and warnings do not stop anything.
       const requiredValid = [...allRequired].every((id) => {
+        if (uiHiddenFields.has(id)) return true;
         const groupId = groupForField(id);
         return groupId
           ? asRows(values[groupId]).every((row) => !isEmpty(row[id]))
           : !isEmpty(values[id]);
       });
-      return requiredValid && Object.keys(allErrors()).length === 0;
+      return requiredValid && !Object.values(allErrors()).some((entry) => entry.severity === 'error');
     },
   };
 
