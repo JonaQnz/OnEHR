@@ -75,6 +75,11 @@ npm workspaces (`apps/*`, `packages/*`):
   `dataWidgetService.ts`'s own `displays` array are two independent
   places that both have to list every display value - a known sharp edge,
   see below.
+- **Technical details** - administrators' view behind a running Form
+  (`system.configure` plus debug mode): section versions and canonical JSON,
+  widget AQL, save attempts, follow-up steps (`technicalDetailsService.ts`,
+  `/api/admin/technical`). Preview and grouped save build a document with the
+  same function (`sessionDocument.ts`), so keep changes to it in one place.
 - **Klinisches Cockpit** pattern - a Composition-kind Form embedded
   *natively* (not via iframe) directly inside `PatientDetail.tsx` as a
   tab, auto-selected once a Form named exactly `"Klinisches Cockpit"` is

@@ -19,6 +19,7 @@ import {
 import { getCompositionDefinition, type FormRuntimeMode, type JsonValue } from 'core';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 import { useDebugMode } from '../../hooks/useDebugMode';
+import { FollowUpSteps } from '../../components/FollowUpSteps';
 import { useAuth } from '../../App';
 import { selectCockpitForm, type CockpitLineSetting } from './cockpitForm';
 
@@ -1205,6 +1206,7 @@ export default function PatientDetail() {
           </button>
         </div>
       </div>
+      {patient?.ehrId && <FollowUpSteps ehrId={patient.ehrId} />}
       {(callLogsError || exportError) && <div className="card" style={{ color: '#b91c1c' }}>{callLogsError || exportError}</div>}
       <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
         {callLogsLoading ? (

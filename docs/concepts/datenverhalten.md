@@ -1,6 +1,6 @@
 # Datenverhalten von Formularabschnitten: Bestandsaufnahme und Plan
 
-Stand: 22.12.2026, Fassung 2 nach dem Review. **Stufe 0 bis 4 sind umgesetzt**, Stufe 5 und 6 sind geplant.
+Stand: 22.12.2026, Fassung 2 nach dem Review. **Stufe 0 bis 5 sind umgesetzt**, Stufe 6 ist geplant.
 
 Grundlage sind der Konzeptvorschlag „onEHR-Diagnosen“ (ChatGPT), eine Prüfung des Codes auf `c6f540b` und das Review
 der ersten Fassung. Was der Vorschlag ausdrücklich nicht empfiehlt, ist nicht Teil des Plans (siehe
@@ -119,7 +119,7 @@ Hinweise für den Betrieb:
 - Abfragen über Ordner (25 von 31) brauchen in EHRbase die experimentelle Option
   `EHRBASE_AQL_EXPERIMENTAL_AQLONFOLDER_ENABLED=true`. Sie ist standardmäßig aus.
 - Die Sperre aus 0.4 ist mit 2.4 weitgehend entfallen, siehe Stufe 2.
-- Nach zehn Fehlversuchen bleibt ein Folgeschritt als `failed` stehen. Eine Anzeige dafür gibt es noch nicht.
+- Nach zehn Fehlversuchen bleibt ein Folgeschritt als `failed` stehen. Angezeigt und neu gestartet wird er seit Stufe 5.
 
 ### Stufe 1: Speicherplan (umgesetzt)
 
@@ -186,7 +186,7 @@ Entscheidungen bei der Umsetzung:
 - **Bearbeiten beginnt immer mit der aktuellen Version**, auch wenn eine ältere aufgerufen wurde. Ansehen zeigt genau
   die aufgerufene.
 - **Der Konfliktdialog schlägt nur vor, was eindeutig ist.** Hat nur eine Seite ein Feld geändert, ist diese vorgewählt.
-  Haben beide es geändert, muss jemand entscheiden. Damit ist der Vergleich aus 5.1 im Kern schon enthalten.
+  Haben beide es geändert, muss jemand entscheiden. Ursprünglicher Wert und einzelne Einträge kamen mit Stufe 5 dazu.
 - **Nach der Entscheidung wird noch nicht gespeichert.** Ändert sich das Dokument währenddessen erneut, erscheint der
   Dialog mit dem neuen Stand.
 - **Derselbe Dialog** erscheint, wenn der Entwurf in einem anderen Fenster geändert wurde.
@@ -271,10 +271,34 @@ Grenzen:
 - Ob die Diagnose in einem früheren Vorgang desselben Falls schon übernommen wurde, wird nicht geprüft.
 - Die Abfrage des Widgets sollte übernommene Diagnosen ausschließen. Sonst erscheinen sie selbst in der Liste.
 
-### Stufe 5 und 6: Komfort und Paket
+### Stufe 5: Konfliktdialog und technische Details (umgesetzt)
 
-- **5.1** Konfliktdialog um den ursprünglichen Wert und Vergleich einzelner Wiederholungen erweitern (M)
-- **5.2** Technische Details (JSON, AQL, Folgeschritte) für Administratoren (M)
+| Paket | Ergebnis |
+|---|---|
+| 5.1 Konfliktdialog | Zeigt zu jedem Unterschied den ursprünglichen Wert. Wiederholungen werden Eintrag für Eintrag verglichen: geändert, entfernt, neu |
+| 5.2 Technische Details | Bereich am Ende eines zusammengesetzten Formulars, nur für Administratoren im Debug-Modus: Versionen und JSON der Formularteile, AQL der Widgets mit Parametern, Speichervorgänge, Folgeschritte |
+
+Einträge einer Wiederholung haben keine eigene Kennung. Sie werden deshalb nach Inhalt und Reihenfolge zugeordnet:
+
+| Situation | Verhalten |
+|---|---|
+| Nur eine Seite hat den Eintrag geändert, entfernt oder ergänzt | Diese Seite ist vorgewählt |
+| Beide haben denselben Eintrag geändert | Keine Vorauswahl. Der Eintrag gilt als Ganzes, Felder beider Seiten werden nicht gemischt |
+| Beide haben einen ähnlichen Eintrag ergänzt, z. B. dasselbe Medikament in zwei Dosierungen | Keine Vorauswahl, damit kein doppelter Eintrag entsteht |
+| Zuordnung nicht eindeutig oder Ausgangsstand unbekannt | Vergleich der ganzen Liste wie bisher |
+
+Entscheidungen bei der Umsetzung:
+
+- **Das JSON zeigt, was gespeichert würde.** Vorschau und gemeinsames Speichern bauen das Dokument mit demselben Code.
+  Grundlage ist der zuletzt gesicherte Entwurf. Fehler darin stehen in der Anzeige und verhindern sie nicht.
+- **Es lädt nichts, bevor der Bereich geöffnet wird.** Das JSON wird je Formularteil einzeln geholt.
+- **Kein zusätzlicher Zugriff auf fremde Vorgänge.** Auch Administratoren sehen hier nur den Vorgang, den sie selbst
+  geöffnet haben.
+- **Folgeschritte** stehen zusätzlich im Debug-Reiter des Patienten und, soweit offen oder fehlgeschlagen, in den
+  Einstellungen. „Jetzt ausführen“ wiederholt nur den Schritt, nie das Speichern, und wird protokolliert.
+
+### Stufe 6: Paket
+
 - **6** Bundle „Basisdiagnosen“. Der vorhandene Export wird um Datenverhalten und Widget-Aktionen erweitert (M)
 
 ## Entscheidungen

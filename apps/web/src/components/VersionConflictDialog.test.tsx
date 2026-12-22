@@ -23,16 +23,56 @@ it('suggests what only one side changed and insists on a decision where both did
   expect(screen.queryByText('Status')).toBeNull();
   expect(row('Kommentar').getByLabelText(/Aktueller Stand/)).toBeChecked();
   expect(row('Seite').getByLabelText(/Meine Eingabe/)).toBeChecked();
-  expect(row('Medikamente').getByLabelText(/Meine Eingabe/)).toBeChecked();
+  expect(row('Medikamente · neuer Eintrag').getByLabelText(/Meine Eingabe/)).toBeChecked();
   expect(screen.getByText('Wirkstoff: A · Dosis: 1')).toBeInTheDocument();
+  // The starting point is shown, for the reader to see who changed what.
+  expect(row('Kommentar').getByText(/Ursprünglich: alt/)).toBeInTheDocument();
   expect(row('von beiden geändert').getAllByRole('radio').some((radio) => (radio as HTMLInputElement).checked)).toBe(false);
 
   const apply = screen.getByText('Übernehmen und weiter bearbeiten');
   expect(apply).toBeDisabled();
   fireEvent.click(row('von beiden geändert').getByLabelText(/Meine Eingabe/));
-  fireEvent.click(row('Medikamente').getByLabelText(/Aktueller Stand/));
+  fireEvent.click(row('Medikamente · neuer Eintrag').getByLabelText(/Aktueller Stand/));
   fireEvent.click(apply);
-  expect(onApply).toHaveBeenCalledWith({ name: 'Arterielle Hypertonie', comment: 'neu', site: 'rechts', status: 'aktiv' });
+  expect(onApply).toHaveBeenCalledWith({ name: 'Arterielle Hypertonie', comment: 'neu', site: 'rechts', status: 'aktiv', rows: [] });
+});
+
+const entries = (...items: string[][]) => ({ rows: items.map(([drug, dose]) => ({ drug, dose })) });
+
+it('decides repeated entries one by one', () => {
+  const onApply = vi.fn();
+  render(<VersionConflictDialog form={form} onCancel={() => {}} onApply={onApply}
+    base={entries(['Ramipril', '5'], ['ASS', '100'], ['Metformin', '500'])}
+    mine={entries(['Ramipril', '10'], ['ASS', '100'], ['Metformin', '850'], ['Bisoprolol', '2,5'])}
+    current={entries(['Ramipril', '5'], ['Metformin', '1000'])} />);
+  // Only mine: suggested. Removed elsewhere: suggested and named as such.
+  expect(row('Medikamente · Eintrag 1').getByLabelText(/Meine Eingabe/)).toBeChecked();
+  expect(row('Medikamente · Eintrag 2').getByLabelText(/Aktueller Stand.*entfernt/)).toBeChecked();
+  expect(row('Medikamente · neuer Eintrag').getByLabelText(/Aktueller Stand.*nicht vorhanden/)).not.toBeChecked();
+  expect(row('von beiden geändert').getByText(/Ursprünglich: Wirkstoff: Metformin · Dosis: 500/)).toBeInTheDocument();
+  expect(screen.getByText('Noch eine Angabe auswählen')).toBeInTheDocument();
+  fireEvent.click(row('von beiden geändert').getByLabelText(/Aktueller Stand/));
+  fireEvent.click(screen.getByText('Übernehmen und weiter bearbeiten'));
+  expect(onApply).toHaveBeenCalledWith(entries(['Ramipril', '10'], ['Metformin', '1000'], ['Bisoprolol', '2,5']));
+});
+
+it('asks when both sides added a similar entry', () => {
+  render(<VersionConflictDialog form={form} onCancel={() => {}} onApply={() => {}}
+    base={entries()} mine={entries(['ASS', '100'])} current={entries(['ASS', '50'])} />);
+  expect(screen.getAllByText('ähnlicher Eintrag auf beiden Seiten')).toHaveLength(2);
+  expect(screen.getByText('Noch 2 Angaben auswählen')).toBeInTheDocument();
+});
+
+it('compares the whole list where entries cannot be told apart', () => {
+  const onApply = vi.fn();
+  const current = entries(['E', '5'], ['F', '6']);
+  render(<VersionConflictDialog form={form} onCancel={() => {}} onApply={onApply}
+    base={entries(['A', '1'], ['B', '2'])} mine={entries(['C', '3'], ['D', '4'])} current={current} />);
+  const whole = within(screen.getByText('Medikamente').closest('fieldset')!);
+  expect(whole.getByText('Wirkstoff: B · Dosis: 2')).toBeInTheDocument();
+  fireEvent.click(whole.getByLabelText(/Aktueller Stand/));
+  fireEvent.click(screen.getByText('Übernehmen und weiter bearbeiten'));
+  expect(onApply).toHaveBeenCalledWith(current);
 });
 
 it('suggests nothing without a common starting point', () => {

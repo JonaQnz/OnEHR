@@ -32,6 +32,8 @@ export interface CompositionRepository {
   getVersionHistory(context: FormDataProviderContext, compositionUid: string): Promise<CompositionVersion[]>;
   /** One version's full audit metadata + content, fetched lazily on demand. */
   getVersionContent(context: FormDataProviderContext, versionUid: string): Promise<{ version: CompositionVersion; flat: Record<string, unknown> } | undefined>;
+  /** One version exactly as stored, in canonical JSON. */
+  readDocument(context: FormDataProviderContext, versionUid: string): Promise<Record<string, unknown>>;
   /**
    * Whether this CDR can commit several Compositions as one real openEHR
    * CONTRIBUTION (Epic 4) - an explicit capability flag, not inferred from
@@ -68,6 +70,7 @@ function ehrbaseRepository(): CompositionRepository {
     buildEdit: (context, form, versionUid, values) => ehrbaseDataProvider.buildEdit(context, form, versionUid, values),
     getVersionHistory: (context, compositionUid) => ehrbaseDataProvider.getVersionHistory(context, compositionUid),
     getVersionContent: (context, versionUid) => ehrbaseDataProvider.getVersionContent(context, versionUid),
+    readDocument: (context, versionUid) => ehrbaseDataProvider.readDocument(context, versionUid),
     // Confirmed live against the real sandbox EHRbase (Epic 4 research):
     // POST /ehr/{ehr_id}/contribution correctly commits multiple
     // Compositions atomically, honoring change_type/description/committer/

@@ -828,3 +828,5 @@ export function comparableRuntimeValues(value: unknown): unknown {
   }
   return value;
 }
+
+export { compareRepeats, type RepeatSlot } from './compareRepeats';

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AlertCircle, CheckCircle2, Plus, Save, Trash2 } from 'lucide-react';
+import { FollowUpSteps } from '../components/FollowUpSteps';
 import PluginSettingsHost from '../components/PluginSettingsHost';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { API_BASE_URL } from '../integration/apiBaseUrl';
@@ -125,6 +126,7 @@ export default function Config() {
         <option value="false">Bestmöglich - notfalls jedes Formular einzeln nacheinander speichern</option>
       </select>
     </div>
+    <FollowUpSteps open />
     <div className="card"><h3 style={{ marginTop: 0 }}>Plugin Settings</h3><PluginSettingsHost title="Globale Plugin Settings" /></div>
   </div>;
 }

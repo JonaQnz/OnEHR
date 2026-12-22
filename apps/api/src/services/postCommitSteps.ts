@@ -1,6 +1,7 @@
 import type { Prisma } from '@prisma/client';
 import { getFormFolderMapping, resolveFolderPath, type FormDefinitionV1 } from 'core';
 import prisma from '../db/prisma';
+import { HttpError } from '../middleware/errorHandler';
 import { getConfig } from './configService';
 import { fileCompositionIntoFolder } from './ehrDirectoryService';
 import { verifyFhirForSubmission } from './fhirVerificationService';
@@ -70,6 +71,24 @@ export function runPostCommitSteps(): Promise<void> {
   return running;
 }
 
+/** Makes a step due again right away with a full set of attempts, waits for it
+ * and returns how it ended. Repeats the step only, never the commit. */
+export async function retryPostCommitStep(id: string): Promise<string> {
+  let found = 0;
+  // Queued behind a run in progress, so a step is never reset while it runs.
+  running = running.then(async () => {
+    found = (await prisma.postCommitStep.updateMany({
+      where: { id, status: { in: ['pending', 'failed'] } },
+      data: { status: 'pending', attempts: 0, nextAttemptAt: new Date(), lastError: null },
+    })).count;
+  }).catch(() => console.warn('[postCommitSteps] Could not reset a step'));
+  await runPostCommitSteps();
+  const step = await prisma.postCommitStep.findUnique({ where: { id } });
+  if (!step) throw new HttpError(404, 'Step not found');
+  if (!found && step.status !== 'completed') throw new HttpError(503, 'The step could not be started');
+  return step.status;
+}
+
 async function runDueSteps(): Promise<void> {
   const due = await prisma.postCommitStep.findMany({
     where: { status: 'pending', nextAttemptAt: { lte: new Date() } },
@@ -81,7 +100,8 @@ async function runDueSteps(): Promise<void> {
     // Compare-and-set, so a second API instance never runs the same attempt.
     const claimed = await prisma.postCommitStep.updateMany({
       where: { id: step.id, status: 'pending', attempts: step.attempts },
-      data: { attempts, nextAttemptAt: new Date(Date.now() + LEASE_MS) },
+      // No error on a started step marks it as running, see publicStep.
+      data: { attempts, nextAttemptAt: new Date(Date.now() + LEASE_MS), lastError: null },
     });
     if (claimed.count === 0) continue;
     try {

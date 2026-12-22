@@ -465,3 +465,58 @@ test('taking over is refused twice, for outdated or foreign documents and withou
   const viewer = await scenario('view', [{ id: 'list', actions: { take: TAKE } }]);
   await assert.rejects(viewer.take('list', await viewer.store('Hypertonie')), status(403));
 });
+
+test('technical details show versions, documents, AQL and save attempts of the own session only', { skip }, async () => {
+  const details = require('../../dist/services/technicalDetailsService');
+  const run = await scenario('edit', [{ id: 'main' }, { id: 'list', actions: { edit: true } }]);
+  const uid = await run.store('Hypertonie');
+  const session = await run.open('main', uid);
+  await run.edit(session.id, { name: 'Arterielle Hypertonie' });
+
+  const before = await details.getTechnicalDetails(run.parent.id, actor, 'F-1');
+  assert.deepEqual(before.sections.map((item) => [item.blockId, item.formName, item.providerReference, item.baseVersionUid]), [['main', 'Diagnose', uid, uid]]);
+  assert.match(before.queries[0].query, /^SELECT c\/uid/);
+  assert.equal(before.queries[0].parameters.ehr_id, run.ehrId);
+  assert.equal(before.queries[0].parameters.case_id, 'F-1');
+  assert.deepEqual([before.transactions, before.steps], [[], []]);
+  // The stored document next to what the draft would make of it; nothing is written.
+  const open = await details.getSectionDocument(run.parent.id, session.id, actor);
+  assert.equal(open.stored.versionUid, uid);
+  assert.equal(open.stored.document._type, 'COMPOSITION');
+  assert.match(JSON.stringify(open.stored.document), /"Hypertonie"/);
+  assert.match(JSON.stringify(open.draft.document), /"Arterielle Hypertonie"/);
+  assert.deepEqual(await run.versions(), [1]);
+
+  const saved = await run.save();
+  const after = await details.getTechnicalDetails(run.parent.id, actor);
+  assert.equal(after.transactions[0].contributionUid, saved.contributionUid);
+  assert.equal(after.transactions[0].operations[0].resultVersionUid, after.sections[0].providerReference);
+  const done = await details.getSectionDocument(run.parent.id, session.id, actor);
+  assert.equal(done.draft, undefined);
+  assert.match(JSON.stringify(done.stored.document), /"Arterielle Hypertonie"/);
+
+  const stranger = { ...actor, userId: 'somebody-else' };
+  await assert.rejects(details.getTechnicalDetails(run.parent.id, stranger), { status: 403 });
+  await assert.rejects(details.getSectionDocument(run.parent.id, session.id, stranger), { status: 403 });
+  await assert.rejects(details.getSectionDocument(run.parent.id, 'not-a-section', actor), { status: 404 });
+});
+
+test('a follow-up step that gave up is shown and can be repeated without saving again', { skip }, async () => {
+  const details = require('../../dist/services/technicalDetailsService');
+  const { retryPostCommitStep } = require('../../dist/services/postCommitSteps');
+  const run = await scenario('create', [{ id: 'main' }]);
+  const session = await run.open('main');
+  await run.edit(session.id, { name: 'Asthma' });
+  await run.save();
+  const [section] = (await details.getTechnicalDetails(run.parent.id, actor)).sections;
+  const step = await services.prisma.postCommitStep.create({ data: {
+    versionUid: section.providerReference, ehrId: run.ehrId, formSessionId: session.id, kind: 'folder', payload: { path: 'Diagnosen/2026' },
+    status: 'failed', attempts: 10, lastError: 'directory unavailable',
+  } });
+  assert.deepEqual((await details.listPostCommitSteps({ ehrId: run.ehrId, open: true })).map((item) => [item.path, item.status, item.lastError]), [['Diagnosen/2026', 'failed', 'directory unavailable']]);
+  assert.equal(await retryPostCommitStep(step.id), 'completed');
+  assert.deepEqual(await details.listPostCommitSteps({ ehrId: run.ehrId, open: true }), []);
+  assert.equal((await details.getTechnicalDetails(run.parent.id, actor)).steps[0].status, 'completed');
+  assert.match(JSON.stringify((await cdr('GET', `/ehr/${run.ehrId}/directory`)).data), new RegExp(section.providerReference.split('::')[0]));
+  assert.deepEqual(await run.versions(), [1], 'the document itself is not saved again');
+});

@@ -18,6 +18,7 @@ import functionRoutes from './routes/functionRoutes';
 import userAdminRoutes from './routes/userAdminRoutes';
 import auditRoutes from './routes/auditRoutes';
 import ehrbaseAdminRoutes from './routes/ehrbaseAdminRoutes';
+import technicalDetailsRoutes from './routes/technicalDetailsRoutes';
 import compositionSessionRoutes from './routes/compositionSessionRoutes';
 import dataWidgetRoutes from './routes/dataWidgetRoutes';
 import terminologyRoutes from './routes/terminologyRoutes';
@@ -69,6 +70,7 @@ export function createApp(): Express {
   app.use('/api/admin', userAdminRoutes);
   app.use('/api/admin/audit', auditRoutes);
   app.use('/api/admin/ehrbase', ehrbaseAdminRoutes);
+  app.use('/api/admin/technical', technicalDetailsRoutes);
 
   app.use('/api/forms', formRoutes);
   app.use('/api/templates', templateRoutes);

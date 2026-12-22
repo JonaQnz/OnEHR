@@ -1,6 +1,7 @@
+import { setDebugMode } from '../hooks/useDebugMode';
 import { stubFormWorker } from './formWorker.test-helper';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { within, render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { act, within, render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import CompositionRuntime from './CompositionRuntime';
 import CompositionRuntimeRoute from './CompositionRuntimeRoute';
@@ -96,6 +97,29 @@ describe('CompositionRuntime embedding', () => {
     );
     await waitFor(() => expect(screen.getByText('Klinisches Cockpit')).toBeInTheDocument());
     expect(screen.getByText('Zurück zur Patientenakte')).toBeInTheDocument();
+  });
+
+  it('technical details need both the administrator permission and the debug mode', async () => {
+    const show = async (permissions: string[], debug: boolean) => {
+      stubBackend();
+      setDebugMode(debug);
+      const view = render(
+        <AuthStateContext.Provider value={{ ...mockAuthState, permissions }}>
+          <MemoryRouter initialEntries={[`/compositions/${FORM_ID}?patientId=p1&ehrId=ehr1`]}>
+            <Routes><Route path="/compositions/:id" element={<CompositionRuntimeRoute />} /></Routes>
+          </MemoryRouter>
+        </AuthStateContext.Provider>,
+      );
+      await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([url, init]) => String(url).endsWith('/composition-sessions') && init?.method === 'POST')).toBe(true));
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+      const shown = screen.queryByText('Technische Details') !== null;
+      view.unmount();
+      return shown;
+    };
+    expect(await show(['form.execute'], true)).toBe(false);
+    expect(await show(['form.execute', 'system.configure'], false)).toBe(false);
+    expect(await show(['form.execute', 'system.configure'], true)).toBe(true);
+    setDebugMode(false);
   });
 });
 

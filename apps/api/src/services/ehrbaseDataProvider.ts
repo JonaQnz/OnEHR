@@ -484,6 +484,10 @@ export class EhrbaseDataProvider implements FormDataProvider {
     return encodeComposition(() => buildCanonicalComposition(form.definition, values as unknown as RuntimeValues, wtTree, { composerName: context.userId, ...edit.rebuild }));
   }
 
+  public async readDocument(context: FormDataProviderContext, versionUid: string): Promise<Record<string, unknown>> {
+    return this.readComposition(await this.resolveEhrId(context), versionUid);
+  }
+
   private async resolveEhrId(context: FormDataProviderContext): Promise<string> {
     const explicitEhrId = text(context.ehrId);
     if (explicitEhrId) {

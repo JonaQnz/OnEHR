@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  collectRuntimeFields, collectRuntimeGroups, comparableRuntimeValues, createInitialRuntimeValues, formatRuntimeValue,
+  collectRuntimeFields, collectRuntimeGroups, comparableRuntimeValues, compareRepeats, createInitialRuntimeValues, formatRuntimeValue,
   type FormDefinitionV1, type RuntimeFieldDescriptor, type RuntimeValue, type RuntimeValues,
 } from 'core';
 
@@ -9,7 +9,8 @@ import {
  * Shown when a document was changed elsewhere while it was being edited here.
  * Lists every difference between the own input and the current state and lets
  * the user decide per field. A decision is only suggested where one side left
- * the field alone; where both changed it, there is no default.
+ * the field alone; where both changed it, there is no default. Repeated
+ * entries are decided one by one as long as they can be told apart.
  */
 type Side = 'mine' | 'current';
 
@@ -26,7 +27,20 @@ export interface VersionConflictDialogProps {
   onCancel: () => void;
 }
 
-interface Difference { key: string; label: string; mine: string[]; current: string[]; suggested?: Side }
+interface Difference {
+  key: string;
+  label: string;
+  mine: string[];
+  current: string[];
+  /** What both sides started from; absent when unknown. */
+  original?: string[];
+  /** A single entry of a repeatable group; a side without it says so. */
+  entry?: { mine: boolean; current: boolean; added: boolean };
+  suggested?: Side;
+  similar?: boolean;
+}
+type Resolve = (values: RuntimeValues, choice: (key: string) => Side | undefined) => void;
+export interface Comparison { differences: Difference[]; resolve: Resolve }
 
 const same = (left: unknown, right: unknown) => JSON.stringify(comparableRuntimeValues(left)) === JSON.stringify(comparableRuntimeValues(right));
 
@@ -42,7 +56,8 @@ function display(field: RuntimeFieldDescriptor, value: RuntimeValue): string {
   return text.includes('[object Object]') ? plain(value) : text;
 }
 
-export function findDifferences(form: VersionConflictDialogProps['form'], mine: RuntimeValues, current: RuntimeValues, base?: RuntimeValues): Difference[] {
+/** Every difference, plus how to write the decisions into the own values. */
+export function compareVersions(form: VersionConflictDialogProps['form'], mine: RuntimeValues, current: RuntimeValues, base?: RuntimeValues): Comparison {
   const fields = collectRuntimeFields(form);
   const groups = collectRuntimeGroups(form);
   const defaults = createInitialRuntimeValues(form);
@@ -50,30 +65,70 @@ export function findDifferences(form: VersionConflictDialogProps['form'], mine: 
   const sides = { mine: { ...defaults, ...mine }, current: { ...defaults, ...current }, base: base && { ...defaults, ...base } };
   const order = [...new Set([...fields.map((field) => field.repeatableGroupId ?? field.id), ...groups.map((group) => group.id)])];
   const keys = [...new Set([...order, ...Object.keys(sides.mine), ...Object.keys(sides.current)])];
-  return keys.flatMap((key): Difference[] => {
-    const [own, other] = [sides.mine[key], sides.current[key]];
-    if (same(own, other)) return [];
+  const differences: Difference[] = [];
+  const resolvers: Resolve[] = [];
+  for (const key of keys) {
+    const [own, other, original] = [sides.mine[key], sides.current[key], sides.base?.[key]];
+    if (same(own, other)) continue;
     const field = fields.find((item) => item.id === key && !item.repeatableGroupId);
     const members = fields.filter((item) => item.repeatableGroupId === key);
+    const label = field?.label ?? groups.find((group) => group.id === key)?.label ?? key;
+    const line = (row: RuntimeValue): string => {
+      const cells = (row ?? {}) as Record<string, RuntimeValue>;
+      const known = members.flatMap((member) => {
+        const text = display(member, cells[member.id]);
+        return text ? [`${member.label}: ${text}`] : [];
+      });
+      // Entries nested inside this one would otherwise differ invisibly.
+      const nested = groups.filter((group) => group.parentGroupId === key && plain(cells[group.id])).map((group) => `${group.label}: ${plain(cells[group.id])}`);
+      return [...known, ...nested].join(' · ') || plain(row);
+    };
     const lines = (value: RuntimeValue): string[] => {
       if (field) return [display(field, value)].filter(Boolean);
       if (!members.length || !Array.isArray(value)) return [plain(value)].filter(Boolean);
-      return value.map((row) => members.flatMap((member) => {
-        const text = display(member, (row as Record<string, RuntimeValue> | null)?.[member.id]);
-        return text ? [`${member.label}: ${text}`] : [];
-      }).join(' · ') || plain(row)).filter(Boolean);
+      return value.map(line).filter(Boolean);
     };
-    const suggested = !sides.base ? undefined : same(own, sides.base[key]) ? 'current' : same(other, sides.base[key]) ? 'mine' : undefined;
-    return [{
-      key, label: field?.label ?? groups.find((group) => group.id === key)?.label ?? key,
-      mine: lines(own), current: lines(other), ...(suggested ? { suggested } : {}),
-    }];
-  });
+    const slots = sides.base && !field && members.length ? compareRepeats(original, own, other) : undefined;
+    if (slots) {
+      let added = 0;
+      const rows = slots.map((slot) => {
+        if (same(slot.mine, slot.current)) return { slot };
+        const isNew = slot.position === undefined;
+        if (isNew) added += 1;
+        const suggested = slot.similar ? undefined : isNew ? (slot.mine !== undefined ? 'mine' : 'current')
+          : same(slot.mine, slot.base) ? 'current' : same(slot.current, slot.base) ? 'mine' : undefined;
+        const id = isNew ? `${key}+${added}` : `${key}#${slot.position}`;
+        differences.push({
+          key: id, label: `${label} · ${isNew ? 'neuer Eintrag' : `Eintrag ${slot.position! + 1}`}`,
+          mine: slot.mine === undefined ? [] : [line(slot.mine)], current: slot.current === undefined ? [] : [line(slot.current)],
+          entry: { mine: slot.mine !== undefined, current: slot.current !== undefined, added: isNew },
+          ...(isNew ? {} : { original: [line(slot.base)] }), ...(suggested ? { suggested } : {}), ...(slot.similar ? { similar: true } : {}),
+        });
+        return { slot, id };
+      });
+      resolvers.push((values, choice) => {
+        const kept = rows.map(({ slot, id }) => slot[id && choice(id) === 'current' ? 'current' : 'mine']).filter((row) => row !== undefined);
+        if (kept.length || Array.isArray(own)) values[key] = kept as RuntimeValue;
+        else delete values[key];
+      });
+      continue;
+    }
+    const suggested = !sides.base ? undefined : same(own, original) ? 'current' : same(other, original) ? 'mine' : undefined;
+    differences.push({
+      key, label, mine: lines(own), current: lines(other), ...(sides.base ? { original: lines(original) } : {}), ...(suggested ? { suggested } : {}),
+    });
+    resolvers.push((values, choice) => {
+      if (choice(key) !== 'current') return;
+      if (current[key] === undefined) delete values[key];
+      else values[key] = current[key];
+    });
+  }
+  return { differences, resolve: (values, choice) => resolvers.forEach((resolver) => resolver(values, choice)) };
 }
 
 export function VersionConflictDialog({ form, mine, current, base, author, busy, error, onApply, onCancel }: VersionConflictDialogProps) {
   const id = useId();
-  const differences = useMemo(() => findDifferences(form, mine, current, base), [form, mine, current, base]);
+  const { differences, resolve } = useMemo(() => compareVersions(form, mine, current, base), [form, mine, current, base]);
   const [chosen, setChosen] = useState<Record<string, Side>>({});
   useEffect(() => setChosen({}), [differences]);
   const choice = (item: Difference) => chosen[item.key] ?? item.suggested;
@@ -83,11 +138,8 @@ export function VersionConflictDialog({ form, mine, current, base, author, busy,
 
   const apply = () => {
     const values = { ...mine };
-    for (const item of differences) {
-      if (choice(item) !== 'current') continue;
-      if (current[item.key] === undefined) delete values[item.key];
-      else values[item.key] = current[item.key];
-    }
+    const decisions = new Map(differences.map((item) => [item.key, choice(item)]));
+    resolve(values, (key) => decisions.get(key));
     onApply(values);
   };
 
@@ -101,7 +153,7 @@ export function VersionConflictDialog({ form, mine, current, base, author, busy,
         onChange={() => setChosen((values) => ({ ...values, [item.key]: side }))} />
       <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
         <small style={{ display: 'block', color: 'var(--text-muted, #475569)' }}>{heading}</small>
-        {item[side].length ? item[side].map((line, index) => <span key={index} style={{ display: 'block' }}>{line}</span>) : <em>leer</em>}
+        {item[side].length ? item[side].map((line, index) => <span key={index} style={{ display: 'block' }}>{line}</span>) : <em>{item.entry ? (item.entry.added ? 'nicht vorhanden' : 'entfernt') : 'leer'}</em>}
       </span>
     </label>
   );
@@ -119,8 +171,13 @@ export function VersionConflictDialog({ form, mine, current, base, author, busy,
           {differences.map((item) => (
             <fieldset key={item.key} style={{ border: 0, margin: 0, padding: 0 }}>
               <legend style={{ fontWeight: 600, fontSize: '.9rem', padding: 0, marginBottom: '.35rem' }}>
-                {item.label}{!item.suggested && base && <span style={{ marginLeft: '.5rem', color: '#92400e', fontWeight: 500 }}>von beiden geändert</span>}
+                {item.label}{!item.suggested && base && <span style={{ marginLeft: '.5rem', color: '#92400e', fontWeight: 500 }}>{item.similar ? 'ähnlicher Eintrag auf beiden Seiten' : 'von beiden geändert'}</span>}
               </legend>
+              {item.original && (
+                <p style={{ margin: '0 0 .4rem', fontSize: '.84rem', color: 'var(--text-muted, #475569)', overflowWrap: 'anywhere' }}>
+                  Ursprünglich: {item.original.length > 1 ? item.original.map((text, index) => <span key={index} style={{ display: 'block' }}>{text}</span>) : item.original[0] || <em>leer</em>}
+                </p>
+              )}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: '.5rem', fontSize: '.88rem' }}>
                 {option(item, 'mine', 'Meine Eingabe')}
                 {option(item, 'current', 'Aktueller Stand')}

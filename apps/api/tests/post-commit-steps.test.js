@@ -26,10 +26,12 @@ function installTable(t) {
     },
     findMany: async () => rows.filter((row) => row.status === 'pending' && row.nextAttemptAt <= new Date()).map((row) => ({ ...row })),
     updateMany: async ({ where, data }) => {
-      const row = rows.find((item) => item.id === where.id && item.status === where.status && item.attempts === where.attempts);
+      const row = rows.find((item) => item.id === where.id && (where.status.in ? where.status.in.includes(item.status) : item.status === where.status)
+        && (where.attempts === undefined || item.attempts === where.attempts));
       if (row) Object.assign(row, data);
       return { count: row ? 1 : 0 };
     },
+    findUnique: async ({ where }) => rows.find((item) => item.id === where.id) ?? null,
     update: async ({ where, data }) => Object.assign(rows.find((item) => item.id === where.id), data),
   };
   Object.defineProperty(prisma, 'postCommitStep', { value: table, configurable: true, writable: true });
@@ -72,6 +74,23 @@ test('a failed step stays pending, is retried later and never runs again once it
   await steps.runPostCommitSteps();
   assert.equal(rows[0].status, 'completed');
   assert.deepEqual(filed, [['ehr-1', 'Diagnosen', 'a::sys::1'], ['ehr-1', 'Diagnosen', 'a::sys::1']]);
+});
+
+test('a step that gave up can be started again by hand; a finished one never runs twice', async (t) => {
+  const rows = installTable(t);
+  let broken = true;
+  let calls = 0;
+  t.mock.method(console, 'warn', () => {});
+  t.mock.method(directory, 'fileCompositionIntoFolder', async () => { calls += 1; if (broken) throw new Error('directory unavailable'); });
+  await steps.recordPostCommitSteps(prisma, commit('a::sys::1', 'Diagnosen'));
+  Object.assign(rows[0], { status: 'failed', attempts: 10, nextAttemptAt: new Date(Date.now() + 60_000) });
+  assert.equal(await steps.retryPostCommitStep(rows[0].id), 'pending');
+  assert.equal(rows[0].attempts, 1, 'gets a full set of attempts again');
+  broken = false;
+  assert.equal(await steps.retryPostCommitStep(rows[0].id), 'completed');
+  assert.equal(await steps.retryPostCommitStep(rows[0].id), 'completed');
+  assert.equal(calls, 2);
+  await assert.rejects(steps.retryPostCommitStep('missing'), { status: 404 });
 });
 
 test('steps of one save run one after another, because each rewrites the whole folder tree', async (t) => {

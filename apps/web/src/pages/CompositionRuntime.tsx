@@ -11,6 +11,8 @@ import { ClinicalGrid, ClinicalStack, ClinicalTabs } from '../components/layout/
 import { CompositionScriptClient } from '../scripting/runtime/CompositionScriptClient';
 import { SaveOverviewDialog, type SaveOverviewItem } from '../components/SaveOverviewDialog';
 import { WidgetDataCard, type WidgetDataState } from '../components/WidgetDataCard';
+import { TechnicalDetails } from '../components/TechnicalDetails';
+import { useDebugMode } from '../hooks/useDebugMode';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useAuth } from '../App';
 import { activateCompositionDataCacheScope, compositionSessionScope, loadCachedBlockData, saveCachedBlockData } from '../integration/compositionDataCache';
@@ -22,14 +24,14 @@ type ViewMode = 'tabs' | 'stacked';
 type FormRecord = { id: string; name: string; canonical_json: FormDefinitionV1 };
 type Launch = { sessionId?: string; error?: string; loading?: boolean; candidates?: DocumentCandidate[] };
 type FormBlock = Extract<CompositionBlock, { type: 'form' }>;
-type Child = { blockId: string; sessionId?: string; formId: string; status: string; valid?: boolean; issues?: Array<{ path: string; code: string; message: string }>; manualAdd?: boolean; instanceIndex?: number; optional?: boolean; saveDefaults?: boolean; readOnly?: boolean; whenMissing?: 'create' | 'none'; mode?: Mode; reference?: string; source?: string; plan?: SectionPlan };
+type Child = { revision?: number; blockId: string; sessionId?: string; formId: string; status: string; valid?: boolean; issues?: Array<{ path: string; code: string; message: string }>; manualAdd?: boolean; instanceIndex?: number; optional?: boolean; saveDefaults?: boolean; readOnly?: boolean; whenMissing?: 'create' | 'none'; mode?: Mode; reference?: string; source?: string; plan?: SectionPlan };
 // What the server will do with a section when saving - see savePlan.ts.
 type SectionPlan = { state: string; operation: 'creation' | 'modification' | 'amendment' | 'skip' | 'blocked'; message?: string };
 /** Document id of a version UID or reference; the version itself may differ. */
 const documentOf = (reference?: string) => reference?.split('/').pop()?.split('::')[0];
 const versionOf = (reference?: string) => reference?.split('::')[2];
 const planLabels: Record<string, string> = { creation: 'Neu', modification: 'Geändert', amendment: 'Korrigiert', unchanged: 'Unverändert', empty: 'Nicht ausgefüllt', taken: 'Übernommen' };
-type CompositionSession = { id: string; compositionFormId: string; patientId: string; patientNamespace?: string; ehrId?: string; mode: Mode; status: string; childSessions: Record<string, string>; childSessionGroups: Record<string, string[]>; children: Child[]; progress: { total: number; started: number; ready: number; submitted: number } };
+type CompositionSession = { id: string; revision?: number; compositionFormId: string; patientId: string; patientNamespace?: string; ehrId?: string; mode: Mode; status: string; childSessions: Record<string, string>; childSessionGroups: Record<string, string[]>; children: Child[]; progress: { total: number; started: number; ready: number; submitted: number } };
 type DataState = WidgetDataState;
 type PatientOption = { id: string; patientId: string; patientNamespace?: string; namespace?: string; ehrId?: string | null; firstName?: string; lastName?: string };
 // Epic 4: one grouped save across the composition's child forms, via a real
@@ -106,6 +108,7 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
   // another.
   const auth = useAuth();
   const sessionScope = compositionSessionScope(auth);
+  const [debugMode] = useDebugMode();
   const [record, setRecord] = useState<FormRecord | null>(null); const [composition, setComposition] = useState<CompositionDefinition | null>(null); const [session, setSession] = useState<CompositionSession | null>(null);
   useDocumentTitle(record?.name || 'Form-Vorgang', { skip: props.embedded });
   const [pageIndex, setPageIndex] = useState(0); const [patientId, setPatientId] = useState(props.initialPatientId ?? ''); const [namespace, setNamespace] = useState(props.initialNamespace ?? ''); const [ehrId, setEhrId] = useState(props.initialEhrId ?? ''); const [mode, setMode] = useState<Mode>(props.initialMode ?? 'create');
@@ -1067,6 +1070,11 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
           {committing ? <Loader2 size={16} /> : <Save size={16} />} {committing ? 'Speichert…' : 'Alle finalisieren'}
         </button>
       </footer>
+    )}
+    {session && debugMode && !embedded && auth.permissions.includes('system.configure') && (
+      <TechnicalDetails key={session.id} sessionId={session.id} encounterId={encounterId || undefined}
+        refreshKey={`${session.revision}:${session.children.map(child => child.revision).join()}:${committing}`}
+        sectionName={(id) => { const child = session.children.find(item => item.sessionId === id); return child && sectionName(child); }} />
     )}
     {review && <SaveOverviewDialog items={review} onCancel={() => setReview(null)} onConfirm={() => { setReview(null); void commitTransaction(); }} />}
     {pendingNav && (

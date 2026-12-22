@@ -1,6 +1,5 @@
 import { sameJson } from './formSessionRecord';
 import type { Prisma } from '@prisma/client';
-import { checkedTree } from './templateBindingService';
 /**
  * Epic 4 - openEHR CONTRIBUTION support: application-level orchestration
  * for saving several child forms of a Composition session together as one
@@ -17,14 +16,14 @@ import { checkedTree } from './templateBindingService';
  */
 import prisma from '../db/prisma';
 import { HttpError } from '../middleware/errorHandler';
-import { getCompositionDefinition, migrateCanonicalFormToV1, type FormDataProviderContext, type FormSessionValues, type RuntimeValues } from 'core';
-import { buildCanonicalComposition, RuntimeValueError } from 'openehr-engine';
+import { getCompositionDefinition, migrateCanonicalFormToV1, type FormDataProviderContext } from 'core';
 import { getCompositionSession, validateCompositionSession, type CompositionSessionActor } from './compositionSessionService';
 import { getCompositionRepository } from './compositionRepository';
 import type { ContributionCommitInput } from './ehrbaseDataProvider';
 import { startPostCommitSteps } from './postCommitSteps';
 import { applySuccessfulProviderCommit, prepareSubmission, notifySuccessfulSubmission } from './formSessionService';
 import { getRemoteWebTemplate } from './ehrbaseService';
+import { buildSessionDocument } from './sessionDocument';
 import { assertWritableMode, writeReference } from './formSessionLifecycle';
 import { sectionOperation, type SkippedSection } from './savePlan';
 import { resolvePatientReference } from './patientService';
@@ -302,6 +301,16 @@ export async function prepareClinicalTransaction(
 export async function getClinicalTransaction(id: string, actor: ClinicalTransactionActor): Promise<PublicClinicalTransaction> {
   const { record, operations } = await loadTransaction(id, actor);
   return publicTransaction(record, operations);
+}
+
+/** Every save attempt of a composition session, newest first. */
+export async function listClinicalTransactions(compositionSessionId: string, actor: ClinicalTransactionActor): Promise<PublicClinicalTransaction[]> {
+  const records = await prisma.clinicalTransaction.findMany({
+    where: { compositionSessionId, ...(actor.userId === 'anonymous' ? {} : { userId: actor.userId }) },
+    include: { operations: { orderBy: [{ operationIndex: 'asc' }, { createdAt: 'asc' }] } },
+    orderBy: { createdAt: 'desc' }, take: 20,
+  });
+  return records.map((record) => publicTransaction(record, record.operations));
 }
 
 async function markFailed(transactionId: string, error: { code?: string; message: string }, conflict = false): Promise<void> {
@@ -587,32 +596,17 @@ export async function commitClinicalTransaction(id: string, actor: ClinicalTrans
     let readbackEhrId = record.ehrId;
     if (!contributionUid) {
       const webTemplateCache = new Map<string, ReturnType<typeof getRemoteWebTemplate>>();
-      const builtOperations = await Promise.all(operations.map(async (op, operationIndex) => {
-        const session = sessionById.get(op.formSessionId)!;
-        const form = await prisma.form.findUnique({ where: { id: session.formId } });
-        if (!form) throw new HttpError(404, `Form definition for session ${session.id} not found`);
-        const definition = migrateCanonicalFormToV1({ ...(form.canonical_json as any), id: form.id }, form.id);
-        const templateId = definition.sourceTemplates?.[0]?.id;
-        if (!templateId) throw new HttpError(422, `Form ${form.id} has no openEHR source template`);
+      const loadTemplate = (templateId: string) => {
         const template = webTemplateCache.get(templateId) ?? getRemoteWebTemplate(templateId);
         webTemplateCache.set(templateId, template);
-        const webTemplateTree = checkedTree(definition, await template);
-        let data;
-        try {
-          data = session.mode === 'edit' && op.baseVersionUid && repository!.buildEdit
-            ? await repository!.buildEdit(context, { id: form.id, version: form.version, definition }, op.baseVersionUid, session.values as FormSessionValues)
-            : buildCanonicalComposition(definition, session.values as RuntimeValues, webTemplateTree, {
-              composerName: actor.userId,
-              ...(session.sourceReference ? { takenFrom: { ehrId: record.ehrId, versionUid: session.sourceReference } } : {}),
-            });
-        } catch (error) {
-          const code = error instanceof RuntimeValueError ? 'INVALID_OPEN_EHR_VALUE' : (error as { code?: string })?.code;
-          if (!(error instanceof Error) || !['INVALID_OPEN_EHR_VALUE', 'COMPOSITION_NOT_PRESERVABLE'].includes(code || '')) throw error;
-          throw new HttpError(code === 'INVALID_OPEN_EHR_VALUE' ? 422 : 409, error.message, {
-            code,
-            messages: [{ severity: 'error', path: op.blockId ?? undefined, message: error.message }],
-          });
-        }
+        return template;
+      };
+      const builtOperations = await Promise.all(operations.map(async (op, operationIndex) => {
+        const session = sessionById.get(op.formSessionId)!;
+        const data = await buildSessionDocument(session, {
+          context: { ...context, ehrId: record.ehrId }, repository: repository!, baseVersionUid: op.baseVersionUid,
+          composerName: actor.userId, path: op.blockId ?? undefined, loadTemplate,
+        });
         // EHRbase rejects change type CREATION whenever preceding_version_uid
         // is also set (a "creation" is definitionally the first version - see
         // the concurrency re-check above for why op.baseVersionUid can very
