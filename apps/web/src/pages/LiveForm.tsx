@@ -232,6 +232,8 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
     sessionRef.current = next;
     setSession(next);
   };
+  // The CDR answered and has no such document - unlike a failed load.
+  const [noExistingData, setNoExistingData] = useState(false);
   const [draftValues, setDraftValues] = useState<RuntimeValues>({});
   // Connection-wide autosave fallback (Configurable Settings roadmap) - a
   // form's own settings.runtime.autosaveEnabled/autosaveDebounceMs win when
@@ -486,11 +488,12 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
             // would silently overwrite whatever the user last saved.
             if (mode !== 'create' && current.revision === 0) {
               const submissionProviderId = formData.canonical_json?.settings?.submission?.providerId || 'ehrbase';
-              const loadResult = await request<{ session: SessionRecord }>(`/form-sessions/${current.id}/provider/load`, {
+              const loadResult = await request<{ session: SessionRecord; provider?: { metadata?: { noExistingData?: boolean } } }>(`/form-sessions/${current.id}/provider/load`, {
                 method: 'POST',
                 body: JSON.stringify({ providerId: submissionProviderId })
               });
               current = loadResult.session;
+              if (mounted.current) setNoExistingData(mode !== 'prefill' && Boolean(loadResult.provider?.metadata?.noExistingData));
             }
 
             if (!mounted.current) return;
@@ -934,6 +937,10 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
 
           {isWithdrawn && (
             <AlertCard tone="warning" title="Dieses Dokument wurde zurückgezogen." />
+          )}
+
+          {noExistingData && !submitted && (
+            <AlertCard tone="neutral" title="Für dieses Formular sind noch keine Daten vorhanden." />
           )}
 
           {isModifyingComplete && (

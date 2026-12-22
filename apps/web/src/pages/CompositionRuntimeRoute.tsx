@@ -22,6 +22,7 @@ export default function CompositionRuntimeRoute() {
       initialPatientId={searchParams.get('patientId') ?? undefined}
       initialNamespace={searchParams.get('patientNamespace') ?? undefined}
       initialEhrId={searchParams.get('ehrId') ?? undefined}
+      initialEncounterId={searchParams.get('encounterId') ?? undefined}
       initialMode={parseMode(searchParams.get('mode'))}
       embedded={searchParams.get('embedded') === '1'}
       returnUrl={searchParams.get('returnUrl') ?? undefined}

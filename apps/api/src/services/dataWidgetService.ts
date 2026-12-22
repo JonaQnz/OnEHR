@@ -1,7 +1,7 @@
 import { parseAqlSelectColumns, AQL_COLUMN_ALIAS, AQL_TECHNICAL_COLUMN } from 'core';
 import prisma from '../db/prisma';
 import { HttpError } from '../middleware/errorHandler';
-import { executeStoredAqlFunctionRecord } from './aqlFunctionService';
+import { clinicalQueryParameters, executeStoredAqlFunctionRecord } from './aqlFunctionService';
 
 const displays = ['metric', 'table', 'line', 'bar', 'area', 'text', 'matrix', 'timeline'] as const;
 type Display = (typeof displays)[number];
@@ -63,13 +63,13 @@ export async function listDataWidgets() { return (await prisma.dataWidget.findMa
 export async function createDataWidget(input: unknown) { const data = payload(input); const aql = await prisma.aqlFunction.findFirst({ where: { id: data.aqlFunctionId, enabled: true } }); if (!aql) throw new HttpError(422, 'Selected AQL function is unavailable'); assertNamedAqlColumns(aql.query, data.configuration); return publicWidget(await prisma.dataWidget.create({ data: { ...data, configuration: data.configuration as any } })); }
 export async function updateDataWidget(id: string, input: unknown) { const data = payload(input); const aql = await prisma.aqlFunction.findFirst({ where: { id: data.aqlFunctionId, enabled: true } }); if (!aql) throw new HttpError(422, 'Selected AQL function is unavailable'); assertNamedAqlColumns(aql.query, data.configuration); try { return publicWidget(await prisma.dataWidget.update({ where: { id }, data: { ...data, configuration: data.configuration as any } })); } catch (error: any) { if (error?.code === 'P2025') throw new HttpError(404, 'Widget not found'); throw error; } }
 export async function deleteDataWidget(id: string) { try { await prisma.dataWidget.delete({ where: { id } }); } catch (error: any) { if (error?.code === 'P2025') throw new HttpError(404, 'Widget not found'); throw error; } }
-export async function executeDataWidget(id: string, patient: { patientId: string; patientNamespace?: string; ehrId?: string }) {
+export async function executeDataWidget(id: string, patient: { patientId: string; patientNamespace?: string; ehrId?: string; encounterId?: string }) {
   if (!patient.patientId?.trim()) throw new HttpError(400, 'Widget execution requires a patient context');
   if (!patient.ehrId?.trim()) throw new HttpError(422, 'Widget execution requires an EHR ID');
   const widget = await prisma.dataWidget.findFirst({ where: { id, enabled: true } }); if (!widget) throw new HttpError(404, 'Widget not found');
   const aql = await prisma.aqlFunction.findFirst({ where: { id: widget.aqlFunctionId, enabled: true } }); if (!aql) throw new HttpError(422, 'Widget AQL function is unavailable');
   const definition = config(widget.configuration);
-  const rows = await executeStoredAqlFunctionRecord(aql, { patientId: patient.patientId, ...(patient.patientNamespace ? { patientNamespace: patient.patientNamespace } : {}), ehrId: patient.ehrId });
+  const rows = await executeStoredAqlFunctionRecord(aql, clinicalQueryParameters(aql.parameters, patient));
   const result = Array.isArray(rows) ? rows.slice(0, definition.limit) : [];
   return { widget: publicWidget(widget), rows: result };
 }

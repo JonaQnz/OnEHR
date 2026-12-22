@@ -38,9 +38,9 @@ class RequestError extends Error { messages?: Array<{ severity?: string; path?: 
 // response may only touch UI/cache while it still matches the scope of the
 // currently rendered patient/namespace context - changing patient,
 // namespace, EHR id or the authenticated session invalidates it.
-type DataRequestScope = { sessionScope: string; formId: string; patientId: string; namespace: string; ehrId: string };
+type DataRequestScope = { sessionScope: string; formId: string; patientId: string; namespace: string; ehrId: string; encounterId: string };
 function sameDataRequestScope(a: DataRequestScope, b: DataRequestScope): boolean {
-  return a.sessionScope === b.sessionScope && a.formId === b.formId && a.patientId === b.patientId && a.namespace === b.namespace && a.ehrId === b.ehrId;
+  return a.sessionScope === b.sessionScope && a.formId === b.formId && a.patientId === b.patientId && a.namespace === b.namespace && a.ehrId === b.ehrId && a.encounterId === b.encounterId;
 }
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const response = await fetch(`${API}${path}`, { ...options, credentials: 'include', headers: { ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...(options.headers || {}) } });
@@ -78,6 +78,8 @@ export interface CompositionRuntimeProps {
   initialPatientId?: string;
   initialNamespace?: string;
   initialEhrId?: string;
+  /** The case this form was opened for. Only valid for the initial patient. */
+  initialEncounterId?: string;
   initialMode?: Mode;
   embedded?: boolean;
   onClose?: () => void;
@@ -116,7 +118,7 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
   const transactionClientId = useRef<string>(crypto.randomUUID());
   const dataRequestEpoch = useRef(0);
   const dataRequestSeq = useRef<Record<string, number>>({});
-  const currentDataScope = useRef<DataRequestScope>({ sessionScope: '', formId: '', patientId: '', namespace: '', ehrId: '' });
+  const currentDataScope = useRef<DataRequestScope>({ sessionScope: '', formId: '', patientId: '', namespace: '', ehrId: '', encounterId: '' });
   const sections = useRef(new Map<string, SectionHandle>());
   const returnUrl = useMemo(() => {
     const requested = props.returnUrl;
@@ -219,7 +221,8 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
   }, [compactBlocks, session, composition]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const page = composition?.pages[pageIndex]; const contextReady = patientId.trim().length > 0 && ehrId.trim().length > 0;
-  currentDataScope.current = { sessionScope, formId: record?.id || '', patientId: patientId.trim(), namespace: namespace.trim(), ehrId: ehrId.trim() };
+  const encounterId = patientId.trim() === props.initialPatientId?.trim() ? props.initialEncounterId?.trim() || '' : '';
+  currentDataScope.current = { sessionScope, formId: record?.id || '', patientId: patientId.trim(), namespace: namespace.trim(), ehrId: ehrId.trim(), encounterId };
   const reset = () => { ensureSessionInFlight.current = null; dataRequestEpoch.current += 1; dataRequestSeq.current = {}; setSession(null); setLaunches({}); setData({}); setNotice(''); setDirtyBlocks(new Set()); setTransactionError(''); transactionClientId.current = crypto.randomUUID(); sections.current.clear(); };
   const refreshSequence = useRef(0);
   const refreshSession = async (sessionId = session?.id) => {
@@ -299,15 +302,15 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
     // switch invalidates everything cached for the previous identity.
     activateCompositionDataCacheScope(sessionScope);
     const blocks = composition.pages.flatMap((candidate) => candidate.blocks).filter((block): block is CompositionDataBlock => block.type === 'data' && (!onlyBlockId || block.id === onlyBlockId));
-    const requestScope: DataRequestScope = { sessionScope, formId: record.id, patientId: patientId.trim(), namespace: namespace.trim(), ehrId: ehrId.trim() };
+    const requestScope: DataRequestScope = { sessionScope, formId: record.id, patientId: patientId.trim(), namespace: namespace.trim(), ehrId: ehrId.trim(), encounterId };
     for (const block of blocks) {
       if (!force && (data[block.id]?.loading || data[block.id]?.rows)) continue;
-      const cacheContext = { ...requestScope, blockId: block.id, namespace: requestScope.namespace || undefined, ehrId: requestScope.ehrId || undefined };
+      const cacheContext = { ...requestScope, blockId: block.id, namespace: requestScope.namespace || undefined, ehrId: requestScope.ehrId || undefined, encounterId: requestScope.encounterId || undefined };
       const cached = force ? undefined : loadCachedBlockData(cacheContext);
       const requestId = { epoch: dataRequestEpoch.current, seq: (dataRequestSeq.current[block.id] ?? 0) + 1 };
       dataRequestSeq.current[block.id] = requestId.seq;
       setData((current) => ({ ...current, [block.id]: cached ? { rows: cached.rows } : { loading: true } }));
-      void request<{ rows: Record<string, unknown>[] }>(`/forms/${encodeURIComponent(record.id)}/composition-data`, { method: 'POST', body: JSON.stringify({ blockId: block.id, patient: { id: requestScope.patientId, ...(requestScope.namespace ? { namespace: requestScope.namespace } : {}) }, ehrId: requestScope.ehrId || undefined }) })
+      void request<{ rows: Record<string, unknown>[] }>(`/forms/${encodeURIComponent(record.id)}/composition-data`, { method: 'POST', body: JSON.stringify({ blockId: block.id, patient: { id: requestScope.patientId, ...(requestScope.namespace ? { namespace: requestScope.namespace } : {}) }, ehrId: requestScope.ehrId || undefined, encounterId: requestScope.encounterId || undefined }) })
         .then((result) => {
           // A late response from before a patient/namespace/session switch
           // (or superseded by a newer request for this block) must never

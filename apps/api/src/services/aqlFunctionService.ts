@@ -209,12 +209,50 @@ export async function executeAqlQuery(query: string, parameters: Record<string, 
   return rowsFromResultSet(response.data);
 }
 
+/** The `$name` placeholders of a query, ignoring those inside literals. */
+export function requiredQueryParameters(query: string): string[] {
+  const withoutLiterals = query.replace(/'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"/g, "''");
+  return [...new Set([...withoutLiterals.matchAll(/\$([A-Za-z_][A-Za-z0-9_]*)/g)].map((match) => match[1]))];
+}
+
+/**
+ * Everything the clinical context can answer for a query, on top of the
+ * query's own defaults. The patient and case are offered under both naming
+ * styles in use: Forms' own queries say `$ehrId`, the HIP ones `$ehr_id` and
+ * `$case_id`. A case is only ever passed when the form was opened for one -
+ * its absence never widens a case query to the whole patient.
+ */
+export function clinicalQueryParameters(
+  parameterSpec: unknown,
+  context: { patientId?: string; patientNamespace?: string | null; ehrId?: string; encounterId?: string },
+): Record<string, unknown> {
+  const parameters = Object.fromEntries(Object.entries(isRecord(parameterSpec) ? parameterSpec : {})
+    .filter(([, spec]) => isRecord(spec) && spec.default !== undefined)
+    .map(([key, spec]) => [key, (spec as { default: unknown }).default]));
+  const encounterId = context.encounterId?.trim();
+  return {
+    ...parameters,
+    ...(context.patientId ? { patientId: context.patientId } : {}),
+    ...(context.patientNamespace ? { patientNamespace: context.patientNamespace } : {}),
+    ...(context.ehrId ? { ehrId: context.ehrId, ehr_id: context.ehrId } : {}),
+    ...(encounterId ? { encounterId, case_id: encounterId } : {}),
+  };
+}
+
 /** Runs a registered AQL Function/Query - i.e. one EHRbase has stored under
  * ehrbaseQueryName(record) - with real server-side parameter binding
  * (`$paramName`, not client-side string substitution). This is what
  * widgets, Composition data blocks, and autoloaded form context actually
  * execute against; executeAqlQuery above is for one-off/debug queries only. */
-export async function executeStoredAqlFunctionRecord(record: { packageName: string; name: string }, parameters: Record<string, unknown>): Promise<Record<string, unknown>[]> {
+export async function executeStoredAqlFunctionRecord(record: { packageName: string; name: string; query?: string }, parameters: Record<string, unknown>): Promise<Record<string, unknown>[]> {
+  // EHRbase answers a missing parameter with a bare 500; name it instead.
+  const missing = record.query ? requiredQueryParameters(record.query).filter((name) => parameters[name] === undefined || parameters[name] === null) : [];
+  if (missing.length > 0) {
+    const needsCase = missing.includes('case_id') || missing.includes('encounterId');
+    throw new HttpError(422, needsCase
+      ? 'Diese Abfrage gilt nur für einen bestimmten Fall. Das Formular wurde ohne Fall geöffnet.'
+      : `Der Abfrage '${record.name}' fehlen Angaben: ${missing.join(', ')}`, { code: 'AQL_PARAMETER_MISSING' });
+  }
   return executeStoredQuery(ehrbaseQueryName(record.packageName, record.name), parameters);
 }
 
@@ -378,16 +416,14 @@ export async function buildSessionRuntimeContext(
   const templateId = form.definition.sourceTemplates?.[0]?.id;
   for (const definition of functions) {
     const qualifiedName = qualifiedAqlFunctionName(definition.packageName, definition.name);
-    const parameterSpec = asParameters(definition.parameters);
-    const parameters: Record<string, unknown> = Object.fromEntries(Object.entries(parameterSpec)
-      .filter(([, spec]) => spec.default !== undefined)
-      .map(([key, spec]) => [key, spec.default]));
-    Object.assign(parameters, {
-      patientId: context.patientId,
-      patientNamespace: context.patientNamespace,
-      ehrId: context.ehrId || result.composition?.ehrId,
-      templateId,
-    });
+    const parameters = {
+      ...clinicalQueryParameters(definition.parameters, {
+        patientId: context.patientId,
+        patientNamespace: context.patientNamespace,
+        ehrId: context.ehrId || result.composition?.ehrId,
+      }),
+      ...(templateId ? { templateId } : {}),
+    };
     try {
       result.aql[qualifiedName] = await executeStoredAqlFunctionRecord(definition, parameters);
     } catch (error: any) {

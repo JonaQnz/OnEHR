@@ -88,6 +88,7 @@ test('edit resolves a missing reference before updating and never creates a comp
     async get(url, options) {
       calls.push({ method: 'GET', url, options });
       if (url.endsWith('/ehr')) return { data: { ehr_id: { value: 'ehr-1' } } };
+      if (url.includes('/composition/')) return { data: { 'vitals/name': 'Ada' } };
       throw new Error(`unexpected GET ${url}`);
     },
     async post(url, body, options) {
@@ -119,7 +120,7 @@ test('edit turns a stale version into a conflict instead of creating a second co
   const http = {
     async get(url) {
       calls.push({ method: 'GET', url });
-      return { data: { ehr_id: { value: 'ehr-1' } } };
+      return { data: url.includes('/composition/') ? { 'vitals/name': 'Ada' } : { ehr_id: { value: 'ehr-1' } } };
     },
     async post(url, body) {
       calls.push({ method: 'POST', url, body });
@@ -926,4 +927,77 @@ test('single submit writes the oximetry proportion type and rejects an invalid c
   await assert.rejects(provider.submit({ ...input, values: { ...input.values, count: { magnitude: 2, unit: 'kg' } } }),
     { status: 422, code: 'INVALID_OPEN_EHR_VALUE' });
   assert.equal(post.mock.callCount(), 1);
+});
+
+function editProvider(stored, { rows, onPut } = {}) {
+  const calls = [];
+  const http = {
+    async get(url) {
+      calls.push({ method: 'GET', url });
+      if (url.includes('/composition/')) {
+        if (stored instanceof Error) throw stored;
+        return { data: stored };
+      }
+      return { data: { ehr_id: { value: 'ehr-1' } } };
+    },
+    async post(url, body) {
+      calls.push({ method: 'POST', url, body });
+      if (url.endsWith('/query/aql')) return { data: { rows: rows ?? [] } };
+      throw new Error(`unexpected POST ${url}`);
+    },
+    async put(url, body) {
+      calls.push({ method: 'PUT', url, body });
+      return onPut ? onPut() : { data: {}, headers: { etag: '"doc::sys::2"' } };
+    },
+  };
+  const provider = new EhrbaseDataProvider({ http, config: { ehrbaseUrl: 'http://ehrbase/rest/openehr/v1', ehrbaseUser: 'admin', ehrbasePass: 'secret', authMode: 'basic', ehrbaseSubjectNamespace: 'demo' } });
+  const input = (mode) => ({ context: { patientId: 'patient-1', ehrId: 'ehr-1', userId: 'alice', mode }, form: { id: 'form-1', version: '1.0.0', definition: definition() } });
+  return { provider, calls, input };
+}
+
+test('a document holding content the form cannot write back can be viewed but not edited', async () => {
+  const { provider, calls, input } = editProvider({ 'vitals/name': 'Ada', 'vitals/allergy|code': 'Z88', 'vitals/allergy|terminology': 'icd-10-gm' });
+  const viewed = await provider.load({ ...input('view'), reference: 'doc::sys::1' });
+  assert.equal(viewed.values.name, 'Ada');
+  await assert.rejects(provider.load({ ...input('edit'), reference: 'doc::sys::1' }), (error) => {
+    assert.equal(error.code, 'COMPOSITION_NOT_PRESERVABLE');
+    assert.equal(error.status, 409);
+    assert.match(error.message, /allergy/);
+    return true;
+  });
+  // The guard does not depend on the client having loaded the document first.
+  await assert.rejects(provider.submit({ ...input('edit'), reference: 'doc::sys::1', values: { name: 'Grace' } }), { code: 'COMPOSITION_NOT_PRESERVABLE' });
+  await assert.rejects(provider.draft({ ...input('edit'), reference: 'doc::sys::1', values: { name: 'Grace' } }), { code: 'COMPOSITION_NOT_PRESERVABLE' });
+  assert.equal(calls.filter((call) => call.method === 'PUT').length, 0);
+});
+
+test('an edit keeps the documented event time and checks each version only once', async () => {
+  const { provider, calls, input } = editProvider({ 'vitals/name': 'Ada', 'vitals/context/start_time': '2024-03-01T10:00:00+01:00' });
+  const loaded = await provider.load({ ...input('edit'), reference: 'doc::sys::1' });
+  await provider.draft({ ...input('edit'), reference: loaded.reference, values: { name: 'Grace' } });
+  await provider.submit({ ...input('edit'), reference: 'doc::sys::2', continuesDraft: true, values: { name: 'Grace H.' } });
+  const writes = calls.filter((call) => call.method === 'PUT');
+  assert.deepEqual(writes.map((call) => call.body['ctx/time']), ['2024-03-01T10:00:00+01:00', '2024-03-01T10:00:00+01:00']);
+  assert.equal(calls.filter((call) => call.method === 'GET' && call.url.includes('/composition/')).length, 1);
+});
+
+test('"no data yet" is only reported when the query found nothing, never for a missing document', async () => {
+  const empty = editProvider({}, { rows: [] });
+  const loaded = await empty.provider.load(empty.input('view'));
+  assert.deepEqual(loaded.values, {});
+  assert.equal(loaded.metadata.noExistingData, true);
+
+  const gone = Object.assign(new Error('gone'), { response: { status: 404 } });
+  const missing = editProvider(gone);
+  await assert.rejects(missing.provider.load({ ...missing.input('view'), reference: 'doc::sys::1' }), { code: 'COMPOSITION_NOT_FOUND', status: 404 });
+});
+
+test('several persistent documents are never resolved to an arbitrary one', async () => {
+  const several = editProvider({ 'vitals/name': 'Ada' }, { rows: [['a::sys::1', null], ['b::sys::1', null]] });
+  await assert.rejects(several.provider.load(several.input('edit')), { code: 'COMPOSITION_AMBIGUOUS', status: 409 });
+  // Only optional script context: it must not stop a form from opening.
+  assert.equal(await several.provider.loadLatestCompositionContext(several.input('create')), undefined);
+
+  const events = editProvider({ 'vitals/name': 'Ada' }, { rows: [['b::sys::1', '2026-02-01T10:00:00Z'], ['a::sys::1', '2026-01-01T10:00:00Z']] });
+  assert.equal((await events.provider.load(events.input('edit'))).reference, 'b::sys::1');
 });

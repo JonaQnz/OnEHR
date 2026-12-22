@@ -31,7 +31,7 @@ import {
 } from '../services/formLifecycleService';
 import { deriveAuthMode, requirePermission } from '../middleware/auth';
 import { getLiveFormOverview } from '../services/liveFormOverviewService';
-import { buildSessionRuntimeContext, executeStoredAqlFunctionRecord } from '../services/aqlFunctionService';
+import { buildSessionRuntimeContext, clinicalQueryParameters, executeStoredAqlFunctionRecord } from '../services/aqlFunctionService';
 import { executeDataWidget } from '../services/dataWidgetService';
 import { resolveWidgetPatient } from '../services/patientService';
 import { diffRowsSince } from '../services/compositionDataDiff';
@@ -154,7 +154,10 @@ router.post('/:id/composition-data', asyncHandler(async (req, res) => {
   if (!composition) throw new HttpError(422, 'Form is not a Composition');
   const block = composition.pages.flatMap((page) => page.blocks).find((candidate) => candidate.id === blockId && candidate.type === 'data');
   if (!block || block.type !== 'data') throw new HttpError(404, 'Composition data block not found');
-  const patient = await resolveWidgetPatient(patientId, req.body?.patient?.namespace);
+  const patient = {
+    ...await resolveWidgetPatient(patientId, req.body?.patient?.namespace),
+    ...(typeof req.body?.encounterId === 'string' ? { encounterId: req.body.encounterId } : {}),
+  };
   // Narrows a freshly-fetched full row set down to only what's newer than
   // `since`, when the block has a timeColumn to compare by - shared by
   // both the widgetId and aqlFunctionId paths below.
@@ -166,13 +169,7 @@ router.post('/:id/composition-data', asyncHandler(async (req, res) => {
   }
   const aqlFunction = await prisma.aqlFunction.findFirst({ where: { id: block.aqlFunctionId, enabled: true } });
   if (!aqlFunction) throw new HttpError(422, 'The selected AQL function is unavailable');
-  const specs = (aqlFunction.parameters && typeof aqlFunction.parameters === 'object' && !Array.isArray(aqlFunction.parameters)) ? aqlFunction.parameters as Record<string, any> : {};
-  const parameters: Record<string, unknown> = Object.fromEntries(Object.entries(specs)
-    .filter(([, value]) => value && typeof value === 'object' && 'default' in value)
-    .map(([key, value]) => [key, (value as { default: unknown }).default]));
-  Object.assign(parameters, patient);
-  if (typeof req.body?.encounterId === 'string' && req.body.encounterId.trim()) parameters.encounterId = req.body.encounterId.trim();
-  const rows = await executeStoredAqlFunctionRecord(aqlFunction, parameters);
+  const rows = await executeStoredAqlFunctionRecord(aqlFunction, clinicalQueryParameters(aqlFunction.parameters, patient));
   const { rows: newRows, cachedThrough } = diffed(Array.isArray(rows) ? rows : []);
   res.json({ blockId, rows: newRows.slice(0, block.limit || 100), cachedThrough });
 }));

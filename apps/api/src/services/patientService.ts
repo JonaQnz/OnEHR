@@ -200,19 +200,6 @@ export async function syncPatientsFromEhrbase(force = false): Promise<number> {
   return runningSync;
 }
 
-/**
- * Targeted, cheap local update for the one thing a successful submit of the
- * registry's own Person template changes - flips hasPersonArchetype right
- * away instead of leaving it stale until the next full
- * syncPatientsFromEhrbase() sweep (which a clinician has no reason to think
- * to trigger just after finishing an admission). `updateMany` rather than
- * `update` so this is a safe no-op if the ehrId isn't a known patient row
- * (e.g. a standalone session) or is already flagged.
- */
-export async function markPatientHasPersonArchetype(ehrId: string): Promise<void> {
-  await prisma.patient.updateMany({ where: { ehrId, hasPersonArchetype: false }, data: { hasPersonArchetype: true } });
-}
-
 async function createEhrOnEhrbase(connection: ReturnType<typeof getActiveEhrbaseConnection>, patientId: string, namespace: string): Promise<string> {
   const requestConfig = await getEhrbaseRequestConfig(connection); const headers = { ...requestConfig.headers, Prefer: 'return=representation' }; const { auth, ehrbaseUrl } = requestConfig;
   try { const response = await axios.get(`${ehrbaseUrl}/ehr`, { headers, auth, params: { subject_id: patientId, subject_namespace: namespace } }); return response.data.ehr_id.value; }

@@ -95,5 +95,5 @@ test('both dashboard routes and direct AQL use only an unambiguous registered pa
     matches = [registry];
     assert.equal(await post(), 200);
   }
-  assert.deepEqual(contexts, [registry, registry, registry]);
+  assert.deepEqual(contexts, [registry, registry, { ...registry, ehr_id: 'registered' }]);
 });

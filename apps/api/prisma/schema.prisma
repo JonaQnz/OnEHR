@@ -177,6 +177,36 @@ model CompositionVersionEvent {
   @@map("composition_version_events")
 }
 
+// Work that belongs to a committed version but runs after the CDR commit
+// (today: filing it into the EHR's FOLDER tree). Recorded together with the
+// session update, so a failure or restart leaves a row to resume from. Running
+// a step again never touches the Composition itself.
+enum PostCommitStepStatus {
+  pending
+  completed
+  failed
+}
+
+model PostCommitStep {
+  id            String               @id @default(uuid())
+  versionUid    String               @map("version_uid")
+  ehrId         String               @map("ehr_id")
+  formSessionId String               @map("form_session_id")
+  // 'folder' - payload { path }, resolved at commit time.
+  kind          String
+  payload       Json
+  status        PostCommitStepStatus @default(pending)
+  attempts      Int                  @default(0)
+  nextAttemptAt DateTime             @default(now()) @map("next_attempt_at")
+  lastError     String?              @map("last_error")
+  createdAt     DateTime             @default(now()) @map("created_at")
+  updatedAt     DateTime             @updatedAt @map("updated_at")
+
+  @@unique([versionUid, kind])
+  @@index([status, nextAttemptAt])
+  @@map("post_commit_steps")
+}
+
 // Epic 4 - openEHR CONTRIBUTION support: the application-level record of
 // ONE grouped save across several child forms of a Composition session,
 // committed as a single real openEHR CONTRIBUTION (see

@@ -5,6 +5,7 @@ import path from 'path';
 import { initConfig } from './services/configService';
 import { loadConfiguredPlugins } from './plugins/pluginRegistry';
 import { ensureDefaultFunctionLibrary } from './services/functionLibraryBootstrap';
+import { schedulePostCommitSteps } from './services/postCommitSteps';
 import { ensureBootstrapAdmin } from './services/userAuthService';
 import { seedTestTemplates } from './services/testTemplateSeeder';
 import { createApp } from './app';
@@ -70,6 +71,7 @@ async function start() {
   app.listen(port, () => {
     console.log('[API] listening');
   });
+  schedulePostCommitSteps();
   void seedTestTemplates().catch(() => undefined);
 }
 

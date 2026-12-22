@@ -19,8 +19,6 @@ import {
   type JsonValue,
   type RuntimeValues,
   type SessionValidationIssue,
-  getFormFolderMapping,
-  resolveFolderPath,
   isBlockingIssue,
 } from 'core';
 import { HttpError } from '../middleware/errorHandler';
@@ -48,9 +46,8 @@ import { recordCompositionVersionEvent, recordCompositionVersionEventInTransacti
 import { getConfig, resolveSessionAlwaysNew } from './configService';
 import { pluginRegistry } from '../plugins/pluginRegistry';
 import type { JsonObject, PluginHookName, PluginHookResult } from 'plugin-api';
-import { markPatientHasPersonArchetype, resolvePatientReference } from './patientService';
-import { verifyFhirForSubmission } from './fhirVerificationService';
-import { fileCompositionIntoFolder } from './ehrDirectoryService';
+import { resolvePatientReference } from './patientService';
+import { recordPostCommitSteps, startPostCommitSteps } from './postCommitSteps';
 import { buildSessionRuntimeContext } from './aqlFunctionService';
 
 export type { SessionActor } from './formSessionLifecycle';
@@ -790,6 +787,16 @@ export async function applySuccessfulProviderCommit(
     // than the usual fire-and-forget best effort.
     if (options.requireVersionEvent) await recordCompositionVersionEventInTransaction(db, event);
     else void recordCompositionVersionEvent(event);
+    const steps = async () => {
+      const form = await prisma.form.findUnique({ where: { id: updated.formId } });
+      // A form deleted meanwhile must not keep an accepted commit unconfirmed.
+      if (!form) return console.warn('[formSessionService] Form of a saved document no longer exists; no follow-up steps recorded');
+      const definition = migrateCanonicalFormToV1({ ...(form.canonical_json as Record<string, unknown>), id: form.id }, form.id);
+      await recordPostCommitSteps(db, { versionUid: event.versionUid, ehrId: event.ehrId, formSessionId: sessionId, definition });
+    };
+    if (options.requireVersionEvent) await steps();
+    // The document is already saved: failing now would invite a second submit.
+    else await steps().catch(() => console.error('[formSessionService] Could not record the follow-up steps of a saved document'));
   }
   return updated;
 }
@@ -900,34 +907,7 @@ export async function submitFormSessionToProvider(
     ehrId: result.metadata?.ehrId,
   }, submitReference, { expectedRevision: validation.session.revision });
   const notices = await notifySuccessfulSubmission(updated, actor, providerId, result.reference, input.form.definition, result);
-  // A successful submit of the registry's own Person template is exactly
-  // the moment hasPersonArchetype should flip - don't leave it stale until
-  // someone thinks to trigger a full syncPatientsFromEhrbase() sweep.
-  const submittedTemplateId = input.form.definition.sourceTemplates?.[0]?.id;
-  if (result.metadata?.ehrId && submittedTemplateId && submittedTemplateId === getConfig().patientRegistryPersonTemplateId) {
-    void markPatientHasPersonArchetype(result.metadata.ehrId).catch((error) => console.warn('[formSessionService] Could not refresh hasPersonArchetype after submit'));
-  }
-  // Fire-and-forget FHIR verification for the FHIR Debug tab - a no-op
-  // (returns 'unmapped') for the vast majority of forms that have no
-  // FORM_FHIR_MAPPING_EXTENSION_KEY set. Never awaited before returning the
-  // submit result and never allowed to fail the submit itself - see
-  // fhirVerificationService.ts's own doc comment for why this only
-  // verifies (searches), never writes.
-  if (result.metadata?.ehrId) {
-    void verifyFhirForSubmission(input.form.id, result.metadata.ehrId, { sessionId: input.session.id, operation: 'verify-after-submit' })
-      .catch((error) => console.warn('[formSessionService] FHIR verification after submit failed'));
-  }
-  // Fire-and-forget FOLDER filing for the vast majority of forms with no
-  // FORM_FOLDER_PATH_EXTENSION_KEY set, this is a no-op. Never awaited
-  // before returning the submit result and never allowed to fail the
-  // submit itself - see ehrDirectoryService.ts's own doc comment.
-  if (result.metadata?.ehrId && result.reference) {
-    const folderMapping = getFormFolderMapping(input.form.definition);
-    if (folderMapping) {
-      void fileCompositionIntoFolder(result.metadata.ehrId, resolveFolderPath(folderMapping.path), result.reference)
-        .catch((error) => console.warn('[formSessionService] Folder filing after submit failed'));
-    }
-  }
+  if (result.metadata?.ehrId) startPostCommitSteps([{ ehrId: result.metadata.ehrId, formSessionId: updated.id, formId: input.form.id }]);
   return {
     session: publicSession(
       updated,

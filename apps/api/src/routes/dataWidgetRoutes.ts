@@ -13,6 +13,7 @@ router.delete('/:id', requirePermission('form.design'), asyncHandler(async (req,
 // client-supplied value directly - see formRoutes.ts composition-data for why.
 router.post('/:id/query', requirePermission('form.execute'), asyncHandler(async (req, res) => {
   const patient = await resolveWidgetPatient(req.body?.patientId, req.body?.patientNamespace);
-  res.json(await executeDataWidget(String(req.params.id), patient));
+  const encounter = typeof req.body?.encounterId === 'string' ? { encounterId: req.body.encounterId } : {};
+  res.json(await executeDataWidget(String(req.params.id), { ...patient, ...encounter }));
 }));
 export default router;

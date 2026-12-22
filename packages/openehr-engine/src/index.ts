@@ -43,6 +43,8 @@ export {
 
 export { toOpenEhrFlatComposition, fromOpenEhrFlatComposition, type OpenEhrCompositionContext } from './flat/flatCodec';
 
+export { checkCompositionPreservation, type CompositionPreservation } from './flat/preservation';
+
 export { buildOpenEhrPathMap, type OpenEhrPathMapping } from './webTemplate/pathIndex';
 
 export { auditFormBindings, type BindingAuditIssue, type BindingAuditFinding } from './audit/bindingAudit';

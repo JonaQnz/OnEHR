@@ -6,16 +6,15 @@ import { logIntegrationCall } from './integrationCallLogService';
  * Files a just-committed Composition into the EHR's RM `FOLDER`/
  * `VERSIONED_FOLDER` directory tree, at the path configured on the Form via
  * `FORM_FOLDER_PATH_EXTENSION_KEY` (see packages/core/src/folder-mapping).
- * Called fire-and-forget right after a real submit
- * (formSessionService.ts's submitFormSessionToProvider), same spot and same
- * philosophy as verifyFhirForSubmission - never allowed to fail or delay
- * the submit itself.
+ * Called by postCommitSteps.ts after the commit, never as part of it: it
+ * throws on failure so the step is retried, and filing the same Composition
+ * again changes nothing.
  *
  * The directory PUT is a full-tree replace (not a patch), so a genuinely
  * concurrent submit against the same EHR can race and clobber. This is
  * mitigated with one retry (re-read, re-merge, re-write) but not a real
  * lock - documented v1 limit, acceptable because this app's own submit flow
- * only ever writes one Composition at a time per session.
+ * files one Composition at a time (see postCommitSteps.ts).
  */
 
 interface DvText { _type: 'DV_TEXT'; value: string; }
@@ -133,8 +132,7 @@ export async function fileCompositionIntoFolder(ehrId: string, resolvedPath: str
         responseBody: error?.response?.data, statusCode: status, success: false,
         errorMessage: error instanceof Error ? error.message : String(error), ehrId,
       });
-      console.warn('[ehrDirectoryService] Could not file composition into folder (best-effort, submit itself already succeeded)');
-      return;
+      throw error;
     }
   }
 }

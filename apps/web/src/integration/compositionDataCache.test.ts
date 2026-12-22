@@ -38,6 +38,7 @@ describe('compositionDataCacheKey', () => {
     expect(compositionDataCacheKey({ ...context, patientId: 'p2' })).not.toBe(key);
     expect(compositionDataCacheKey({ ...context, namespace: 'ns-2' })).not.toBe(key);
     expect(compositionDataCacheKey({ ...context, ehrId: 'ehr-2' })).not.toBe(key);
+    expect(compositionDataCacheKey({ ...context, encounterId: 'case-1' })).not.toBe(key);
   });
 });
 

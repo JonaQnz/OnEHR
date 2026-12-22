@@ -22,6 +22,7 @@ import { buildCanonicalComposition, RuntimeValueError } from 'openehr-engine';
 import { getCompositionSession, validateCompositionSession, type CompositionSessionActor } from './compositionSessionService';
 import { getCompositionRepository } from './compositionRepository';
 import type { ContributionCommitInput } from './ehrbaseDataProvider';
+import { startPostCommitSteps } from './postCommitSteps';
 import { applySuccessfulProviderCommit, prepareSubmission, notifySuccessfulSubmission } from './formSessionService';
 import { getRemoteWebTemplate } from './ehrbaseService';
 import { assertWritableMode, submitChangeType, writeReference } from './formSessionLifecycle';
@@ -408,6 +409,7 @@ async function commitSequentialFallback(
       }, op.baseVersionUid || undefined, { expectedRevision: session.revision });
       await prisma.clinicalTransactionOperation.update({ where: { id: op.id }, data: { status: 'committed', resultVersionUid: result.reference } });
       await notifySuccessfulSubmission(session, actor, result.providerId, result.reference, definition, result);
+      startPostCommitSteps([{ ehrId: record.ehrId, formSessionId: session.id, formId: session.formId }]);
       anySucceeded = true;
     } catch (error) {
       anyFailed = true;
@@ -571,9 +573,14 @@ export async function commitClinicalTransaction(id: string, actor: ClinicalTrans
         const template = webTemplateCache.get(templateId) ?? getRemoteWebTemplate(templateId);
         webTemplateCache.set(templateId, template);
         const webTemplateTree = checkedTree(definition, await template);
+        const editable = session.mode === 'edit' && op.baseVersionUid
+          ? await repository!.checkEditable?.(context, { id: form.id, version: form.version, definition }, op.baseVersionUid)
+          : undefined;
         let data;
         try {
-          data = buildCanonicalComposition(definition, session.values as RuntimeValues, webTemplateTree, { composerName: actor.userId });
+          data = buildCanonicalComposition(definition, session.values as RuntimeValues, webTemplateTree, {
+            composerName: actor.userId, ...(editable?.startTime ? { time: editable.startTime } : {}),
+          });
         } catch (error) {
           if (!(error instanceof RuntimeValueError)) throw error;
           throw new HttpError(422, error.message, {
@@ -722,6 +729,10 @@ export async function commitClinicalTransaction(id: string, actor: ClinicalTrans
       const session = sessionById.get(op.formSessionId);
       if (session) await notifySuccessfulSubmission(session, actor, 'ehrbase', resultByIndex.get(index));
     }
+    startPostCommitSteps(operations.flatMap((op) => {
+      const session = sessionById.get(op.formSessionId);
+      return session ? [{ ehrId: readbackEhrId, formSessionId: session.id, formId: session.formId }] : [];
+    }));
     return publicTransaction(committed, finalOperations);
   } catch (error) {
     if (error instanceof HttpError) {
@@ -744,6 +755,10 @@ export async function commitClinicalTransaction(id: string, actor: ClinicalTrans
       throw new HttpError(409, message, { code });
     }
     const isConflict = code === 'CONTRIBUTION_VERSION_CONFLICT' || code === 'CLINICAL_TRANSACTION_CONFLICT';
+    if (code === 'COMPOSITION_NOT_PRESERVABLE') {
+      await markFailed(record.id, { code, message });
+      throw new HttpError(409, message, { code });
+    }
     await markFailed(record.id, { code, message }, isConflict);
     throw new HttpError(isConflict ? 409 : 502, message, { code: code || 'CLINICAL_TRANSACTION_COMMIT_FAILED' });
   }

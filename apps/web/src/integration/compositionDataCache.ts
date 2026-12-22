@@ -43,6 +43,7 @@ export interface CompositionDataCacheContext {
   patientId: string;
   namespace?: string;
   ehrId?: string;
+  encounterId?: string;
 }
 
 interface CompositionDataCacheAuth {
@@ -85,6 +86,7 @@ export function compositionDataCacheKey(context: CompositionDataCacheContext): s
     context.patientId,
     context.namespace || '',
     context.ehrId || '',
+    context.encounterId || '',
   ].map((part) => encodeURIComponent(part)).join(':');
 }
 
