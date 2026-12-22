@@ -1,9 +1,10 @@
 # Datenverhalten von Formularabschnitten: Bestandsaufnahme und Plan
 
-Stand: 22.12.2026, Entwurf zur Freigabe. Es ist noch nichts davon umgesetzt.
+Stand: 22.12.2026, Fassung 2 nach dem Review. **Stufe 0 ist umgesetzt**, Stufe 1 bis 6 sind geplant.
 
-Grundlage sind der Konzeptvorschlag „onEHR-Diagnosen“ (ChatGPT) und eine Prüfung des Codes auf `c6f540b`.
-Was der Vorschlag ausdrücklich nicht empfiehlt, ist nicht Teil des Plans (siehe [Nicht geplant](#nicht-geplant)).
+Grundlage sind der Konzeptvorschlag „onEHR-Diagnosen“ (ChatGPT), eine Prüfung des Codes auf `c6f540b` und das Review
+der ersten Fassung. Was der Vorschlag ausdrücklich nicht empfiehlt, ist nicht Teil des Plans (siehe
+[Nicht geplant](#nicht-geplant)).
 
 ## Ziel
 
@@ -36,128 +37,171 @@ geändert hat. Erster Anwendungsfall sind die Basisdiagnosen.
 - **Widget-Zeilen kennen ihr Dokument bereits.** 29 von 31 Abfragen fragen eine UID mit ab. „Bearbeiten“ kann also genau
   das angezeigte Dokument öffnen, ohne eine Regel zum Finden der richtigen Liste.
 
-## Was fehlt oder fehlerhaft ist
+## Befunde
 
-### Fehler, die unabhängig vom Konzept zu beheben sind
+„Behoben“ heißt: auf diesem Branch umgesetzt und getestet.
 
-1. **Widgets und Abfragen verwenden verschiedene Parameternamen.** onEHR übergibt `ehrId`, 28 von 31 Abfragen erwarten
-   `$ehr_id`. An einem Test-EHRbase führte ein fehlender Parameter zu Fehler 500. `hip-ps-mappings_base_diagnosis`
-   braucht zusätzlich `$case_id`, das onEHR nirgends liefert.
-2. **Gemeinsames Finalisieren überspringt Folgeschritte.** Ordnerablage, FHIR-Prüfung und die Kennzeichnung „Person
-   vorhanden“ laufen nur beim Einzelabschluss. Die Diagnose-Abfrage sucht nur in Ordnern. Gemeinsam gespeicherte
-   Diagnosen würden dort also fehlen.
-3. **„Neueste Composition“ ist unsicher.** Gesucht wird nur nach Template, sortiert nach `context/start_time`. Bei
-   dauerhaften Dokumenten (z. B. `vg_Person`) kann diese Angabe fehlen. Entwürfe anderer werden nicht ausgeschlossen.
-4. **„Nicht gefunden“ sieht aus wie „keine Daten“.** Ein 404 beim Laden ergibt kommentarlos ein leeres Formular.
-5. **Zurückschreiben kann Inhalte verlieren.** Die neue Version entsteht nur aus den Formularfeldern. Was das Formular
-   nicht kennt, fehlt in der neuen Version (die alte bleibt in der Historie). Beginn und Verfasser werden neu gesetzt.
-   Das betrifft auch heute schon den Modus „Bearbeiten“.
+| # | Befund | Stand |
+|---|---|---|
+| 1 | Abfragen erwarten `$ehr_id` und `$case_id`, onEHR übergab `ehrId` und keinen Fall | Behoben |
+| 2 | Gemeinsames Finalisieren übersprang Ordnerablage, FHIR-Prüfung und Personenstatus | Behoben |
+| 3 | „Neueste Composition“ war bei dauerhaften Dokumenten Zufall | Behoben: bei mehreren Treffern Abbruch statt Raten. Eine Auswahl fehlt noch (Stufe 2) |
+| 4 | „Nicht gefunden“ sah aus wie „keine Daten“ | Behoben |
+| 5 | Zurückschreiben konnte Inhalte verlieren und setzte den Zeitpunkt neu | Behoben durch Sperre. Verlustfreies Bearbeiten: Stufe 2 |
+| 6 | Der Modus gilt für das ganze Formular, `block.mode` wird nicht ausgewertet | Stufe 2 |
+| 7 | Nur-Lese-Abschnitte sind in bearbeitbaren Formularen gesperrt | Stufe 2 |
+| 8 | Kein Überspringen: Alle Abschnitte müssen geöffnet und gültig sein, alle werden gespeichert | Stufe 1 |
+| 9 | Der geladene Ausgangsstand wird nicht aufbewahrt | Stufe 1 |
+| 10 | Aus einem Versionskonflikt führt kein Weg heraus | Stufe 2 |
+| 11 | Widgets sind reine Anzeige | Stufe 3 |
+| 12 | Der Template-Import lässt den gesamten Dokumentkontext weg, auch die Fallkennung. Formulare können sie deshalb weder zeigen noch setzen | Neu, Stufe 2 |
 
-### Lücken für das Konzept
+Weitere offene Punkte:
 
-6. **Der Modus gilt für das ganze Formular.** `block.mode` ist im Datenmodell vorgesehen, wird aber nicht ausgewertet.
-   Bei einer Neuaufnahme werden Bestandsdaten deshalb immer als neue Composition kopiert, nie bearbeitet.
-7. **Nur-Lese-Abschnitte sind in bearbeitbaren Formularen gesperrt** (`attachCompositionChild` lehnt sie ab).
-8. **Es gibt kein Überspringen.** Alle Abschnitte müssen geöffnet und gültig sein. Alle werden gespeichert, auch
-   unveränderte.
-9. **Der geladene Ausgangsstand wird nicht aufbewahrt**, daher ist „geändert“ im Server nicht feststellbar.
-10. **Aus einem Versionskonflikt führt kein Weg heraus.** Erneutes Speichern nutzt wieder die veraltete Version.
-    Neu laden verwirft die Eingaben.
-11. **Widgets sind reine Anzeige**, ohne Aktionen.
+- Entwürfe anderer werden bei der Suche nach dem neuesten Dokument nicht ausgeschlossen. Dieses CDR kennzeichnet
+  Entwürfe nicht als solche (siehe Kommentare in `ehrbaseDataProvider.ts`), eine Abfrage kann sie also nicht erkennen.
+- Zwei der synthetischen `ui_test`-Templates mit OBSERVATIONs lehnt EHRbase im gemeinsamen Speicherweg mit 422 ab. Als
+  Einzelformular (FLAT) funktionieren sie. Ob echte Vitalwert-Templates betroffen sind, ist zu prüfen.
 
-Punkte 2 bis 11 sind aus dem Code abgeleitet, nicht in der laufenden Anwendung nachgestellt.
+## Prüfung von `vg_Diagnosis.v1.2.0`
+
+Geprüft an der lokal importierten Fassung (59 Felder) im Vergleich zur OPT von v1.1.1.
+
+| Eigenschaft | Ergebnis |
+|---|---|
+| Klinischer Status, aktiv/inaktiv, Verlauf, Remission | Vorhanden (`problem_diagnosis_qualifier`) |
+| Diagnosesicherheit | Vorhanden, zweifach: allgemein und ICD-10-GM (A, G, V, Z) |
+| Beginn, Feststellung, Ende | Vorhanden |
+| Seitenlokalisation ICD-10-GM | Neu gegenüber v1.1.1 |
+| Fallbezug | In v1.1.1 im Kontext vorhanden. Für v1.2.0 nicht prüfbar, weil der Import den Kontext weglässt (Befund 12). Die vorhandene AQL liest ihn dort |
+| Geltungsbereich „patientenweit“ | **Kein Feld gefunden** |
+| Identität einer einzelnen Diagnose | Nur über das Dokument. Bei mehreren Diagnosen je Dokument nicht eindeutig |
+| Herkunft | Kein Feld. Möglich über `LINK` |
+| Korrektur | Über Versionen und `amendment`, bereits vorhanden |
+
+**Folgerung:** Eine Composition je eigenständig gepflegter Diagnose passt. Bearbeitet wird dann nur die Hauptdiagnose des
+Dokuments. Dokumente mit Nebendiagnosen brauchen eine eigene Regel oder bleiben vorerst nur lesbar.
+
+## Leitregeln
+
+1. **Drei getrennte Ebenen.** Was der Abschnitt tun soll (`create`, `edit`, `view`), in welchem Zustand er ist
+   (`empty`, `unchanged`, `dirty`, `conflict`, `invalid`) und was gespeichert wird (`creation`, `modification`,
+   `amendment`, `skip`, `blocked`).
+2. **„Als Vorlage“ ist kein eigener Modus**, sondern „Neu erfassen“ mit einer Datenquelle. Technisch gibt es beides schon
+   (`block.mode`, `block.load`).
+3. **Fehlender Fallbezug heißt `unknown`**, nie patientenweit. Eine Fall-Abfrage ohne Fall wird abgelehnt und nicht auf den
+   ganzen Patienten erweitert. Der Designer legt fest, was ein Abschnitt erwartet, nicht was Bestandsdaten bedeuten.
+4. **`modification` oder `amendment` entscheidet die Person**, nicht ein Feldvergleich. Die Auswahl gibt es bereits.
+5. **Eine UID aus einem Widget ist ein Verweis, keine Berechtigung.** Der Server prüft Patient, Verbindung, Template, Recht
+   und Version vor dem Öffnen und vor dem Speichern.
+6. **Ein erfolgreicher Commit wird nie wiederholt**, nur der fehlgeschlagene Folgeschritt.
+7. **Bestehende Formulare und Bundles verhalten sich unverändert**, solange sie nichts Neues konfigurieren. Einzige
+   Ausnahme ist der Verlustschutz.
 
 ## Plan
 
-Jede Stufe ist einzeln nutzbar und auslieferbar. Aufwand relativ: S, M, L.
+Jede Stufe ist einzeln auslieferbar. Aufwand relativ: S, M, L. Das Basisdiagnosen-Szenario ist ab Stufe 0 der
+durchgehende Integrationstest (`apps/api/tests/integration/ehrbase-clinical-save.test.js`).
 
-### Stufe 0: Grundlage reparieren
+### Stufe 0: Grundlage (umgesetzt)
 
-| Paket | Inhalt | Aufwand |
-|---|---|---|
-| 0.1 | `ehr_id` zusätzlich zu `ehrId` übergeben. Fehlende Pflichtparameter beim Anlegen eines Widgets melden | S |
-| 0.2 | Folgeschritte nach dem Speichern in eine gemeinsame Funktion legen, die beide Wege nutzen | S |
-| 0.3 | Laden: „keine Daten“, „nicht gefunden“ und „Fehler“ trennen, Entwürfe ausschließen, dauerhafte Dokumente eindeutig bestimmen, bei mehreren Treffern nicht raten | M |
-| 0.4 | Automatischer Test gegen das isolierte EHRbase: neu + ändern in einer CONTRIBUTION, veraltete Version, Antwortverlust | M |
+| Paket | Ergebnis |
+|---|---|
+| 0.1 Abfragen | Patient und Fall unter beiden Schreibweisen. Der Fall kommt aus dem Aufruf (`encounterId`). Fehlende Angaben werden benannt |
+| 0.2 Folgeschritte | Neue Tabelle `post_commit_steps`: Ordnerablage mit Status und Wiederholung, auch nach Neustart. Alle Speicherwege nutzen sie |
+| 0.3 Laden | „Keine Daten“, „nicht gefunden“ und „mehrdeutig“ sind getrennt |
+| 0.4 Verlustschutz | Vor dem Bearbeiten wird verglichen, was das Formular zurückschreiben würde. Fehlt etwas, ist Bearbeiten gesperrt, Ansehen bleibt möglich. Der Server prüft beim Laden und beim Speichern |
+| 0.5 Zeitpunkt | Eine Änderung behält den dokumentierten Zeitpunkt des Originals |
+| 0.6 Integrationstest | Neu und ändern in einer CONTRIBUTION, veraltete Version, Verlustschutz, Ordnerablage gegen EHRbase 2.30.0 |
 
-**Fertig, wenn** das Diagnose-Widget Daten zeigt und eine veraltete Version nachweislich gar nichts speichert.
-Bisher nachgewiesen ist nur das gemeinsame *Neuanlegen* von fünf Dokumenten.
+Hinweise für den Betrieb:
+
+- Abfragen über Ordner (25 von 31) brauchen in EHRbase die experimentelle Option
+  `EHRBASE_AQL_EXPERIMENTAL_AQLONFOLDER_ENABLED=true`. Sie ist standardmäßig aus.
+- Der Verlustschutz sperrt auch Dokumente, die bisher bearbeitet werden konnten und dabei unbemerkt Inhalte verloren.
+  Dokumente anderer Systeme mit Fallkennung oder Einrichtung im Kontext sind voraussichtlich alle betroffen.
+- Nach zehn Fehlversuchen bleibt ein Folgeschritt als `failed` stehen. Eine Anzeige dafür gibt es noch nicht.
 
 ### Stufe 1: Speicherplan
 
 | Paket | Inhalt | Aufwand |
 |---|---|---|
 | 1.1 | Beim Laden Ausgangswerte und Version an der Sitzung speichern (Migration) | S |
-| 1.2 | Server berechnet je Abschnitt `create`, `modification`, `amendment`, `skip` oder `blocked` samt Grund, mit `compareRuntimeValues` | M |
-| 1.3 | Prepare verwendet genau diesen Plan. Nur `create`/`modification`/`amendment` werden zu Operationen | M |
-| 1.4 | Nicht geöffnete optionale Abschnitte blockieren nicht mehr. Pflichtabschnitte werden immer geprüft | S |
+| 1.2 | Server berechnet den Plan je Abschnitt mit `compareRuntimeValues` | M |
+| 1.3 | Vorschau, Prüfung und Commit verwenden denselben Plan | M |
+| 1.4 | Nicht geöffnete optionale Abschnitte blockieren nicht mehr | S |
 
-Regeln: Verglichen wird nach den Plugin-Hooks, weil diese Werte ändern können. Ein bereits im CDR liegender Entwurf
-wird auch ohne inhaltliche Änderung abgeschlossen. Ist alles unverändert, ist das ein Erfolg ohne neue Version.
+| Situation | Ergebnis |
+|---|---|
+| Optionaler neuer Abschnitt ist leer | `skip` |
+| Nur vorbelegte Standardwerte, keine Eingabe | Einstellbar je Abschnitt, Standard: `skip` |
+| Bestehende Daten unverändert oder Änderung zurückgenommen | `skip` |
+| Nur Anzeige | `skip` |
+| Eigener Entwurf liegt bereits im CDR | Abschließen, auch ohne inhaltliche Änderung |
+| Bestehender Eintrag wurde vollständig geleert | `blocked` bis zur ausdrücklichen Entscheidung: zurückziehen oder wiederherstellen |
+| Zwei Abschnitte bearbeiten dasselbe Dokument | `blocked` |
+| Pflichtabschnitt leer oder ungültig | `blocked` |
+| Ausgangsversion inzwischen geändert | `conflict` |
+| Alles unverändert | Erfolg ohne CONTRIBUTION |
 
-**Fertig, wenn** Bearbeiten und Zurücksetzen eines Abschnitts keine neue Version erzeugt.
+Verglichen wird nach den Plugin-Hooks, weil diese Werte ändern können.
 
-### Stufe 2: Datenverhalten im Designer
+### Stufe 2: Datenverhalten und sicheres Bearbeiten
 
 | Paket | Inhalt | Aufwand |
 |---|---|---|
-| 2.1 | Auswahl je Abschnitt: *Neu erfassen*, *Bestehende Daten bearbeiten*, *Als Vorlage übernehmen*, *Nur anzeigen*. Ersetzt „Daten vorausfüllen“ | M |
+| 2.1 | Designer: Was ermöglicht der Abschnitt (neu, bearbeiten, anzeigen), welche Datenquelle, was ohne Daten. Nur gültige Kombinationen wählbar | M |
 | 2.2 | Laufzeit und Server werten den Modus je Abschnitt aus, inklusive Nur-Lese-Abschnitten | M |
-| 2.3 | Ohne vorhandene Daten: Anlage ausdrücklich anbieten | S |
-| 2.4 | Verlustschutz: vor dem Bearbeiten prüfen, ob das Formular alle Inhalte abbildet. Falls nicht, Bearbeiten sperren und den Grund nennen. Beginn und Verfasser fachlich richtig behandeln | L |
+| 2.3 | Dokument über seine UID laden, mit Prüfung nach Leitregel 5. Auswahl bei mehreren Treffern | M |
+| 2.4 | **Verlustfreies Bearbeiten:** Änderungen in das vollständige Original einarbeiten statt es neu aufzubauen. Ersetzt die Sperre | L |
+| 2.5 | Einfacher Konfliktdialog: Eingaben behalten, aktuellen Stand laden, beide zeigen, entscheiden, auf neuer Basis speichern | M |
+| 2.6 | Kontextfelder aus Templates importieren, zuerst die Fallkennung | M |
 
-Bestehende Formulare behalten ihr Verhalten. Ohne Angabe gilt die heutige Logik.
-**2.4 ist Voraussetzung dafür, 2.1 „Bestehende Daten bearbeiten“ freizugeben.**
+2.4 arbeitet auf dem kanonischen Dokument, nicht auf FLAT. Für den Anfang genügen Änderungen an vorhandenen und neuen
+Einzelfeldern. Wiederholungen mit gelöschten oder umsortierten Einträgen bleiben gesperrt, bis Einträge eindeutig
+zugeordnet werden können.
 
-### Stufe 3: Widget mit Bearbeitungsformular
+**2.4 muss vor Stufe 3 fertig sein.** Sonst wäre „Bearbeiten“ im Widget bei Dokumenten anderer Systeme meist gesperrt.
+**2.5 wird zusammen mit „Bearbeiten“ ausgeliefert**, nicht später.
+
+### Stufe 3: Widget-Aktionen
 
 | Paket | Inhalt | Aufwand |
 |---|---|---|
-| 3.1 | Widget-Aktionen „Bearbeiten“ und „Ergänzen“: Zielformular und UID-Spalte im Widget-Editor wählen | M |
-| 3.2 | Klick öffnet das Dokument der Zeile in der angezeigten Version als Eintrag des Formulars. Nutzt die vorhandenen Mehrfach-Einträge | M |
-| 3.3 | Je Dokument nur eine Bearbeitung pro Vorgang. Öffnen allein schreibt nichts ins CDR | S |
-| 3.4 | Dezente Kennzeichen: Neu, Geändert, Übernommen, Nur Anzeige, Patientenweit, Fallbezogen | S |
+| 3.1 | Aktionen je Widget (Neu) und je Zeile (Öffnen, Bearbeiten), unabhängig von Diagnosen. Zielformular und UID-Spalte im Widget-Editor | M |
+| 3.2 | Klick öffnet das Dokument der Zeile in der angezeigten Version. Öffnen allein schreibt nichts | M |
+| 3.3 | Je Dokument nur eine Bearbeitung pro Vorgang | S |
+| 3.4 | Übersicht vor dem Finalisieren aus dem Speicherplan, mit Kennzeichen Neu, Geändert, Übernommen, Nur Anzeige | S |
 
-Bewusst einfacher als vorgeschlagen: eine Darstellungsform statt drei, und immer gemeinsames Speichern.
+An EHRbase 2.30.0 geprüft: `c/uid/value` liefert die vollständige Versions-UID. 29 der 31 Abfragen fragen sie ab.
+Bewusst einfach: eine Darstellungsform, immer gemeinsames Speichern.
 
 ### Stufe 4: Für Aufnahme übernehmen
 
 | Paket | Inhalt | Aufwand |
 |---|---|---|
-| 4.1 | Aktion „Übernehmen“ mit fester Feldzuordnung vom Widget zum Zielabschnitt. Ohne vollständige Zuordnung gesperrt | M |
-| 4.2 | Herkunft (Dokument und Version) mit speichern | M |
+| 4.1 | Zeilenaktion „Übernehmen“ mit fester Feldzuordnung. Ohne vollständige Zuordnung gesperrt | M |
+| 4.2 | Herkunft als `LINK` auf die Quellversion. Zeitpunkt und Person stehen im Versionsprotokoll | M |
 | 4.3 | Test: Spätere Änderung der Basisdiagnose verändert die alte Aufnahme nicht | S |
 
-### Stufe 5: Vorschau und Konflikte
+Übernommen werden zunächst nur bereits gespeicherte Diagnosen. Bei einer Diagnose, die im selben Vorgang entsteht, steht
+die Versions-UID vor dem Commit noch nicht fest.
 
-| Paket | Inhalt | Aufwand |
+### Stufe 5 und 6: Komfort und Paket
+
+- **5.1** Drei-Wege-Vergleich je Feld: ursprünglich, meine Änderung, aktueller Stand (L)
+- **5.2** Technische Details (JSON, AQL, Folgeschritte) für Administratoren (M)
+- **6** Bundle „Basisdiagnosen“. Der vorhandene Export wird um Datenverhalten und Widget-Aktionen erweitert (M)
+
+## Entscheidungen
+
+| Frage | Entscheidung aus dem Review | Noch offen |
 |---|---|---|
-| 5.1 | Vor dem Finalisieren zeigen, was neu angelegt, geändert oder übersprungen wird. Technische Details (JSON, AQL) nur für Administratoren | M |
-| 5.2 | Bei Konflikt: Eingaben behalten, neuen Stand daneben zeigen, pro Feld entscheiden, auf die neue Version aufsetzen. Nutzt Vergleich und Konfliktdialog | L |
-
-### Stufe 6: Paket „Basisdiagnosen“
-
-Formular, Widget, AQL, Terminologie und Beispieldaten als Bundle ausliefern. Dafür den vorhandenen Bundle-Export um das
-Datenverhalten und die Widget-Aktionen erweitern (M). Ein Paketmanager ist nicht vorgesehen.
-
-### Reihenfolge
-
-`0 → 1 → 2 → 3 → 4`, danach 5 und 6. **Stufe 0 bis 3 ist die erste sinnvolle Version:** Basisdiagnosen sehen, einzeln
-bearbeiten und gemeinsam mit der Aufnahme speichern. Paket 5.2 sollte vor einem Einsatz mit mehreren gleichzeitigen
-Benutzern fertig sein.
-
-## Offene Entscheidungen
-
-1. **Wie werden Basisdiagnosen gespeichert?**
-   Empfehlung: ein `vg_Diagnosis`-Dokument je Diagnose, die Liste entsteht per Abfrage. Kein neues Template, kein Streit um
-   eine gemeinsame Liste, Konflikte nur bei derselben Diagnose. Alternative: eine echte Problemliste nach CKM. Sie bildet
-   Reihenfolge und „geprüft am“ ab, braucht aber ein neues Template im CDR und Schutz gegen doppelte Anlage.
-2. **Woran erkennt man „patientenweit“?** `vg_Diagnosis` hat ein optionales Fallkennzeichen. Denkbar ist: ohne Fall =
-   patientenweit. Das muss fachlich bestätigt werden, auch gegen bereits vorhandene Daten.
-3. **Wohin werden Diagnosen übernommen?** Lokal gibt es kein Aufnahme-Template. Empfehlung: als Nebendiagnose in ein
-   `vg_Diagnosis`-Dokument der Aufnahme.
-4. **Wie wird die Herkunft gespeichert?** Empfehlung: openEHR `LINK` auf die konkrete Version. onEHR schreibt bisher keine
-   Links. Ob EHRbase und die Abfragen damit umgehen, ist zuerst zu testen.
+| Speicherung | Eine Composition je eigenständiger Diagnose | Umgang mit Dokumenten, die Nebendiagnosen enthalten |
+| Patientenweit | Ausdrückliche Kennzeichnung, fehlender Fall ist `unknown` | **Wo wird sie gespeichert?** `vg_Diagnosis` hat dafür kein Feld |
+| Ziel der Übernahme | Fallbezogene Diagnose-Composition mit fachlicher Rolle | Welche Rolle, z. B. Aufnahmediagnose (`diagnostic_category`, `admission_diagnosis`) |
+| Herkunft | `LINK` auf die Version plus übernommene Werte | Test mit EHRbase |
+| Ordner | Folgeschritt bleibt vorerst getrennt | Ob EHRbase `FOLDER` in derselben CONTRIBUTION annimmt |
 
 ## Nicht geplant
 

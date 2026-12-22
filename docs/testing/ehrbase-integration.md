@@ -11,7 +11,12 @@ Start:
 docker compose -f docker-compose.ehrbase-test.yml up -d
 ```
 
-Der opt-in Test lädt zwei kleine `vg_`-Artefakte direkt aus dem öffentlichen
+`ehrbase-clinical-save.test.js` prüft das Speichern mit `vg_Diagnosis.v1.1.1` (OPT aus den
+Engine-Fixtures): neu und ändern in einer CONTRIBUTION, Ablehnung bei veralteter Version,
+Verlustschutz, unveränderter Zeitpunkt und Ordnerablage. Der Test legt eigene EHRs an und
+gehört nur gegen eine Wegwerf-EHRbase. Eine andere Adresse setzt `EHRBASE_TEST_URL`.
+
+Ein zweiter Test lädt zwei kleine `vg_`-Artefakte direkt aus dem öffentlichen
 Modell-Repository und prüft die Kompatibilitätsgrenze mit der lokalen EHRbase:
 
 ```bash
@@ -38,11 +43,6 @@ EHRBASE_TEST_VG_OPT_URL=https://.../vg_example.opt \
 EHRBASE_TEST_VG_OPT_TEMPLATE_ID=vg_Example.v1 \
 npm run test:integration:ehrbase --workspace=api
 ```
-
-Darauf aufbauend kann ein echter Composition-Submit/Read-Roundtrip gegen
-dieses Template getestet werden. Ohne ein importierbares OPT wäre ein solcher
-Test nicht aussagekräftig, weil EHRbase jede Composition ohne installiertes
-Template ablehnt.
 
 Aufräumen inklusive der Testdaten:
 
