@@ -9,6 +9,7 @@ import { registerFormTools } from './tools/formTools.js';
 import { registerPatientTools } from './tools/patientTools.js';
 import { registerRuntimeTools } from './tools/runtimeTools.js';
 import { registerEhrbaseAdminTools } from './tools/ehrbaseAdminTools.js';
+import { registerTerminologyAuthoringTools } from './tools/terminologyAuthoringTools.js';
 import { registerWidgetTools } from './tools/widgetTools.js';
 import { registerDocumentTemplateTools } from './tools/documentTemplateTools.js';
 
@@ -37,6 +38,7 @@ async function main(): Promise<void> {
   registerRuntimeTools(server, api);
   registerEhrbaseAdminTools(server, api);
   registerWidgetTools(server, api);
+  registerTerminologyAuthoringTools(server, api);
   registerDocumentTemplateTools(server, api);
 
   await server.connect(new StdioServerTransport());
