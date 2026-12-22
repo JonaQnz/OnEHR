@@ -19,7 +19,9 @@ export type Mode = 'create' | 'edit' | 'view' | 'prefill';
 type ViewMode = 'tabs' | 'stacked';
 type FormRecord = { id: string; name: string; canonical_json: FormDefinitionV1 };
 type Launch = { sessionId?: string; error?: string; loading?: boolean };
-type Child = { blockId: string; sessionId?: string; formId: string; status: string; valid?: boolean; issues?: Array<{ path: string; code: string; message: string }>; manualAdd?: boolean; instanceIndex?: number };
+type Child = { blockId: string; sessionId?: string; formId: string; status: string; valid?: boolean; issues?: Array<{ path: string; code: string; message: string }>; manualAdd?: boolean; instanceIndex?: number; optional?: boolean; saveDefaults?: boolean; plan?: SectionPlan };
+// What the server will do with a section when saving - see savePlan.ts.
+type SectionPlan = { state: string; operation: 'creation' | 'modification' | 'amendment' | 'skip' | 'blocked'; message?: string };
 type CompositionSession = { id: string; compositionFormId: string; patientId: string; patientNamespace?: string; ehrId?: string; mode: Mode; status: string; childSessions: Record<string, string>; childSessionGroups: Record<string, string[]>; children: Child[]; progress: { total: number; started: number; ready: number; submitted: number } };
 type DataState = WidgetDataState;
 type PatientOption = { id: string; patientId: string; patientNamespace?: string; namespace?: string; ehrId?: string | null; firstName?: string; lastName?: string };
@@ -32,7 +34,7 @@ type ClinicalTransactionOp = { id: string; formSessionId: string; blockId?: stri
 // sequential fallback ran instead (Composition requireAtomicCommit: false);
 // absent while still committing. status 'partial' means the fallback ran
 // and some, but not all, operations succeeded - never treated as success.
-type ClinicalTransaction = { id: string; status: string; contributionUid?: string; atomic?: boolean; operations: ClinicalTransactionOp[]; errorCode?: string; errorMessage?: string };
+type ClinicalTransaction = { id: string; status: string; contributionUid?: string; atomic?: boolean; operations: ClinicalTransactionOp[]; skipped?: Array<{ blockId: string }>; errorCode?: string; errorMessage?: string };
 class RequestError extends Error { messages?: Array<{ severity?: string; path?: string; message: string }>; }
 // Everything that identifies one data-widget fetch's clinical scope. A
 // response may only touch UI/cache while it still matches the scope of the
@@ -59,6 +61,7 @@ const sectionLabels: Record<string, string> = {
   in_progress: 'In Bearbeitung',
   ready: 'Geprüft',
   submitted: 'Abgeschlossen',
+  skipped: 'Nichts zu speichern',
   failed: 'Fehler',
   cancelled: 'Abgebrochen',
 };
@@ -467,7 +470,14 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
   }, [record, composition, contextReady, patientId, namespace, ehrId, mode]); // script gets a fresh, scoped patient context
   useEffect(() => { if (!composition || !page) return; scriptClient.current?.updateStatus({ currentPage: page.id, completedBlocks: session?.children.filter((child) => child.status === 'submitted').map((child) => child.blockId) || [], pendingBlocks: session?.children.filter((child) => child.status !== 'submitted').map((child) => child.blockId) || [], state: (session?.status === 'submitted' ? 'submitted' : session ? 'in_progress' : 'draft') }); }, [composition, page, session]);
   const updateDirty = (key: string, dirty: boolean) => {
-    if (dirty) setNotice('');
+    if (dirty) {
+      setNotice('');
+      // New input outdates the last plan and reopens a section left out by it.
+      setSession(current => (current?.children.some(child => (child.plan || child.status === 'skipped') && instanceKey(child) === key)
+        ? { ...current, children: current.children.map(child => (instanceKey(child) === key
+          ? { ...child, plan: undefined, status: child.status === 'skipped' ? 'in_progress' : child.status } : child)) }
+        : current));
+    }
     setDirtyBlocks(current => {
       if (current.has(key) === dirty) return current;
       const next = new Set(current);
@@ -509,10 +519,11 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
     });
   };
 
-  const runSections = async (command: 'flush' | 'refresh' | 'validate' | 'prepare', finalize = false) => {
-    const results = await Promise.allSettled(Array.from(sections.current, async ([key, section]) => {
+  const runSections = async (command: 'flush' | 'refresh' | 'validate' | 'prepare', finalize = false, withPreset = false, skip = new Set<string>()) => {
+    const results = await Promise.allSettled(Array.from(sections.current).filter(([key]) => !skip.has(key)).map(async ([key, section]) => {
       try {
-        if (command === 'flush') await section.flush(finalize);
+        const child = session?.children.find(item => instanceKey(item) === key);
+        if (command === 'flush') await section.flush(finalize, withPreset && (!child?.optional || child.saveDefaults === true));
         else await section[command]();
       } catch (reason) {
         const child = session?.children.find(item => instanceKey(item) === key);
@@ -543,15 +554,22 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
         throw new Error('Zuerst alle Formularteile laden.');
       }
       if (refresh) {
-        const missing = session?.children.find(child => child.status !== 'submitted'
+        // Sections without anything to save need neither opening nor checking.
+        const nothingToSave = new Set<string>();
+        if (session && (mode === 'edit' || session.children.some(child => child.optional))) {
+          await runSections('flush', false, true);
+          const plan = await request<{ children: Child[] }>(`/composition-sessions/${encodeURIComponent(session.id)}/save-plan`);
+          for (const child of plan.children) if (child.plan?.operation === 'skip') nothingToSave.add(instanceKey(child));
+        }
+        const missing = session?.children.find(child => child.status !== 'submitted' && !nothingToSave.has(instanceKey(child))
           && (!child.sessionId || sections.current.get(instanceKey(child))?.snapshot()?.id !== child.sessionId));
         if (missing) {
           revealBlock(missing.blockId);
           throw new Error(`${sectionName(missing)}: Bitte den Formularteil zuerst öffnen und prüfen.`);
         }
-        await runSections(finalize ? 'prepare' : 'validate');
+        await runSections(finalize ? 'prepare' : 'validate', false, false, nothingToSave);
       }
-      await runSections('flush', finalize);
+      await runSections('flush', finalize, refresh);
       try {
         return await action();
       } finally {
@@ -588,8 +606,10 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
         setSession(result.session);
         if (result.valid) setNotice('Alle Formulare sind gültig.');
         else {
-          revealBlock(result.session.children.find(child => child.valid === false || !child.sessionId)?.blockId);
-          setTransactionError('Bitte fehlende oder ungültige Angaben prüfen.');
+          const blocked = result.session.children.find(child => (child.plan ? child.plan.operation === 'blocked' : child.valid === false || !child.sessionId));
+          revealBlock(blocked?.blockId);
+          setTransactionError(blocked?.plan?.message && blocked.plan.state !== 'invalid'
+            ? `${sectionName(blocked)}: ${blocked.plan.message}` : 'Bitte fehlende oder ungültige Angaben prüfen.');
         }
       }, true);
     } catch (reason) {
@@ -619,7 +639,10 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
         // This attempt genuinely succeeded - a future save is a new
         // attempt, not a retry of this one.
         transactionClientId.current = crypto.randomUUID();
-        setNotice(`${committed.operations.length} Dokumente wurden gemeinsam gespeichert.${committed.atomic === false ? ' (nacheinander, nicht als eine gemeinsame Contribution)' : ''}`);
+        const saved = committed.operations.length;
+        const left = committed.skipped?.length || 0;
+        setNotice(saved === 0 ? 'Es gab nichts zu speichern. Alle Dokumente sind unverändert.'
+          : `${saved === 1 ? '1 Dokument wurde' : `${saved} Dokumente wurden gemeinsam`} gespeichert.${committed.atomic === false && saved > 1 ? ' (nacheinander, nicht als eine gemeinsame Contribution)' : ''}${left ? ` ${left === 1 ? '1 Formularteil' : `${left} Formularteile`} ohne neue Angaben.` : ''}`);
         return true;
       }
       // 'partial' (non-atomic fallback: some operations failed) or 'failed'
@@ -647,11 +670,13 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
 
   const visibleChildren = session?.children.filter(child => !hiddenBlockIds.has(child.blockId)
     && composition.pages.some(item => !hiddenPageIds.has(item.id) && item.blocks.some(block => block.id === child.blockId))) || [];
-  const needsAttention = (child: Child) => child.valid === false || child.status === 'failed' || Boolean(launches[instanceKey(child)]?.error);
+  const needsAttention = (child: Child) => child.plan?.operation === 'blocked' || child.valid === false || child.status === 'failed' || Boolean(launches[instanceKey(child)]?.error);
   const issueCount = visibleChildren.filter(needsAttention).length;
   const sectionStatus = (child: Child) => {
     if (needsAttention(child)) return 'Bitte prüfen';
     if (dirtyBlocks.has(instanceKey(child))) return 'Ungespeichert';
+    if (child.plan?.operation === 'skip') return sectionLabels.skipped;
+    if (child.optional && child.status === 'not_started') return 'Optional';
     return sectionLabels[child.status] || 'Offen';
   };
 

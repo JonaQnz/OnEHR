@@ -11,6 +11,8 @@ const original = {
   formFindUnique: prisma.form.findUnique,
   compositionFindFirst: prisma.compositionSession.findFirst,
   compositionFindUnique: prisma.compositionSession.findUnique,
+  transactionFindMany: prisma.clinicalTransaction.findMany,
+  formFindMany: prisma.form.findMany,
   compositionCreate: prisma.compositionSession.create,
   compositionUpdate: prisma.compositionSession.update,
   compositionUpdateMany: prisma.compositionSession.updateMany,
@@ -52,6 +54,8 @@ function installStore({ blocks, openEhrOptions } = {}) {
     && where.status.in.includes(record.status)
   )).sort((left, right) => right.updatedAt - left.updatedAt)[0] || null;
   prisma.compositionSession.findUnique = async ({ where }) => records.get(where.id) || null;
+  const transactions = [];
+  prisma.clinicalTransaction.findMany = async ({ where }) => transactions.filter((item) => where.compositionSessionId.in.includes(item.compositionSessionId));
   prisma.compositionSession.create = async ({ data }) => {
     sequence += 1;
     const record = { id: `composition-session-${sequence}`, ...data, revision: 0, createdAt: now(), updatedAt: now() };
@@ -100,10 +104,12 @@ function installStore({ blocks, openEhrOptions } = {}) {
     return { valid: true, session: childRows.get(id) };
   };
 
-  return { records, childRows, restore: () => {
+  return { records, childRows, transactions, restore: () => {
     prisma.form.findUnique = original.formFindUnique;
     prisma.compositionSession.findFirst = original.compositionFindFirst;
     prisma.compositionSession.findUnique = original.compositionFindUnique;
+    prisma.clinicalTransaction.findMany = original.transactionFindMany;
+    prisma.form.findMany = original.formFindMany;
     prisma.compositionSession.create = original.compositionCreate;
     prisma.compositionSession.update = original.compositionUpdate;
     prisma.compositionSession.updateMany = original.compositionUpdateMany;
@@ -416,5 +422,77 @@ test('stale child revision blocks validation before any sibling is touched', asy
     assert.equal(store.childRows.get('child').status, 'draft');
     const result = await compositions.validateCompositionSession(parent.id, actor, { child: 4 });
     assert.equal(result.valid, true);
+  } finally { store.restore(); }
+});
+
+const sectionForm = {
+  id: 'person-form', version: '1.0.0', canonical_json: {
+    id: 'person-form', name: 'Person', version: '1.0.0', sourceTemplates: [], bindings: {}, locales: {},
+    layout: { type: 'form', children: [{ type: 'input-text', id: 'name', label: 'Name', binding: { path: '/x', rmType: 'DV_TEXT' } }] },
+  },
+};
+const child = (id, values, extra = {}) => ({
+  id, formId: 'person-form', mode: 'create', status: 'in_progress', revision: 1, values, baseValues: {}, validation: [],
+  draftReference: null, providerReference: null, lifecycleState: 'new', changeType: null, changeDescription: null, ...extra,
+});
+
+test('an optional section blocks neither unopened nor empty, and is not validated', async () => {
+  const store = installStore({ blocks: [
+    { id: 'person', type: 'form', formId: 'person-form' },
+    { id: 'unopened', type: 'form', formId: 'person-form', optional: true },
+    { id: 'empty', type: 'form', formId: 'person-form', optional: true },
+  ] });
+  prisma.form.findMany = async () => [sectionForm];
+  try {
+    const parent = await compositions.startCompositionSession({ compositionFormId: 'composition-form', patientId: 'local-ada' }, actor);
+    store.childRows.set('a', child('a', { name: 'Ada' }));
+    store.childRows.set('b', child('b', { name: '' }, { validation: [{ path: 'name', code: 'required', message: 'Pflichtfeld' }] }));
+    await compositions.attachCompositionChild(parent.id, 'person', 'a', actor);
+    await compositions.attachCompositionChild(parent.id, 'empty', 'b', actor);
+    // The empty section's editor is not open: its revision is not sent.
+    const checked = await compositions.validateCompositionSession(parent.id, actor, { a: 1 });
+    assert.equal(checked.valid, true);
+    assert.deepEqual(checked.children.map((item) => item.plan.operation), ['creation', 'skip', 'skip']);
+    assert.equal(store.childRows.get('b').status, 'in_progress');
+    assert.equal(checked.children[2].issues, undefined);
+
+    store.childRows.set('b', child('b', { name: 'Grace' }));
+    await assert.rejects(compositions.validateCompositionSession(parent.id, actor, { a: 1 }), { status: 409 });
+  } finally { store.restore(); }
+});
+
+test('a required section still has to be opened', async () => {
+  const store = installStore();
+  try {
+    const parent = await compositions.startCompositionSession({ compositionFormId: 'composition-form', patientId: 'local-ada' }, actor);
+    const checked = await compositions.validateCompositionSession(parent.id, actor);
+    assert.equal(checked.valid, false);
+    assert.equal(checked.children[0].plan.operation, 'blocked');
+  } finally { store.restore(); }
+});
+
+test('sections left out by a committed save count as done until they are edited again', async () => {
+  const store = installStore({ blocks: [
+    { id: 'person', type: 'form', formId: 'person-form' },
+    { id: 'more', type: 'form', formId: 'person-form', optional: true },
+    { id: 'unopened', type: 'form', formId: 'person-form', optional: true },
+  ] });
+  try {
+    const parent = await compositions.startCompositionSession({ compositionFormId: 'composition-form', patientId: 'local-ada' }, actor);
+    store.childRows.set('a', child('a', { name: 'Ada' }, { status: 'submitted' }));
+    store.childRows.set('b', child('b', {}, { revision: 4 }));
+    await compositions.attachCompositionChild(parent.id, 'person', 'a', actor);
+    await compositions.attachCompositionChild(parent.id, 'more', 'b', actor);
+    assert.equal((await compositions.getCompositionSession(parent.id, actor)).status, 'in_progress');
+    store.transactions.push({ compositionSessionId: parent.id, skipped: [
+      { blockId: 'more', formSessionId: 'b', revision: 4, state: 'empty' }, { blockId: 'unopened', state: 'empty' },
+    ] });
+    const done = await compositions.getCompositionSession(parent.id, actor);
+    assert.deepEqual(done.children.map((item) => item.status), ['submitted', 'skipped', 'skipped']);
+    assert.equal(done.status, 'submitted');
+    store.childRows.get('b').revision = 5;
+    const reopened = await compositions.getCompositionSession(parent.id, actor);
+    assert.equal(reopened.children[1].status, 'in_progress');
+    assert.equal(reopened.status, 'in_progress');
   } finally { store.restore(); }
 });

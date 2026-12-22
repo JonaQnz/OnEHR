@@ -397,6 +397,8 @@ export async function createFormSession(input: CreateSessionInput, actor: Sessio
     authMode: actor.authMode,
     status: 'draft',
     values: (input.values || {}) as unknown as Prisma.InputJsonValue,
+    // Every other mode only knows its starting point after loading.
+    ...(mode === 'create' ? { baseValues: (input.values || {}) as unknown as Prisma.InputJsonValue } : {}),
     validation: [] as unknown as Prisma.InputJsonValue,
     runtimeContext: { aql: {}, codeFunctions: [] } as unknown as Prisma.InputJsonValue,
     revision: 0,
@@ -643,6 +645,7 @@ export async function loadFormSessionFromProvider(id: string, providerId: string
   const loadedExistingComposition = Boolean(result.reference);
   const updated = await prisma.formSession.update({ where: { id: input.session.id, revision: input.session.revision }, data: {
     values: afterLoad.data as unknown as Prisma.InputJsonValue,
+    baseValues: afterLoad.data as unknown as Prisma.InputJsonValue,
     validation: [] as unknown as Prisma.InputJsonValue,
     status: transitionStatus(persistedStatus(input.session.status), 'in_progress'),
     providerId: result.providerId,

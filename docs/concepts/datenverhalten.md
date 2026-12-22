@@ -1,6 +1,6 @@
 # Datenverhalten von Formularabschnitten: Bestandsaufnahme und Plan
 
-Stand: 22.12.2026, Fassung 2 nach dem Review. **Stufe 0 ist umgesetzt**, Stufe 1 bis 6 sind geplant.
+Stand: 22.12.2026, Fassung 2 nach dem Review. **Stufe 0 und 1 sind umgesetzt**, Stufe 2 bis 6 sind geplant.
 
 Grundlage sind der Konzeptvorschlag „onEHR-Diagnosen“ (ChatGPT), eine Prüfung des Codes auf `c6f540b` und das Review
 der ersten Fassung. Was der Vorschlag ausdrücklich nicht empfiehlt, ist nicht Teil des Plans (siehe
@@ -50,8 +50,8 @@ geändert hat. Erster Anwendungsfall sind die Basisdiagnosen.
 | 5 | Zurückschreiben konnte Inhalte verlieren und setzte den Zeitpunkt neu | Behoben durch Sperre. Verlustfreies Bearbeiten: Stufe 2 |
 | 6 | Der Modus gilt für das ganze Formular, `block.mode` wird nicht ausgewertet | Stufe 2 |
 | 7 | Nur-Lese-Abschnitte sind in bearbeitbaren Formularen gesperrt | Stufe 2 |
-| 8 | Kein Überspringen: Alle Abschnitte müssen geöffnet und gültig sein, alle werden gespeichert | Stufe 1 |
-| 9 | Der geladene Ausgangsstand wird nicht aufbewahrt | Stufe 1 |
+| 8 | Kein Überspringen: Alle Abschnitte müssen geöffnet und gültig sein, alle werden gespeichert | Behoben, für neue Abschnitte über die Option „Optional“ |
+| 9 | Der geladene Ausgangsstand wird nicht aufbewahrt | Behoben |
 | 10 | Aus einem Versionskonflikt führt kein Weg heraus | Stufe 2 |
 | 11 | Widgets sind reine Anzeige | Stufe 3 |
 | 12 | Der Template-Import lässt den gesamten Dokumentkontext weg, auch die Fallkennung. Formulare können sie deshalb weder zeigen noch setzen | Neu, Stufe 2 |
@@ -95,8 +95,8 @@ Dokuments. Dokumente mit Nebendiagnosen brauchen eine eigene Regel oder bleiben 
 5. **Eine UID aus einem Widget ist ein Verweis, keine Berechtigung.** Der Server prüft Patient, Verbindung, Template, Recht
    und Version vor dem Öffnen und vor dem Speichern.
 6. **Ein erfolgreicher Commit wird nie wiederholt**, nur der fehlgeschlagene Folgeschritt.
-7. **Bestehende Formulare und Bundles verhalten sich unverändert**, solange sie nichts Neues konfigurieren. Einzige
-   Ausnahme ist der Verlustschutz.
+7. **Bestehende Formulare und Bundles verhalten sich unverändert**, solange sie nichts Neues konfigurieren. Ausnahmen:
+   der Verlustschutz, und unveränderte bestehende Dokumente erhalten keine neue Version mehr.
 
 ## Plan
 
@@ -122,29 +122,47 @@ Hinweise für den Betrieb:
   Dokumente anderer Systeme mit Fallkennung oder Einrichtung im Kontext sind voraussichtlich alle betroffen.
 - Nach zehn Fehlversuchen bleibt ein Folgeschritt als `failed` stehen. Eine Anzeige dafür gibt es noch nicht.
 
-### Stufe 1: Speicherplan
+### Stufe 1: Speicherplan (umgesetzt)
 
-| Paket | Inhalt | Aufwand |
-|---|---|---|
-| 1.1 | Beim Laden Ausgangswerte und Version an der Sitzung speichern (Migration) | S |
-| 1.2 | Server berechnet den Plan je Abschnitt mit `compareRuntimeValues` | M |
-| 1.3 | Vorschau, Prüfung und Commit verwenden denselben Plan | M |
-| 1.4 | Nicht geöffnete optionale Abschnitte blockieren nicht mehr | S |
+| Paket | Ergebnis |
+|---|---|
+| 1.1 Ausgangsstand | `base_values` an der Sitzung, gesetzt beim Laden bzw. beim Start. Die Version steht schon in `provider_reference` |
+| 1.2 Speicherplan | `savePlan.ts` berechnet je Abschnitt Zustand und Vorgang |
+| 1.3 Ein Plan für alles | „Alle prüfen“, „Alle finalisieren“ und `GET /composition-sessions/:id/save-plan` verwenden dieselbe Berechnung |
+| 1.4 Optionale Abschnitte | Neue Option im Designer: „Optional: nur speichern, wenn etwas eingetragen wurde“ |
 
 | Situation | Ergebnis |
 |---|---|
-| Optionaler neuer Abschnitt ist leer | `skip` |
-| Nur vorbelegte Standardwerte, keine Eingabe | Einstellbar je Abschnitt, Standard: `skip` |
-| Bestehende Daten unverändert oder Änderung zurückgenommen | `skip` |
-| Nur Anzeige | `skip` |
+| Optionaler Abschnitt ist leer oder ungeöffnet | `skip` |
+| Optionaler Abschnitt enthält nur Vorbelegungen | `skip`, je Abschnitt einstellbar (`saveDefaults`) |
+| Bestehende Daten unverändert oder Änderung zurückgenommen | `skip`. Ein eingetragener Änderungsgrund zählt als Eingabe |
 | Eigener Entwurf liegt bereits im CDR | Abschließen, auch ohne inhaltliche Änderung |
-| Bestehender Eintrag wurde vollständig geleert | `blocked` bis zur ausdrücklichen Entscheidung: zurückziehen oder wiederherstellen |
-| Zwei Abschnitte bearbeiten dasselbe Dokument | `blocked` |
-| Pflichtabschnitt leer oder ungültig | `blocked` |
-| Ausgangsversion inzwischen geändert | `conflict` |
+| Bestehender Eintrag wurde vollständig geleert | `blocked`: Angaben wiederherstellen oder Dokument zurückziehen |
+| Zwei Abschnitte haben dasselbe Dokument geändert | `blocked`. Ist nur einer geändert, wird dieser gespeichert |
+| Nicht optionaler Abschnitt ungeöffnet oder ungültig | `blocked` |
+| Ausgangsversion inzwischen geändert | `conflict`, mit Angabe des Abschnitts. Verbindlich bleibt die Prüfung durch das CDR |
 | Alles unverändert | Erfolg ohne CONTRIBUTION |
 
-Verglichen wird nach den Plugin-Hooks, weil diese Werte ändern können.
+Entscheidungen bei der Umsetzung:
+
+- **Eigener Vergleich statt `compareRuntimeValues`.** Der vorhandene Vergleich übergeht eine geänderte Reihenfolge und
+  Werte, die das Formular nicht kennt. Für eine Anzeige ist das richtig, für die Entscheidung „nicht speichern“ nicht. Im
+  Zweifel entsteht eine neue Version.
+- **Plugins:** Abschnitte ohne Eingabe werden weder geprüft noch an Plugins übergeben. Bei allen anderen wird nach den
+  Prüf-Hooks erneut verglichen.
+- **Ausgelassene Abschnitte gelten als erledigt**, bis dort wieder etwas eingegeben wird. Danach ist das Formular
+  wieder offen und nur dieser Abschnitt wird gespeichert.
+- **Angezeigte Vorbelegungen werden jetzt gespeichert.** Bisher gingen sie in zusammengesetzten Formularen verloren,
+  wenn in dem Abschnitt niemand etwas eingab.
+
+Noch offen:
+
+- Ein **leerer, nicht optionaler** Abschnitt ohne Pflichtfelder erzeugt wie bisher ein leeres Dokument (an EHRbase 2.30.0
+  geprüft). Ihn zu sperren, würde bestehende Formulare blockieren. Abhilfe ist die Option „Optional“.
+- „Nur Anzeige“ je Abschnitt folgt mit 2.2. Bisher gilt der Modus für das ganze Formular.
+- Einzeln geöffnete Formulare speichern weiterhin auch ohne Änderung.
+- Werte, die ein Skript oder eine Abfrage erst im Browser vorbelegt, zählen als Eingabe, sobald im Abschnitt irgendetwas
+  geändert wurde.
 
 ### Stufe 2: Datenverhalten und sicheres Bearbeiten
 

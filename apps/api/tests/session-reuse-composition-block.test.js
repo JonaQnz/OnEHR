@@ -26,6 +26,7 @@ const original = {
   formSessionCreate: prisma.formSession.create,
   formSessionUpdate: prisma.formSession.update,
   compositionSessionFindUnique: prisma.compositionSession.findUnique,
+  clinicalTransactionFindMany: prisma.clinicalTransaction.findMany,
   resolvePatientReference: patients.resolvePatientReference,
   buildSessionRuntimeContext: aql.buildSessionRuntimeContext,
 };
@@ -81,6 +82,7 @@ function installStore() {
 
   prisma.form.findUnique = async ({ where }) => forms.get(where.id) || null;
   prisma.compositionSession.findUnique = async ({ where }) => compositionSessions.get(where.id) || null;
+  prisma.clinicalTransaction.findMany = async () => [];
   prisma.formSession.findMany = async ({ where }) => [...sessions.values()].filter((row) => (
     row.formId === where.formId
     && row.patientId === where.patientId
@@ -114,6 +116,7 @@ function installStore() {
     restore: () => {
       prisma.form.findUnique = original.formFindUnique;
       prisma.compositionSession.findUnique = original.compositionSessionFindUnique;
+      prisma.clinicalTransaction.findMany = original.clinicalTransactionFindMany;
       prisma.formSession.findMany = original.formSessionFindMany;
       prisma.formSession.findUnique = original.formSessionFindUnique;
       prisma.formSession.create = original.formSessionCreate;

@@ -16,7 +16,15 @@ Engine-Fixtures): neu und ändern in einer CONTRIBUTION, Ablehnung bei veraltete
 Verlustschutz, unveränderter Zeitpunkt und Ordnerablage. Der Test legt eigene EHRs an und
 gehört nur gegen eine Wegwerf-EHRbase. Eine andere Adresse setzt `EHRBASE_TEST_URL`.
 
-Ein zweiter Test lädt zwei kleine `vg_`-Artefakte direkt aus dem öffentlichen
+`composition-save-plan.test.js` prüft den ganzen Ablauf eines zusammengesetzten Formulars mit echter
+Datenbank: Sitzungen, Speicherplan, CONTRIBUTION. Er braucht zusätzlich eine leere
+Wegwerf-Datenbank mit allen Migrationen und wird ohne diese Angabe übersprungen:
+
+```bash
+FORMS_TEST_DATABASE_URL=postgresql://… npm run test:integration:ehrbase --workspace=api
+```
+
+Ein weiterer Test lädt zwei kleine `vg_`-Artefakte direkt aus dem öffentlichen
 Modell-Repository und prüft die Kompatibilitätsgrenze mit der lokalen EHRbase:
 
 ```bash

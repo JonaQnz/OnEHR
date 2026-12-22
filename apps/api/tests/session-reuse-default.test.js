@@ -19,6 +19,7 @@ const compositions = require('../dist/services/compositionSessionService');
 const actor = { userId: 'clinician-1', authMode: 'local' };
 
 const original = {
+  clinicalTransactionFindMany: prisma.clinicalTransaction.findMany,
   formFindUnique: prisma.form.findUnique,
   formSessionFindMany: prisma.formSession.findMany,
   formSessionCreate: prisma.formSession.create,
@@ -144,6 +145,7 @@ function installCompositionStore({ openEhrOptions, sessionReuseDefault } = {}) {
   const now = () => new Date('2026-08-27T10:00:00.000Z');
 
   prisma.form.findUnique = async ({ where }) => forms.get(where.id) || null;
+  prisma.clinicalTransaction.findMany = async () => [];
   prisma.compositionSession.findFirst = async ({ where }) => [...records.values()].filter((record) => (
     record.compositionFormId === where.compositionFormId
     && record.patientId === where.patientId
@@ -164,6 +166,7 @@ function installCompositionStore({ openEhrOptions, sessionReuseDefault } = {}) {
   return {
     restore: () => {
       prisma.form.findUnique = original.formFindUnique;
+      prisma.clinicalTransaction.findMany = original.clinicalTransactionFindMany;
       prisma.compositionSession.findFirst = original.compositionFindFirst;
       prisma.compositionSession.create = original.compositionCreate;
       patients.resolvePatientReference = original.resolvePatientReference;

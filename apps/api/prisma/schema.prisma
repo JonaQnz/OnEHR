@@ -116,6 +116,10 @@ model FormSession {
   authMode           String                    @map("auth_mode")
   status             FormSessionStatus         @default(draft)
   values             Json
+  // What this session started from: the values loaded from the CDR, or the
+  // ones handed in at launch. The save plan compares against it; null means
+  // unknown (nothing loaded yet, or a session from before this column).
+  baseValues         Json?                     @map("base_values")
   validation         Json
   runtimeContext     Json                      @default("{}") @map("runtime_context")
   revision           Int                       @default(0)
@@ -275,6 +279,10 @@ model ClinicalTransaction {
   updatedAt            DateTime                  @updatedAt @map("updated_at")
 
   compositionRevision Int? @map("composition_revision")
+  // Sections this save left out on purpose: [{ blockId, formSessionId?,
+  // revision?, state }]. An entry holds only while that session's revision is
+  // unchanged - later input makes the section open again.
+  skipped             Json?
   operations ClinicalTransactionOperation[]
 
   @@unique([compositionSessionId, clientRequestId])

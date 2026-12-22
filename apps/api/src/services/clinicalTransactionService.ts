@@ -25,7 +25,8 @@ import type { ContributionCommitInput } from './ehrbaseDataProvider';
 import { startPostCommitSteps } from './postCommitSteps';
 import { applySuccessfulProviderCommit, prepareSubmission, notifySuccessfulSubmission } from './formSessionService';
 import { getRemoteWebTemplate } from './ehrbaseService';
-import { assertWritableMode, submitChangeType, writeReference } from './formSessionLifecycle';
+import { assertWritableMode, writeReference } from './formSessionLifecycle';
+import { sectionOperation, type SkippedSection } from './savePlan';
 import { resolvePatientReference } from './patientService';
 import type { FormSession as SessionRow } from '@prisma/client';
 import type { PublicCompositionSession } from './compositionSessionService';
@@ -61,6 +62,8 @@ export interface PublicClinicalTransaction {
    * alone, so the UI can state plainly whether atomicity was achieved. */
   atomic?: boolean;
   operations: PublicOperation[];
+  /** Sections with nothing to save; none of them produced a version. */
+  skipped?: SkippedSection[];
   errorCode?: string;
   errorMessage?: string;
   revision: number;
@@ -102,6 +105,7 @@ function publicTransaction(row: any, operations: any[]): PublicClinicalTransacti
     ...(row.contributionUid ? { contributionUid: row.contributionUid } : {}),
     ...(row.atomic !== null && row.atomic !== undefined ? { atomic: row.atomic } : {}),
     operations: operations.map(publicOperation),
+    ...(Array.isArray(row.skipped) && row.skipped.length ? { skipped: row.skipped } : {}),
     ...(row.errorCode ? { errorCode: row.errorCode } : {}),
     ...(row.errorMessage ? { errorMessage: row.errorMessage } : {}),
     revision: row.revision,
@@ -197,6 +201,10 @@ export async function prepareClinicalTransaction(
     // errors / Nursing Summary not started") so the UI can point the user at
     // exactly which child form needs fixing, not just "something's wrong".
     const messages = children.flatMap((child): Array<{ severity: 'error'; code?: string; path: string; message: string }> => {
+      if (child.plan?.operation === 'blocked' && child.sessionId && child.plan.state !== 'invalid') {
+        return [{ severity: 'error' as const, code: child.plan.state === 'conflict' ? 'COMPOSITION_VERSION_CONFLICT' : 'SECTION_BLOCKED', path: child.blockId, message: child.plan.message || 'Nicht speicherbar' }];
+      }
+      if (child.plan?.operation === 'skip') return [];
       if (!child.sessionId) return [{ severity: 'error' as const, path: child.blockId, message: `${child.formId}: not started yet` }];
       if (child.valid === false) {
         const issues = child.issues && child.issues.length > 0 ? child.issues : [{ code: undefined, message: 'has validation errors' }];
@@ -204,8 +212,9 @@ export async function prepareClinicalTransaction(
       }
       return [];
     });
-    throw new HttpError(422, 'Not every child form is valid yet - fix the invalid ones before saving together', {
-      code: 'CLINICAL_TRANSACTION_VALIDATION_FAILED',
+    const conflict = children.some((child) => child.plan?.state === 'conflict');
+    throw new HttpError(conflict ? 409 : 422, 'Not every child form is valid yet - fix the invalid ones before saving together', {
+      code: conflict ? 'CLINICAL_TRANSACTION_CONFLICT' : 'CLINICAL_TRANSACTION_VALIDATION_FAILED',
       messages,
     });
   }
@@ -213,8 +222,12 @@ export async function prepareClinicalTransaction(
 
   assertWritableMode(validated.mode);
   if (!await currentPatientMatches(validated)) throw new HttpError(409, 'The patient context changed');
-  const pending = children.filter(child => child.sessionId && child.status !== 'submitted');
-  if (!pending.length) throw new HttpError(409, 'No pending forms to submit');
+  const pending = children.filter(child => child.sessionId && child.status !== 'submitted' && child.plan?.operation !== 'skip');
+  const skipped = children.flatMap((child): SkippedSection[] => (child.plan?.operation === 'skip' ? [{
+    blockId: child.blockId, state: child.plan.state,
+    ...(child.sessionId ? { formSessionId: child.sessionId, revision: child.revision } : {}),
+  }] : []));
+  if (!pending.length && !skipped.length) throw new HttpError(409, 'No pending forms to submit');
   const childSessionIds = pending.map((child) => child.sessionId as string);
   if (new Set(childSessionIds).size !== childSessionIds.length) throw new HttpError(409, 'A child session cannot be submitted twice');
   const sessions = await prisma.formSession.findMany({ where: { id: { in: childSessionIds } } });
@@ -232,9 +245,8 @@ export async function prepareClinicalTransaction(
       });
     });
     const baseVersionUid = writeReference(session);
-    const type: OperationType = session.mode === 'edit'
-      ? submitChangeType(session.lifecycleState, undefined, session.changeType) ?? 'create'
-      : 'create';
+    const planned = sectionOperation(session);
+    const type: OperationType = planned === 'creation' ? 'create' : planned;
     return {
       blockId: child.blockId, formSessionId: session.id, type, baseVersionUid, preparedRevision: session.revision,
       changedValues: sameJson(prepared.data, session.values) ? undefined : prepared.data,
@@ -262,6 +274,7 @@ export async function prepareClinicalTransaction(
         userId: actor.userId,
         authMode: actor.authMode,
         status: 'ready',
+        ...(skipped.length ? { skipped: skipped as unknown as Prisma.InputJsonValue } : {}),
         ...(options.description ? { description: options.description } : {}),
         ...(clientRequestId ? { clientRequestId } : {}),
       },
@@ -494,7 +507,8 @@ export async function commitClinicalTransaction(id: string, actor: ClinicalTrans
 
   let postAttempted = false;
   try {
-    const sessions = await prisma.formSession.findMany({ where: { id: { in: operations.map((op) => op.formSessionId) } } });
+    const skipped = (Array.isArray(record.skipped) ? record.skipped : []) as unknown as SkippedSection[];
+    const sessions = await prisma.formSession.findMany({ where: { id: { in: [...operations.map((op) => op.formSessionId), ...skipped.flatMap((item) => item.formSessionId ?? [])] } } });
     const sessionById = new Map(sessions.map((row) => [row.id, row]));
 
     const compositionSession = await getCompositionSession(record.compositionSessionId, actor);
@@ -519,11 +533,20 @@ export async function commitClinicalTransaction(id: string, actor: ClinicalTrans
           conflicts.push(`${op.formSessionId}: expected base ${expected || '(none)'}, found ${current || '(none)'}`);
         }
       }
+      // Input made since then must not be left out silently.
+      for (const item of skipped) {
+        if (item.formSessionId && sessionById.get(item.formSessionId)?.revision !== item.revision) conflicts.push(`${item.formSessionId}: session changed since validation`);
+      }
       if (conflicts.length > 0) {
         const message = `One or more forms changed since this save was prepared: ${conflicts.join('; ')}`;
         await markFailed(record.id, { code: 'CLINICAL_TRANSACTION_CONFLICT', message }, true);
         throw new HttpError(409, message, { code: 'CLINICAL_TRANSACTION_CONFLICT' });
       }
+    }
+
+    if (!operations.length) {
+      // Nothing to save is a success, but never an empty Contribution.
+      return publicTransaction(await prisma.clinicalTransaction.update({ where: { id: record.id }, data: { status: 'committed', revision: { increment: 1 } } }), []);
     }
 
     const repository = getCompositionRepository('ehrbase');

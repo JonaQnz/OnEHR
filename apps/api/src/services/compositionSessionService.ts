@@ -8,12 +8,13 @@ import { formsShareLineage, getFormSession, validateFormSession, type SessionAct
 import { resolvePatientReference } from './patientService';
 import { assertWritableMode } from './formSessionLifecycle';
 import { getConfig, resolveSessionAlwaysNew } from './configService';
+import { planSections, type SectionPlan, type SkippedSection } from './savePlan';
 
 export type CompositionSessionActor = SessionActor;
 type ChildMap = Record<string, string>;
 type ChildGroupMap = Record<string, string[]>;
-type ChildSummary = { revision?: number; blockId: string; sessionId?: string; formId: string; status: string; valid?: boolean; issues?: Array<{ path: string; code: string; message: string }>; manualAdd?: boolean; instanceIndex?: number };
-type ExpectedChild = { blockId: string; formId: string; manualAdd: boolean; requireAtLeastOne: boolean };
+type ChildSummary = { revision?: number; blockId: string; sessionId?: string; formId: string; status: string; valid?: boolean; issues?: Array<{ path: string; code: string; message: string }>; manualAdd?: boolean; instanceIndex?: number; optional?: boolean; saveDefaults?: boolean; plan?: SectionPlan };
+type ExpectedChild = { blockId: string; formId: string; manualAdd: boolean; requireAtLeastOne: boolean; optional: boolean; saveDefaults: boolean };
 
 export interface PublicCompositionSession {
   id: string;
@@ -51,7 +52,7 @@ async function compositionFor(id: string, publishedOnly = false) {
 function expectedChildren(form: { canonical_json: unknown }) {
   const definition = getCompositionDefinition((form.canonical_json as any).extensions || {});
   if (!definition) throw new HttpError(422, 'Form is not a Composition');
-  const expected: ExpectedChild[] = definition.pages.flatMap((page) => page.blocks).filter((block) => block.type === 'form').map((block) => ({ blockId: block.id, formId: block.formId, manualAdd: block.manualAdd === true, requireAtLeastOne: block.requireAtLeastOne === true }));
+  const expected: ExpectedChild[] = definition.pages.flatMap((page) => page.blocks).filter((block) => block.type === 'form').map((block) => ({ blockId: block.id, formId: block.formId, manualAdd: block.manualAdd === true, requireAtLeastOne: block.requireAtLeastOne === true, optional: block.optional === true, saveDefaults: block.saveDefaults === true }));
   return expected;
 }
 
@@ -70,15 +71,30 @@ async function childIndex(ids: string[]) {
   return new Map(rows.map(row => [row.id, row]));
 }
 
+/** Sections the committed saves of these sessions left out, by session id. */
+async function skippedSections(ids: string[]): Promise<Map<string, SkippedSection[]>> {
+  const rows = ids.length ? await prisma.clinicalTransaction.findMany({
+    where: { compositionSessionId: { in: ids }, status: 'committed' },
+    select: { compositionSessionId: true, skipped: true },
+  }) : [];
+  const result = new Map<string, SkippedSection[]>();
+  for (const row of rows) {
+    if (!Array.isArray(row.skipped)) continue;
+    result.set(row.compositionSessionId, [...(result.get(row.compositionSessionId) || []), ...(row.skipped as unknown as SkippedSection[])]);
+  }
+  return result;
+}
+
 async function publicSession(record: any, actor: CompositionSessionActor): Promise<PublicCompositionSession> {
   owner(record, actor);
   const { expected } = await compositionFor(record.compositionFormId);
   const links = childLinks(record);
-  return summarizeSession(record, expected, links, await childIndex(links.ids));
+  const [rows, skipped] = await Promise.all([childIndex(links.ids), skippedSections([record.id])]);
+  return summarizeSession(record, expected, links, rows, skipped.get(record.id));
 }
 
 function summarizeSession(record: any, expected: ExpectedChild[], links: ReturnType<typeof childLinks>,
-  rows: Awaited<ReturnType<typeof childIndex>>): PublicCompositionSession {
+  rows: Awaited<ReturnType<typeof childIndex>>, skipped: SkippedSection[] = []): PublicCompositionSession {
   const { childSessions, childSessionGroups } = links;
   const summarize = (expectedChild: ExpectedChild, sessionId: string | undefined, instanceIndex?: number): ChildSummary => {
     const session = sessionId ? rows.get(sessionId) : undefined;
@@ -90,17 +106,22 @@ function summarizeSession(record: any, expected: ExpectedChild[], links: ReturnT
     // status nor any recorded issues, so `valid` is omitted entirely rather
     // than defaulting to false (which validate_composition_session already
     // correctly flips once it actually runs).
-    const hasBeenAssessed = session ? (session.status === 'ready' || session.status === 'submitted' || issues.length > 0) : false;
+    // Holds only until the section is opened or edited again.
+    const leftOut = session?.status !== 'submitted' && skipped.some(item => item.blockId === expectedChild.blockId
+      && item.formSessionId === sessionId && item.revision === session?.revision);
+    const hasBeenAssessed = session && !leftOut ? (session.status === 'ready' || session.status === 'submitted' || issues.length > 0) : false;
     return {
       blockId: expectedChild.blockId,
       formId: expectedChild.formId,
       ...(sessionId ? { sessionId } : {}),
-      status: session?.status || 'not_started',
+      status: leftOut ? 'skipped' : session?.status || 'not_started',
       ...(session ? { revision: session.revision } : {}),
       ...(session ? {
         ...(hasBeenAssessed ? { valid: session.status === 'ready' || session.status === 'submitted' } : {}),
-        issues,
+        issues: leftOut ? [] : issues,
       } : {}),
+      ...(expectedChild.optional ? { optional: true } : {}),
+      ...(expectedChild.saveDefaults ? { saveDefaults: true } : {}),
       ...(expectedChild.manualAdd ? { manualAdd: true } : {}),
       ...(instanceIndex !== undefined ? { instanceIndex } : {}),
     };
@@ -172,9 +193,10 @@ export async function getCompositionSessionsForPatient(patientId: string, actor:
   if (!records.length) return [];
   const links = records.map(childLinks);
   const formIds = [...new Set(records.map(row => row.compositionFormId))];
-  const [forms, children] = await Promise.all([
+  const [forms, children, skipped] = await Promise.all([
     prisma.form.findMany({ where: { id: { in: formIds } }, select: { id: true, canonical_json: true } }),
     childIndex(links.flatMap(link => link.ids)),
+    skippedSections(records.map(row => row.id)),
   ]);
   const definitions = new Map<string, ExpectedChild[]>();
   for (const form of forms) {
@@ -186,7 +208,7 @@ export async function getCompositionSessionsForPatient(patientId: string, actor:
   }
   return records.flatMap((record, index) => {
     const expected = definitions.get(record.compositionFormId);
-    return expected ? [summarizeSession(record, expected, links[index], children)] : [];
+    return expected ? [summarizeSession(record, expected, links[index], children, skipped.get(record.id))] : [];
   });
 }
 
@@ -299,12 +321,15 @@ export async function validateCompositionSession(id: string, actor: CompositionS
   }
   // Another tab may have attached a new instance after the browser checked
   // its editors. Reject incomplete snapshots before running any child hooks.
-  if (expectedRevisions !== undefined && baseline.children.some(child =>
-    child.sessionId && child.status !== 'submitted' && !expected.has(child.sessionId)
+  // A section with nothing to save needs no open editor.
+  const before = await planSections(baseline.children);
+  if (expectedRevisions !== undefined && baseline.children.some((child, index) =>
+    child.sessionId && child.status !== 'submitted' && before[index]?.operation !== 'skip' && !expected.has(child.sessionId)
   )) throw conflict();
   const checked = new Map<string, number>();
-  for (const child of baseline.children) {
-    if (!child.sessionId || child.status === 'submitted') continue;
+  for (const [index, child] of baseline.children.entries()) {
+    // Neither validation nor plugin hooks run where nobody entered anything.
+    if (!child.sessionId || child.status === 'submitted' || before[index]?.operation === 'skip') continue;
     const result = await validateFormSession(child.sessionId, actor, child.revision);
     checked.set(child.sessionId, result.session.revision);
   }
@@ -312,6 +337,31 @@ export async function validateCompositionSession(id: string, actor: CompositionS
   if (session.revision !== baseline.revision || session.children.some(child =>
     child.sessionId && checked.has(child.sessionId) && checked.get(child.sessionId) !== child.revision
   )) throw conflict();
-  const valid = session.children.length > 0 && session.children.every((child) => child.status === 'ready' || child.status === 'submitted');
-  return { session, valid, children: session.children };
+  // Planned again: a plugin hook may have changed values while validating.
+  const children = withPlan(session.children, await planSections(session.children, {
+    context: {
+      mode: session.mode, patientId: session.patientId, ...(session.patientNamespace ? { patientNamespace: session.patientNamespace } : {}),
+      ...(session.ehrId ? { ehrId: session.ehrId } : {}), userId: actor.userId, authMode: actor.authMode,
+    },
+  }));
+  const valid = children.length > 0 && children.every((child) => child.plan?.operation !== 'blocked');
+  return { session: { ...session, children }, valid, children };
+}
+
+function withPlan(children: ChildSummary[], plans: Array<SectionPlan | undefined>): ChildSummary[] {
+  return children.map((child, index) => {
+    const plan = plans[index];
+    if (!plan) return child;
+    if (plan.operation !== 'skip') return { ...child, plan };
+    // Issues of a section that is not saved are no reason to stop.
+    const { valid: _valid, issues: _issues, ...rest } = child;
+    return { ...rest, plan };
+  });
+}
+
+/** What saving now would do with each section; validates and writes nothing. */
+export async function getSavePlan(id: string, actor: CompositionSessionActor): Promise<{ children: ChildSummary[] }> {
+  const session = await getCompositionSession(id, actor);
+  assertWritableMode(session.mode);
+  return { children: withPlan(session.children, await planSections(session.children)) };
 }

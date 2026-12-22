@@ -362,3 +362,41 @@ test('a grouped save posts nothing when one edited document would lose content, 
     } finally { store.restore(); }
   }
 });
+
+test('sections without anything to save are recorded, not written; nothing at all is still a success', async t => {
+  const store = installStore();
+  const originals = [prisma.clinicalTransaction.create, prisma.clinicalTransactionOperation.createMany, prisma.clinicalTransactionOperation.findMany];
+  try {
+    const parent = await compositionSessions.getCompositionSession();
+    const unchanged = (id, sessionId) => ({ blockId: id, sessionId, status: 'in_progress', revision: 3, plan: { state: 'unchanged', operation: 'skip' } });
+    let children = [
+      { blockId: 'block-a', sessionId: 'session-a', status: 'ready', revision: 3, plan: { state: 'dirty', operation: 'creation' } },
+      unchanged('block-b', 'session-b'), { blockId: 'block-c', status: 'not_started', plan: { state: 'empty', operation: 'skip' } },
+    ];
+    t.mock.method(compositionSessions, 'validateCompositionSession', async () => ({ valid: true, session: parent, children }));
+    let operations;
+    prisma.clinicalTransaction.create = async ({ data }) => ({ id: 'txn', operations: [], ...data, createdAt: new Date(), updatedAt: new Date() });
+    prisma.clinicalTransactionOperation.createMany = async ({ data }) => { operations = data; };
+    prisma.clinicalTransactionOperation.findMany = async () => operations;
+    const mixed = await clinicalTransactions.prepareClinicalTransaction('session-1', actor);
+    assert.deepEqual(operations.map((op) => op.formSessionId), ['session-a']);
+    assert.deepEqual(mixed.skipped, [
+      { blockId: 'block-b', state: 'unchanged', formSessionId: 'session-b', revision: 3 }, { blockId: 'block-c', state: 'empty' },
+    ]);
+
+    children = [unchanged('block-a', 'session-a'), unchanged('block-b', 'session-b')];
+    const none = await clinicalTransactions.prepareClinicalTransaction('session-1', actor);
+    await prisma.clinicalTransaction.update({ data: { skipped: none.skipped } });
+    const committed = await clinicalTransactions.commitClinicalTransaction('txn-1', actor);
+    assert.equal(committed.status, 'committed');
+    assert.equal(committed.contributionUid, undefined);
+    assert.equal(store.commitContributionCalls.length, 0);
+
+    // Input made between check and save must not be left out silently.
+    await prisma.clinicalTransaction.update({ data: { status: 'ready', skipped: [{ ...none.skipped[0], revision: 2 }] } });
+    await assert.rejects(clinicalTransactions.commitClinicalTransaction('txn-1', actor), { status: 409 });
+  } finally {
+    [prisma.clinicalTransaction.create, prisma.clinicalTransactionOperation.createMany, prisma.clinicalTransactionOperation.findMany] = originals;
+    store.restore();
+  }
+});

@@ -257,3 +257,24 @@ test('manualAdd and requireAtLeastOne reject non-boolean values', () => {
     pages: [{ id: 'overview', title: 'Übersicht', blocks: [{ id: 'diagnosis', type: 'form', formId: 'diagnosis-form', manualAdd: true, requireAtLeastOne: 'yes' }] }],
   }), /requireAtLeastOne must be a boolean/);
 });
+
+test('optional form blocks: off by default, not combinable with manualAdd, saveDefaults only on top', () => {
+  const block = (flags) => normalizeCompositionDefinition({
+    schemaVersion: COMPOSITION_SCHEMA_VERSION,
+    pages: [{ id: 'overview', title: 'Übersicht', blocks: [{ id: 'diagnosis', type: 'form', formId: 'diagnosis-form', ...flags }] }],
+  }).pages[0].blocks[0];
+  assert.equal('optional' in block({}), false);
+  assert.equal('optional' in block({ optional: false, saveDefaults: false }), false);
+  assert.equal(block({ optional: true }).optional, true);
+  assert.equal(block({ optional: true, saveDefaults: true }).saveDefaults, true);
+  assert.throws(() => block({ optional: true, manualAdd: true }), /cannot be combined with manualAdd/);
+  assert.throws(() => block({ saveDefaults: true }), /saveDefaults requires optional/);
+  assert.throws(() => block({ optional: 'yes' }), /optional must be a boolean/);
+});
+
+test('a session is complete once every section was saved or deliberately left out', () => {
+  const summary = summarizeCompositionSession([{ status: 'submitted' }, { status: 'skipped' }]);
+  assert.equal(summary.status, 'submitted');
+  assert.equal(summary.progress.submitted, 1);
+  assert.equal(summarizeCompositionSession([{ status: 'ready' }, { status: 'skipped' }]).status, 'ready');
+});

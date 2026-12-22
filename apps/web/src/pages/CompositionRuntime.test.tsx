@@ -654,7 +654,7 @@ describe('CompositionRuntime manualAdd (repeatable) blocks', () => {
     expect(document.querySelector('iframe')).toBeNull();
     fireEvent.change(input, { target: { value: 'Geändert' } });
     fireEvent.click(screen.getByText('Alle finalisieren'));
-    await screen.findByText(/gemeinsam gespeichert/);
+    await screen.findByText('1 Dokument wurde gespeichert.');
     expect(steps).toEqual(['flush', 'prepare', 'commit', 'refresh']);
     expect(events.filter(event => ['beforeSubmit', 'beforeSave', 'afterSave', 'afterSubmit'].includes(event)))
       .toEqual(['beforeSubmit', 'beforeSave', 'afterSave', 'afterSubmit']);
@@ -784,6 +784,60 @@ describe('CompositionRuntime manualAdd (repeatable) blocks', () => {
     expect(field).toBeVisible();
     expect(events.slice(-3)).toEqual(['validate', 'onValidation', 'beforeSubmit']);
     expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).endsWith('/transaction'))).toBe(false);
+  });
+
+  // Two ordinary blocks: a required one with a preset field and an optional one on a page nobody opens.
+  function stubOptionalSection(mode: 'create' | 'edit', plan: Record<string, unknown>) {
+    const calls: Array<{ path: string; body?: any }> = [];
+    const child = { blockId: 'diagnosis', formId: 'diagnosis-form', sessionId: 'one', status: 'in_progress' };
+    stubBackendWithManualBlock({
+      mode, childSessions: { diagnosis: 'one' },
+      children: [child, { blockId: 'extra', formId: 'diagnosis-form', status: 'not_started', optional: true }],
+      progress: { started: 1, total: 2, ready: 0, submitted: 0 },
+    });
+    const previous = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const url = String(input);
+      calls.push({ path: `${init?.method || 'GET'} ${url.split('/api/').pop()}`, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+      if (url.endsWith('/save-plan')) return jsonResponse({ children: [{ ...child, plan }, { blockId: 'extra', status: 'not_started', optional: true, plan: { state: 'empty', operation: 'skip' } }] });
+      if (url.endsWith('/transaction')) return jsonResponse({ id: 'group' });
+      if (url.endsWith('/group/commit')) {
+        const saved = plan.operation !== 'skip';
+        return jsonResponse({ status: 'committed', operations: saved ? [{ status: 'committed' }] : [], skipped: saved ? [{ blockId: 'extra' }] : [{ blockId: 'diagnosis' }, { blockId: 'extra' }] });
+      }
+      const result = await (await previous(input, init)).json();
+      if (url.endsWith(`/forms/${MANUAL_FORM_ID}`)) {
+        result.canonical_json.extensions['watehr.composition'].pages = [
+          { id: 'page-1', title: 'Übersicht', blocks: [{ id: 'diagnosis', type: 'form', formId: 'diagnosis-form', title: 'Diagnose' }] },
+          { id: 'page-2', title: 'Weiteres', blocks: [{ id: 'extra', type: 'form', formId: 'diagnosis-form', title: 'Zusatz', optional: true }] },
+        ];
+      } else if (url.endsWith('/forms/diagnosis-form')) {
+        result.canonical_json.layout.children[0].defaultValue = 'Vorbelegt';
+      } else if (url.endsWith('/form-sessions/one')) {
+        return jsonResponse({ ...result, mode, values: init?.body ? JSON.parse(String(init.body)).values : calls.some(call => call.path.startsWith('PATCH')) ? { notes: 'Vorbelegt' } : {} });
+      }
+      return jsonResponse(result);
+    });
+    renderWithAuth(<MemoryRouter><CompositionRuntime formId={MANUAL_FORM_ID} initialMode={mode}
+      initialPatientId="p1" initialEhrId="ehr1" embedded /></MemoryRouter>);
+    return calls;
+  }
+
+  it('finalizes without opening an optional section and stores displayed defaults of a required one', async () => {
+    const calls = stubOptionalSection('create', { state: 'dirty', operation: 'creation' });
+    await screen.findByDisplayValue('Vorbelegt');
+    fireEvent.click(screen.getByText('Alle finalisieren'));
+    await screen.findByText('1 Dokument wurde gespeichert. 1 Formularteil ohne neue Angaben.');
+    expect(calls.filter(call => call.path.startsWith('PATCH')).map(call => call.body.values)).toEqual([{ notes: 'Vorbelegt' }]);
+    expect(calls.some(call => call.path.includes('form-launches'))).toBe(false);
+  });
+
+  it('adds no defaults to an unchanged existing document and reports that nothing had to be saved', async () => {
+    const calls = stubOptionalSection('edit', { state: 'unchanged', operation: 'skip' });
+    await screen.findByDisplayValue('Vorbelegt');
+    fireEvent.click(screen.getByText('Alle finalisieren'));
+    await screen.findByText('Es gab nichts zu speichern. Alle Dokumente sind unverändert.');
+    expect(calls.some(call => call.path.startsWith('PATCH'))).toBe(false);
   });
 
   it('a block with requireAtLeastOne and zero instances shows the outstanding-required hint', async () => {

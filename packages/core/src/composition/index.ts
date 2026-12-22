@@ -36,6 +36,13 @@ export interface CompositionFormBlock {
    * considered complete/valid. Off by default - a manualAdd block is
    * ordinarily fully optional, the clinician may leave it untouched. */
   requireAtLeastOne?: boolean;
+  /** The grouped save leaves this block out while it holds no input, instead
+   * of requiring it to be opened and valid. Off by default. Not combinable
+   * with manualAdd, whose entries only exist once someone added them. */
+  optional?: boolean;
+  /** Only meaningful when optional is true: preset values (defaults, prefill)
+   * alone are already enough to save this block. */
+  saveDefaults?: boolean;
 }
 
 export interface CompositionDataBlock {
@@ -121,14 +128,16 @@ export interface CompositionProgress { total: number; started: number; ready: nu
 
 /** One source of truth for the parent session state derived from child forms. */
 export function summarizeCompositionSession(children: ReadonlyArray<{ status: string }>): { progress: CompositionProgress; status: CompositionSessionStatus } {
+  // 'skipped': the last grouped save deliberately left this section out.
+  const skipped = children.filter((child) => child.status === 'skipped').length;
   const progress = {
     total: children.length,
     started: children.filter((child) => child.status !== 'not_started').length,
-    ready: children.filter((child) => child.status === 'ready' || child.status === 'submitted').length,
+    ready: children.filter((child) => ['ready', 'submitted', 'skipped'].includes(child.status)).length,
     submitted: children.filter((child) => child.status === 'submitted').length,
   };
   const status: CompositionSessionStatus = progress.total === 0 ? 'draft'
-    : progress.submitted === progress.total ? 'submitted'
+    : progress.submitted + skipped === progress.total ? 'submitted'
       : children.some((child) => child.status === 'failed') ? 'failed'
         : progress.ready === progress.total ? 'ready'
           : progress.started > 0 ? 'in_progress' : 'draft';
@@ -332,7 +341,11 @@ export function normalizeCompositionDefinition(value: unknown): CompositionDefin
             if (rawBlock.requireAtLeastOne !== undefined && typeof rawBlock.requireAtLeastOne !== 'boolean') throw new Error(`Composition form block '${blockId}' requireAtLeastOne must be a boolean`);
             if (rawBlock.requireAtLeastOne === true && rawBlock.manualAdd !== true) throw new Error(`Composition form block '${blockId}' requireAtLeastOne requires manualAdd`);
             const manualAdd = rawBlock.manualAdd === true;
-            return { id: blockId, type: 'form', formId: requiredId(rawBlock.formId, `form block '${blockId}' formId`), ...(typeof rawBlock.title === 'string' && rawBlock.title.trim() ? { title: rawBlock.title.trim() } : {}), ...(mode ? { mode: mode as FormRuntimeMode } : {}), ...(load ? { load } : {}), ...(hiddenFieldIds ? { hiddenFieldIds } : {}), ...(fieldLabelOverrides ? { fieldLabelOverrides } : {}), ...(column ? { column } : {}), ...(manualAdd ? { manualAdd: true as const, ...(rawBlock.requireAtLeastOne === true ? { requireAtLeastOne: true as const } : {}) } : {}) };
+            if (rawBlock.optional !== undefined && typeof rawBlock.optional !== 'boolean') throw new Error(`Composition form block '${blockId}' optional must be a boolean`);
+            if (rawBlock.saveDefaults !== undefined && typeof rawBlock.saveDefaults !== 'boolean') throw new Error(`Composition form block '${blockId}' saveDefaults must be a boolean`);
+            if (rawBlock.optional === true && manualAdd) throw new Error(`Composition form block '${blockId}' optional cannot be combined with manualAdd`);
+            if (rawBlock.saveDefaults === true && rawBlock.optional !== true) throw new Error(`Composition form block '${blockId}' saveDefaults requires optional`);
+            return { id: blockId, type: 'form', formId: requiredId(rawBlock.formId, `form block '${blockId}' formId`), ...(typeof rawBlock.title === 'string' && rawBlock.title.trim() ? { title: rawBlock.title.trim() } : {}), ...(mode ? { mode: mode as FormRuntimeMode } : {}), ...(load ? { load } : {}), ...(hiddenFieldIds ? { hiddenFieldIds } : {}), ...(fieldLabelOverrides ? { fieldLabelOverrides } : {}), ...(column ? { column } : {}), ...(manualAdd ? { manualAdd: true as const, ...(rawBlock.requireAtLeastOne === true ? { requireAtLeastOne: true as const } : {}) } : {}), ...(rawBlock.optional === true ? { optional: true as const, ...(rawBlock.saveDefaults === true ? { saveDefaults: true as const } : {}) } : {}) };
           }
           if (rawBlock.type === 'data') {
             const display = rawBlock.display;

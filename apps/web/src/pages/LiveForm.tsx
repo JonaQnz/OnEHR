@@ -200,7 +200,8 @@ export interface SectionHandle {
   snapshot(): { id: string; revision: number } | null;
   validate(): Promise<void>;
   prepare(): Promise<void>;
-  flush(finalize?: boolean): Promise<void>;
+  /** withPreset: also store displayed defaults and prefill nobody edited. */
+  flush(finalize?: boolean, withPreset?: boolean): Promise<void>;
   refresh(): Promise<void>;
   setField(name: string, value: unknown): boolean;
 }
@@ -614,13 +615,13 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
     }
   }
 
-  async function saveDraftNow(intent: 'auto' | 'manual' | 'flush' = 'auto'): Promise<boolean> {
+  async function saveDraftNow(intent: 'auto' | 'manual' | 'flush' = 'auto', force = false): Promise<boolean> {
     if (pendingSave.current && !await pendingSave.current) return false;
     const current = sessionRef.current;
     if (!current || submitting.current || conflictRef.current) return false;
     if (submitted || current.mode === 'view' || current.lifecycleState === 'deleted') return true;
     const values = currentValues();
-    if (intent !== 'manual' && !changeDirty && JSON.stringify(values) === savedSignature.current) return true;
+    if (intent !== 'manual' && !force && !changeDirty && JSON.stringify(values) === savedSignature.current) return true;
     if (pendingSave.current) return pendingSave.current;
     setSaveState('saving');
     setActionError('');
@@ -647,10 +648,14 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
     return operation;
   }
 
-  async function flush(finalize = false) {
+  async function flush(finalize = false, withPreset = false) {
     if (!runtimeRef.current) throw new Error('Formular ist noch nicht bereit.');
     const previousRevision = sessionRef.current?.revision;
-    if (!await saveDraftNow('flush') || JSON.stringify(currentValues()) !== savedSignature.current) {
+    // Preset values never count as unsaved input, so the server does not know
+    // them yet. An existing document must not gain them without an edit.
+    const preset = withPreset && sessionRef.current?.mode !== 'edit'
+      && JSON.stringify(currentValues()) !== JSON.stringify(sessionRef.current?.values || {});
+    if (!await saveDraftNow('flush', preset) || JSON.stringify(currentValues()) !== savedSignature.current) {
       throw new Error('Offene Änderungen konnten nicht gespeichert werden.');
     }
     if (finalize && sessionRef.current?.revision !== previousRevision) {

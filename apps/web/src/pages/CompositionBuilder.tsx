@@ -281,7 +281,7 @@ export default function CompositionBuilder() {
           </div>
           <div style={{ marginTop: '.85rem', paddingTop: '.75rem', borderTop: '1px solid #f1f5f9' }}>
             <label style={{ display: 'flex', alignItems: 'flex-start', gap: '.45rem', fontSize: '.82rem', fontWeight: 600 }}>
-              <input type="checkbox" checked={selectedBlock.manualAdd === true} onChange={(event) => updateBlock(selectedBlock.id, { manualAdd: event.target.checked || undefined, ...(event.target.checked ? {} : { requireAtLeastOne: undefined }) })} />
+              <input type="checkbox" checked={selectedBlock.manualAdd === true} onChange={(event) => updateBlock(selectedBlock.id, { manualAdd: event.target.checked || undefined, ...(event.target.checked ? { optional: undefined, saveDefaults: undefined } : { requireAtLeastOne: undefined }) })} />
               Manuell hinzufügen (+) statt automatisch starten
             </label>
             <p style={{ fontSize: '.76rem', color: '#64748b', lineHeight: 1.4, margin: '.2rem 0 0 1.55rem' }}>Diese Form Section startet nicht automatisch, wenn die Seite geöffnet wird. Stattdessen erscheint im Vorgang ein „+“-Button, mit dem beliebig viele Einträge hinzugefügt werden können - z. B. mehrere Diagnosen oder Befunde.</p>
@@ -290,6 +290,17 @@ export default function CompositionBuilder() {
               Mindestens 1 Eintrag erforderlich
             </label>}
           </div>
+          {!selectedBlock.manualAdd && <div style={{ marginTop: '.85rem', paddingTop: '.75rem', borderTop: '1px solid #f1f5f9' }}>
+            <label style={{ display: 'flex', alignItems: 'flex-start', gap: '.45rem', fontSize: '.82rem', fontWeight: 600 }}>
+              <input type="checkbox" checked={selectedBlock.optional === true} onChange={(event) => updateBlock(selectedBlock.id, { optional: event.target.checked || undefined, saveDefaults: undefined })} />
+              Optional: nur speichern, wenn etwas eingetragen wurde
+            </label>
+            <p style={{ fontSize: '.76rem', color: '#64748b', lineHeight: 1.4, margin: '.2rem 0 0 1.55rem' }}>Bleibt der Formularteil leer oder ungeöffnet, wird er beim gemeinsamen Speichern ausgelassen. Ohne diese Option muss er geöffnet und vollständig sein.</p>
+            {selectedBlock.optional && <label style={{ display: 'flex', alignItems: 'center', gap: '.45rem', fontSize: '.82rem', marginTop: '.5rem', marginLeft: '1.55rem' }}>
+              <input type="checkbox" checked={selectedBlock.saveDefaults === true} onChange={(event) => updateBlock(selectedBlock.id, { saveDefaults: event.target.checked || undefined })} />
+              Auch speichern, wenn nur Vorbelegungen enthalten sind
+            </label>}
+          </div>}
           <div style={{ marginTop: '.85rem' }}>
             <span className="form-label">Felder in dieser Form</span>
             <p style={{ color: '#64748b', fontSize: '.76rem', lineHeight: 1.4, margin: '0 0 .5rem' }}>Ein-/ausblenden und optional pro Feld ein abweichendes Label für diese Form. Der Baustein selbst (Bindings, Pflichtfelder, Original-Label) bleibt unverändert und damit anderswo wiederverwendbar.</p>

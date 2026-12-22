@@ -20,6 +20,7 @@ const original = {
   formFindUnique: prisma.form.findUnique,
   compositionFindFirst: prisma.compositionSession.findFirst,
   compositionFindUnique: prisma.compositionSession.findUnique,
+  clinicalTransactionFindMany: prisma.clinicalTransaction.findMany,
   compositionCreate: prisma.compositionSession.create,
   compositionUpdate: prisma.compositionSession.update,
   compositionUpdateMany: prisma.compositionSession.updateMany,
@@ -68,6 +69,7 @@ function installStore() {
   prisma.form.findUnique = async ({ where }) => forms.get(where.id) || null;
   prisma.compositionSession.findFirst = async () => null; // every startCompositionSession call here is a fresh one
   prisma.compositionSession.findUnique = async ({ where }) => compositionRecords.get(where.id) || null;
+  prisma.clinicalTransaction.findMany = async () => [];
   prisma.compositionSession.create = async ({ data }) => {
     compositionSequence += 1;
     const record = { id: `composition-session-${compositionSequence}`, ...data, revision: 0, createdAt: now(), updatedAt: now() };
@@ -111,6 +113,7 @@ function installStore() {
       prisma.form.findUnique = original.formFindUnique;
       prisma.compositionSession.findFirst = original.compositionFindFirst;
       prisma.compositionSession.findUnique = original.compositionFindUnique;
+      prisma.clinicalTransaction.findMany = original.clinicalTransactionFindMany;
       prisma.compositionSession.create = original.compositionCreate;
       prisma.compositionSession.update = original.compositionUpdate;
       prisma.compositionSession.updateMany = original.compositionUpdateMany;
