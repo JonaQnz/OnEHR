@@ -403,6 +403,10 @@ export function parseWebTemplate(webTemplate: any): {
                 // text, so English-default templates (rmValue === text)
                 // don't bloat every option with a redundant duplicate field.
                 ...(rmValue && rmValue !== text ? { rmValue } : {}),
+                // The list's own code system. Without it the code is written as
+                // terminology "local", which EHRbase rejects for every template
+                // bound to an external one (e.g. vg_Person's Versicherungstyp).
+                ...(listInput.terminology && listInput.terminology !== 'local' ? { terminology: listInput.terminology } : {}),
                 // DV_ORDINAL's per-option archetype-fixed integer (RM:
                 // DV_ORDINAL.value, 1..1). Best-effort field name - by
                 // direct analogy with DV_SCALE's CONFIRMED WebTemplate

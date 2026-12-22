@@ -35,3 +35,17 @@ test('DV_CODED_TEXT option text defaults to German (localizedLabels.de), not Eng
   const severityNode = findByPath(parsed.layout, severityField.openehrPath);
   assert.deepEqual(severityNode.options.map((o) => o.text), ['Leicht', 'Mäßig', 'Schwer']);
 });
+
+test('coded options keep the code system of an external list; local lists stay without one', () => {
+  const node = (id, terminology) => ({
+    id, name: id, rmType: 'DV_CODED_TEXT', nodeId: 'at0002', min: 0, max: 1,
+    aqlPath: `/content[openEHR-EHR-ADMIN_ENTRY.x.v0]/data[at0001]/items[at0002 and name/value='${id}']/value`,
+    inputs: [{ suffix: 'code', type: 'CODED_TEXT', terminology, list: [{ value: 'GKV', label: 'Gesetzlich' }] }],
+  });
+  const parsed = parseWebTemplate({ templateId: 't.v1', tree: { id: 't.v1', name: 't', rmType: 'COMPOSITION', nodeId: 'openEHR-EHR-COMPOSITION.x.v1', aqlPath: '', children: [
+    { id: 'entry', name: 'entry', rmType: 'ADMIN_ENTRY', nodeId: 'openEHR-EHR-ADMIN_ENTRY.x.v0', aqlPath: '/content[openEHR-EHR-ADMIN_ENTRY.x.v0]', children: [node('extern', 'http://fhir.de/CodeSystem/identifier-type-de-basis'), node('intern', 'local')] },
+  ] } });
+  const options = (name) => parsed.fields.find((field) => field.openehrPath.includes(`'${name}'`)).options;
+  assert.equal(options('extern')[0].terminology, 'http://fhir.de/CodeSystem/identifier-type-de-basis');
+  assert.equal('terminology' in options('intern')[0], false);
+});
