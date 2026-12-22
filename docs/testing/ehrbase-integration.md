@@ -18,7 +18,7 @@ gehört nur gegen eine Wegwerf-EHRbase. Eine andere Adresse setzt `EHRBASE_TEST_
 
 `composition-save-plan.test.js` prüft den ganzen Ablauf eines zusammengesetzten Formulars mit echter
 Datenbank: Sitzungen, Speicherplan, Auswahl bei mehreren Dokumenten, Prüfung
-fremder Verweise, Konfliktauflösung, Nur-Anzeige-Abschnitte und CONTRIBUTION. Er braucht zusätzlich eine leere
+fremder Verweise, Konfliktauflösung, Nur-Anzeige-Abschnitte, Widget-Aktionen und CONTRIBUTION. Er braucht zusätzlich eine leere
 Wegwerf-Datenbank mit allen Migrationen und wird ohne diese Angabe übersprungen:
 
 ```bash

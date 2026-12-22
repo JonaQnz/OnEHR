@@ -205,6 +205,8 @@ export interface SectionHandle {
   flush(finalize?: boolean, withPreset?: boolean): Promise<void>;
   refresh(): Promise<void>;
   setField(name: string, value: unknown): boolean;
+  /** One line naming the document by its current values. */
+  summary(): string;
   /** Lets the user reconcile the section with a document changed elsewhere. */
   resolveConflict(): Promise<void>;
 }
@@ -712,6 +714,7 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
   useImperativeHandle(ref, () => ({
     snapshot: () => sessionRef.current,
     flush, refresh, setField,
+    summary: () => (form ? summarizeRuntimeValues(form.canonical_json, currentValues(), form.canonical_json.settings?.reuse?.summaryFieldIds) : ''),
     validate: () => checkSection(false),
     prepare: () => checkSection(true),
     resolveConflict: openConflict,

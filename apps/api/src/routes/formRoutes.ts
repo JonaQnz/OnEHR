@@ -164,7 +164,7 @@ router.post('/:id/composition-data', asyncHandler(async (req, res) => {
   const diffed = (rows: Record<string, unknown>[]) => diffRowsSince(rows, block.timeColumn, since);
   if (block.widgetId) {
     const result = await executeDataWidget(block.widgetId, patient);
-    res.json({ blockId, widget: result.widget, ...diffed(result.rows) });
+    res.json({ blockId, widget: result.widget, ...(result.actions ? { actions: result.actions } : {}), ...diffed(result.rows) });
     return;
   }
   const aqlFunction = await prisma.aqlFunction.findFirst({ where: { id: block.aqlFunctionId, enabled: true } });

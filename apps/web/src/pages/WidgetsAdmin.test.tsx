@@ -90,3 +90,50 @@ describe('WidgetsAdmin column mapping', () => {
     expect(save).toBeEnabled();
   });
 });
+
+describe('WidgetsAdmin actions', () => {
+  const query = { ...storedQuery, query: 'SELECT c/uid/value AS uid, c/name/value AS name FROM EHR e CONTAINS COMPOSITION c' };
+  const forms = [
+    { id: 'old', parent_id: 'line', name: 'Diagnose', version: '1.0.0', status: 'archived', kind: 'form' },
+    { id: 'new', parent_id: 'line', name: 'Diagnose', version: '1.1.0', status: 'published', kind: 'form' },
+    { id: 'host', name: 'Aufnahme', version: '1.0.0', status: 'published', kind: 'composition' },
+  ];
+  function stub(widgets: unknown[] = []) {
+    const fetchMock = stubApi();
+    const base = fetchMock.getMockImplementation()!;
+    const saved: any[] = [];
+    fetchMock.mockImplementation((async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (init?.method === 'POST' && url.endsWith('/widgets')) { saved.push(JSON.parse(init.body as string)); return jsonResponse({ id: 'w', ...saved[0] }); }
+      if (url.endsWith('/widgets')) return jsonResponse({ widgets });
+      if (url.endsWith('/functions/aql')) return jsonResponse({ functions: [query] });
+      if (url.includes('/forms?')) return jsonResponse(forms);
+      return base(input);
+    }) as typeof base);
+    return saved;
+  }
+
+  it('suggests the UID column, asks for a form section and saves both', async () => {
+    const saved = stub();
+    await pickStoredQuery();
+    fireEvent.click(screen.getByRole('checkbox', { name: /Bearbeiten/ }));
+    expect(screen.getByText('Bitte ein Zielformular wählen.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Speichern/ })).toBeDisabled();
+    const target = screen.getByLabelText('Zielformular');
+    expect(within(target).queryByText(/Aufnahme/)).toBeNull();
+    expect(within(target).queryByText(/1\.0\.0/)).toBeNull();
+    fireEvent.change(target, { target: { value: 'new' } });
+    expect(screen.getByLabelText('Dokument-UID')).toHaveValue('uid');
+    fireEvent.click(screen.getByRole('button', { name: /Speichern/ }));
+    await screen.findByText(/Widget gespeichert/);
+    expect(saved[0].configuration.actions).toEqual({ formId: 'new', edit: true, referenceColumn: 'uid' });
+  });
+
+  it('shows the published version of a form that was republished since', async () => {
+    stub([{ id: 'w1', name: 'Diagnosen', description: '', aqlFunctionId: 'aql-1', enabled: true, configuration: { display: 'table', valueColumn: 'name', actions: { formId: 'old', create: true } } }]);
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: /Diagnosen/ }));
+    expect(await screen.findByDisplayValue('Diagnose · 1.1.0')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Dokument-UID')).toBeNull();
+  });
+});

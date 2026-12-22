@@ -8,13 +8,14 @@ import { formsShareLineage, getFormSession, validateFormSession, type SessionAct
 import { resolvePatientReference } from './patientService';
 import { assertWritableMode } from './formSessionLifecycle';
 import { getConfig, resolveSessionAlwaysNew } from './configService';
+import { assertDocumentNotOpen, assertWidgetAction, compositionBlock } from './widgetActionService';
 import { planSections, type SectionPlan, type SkippedSection } from './savePlan';
 
 export type CompositionSessionActor = SessionActor;
 type ChildMap = Record<string, string>;
 type ChildGroupMap = Record<string, string[]>;
-type ChildSummary = { revision?: number; blockId: string; sessionId?: string; formId: string; status: string; valid?: boolean; issues?: Array<{ path: string; code: string; message: string }>; manualAdd?: boolean; instanceIndex?: number; optional?: boolean; saveDefaults?: boolean; readOnly?: boolean; whenMissing?: 'create' | 'none'; plan?: SectionPlan };
-type ExpectedChild = { blockId: string; formId: string; manualAdd: boolean; requireAtLeastOne: boolean; optional: boolean; saveDefaults: boolean; block: CompositionFormBlock };
+type ChildSummary = { revision?: number; blockId: string; sessionId?: string; formId: string; status: string; valid?: boolean; issues?: Array<{ path: string; code: string; message: string }>; manualAdd?: boolean; instanceIndex?: number; optional?: boolean; saveDefaults?: boolean; readOnly?: boolean; whenMissing?: 'create' | 'none'; mode?: string; reference?: string; plan?: SectionPlan };
+type ExpectedChild = { blockId: string; formId: string; manualAdd: boolean; requireAtLeastOne: boolean; optional: boolean; saveDefaults: boolean; block: CompositionFormBlock; widget?: boolean };
 
 export interface PublicCompositionSession {
   id: string;
@@ -52,7 +53,11 @@ async function compositionFor(id: string, publishedOnly = false) {
 function expectedChildren(form: { canonical_json: unknown }) {
   const definition = getCompositionDefinition((form.canonical_json as any).extensions || {});
   if (!definition) throw new HttpError(422, 'Form is not a Composition');
-  const expected: ExpectedChild[] = definition.pages.flatMap((page) => page.blocks).filter((block): block is CompositionFormBlock => block.type === 'form').map((block) => ({ blockId: block.id, formId: block.formId, manualAdd: block.manualAdd === true, requireAtLeastOne: block.requireAtLeastOne === true, optional: block.optional === true, saveDefaults: block.saveDefaults === true, block }));
+  const expected = definition.pages.flatMap((page) => page.blocks).flatMap((block): ExpectedChild[] => {
+    // Documents opened from a widget: any number, each with its own form.
+    if (block.type === 'data') return block.widgetId ? [{ blockId: block.id, formId: '', manualAdd: true, requireAtLeastOne: false, optional: true, saveDefaults: false, block: { id: block.id, type: 'form', formId: '' }, widget: true }] : [];
+    return block.type === 'form' ? [{ blockId: block.id, formId: block.formId, manualAdd: block.manualAdd === true, requireAtLeastOne: block.requireAtLeastOne === true, optional: block.optional === true, saveDefaults: block.saveDefaults === true, block }] : [];
+  });
   return expected;
 }
 
@@ -66,7 +71,7 @@ function childLinks(record: { childSessions: unknown; childSessionGroups?: unkno
 async function childIndex(ids: string[]) {
   const rows = ids.length ? await prisma.formSession.findMany({
     where: { id: { in: [...new Set(ids)] } },
-    select: { id: true, status: true, revision: true, validation: true },
+    select: { id: true, status: true, revision: true, validation: true, formId: true, mode: true, providerReference: true, draftReference: true },
   }) : [];
   return new Map(rows.map(row => [row.id, row]));
 }
@@ -112,7 +117,7 @@ function summarizeSession(record: any, expected: ExpectedChild[], links: ReturnT
     const hasBeenAssessed = session && !leftOut ? (session.status === 'ready' || session.status === 'submitted' || issues.length > 0) : false;
     return {
       blockId: expectedChild.blockId,
-      formId: expectedChild.formId,
+      formId: expectedChild.widget ? session?.formId || '' : expectedChild.formId,
       ...(sessionId ? { sessionId } : {}),
       status: leftOut ? 'skipped' : session?.status || 'not_started',
       ...(session ? { revision: session.revision } : {}),
@@ -126,6 +131,7 @@ function summarizeSession(record: any, expected: ExpectedChild[], links: ReturnT
       ...(isReadOnlySection(expectedChild.block, record.mode) ? { readOnly: true } : {}),
       ...(expectedChild.block.whenMissing ? { whenMissing: expectedChild.block.whenMissing } : {}),
       ...(instanceIndex !== undefined ? { instanceIndex } : {}),
+      ...(session ? { mode: session.mode, ...(session.providerReference || session.draftReference ? { reference: (session.providerReference || session.draftReference)! } : {}) } : {}),
     };
   };
   const children = expected.flatMap((expectedChild): ChildSummary[] => {
@@ -260,9 +266,18 @@ export async function attachCompositionChild(id: string, blockId: string, childS
   const parentPatient = await resolvePatientReference(record.patientId, record.patientNamespace || undefined);
   const canonicalParentId = parentPatient?.patientId || record.patientId;
   // Older compositions follow published siblings. New releases pin the exact row.
-  const modeMatches = expectedChild.block.mode ? child.mode === sectionBehavior(expectedChild.block, record.mode).mode : (record.mode === 'view') === (child.mode === 'view');
+  if (expectedChild.widget) {
+    const block = compositionBlock(form, expectedChild.blockId);
+    const section = await prisma.form.findUnique({ where: { id: child.formId } });
+    if (block?.type !== 'data' || !section || child.mode === 'view') throw new HttpError(422, 'Child form session does not match this composition context');
+    await assertWidgetAction(block, section, child.mode, record.mode, child.providerReference);
+    if (child.mode === 'edit') await assertDocumentNotOpen(record, child.providerReference, { ownSessionId: child.id });
+  } else if (child.mode === 'edit') {
+    await assertDocumentNotOpen(record, child.providerReference, { ownSessionId: child.id, widgetBlockIds: expected.filter((item) => item.widget).map((item) => item.blockId) });
+  }
+  const modeMatches = expectedChild.widget ? true : expectedChild.block.mode ? child.mode === sectionBehavior(expectedChild.block, record.mode).mode : (record.mode === 'view') === (child.mode === 'view');
   if (!modeMatches) throw new HttpError(403, 'Child session mode does not match this composition');
-  if ((hasPinnedSections(form) ? child.formId !== expectedChild.formId : !(await formsShareLineage(child.formId, expectedChild.formId)))
+  if ((expectedChild.widget ? false : hasPinnedSections(form) ? child.formId !== expectedChild.formId : !(await formsShareLineage(child.formId, expectedChild.formId)))
     || child.patientId !== canonicalParentId
     || (child.patientNamespace ?? null) !== (parentPatient?.patientNamespace ?? record.patientNamespace ?? null)
     || (record.patientNamespace && record.patientNamespace !== child.patientNamespace)

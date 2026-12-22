@@ -113,6 +113,7 @@ function makeInstance({ name, canonicalBase, terminologies = [], connectors = []
     },
     createAqlFunctionRow: async (data) => { const row = { id: deps.newId(), ...data }; state.writes.push(['aql', row.id]); state.aqlFunctions.set(row.id, row); return row; },
     findWidget: async (id) => state.widgets.get(id) || null,
+    findWidgetForm: async (id) => state.forms.get(id) || null,
     listWidgets: async () => [...state.widgets.values()],
     createWidget: async (data) => { const row = { id: deps.newId(), enabled: true, ...data }; state.writes.push(['widget', row.id]); state.widgets.set(row.id, row); return row; },
     listCodeFunctionsInPackages: async (packages) => state.codeFunctions.filter((fn) => packages.includes(fn.packageName)),
@@ -453,4 +454,30 @@ test('conflicts never overwrite: different stored query / code reuse the existin
   const blocked = await planFormBundleImport(bundle, target.deps);
   assert.equal(blocked.valid, false);
   assert.equal(blocked.entries.find((entry) => entry.type === 'script-connector').blocking, true);
+});
+
+test('a widget with actions brings its target form along and points to the imported one', async () => {
+  const { deps, state: source } = seedSource();
+  source.forms.set('form-target', { ...source.forms.get('form-sub'), id: 'form-target', parent_id: null, name: 'Gewicht erfassen' });
+  source.widgets.get('widget-trend').configuration.actions = { formId: 'form-target', create: true };
+  const bundle = JSON.parse(JSON.stringify(await exportFormBundle('comp-root', deps)));
+  assert.ok(bundle.content.forms.some((form) => form.id === 'form-target'));
+  assert.ok(bundle.manifest.dependencies.some((edge) => edge.from === 'widget:widget-trend' && edge.to === 'form:form-target'));
+
+  const target = makeInstance({ name: 'ziel', canonicalBase: 'urn:ziel' });
+  const { order } = await planFormBundleImport(bundle, target.deps);
+  const at = (key) => order.indexOf(key);
+  assert.ok(at('form:form-target') < at('widget:widget-trend') && at('widget:widget-trend') < at('form:comp-nested'));
+  const result = await importFormBundle(bundle, target.deps);
+  const id = (key) => result.created.find((entry) => entry.key === key).targetId;
+  assert.equal(target.state.widgets.get(id('widget:widget-trend')).configuration.actions.formId, id('form:form-target'));
+  assert.ok(blocksOf(target.state.forms.get(result.rootFormId)).some((block) => block.widgetId === id('widget:widget-trend')));
+
+  const again = await importFormBundle(bundle, target.deps);
+  assert.deepEqual(again.created, []);
+  assert.equal(target.state.widgets.size, 1);
+
+  bundle.content.forms = bundle.content.forms.filter((form) => form.id !== 'form-target');
+  bundle.manifest.items = bundle.manifest.items.filter((item) => item.key !== 'form:form-target');
+  assert.match((await planFormBundleImport(bundle, target.deps)).errors.join(), /fehlendes Formular/);
 });

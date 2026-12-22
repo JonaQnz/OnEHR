@@ -291,6 +291,12 @@
 
 .wa-settings-row { display: flex; align-items: flex-end; gap: 1rem; flex-wrap: wrap; }
 .wa-field-sm { width: 120px; }
+.wa-field-grow { flex: 1 1 220px; min-width: 0; }
+.wa-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: .5rem; margin-bottom: .8rem; }
+.wa-action { display: flex; gap: .55rem; align-items: flex-start; padding: .6rem .7rem; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; font-size: .85rem; }
+.wa-action:has(input:checked) { border-color: var(--primary); background: #f5f7ff; }
+.wa-action strong, .wa-action small { display: block; }
+.wa-action small { color: var(--text-muted); line-height: 1.4; margin-top: .1rem; }
 .wa-range { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .3rem .6rem; flex: 1 1 420px; margin: 0; padding: 0; border: 0; min-width: 0; }
 .wa-range-label { grid-column: 1 / -1; font-size: .78rem; font-weight: 600; color: var(--text-main); }
 .wa-range-label small { font-weight: 400; color: var(--text-muted); }

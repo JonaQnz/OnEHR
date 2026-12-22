@@ -175,3 +175,30 @@ describe('WidgetDataCard - list display', () => {
     expect(screen.getAllByText('—').length).toBeGreaterThan(0);
   });
 });
+
+describe('WidgetDataCard actions', () => {
+  const block: CompositionDataBlock = { id: 'b', type: 'data', title: 'Diagnosen', display: 'list' };
+  const actions = { formId: 'f', referenceColumn: 'uid', create: true, open: true, edit: true };
+  const rows = [{ name: 'Hypertonie', uid: 'doc::sys::2' }, { name: 'Anzahl' }];
+
+  it('offers them per row, hides the UID and skips rows without a document', async () => {
+    const onAction = vi.fn(); const onPick = vi.fn();
+    render(<WidgetDataCard block={block} state={{ rows, actions }} onAction={onAction} onPick={onPick} />);
+    expect(screen.queryByText('uid')).toBeNull();
+    expect(screen.queryByText('doc::sys::2')).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Öffnen' })).toHaveLength(1);
+    await userEvent.click(screen.getByRole('button', { name: 'Neu' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Bearbeiten' }));
+    expect(onAction.mock.calls).toEqual([['create', undefined], ['edit', 'doc::sys::2']]);
+    expect(onPick).not.toHaveBeenCalled();
+  });
+
+  it('looks as before without actions and is locked without a published form', () => {
+    const { rerender } = render(<WidgetDataCard block={block} state={{ rows }} onAction={vi.fn()} />);
+    expect(screen.getByText('doc::sys::2')).toBeInTheDocument();
+    expect(screen.queryByRole('button')).toBeNull();
+    rerender(<WidgetDataCard block={block} state={{ rows, actions: { ...actions, unavailable: 'Nicht veröffentlicht.' } }} onAction={vi.fn()} />);
+    expect(screen.getByText('Nicht veröffentlicht.')).toBeInTheDocument();
+    screen.getAllByRole('button').forEach((button) => expect(button).toBeDisabled());
+  });
+});

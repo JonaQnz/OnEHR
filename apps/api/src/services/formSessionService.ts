@@ -1,7 +1,6 @@
 import prisma from '../db/prisma';
 import type { Prisma } from '@prisma/client';
 import {
-  getCompositionDefinition,
   isFormRuntimeMode,
   isFormSessionStatus,
   isFormSessionChangeType,
@@ -16,7 +15,6 @@ import {
   type FormSessionMessage,
   type FormSessionPatchInput,
   type FormSessionValues,
-  type JsonValue,
   type RuntimeValues,
   type SessionValidationIssue,
   type DocumentSelection,
@@ -44,6 +42,7 @@ import { getOpenEhrFormOptions } from 'openehr-engine';
 import { getDataProvider } from './dataProviderRegistry';
 import { commitSubmission, mapProviderError, pushDraftToProvider, withdrawComposition } from './formSessionCdrWriter';
 import { hasPinnedSections, compositionUidFromReference } from './formIdentity';
+import { assertDocumentNotOpen, assertWidgetAction, compositionBlock } from './widgetActionService';
 import { recordCompositionVersionEvent, recordCompositionVersionEventInTransaction } from './compositionVersionEvents';
 import { getConfig, resolveSessionAlwaysNew } from './configService';
 import { pluginRegistry } from '../plugins/pluginRegistry';
@@ -259,6 +258,7 @@ async function assertFormSectionLaunchAllowed(
   mode: FormRuntimeMode,
   actor: SessionActor,
   patient: { patientId: string; patientNamespace?: string | null; ehrId?: string | null },
+  providerReference?: string,
 ): Promise<void> {
   const isComposition = Boolean(
     (form.canonical_json as { extensions?: Record<string, unknown> } | null)?.extensions?.['watehr.composition'],
@@ -285,8 +285,13 @@ async function assertFormSectionLaunchAllowed(
   }
   const parentForm = await prisma.form.findUnique({ where: { id: parent.compositionFormId } });
   if (!parentForm) throw new HttpError(404, 'Composition not found');
-  const definition = getCompositionDefinition((parentForm.canonical_json as { extensions?: Record<string, JsonValue> } | null)?.extensions || {});
-  const block = definition?.pages.flatMap((page) => page.blocks).find((candidate) => candidate.id === compositionContext.blockId);
+  const block = compositionBlock(parentForm, compositionContext.blockId);
+  if (block?.type === 'data') {
+    if (form.status !== 'published') throw new HttpError(409, 'Only released sections can be launched');
+    await assertWidgetAction(block, form, mode, parent.mode, providerReference);
+    if (mode === 'edit') await assertDocumentNotOpen(parent, providerReference);
+    return;
+  }
   const modeMatches = block?.type === 'form' && block.mode ? mode === sectionBehavior(block, parent.mode).mode : (parent.mode === 'view') === (mode === 'view');
   if (!modeMatches) throw new HttpError(403, 'Session mode does not match the composition');
   const pinned = hasPinnedSections(parentForm);
@@ -317,7 +322,7 @@ export async function createFormSession(input: CreateSessionInput, actor: Sessio
   const mode = input.mode === undefined ? 'create' : input.mode;
   if (!isFormRuntimeMode(mode)) throw new HttpError(400, 'mode must be create, edit, view, or prefill');
 
-  await assertFormSectionLaunchAllowed(form, input.compositionContext, mode, actor, patient);
+  await assertFormSectionLaunchAllowed(form, input.compositionContext, mode, actor, patient, input.providerReference);
 
   // Editing (or resuming a prefill of) something that already exists should
   // never spawn a second, disconnected editing attempt at the same

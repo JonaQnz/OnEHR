@@ -1,6 +1,6 @@
 # Datenverhalten von Formularabschnitten: Bestandsaufnahme und Plan
 
-Stand: 22.12.2026, Fassung 2 nach dem Review. **Stufe 0 bis 2 sind umgesetzt**, Stufe 3 bis 6 sind geplant.
+Stand: 22.12.2026, Fassung 2 nach dem Review. **Stufe 0 bis 3 sind umgesetzt**, Stufe 4 bis 6 sind geplant.
 
 Grundlage sind der Konzeptvorschlag „onEHR-Diagnosen“ (ChatGPT), eine Prüfung des Codes auf `c6f540b` und das Review
 der ersten Fassung. Was der Vorschlag ausdrücklich nicht empfiehlt, ist nicht Teil des Plans (siehe
@@ -53,7 +53,7 @@ geändert hat. Erster Anwendungsfall sind die Basisdiagnosen.
 | 8 | Kein Überspringen: Alle Abschnitte müssen geöffnet und gültig sein, alle werden gespeichert | Behoben, für neue Abschnitte über die Option „Optional“ |
 | 9 | Der geladene Ausgangsstand wird nicht aufbewahrt | Behoben |
 | 10 | Aus einem Versionskonflikt führt kein Weg heraus | Behoben |
-| 11 | Widgets sind reine Anzeige | Stufe 3 |
+| 11 | Widgets sind reine Anzeige | Behoben (Stufe 3) |
 | 12 | Der Template-Import lässt den gesamten Dokumentkontext weg, auch die Fallkennung. Formulare können sie deshalb weder zeigen noch setzen | Behoben für neu importierte Templates |
 
 Weitere offene Punkte:
@@ -200,17 +200,38 @@ Hinweise für den Betrieb:
 - Die Auswahl zeigt höchstens 20 Dokumente, die neuesten zuerst.
 - Bei einem Nur-Anzeige-Abschnitt entsteht je Öffnen eine Sitzung in der Datenbank. Aufgeräumt werden sie noch nicht.
 
-### Stufe 3: Widget-Aktionen
+### Stufe 3: Widget-Aktionen (umgesetzt)
 
-| Paket | Inhalt | Aufwand |
-|---|---|---|
-| 3.1 | Aktionen je Widget (Neu) und je Zeile (Öffnen, Bearbeiten), unabhängig von Diagnosen. Zielformular und UID-Spalte im Widget-Editor | M |
-| 3.2 | Klick öffnet das Dokument der Zeile in der angezeigten Version. Öffnen allein schreibt nichts | M |
-| 3.3 | Je Dokument nur eine Bearbeitung pro Vorgang | S |
-| 3.4 | Übersicht vor dem Finalisieren aus dem Speicherplan, mit Kennzeichen Neu, Geändert, Übernommen, Nur Anzeige | S |
+| Paket | Ergebnis |
+|---|---|
+| 3.1 Aktionen | Schritt „Aktionen“ im Widget-Editor: Neu, Öffnen, Bearbeiten, dazu Zielformular und UID-Spalte. Die UID-Spalte wird vorgeschlagen, wenn die Abfrage `c/uid/value` liefert |
+| 3.2 Öffnen | Zeigt genau die Version der Zeile. Das Dokument gehört nicht zum Formular und wird nie gespeichert |
+| 3.3 Eine Bearbeitung | Ist das Dokument schon offen, springt die Seite dorthin. Der Server lehnt eine zweite Bearbeitung mit `DOCUMENT_ALREADY_OPEN` ab |
+| 3.4 Übersicht | Vor dem Speichern: Neu, Geändert, Korrigiert, darunter Unverändert, Nicht ausgefüllt, Nur Anzeige |
 
-An EHRbase 2.30.0 geprüft: `c/uid/value` liefert die vollständige Versions-UID. 29 der 31 Abfragen fragen sie ab.
-Bewusst einfach: eine Darstellungsform, immer gemeinsames Speichern.
+| Aktion | Verhalten |
+|---|---|
+| Neu | Leeres Dokument unter dem Widget. Bleibt es leer, wird nichts gespeichert |
+| Öffnen | Nur lesbar, auch in Formularen, die selbst nur zur Ansicht geöffnet sind |
+| Bearbeiten | Öffnet den aktuellen Stand. War die Liste veraltet, steht ein Hinweis dabei |
+| Zeile ohne UID, z. B. eine Summe | Keine Aktionen |
+
+Entscheidungen bei der Umsetzung:
+
+- **Die Einstellung liegt am Widget**, nicht am Formular. Sie gilt überall, wo das Widget verwendet wird, und wirkt
+  sofort. Der Server liest sie bei jeder Aktion neu und verlässt sich nicht auf die Angaben des Browsers.
+- **Neue und bearbeitete Dokumente sind weitere Abschnitte des Formulars.** Speicherplan, Prüfung, Konfliktdialog und
+  gemeinsames Speichern gelten unverändert. Es gibt keinen zweiten Speicherweg.
+- **Das Zielformular folgt der veröffentlichten Version.** Ist keine veröffentlicht, sind die Aktionen mit Hinweis gesperrt.
+- **Die Übersicht erscheint nur, wenn Dokumente aus Widgets offen sind.** Alle anderen Formulare speichern wie bisher
+  mit einem Klick. Verhindert etwas das Speichern, erscheint statt der Übersicht direkt die Meldung.
+- **Formular-Pakete** nehmen das Zielformular mit. Nach dem Import ist es ein Entwurf, die Aktionen sind also bis zu
+  seiner Veröffentlichung gesperrt.
+
+Noch offen:
+
+- Je Öffnen entsteht eine Sitzung in der Datenbank, wie bei Nur-Anzeige-Abschnitten. Aufgeräumt werden sie noch nicht.
+- Das Kennzeichen „Übernommen“ kommt mit Stufe 4.
 
 ### Stufe 4: Für Aufnahme übernehmen
 

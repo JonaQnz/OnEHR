@@ -106,6 +106,37 @@ export interface CompositionDataBlock {
   column?: 1 | 2 | 3;
 }
 
+/**
+ * What a widget lets the user do with the documents it lists. Saved with the
+ * widget; opened documents become part of the surrounding form and are saved
+ * together with it.
+ */
+export type WidgetAction = 'create' | 'open' | 'edit';
+export interface WidgetActions {
+  /** The form section that shows such a document. */
+  formId: string;
+  /** Result column holding the document's version UID (`c/uid/value`). */
+  referenceColumn?: string;
+  create?: boolean;
+  open?: boolean;
+  edit?: boolean;
+}
+
+/** Undefined when nothing is configured; throws on a combination that cannot work. */
+export function normalizeWidgetActions(value: unknown): WidgetActions | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== 'object' || Array.isArray(value)) throw new Error('Widget actions must be an object');
+  const input = value as Record<string, unknown>;
+  const text = (key: string) => (typeof input[key] === 'string' && (input[key] as string).trim()) || undefined;
+  const { create, open, edit } = { create: input.create === true, open: input.open === true, edit: input.edit === true };
+  if (!create && !open && !edit) return undefined;
+  const formId = text('formId');
+  const referenceColumn = text('referenceColumn');
+  if (!formId) throw new Error('Widget actions require a target form');
+  if ((open || edit) && !referenceColumn) throw new Error('Opening or editing a row requires the column with the document UID');
+  return { formId, ...(referenceColumn ? { referenceColumn } : {}), ...(create ? { create } : {}), ...(open ? { open } : {}), ...(edit ? { edit } : {}) };
+}
+
 export interface CompositionTextBlock {
   id: string;
   type: 'text';

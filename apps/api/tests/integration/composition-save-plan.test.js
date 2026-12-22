@@ -71,6 +71,11 @@ async function scenario(mode, blocks) {
     sourceTemplates: [{ alias: ROOT, id: TEMPLATE, version: '1.1.1', type: 'openEhrWebTemplate' }],
     layout: { type: 'form', children: [{ ...field('name', 'at0002', 'problem_diagnosis_name'), required: true }, field('comment', 'at0069', 'comment')] },
   });
+  for (const block of blocks.filter((item) => item.actions)) {
+    const query = await prisma.aqlFunction.create({ data: { packageName: 'test', name: `diagnosen-${block.id}-${ehrId}`, query: 'SELECT c/uid/value AS uid FROM EHR e CONTAINS COMPOSITION c' } });
+    const widget = await prisma.dataWidget.create({ data: { name: 'Diagnosen', aqlFunctionId: query.id, configuration: { display: 'table', valueColumn: 'uid', actions: { formId: section.id, referenceColumn: 'uid', ...block.actions } } } });
+    Object.assign(block, { type: 'data', title: 'Diagnosen', display: 'list', widgetId: widget.id, formId: undefined, actions: undefined });
+  }
   const host = await add('Aufnahme', { extensions: { 'watehr.composition': { schemaVersion: '1.0', pages: [{ id: 'p', title: 'p', blocks: blocks.map((block) => ({ type: 'form', formId: section.id, ...block })) }] } } });
   const store = async (name) => (await cdr('POST', `/ehr/${ehrId}/composition?templateId=${TEMPLATE}&format=FLAT`, {
     'ctx/language': 'de', 'ctx/territory': 'DE', 'ctx/composer_name': 'Test', 'ctx/time': '2024-03-01T10:00:00+01:00',
@@ -105,11 +110,20 @@ async function scenario(mode, blocks) {
     }, actor);
   };
   const attach = (blockId, id) => compositions.attachCompositionChild(parent.id, blockId, id, actor);
+  // What the browser does for a widget action: launch, then add the document to the form.
+  const act = async (blockId, action, reference) => {
+    const { session } = await require('../../dist/services/formLaunchService').launchForm({
+      formId: section.id, patient: { id: patientId, namespace: 'default' }, mode: action, load: action === 'create' ? 'never' : 'provider', forceNew: true, ...(reference ? { providerReference: reference } : {}),
+      compositionContext: { compositionSessionId: parent.id, blockId },
+    }, actor);
+    if (action !== 'view') await compositions.attachCompositionChild(parent.id, blockId, session.id, actor, { asNewInstance: true });
+    return session;
+  };
   // Somebody else saves a new version.
   const change = (uid, name) => cdr('PUT', `/ehr/${ehrId}/composition/${uid.split('::')[0]}?templateId=${TEMPLATE}&format=FLAT`, {
     'ctx/language': 'de', 'ctx/territory': 'DE', 'ctx/composer_name': 'Andere Person', [`${ROOT}/primary_diagnosis/problem_diagnosis_name`]: name,
   }, { 'If-Match': uid });
-  return { ehrId, patientId, launch, attach, change, parent, store, open, edit, save, versions, contributions, status: () => compositions.getCompositionSession(parent.id, actor), section };
+  return { ehrId, patientId, act, launch, attach, change, parent, store, open, edit, save, versions, contributions, status: () => compositions.getCompositionSession(parent.id, actor), section };
 }
 
 test('only the changed diagnosis becomes a new version; finalizing again saves nothing', { skip }, async () => {
@@ -279,4 +293,79 @@ test('a read-only section shows data and stays out of the save, a missing docume
   assert.deepEqual(saved.operations.map((op) => [op.blockId, op.type]), [['main', 'create']]);
   assert.deepEqual(await run.versions(), [1, 1]);
   assert.equal((await run.status()).status, 'submitted');
+});
+
+const ALL = { create: true, open: true, edit: true };
+
+test('documents opened from a widget are saved together with the form', { skip }, async () => {
+  const run = await scenario('create', [{ id: 'main' }, { id: 'list', actions: ALL }]);
+  const stored = await run.store('Hypertonie');
+  const untouched = await run.store('Diabetes mellitus');
+  const main = await run.open('main');
+  await run.edit(main.id, { name: 'Pneumonie' });
+  const added = await run.act('list', 'create');
+  await run.edit(added.id, { name: 'Asthma' });
+  await run.act('list', 'create'); // never filled in
+  const edited = await run.act('list', 'edit', stored);
+  await run.edit(edited.id, { name: 'Arterielle Hypertonie' });
+  await run.act('list', 'edit', untouched);
+
+  const children = (await run.status()).children.filter((child) => child.blockId === 'list');
+  assert.deepEqual(children.map((child) => [child.mode, child.formId, child.reference]), [
+    ['create', run.section.id, undefined], ['create', run.section.id, undefined], ['edit', run.section.id, stored], ['edit', run.section.id, untouched],
+  ]);
+  const saved = await run.save();
+  assert.equal(saved.status, 'committed');
+  assert.deepEqual(saved.operations.map((op) => [op.blockId, op.type]).sort(), [['list', 'create'], ['list', 'modification'], ['main', 'create']]);
+  assert.deepEqual(saved.skipped.map((item) => item.state).sort(), ['empty', 'unchanged']);
+  assert.equal(await run.contributions(), 1);
+  assert.deepEqual(await run.versions(), [1, 1, 1, 2]);
+});
+
+test('opening shows exactly the listed version and stores nothing; editing takes the current one', { skip }, async () => {
+  const run = await scenario('edit', [{ id: 'list', actions: ALL }]);
+  const first = await run.store('Hypertonie');
+  await run.change(first, 'Bluthochdruck');
+  const shown = await run.act('list', 'view', first);
+  assert.equal(shown.values.name, 'Hypertonie');
+  assert.equal(shown.providerReference, first);
+  assert.deepEqual((await run.status()).children, []);
+  assert.deepEqual(await run.versions(), [2]);
+  const edited = await run.act('list', 'edit', first);
+  assert.equal(edited.values.name, 'Bluthochdruck');
+  assert.match(edited.providerReference, /::2$/);
+});
+
+test('a document is edited once per form, whichever way it was opened', { skip }, async () => {
+  const run = await scenario('edit', [{ id: 'main' }, { id: 'list', actions: ALL }]);
+  const inSection = await run.store('Hypertonie');
+  const inWidget = await run.store('Diabetes mellitus');
+  await run.open('main', inSection);
+  const edited = await run.act('list', 'edit', inWidget);
+  const taken = (error) => error.status === 409 && error.details.code === 'DOCUMENT_ALREADY_OPEN';
+  await assert.rejects(run.act('list', 'edit', inSection), taken);
+  await assert.rejects(run.act('list', 'edit', inWidget), taken);
+  await assert.rejects(run.open('main', inWidget), taken);
+  await run.act('list', 'view', inWidget); // looking is always possible
+  await services.compositions.removeCompositionInstance(run.parent.id, 'list', edited.id, actor);
+  await run.act('list', 'edit', inWidget);
+});
+
+test('a widget starts only what it offers', { skip }, async () => {
+  const run = await scenario('edit', [{ id: 'open', actions: { open: true } }, { id: 'edit', actions: { edit: true } }]);
+  const uid = await run.store('Hypertonie');
+  for (const [block, action, reference] of [['open', 'edit', uid], ['open', 'create'], ['edit', 'view', uid], ['edit', 'create']]) {
+    await assert.rejects(run.act(block, action, reference), (error) => error.status === 403, `${block}/${action}`);
+  }
+  await assert.rejects(run.act('edit', 'edit'), (error) => error.status === 422);
+  const other = await scenario('edit', [{ id: 'main' }]);
+  const foreign = await other.store('Fremd');
+  await assert.rejects(run.act('edit', 'edit', foreign), (error) => [403, 404, 409, 422].includes(error.status));
+  await assert.rejects(run.act('open', 'view', foreign), (error) => [403, 404, 409, 422].includes(error.status));
+
+  const viewer = await scenario('view', [{ id: 'list', actions: ALL }]);
+  const readable = await viewer.store('Hypertonie');
+  assert.equal((await viewer.act('list', 'view', readable)).values.name, 'Hypertonie');
+  await assert.rejects(viewer.act('list', 'edit', readable), (error) => error.status === 403);
+  await assert.rejects(viewer.act('list', 'create'), (error) => error.status === 403);
 });

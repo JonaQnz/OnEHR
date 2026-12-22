@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AlertTriangle, AreaChart, BarChart3, Check, ChevronDown, Code2, Database, GanttChartSquare, Grid3x3, Hash, LineChart, Pencil, Plus, RefreshCw, Save, Search, Table2, Trash2, Type, Undo2, X } from 'lucide-react';
-import { parseAqlSelectColumns, setAqlSelectColumnAlias, type AqlSelectColumn, type CompositionDataBlock } from 'core';
+import { parseAqlSelectColumns, setAqlSelectColumnAlias, type AqlSelectColumn, type CompositionDataBlock, type WidgetAction, type WidgetActions } from 'core';
 import { WidgetDataCard, type WidgetDataState } from '../components/WidgetDataCard';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { API_BASE_URL } from '../integration/apiBaseUrl';
@@ -13,11 +13,20 @@ type Aql = { id: string; packageName: string; name: string; description: string;
 /** Id of an "Eigene AQL" that exists only in this editor until Speichern defines it as a stored query on EHRbase. */
 const DRAFT_AQL_ID = '__draft__';
 type Range = { min?: number; max?: number; criticalLow?: number; criticalHigh?: number };
-type Widget = { id: string; name: string; description: string; aqlFunctionId: string; enabled: boolean; configuration: { display: Display; valueColumn?: string; labelColumn?: string; timeColumn?: string; limit?: number; referenceRange?: Range; packageName?: string } };
+type Widget = { id: string; name: string; description: string; aqlFunctionId: string; enabled: boolean; configuration: { display: Display; valueColumn?: string; labelColumn?: string; timeColumn?: string; limit?: number; referenceRange?: Range; packageName?: string; actions?: Partial<WidgetActions> } };
+type SectionForm = { id: string; parent_id?: string | null; name: string; version: string; status: string; kind: 'form' | 'composition' };
 type WidgetPackage = { id: string; label: string; available: boolean; widgets: Array<{ id: string; title: string; available: boolean; aqlFunction?: { packageName: string; name: string }; aqlFunctionId?: string; columns: { value: string; label?: string; time?: string }; chart: { type: string } }> };
 type Editable = Widget | Omit<Widget, 'id'>;
 type PatientOption = { id: string; patientId: string; patientNamespace?: string; namespace?: string; ehrId?: string | null; firstName?: string; lastName?: string };
 type Role = 'valueColumn' | 'labelColumn' | 'timeColumn';
+
+const ACTIONS: Array<{ id: WidgetAction; label: string; hint: string }> = [
+  { id: 'create', label: 'Neu', hint: 'Legt ein weiteres Dokument an.' },
+  { id: 'open', label: 'Öffnen', hint: 'Zeigt das Dokument der Zeile in genau dieser Version, ohne etwas zu ändern.' },
+  { id: 'edit', label: 'Bearbeiten', hint: 'Öffnet das Dokument der Zeile zum Ändern.' },
+];
+/** The column holding the document's version UID, if the query returns one. */
+const uidColumn = (query?: string) => parseAqlSelectColumns(query).find((column) => /\/uid\/value$/.test(column.expression.trim()))?.key;
 
 const DEFAULT_PACKAGE = 'Konfigurierte Widgets';
 const DISPLAYS: Array<{ id: Display; label: string; icon: typeof LineChart }> = [
@@ -132,6 +141,8 @@ export default function WidgetsAdmin() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [sectionForms, setSectionForms] = useState<SectionForm[]>([]);
+  useEffect(() => { void request<SectionForm[]>('/forms?status=published,archived&summary=true').then((list) => setSectionForms(Array.isArray(list) ? list.filter((form) => form.kind === 'form') : [])).catch(() => {}); }, []);
   const [previewPatients, setPreviewPatients] = useState<PatientOption[]>([]);
   const [previewPatientId, setPreviewPatientId] = useState('');
   const [previewNamespace, setPreviewNamespace] = useState('');
@@ -196,11 +207,11 @@ export default function WidgetsAdmin() {
     if (!previewPatientId.trim()) { setPreviewData({ error: 'Bitte einen Patienten wählen oder eine Patient-ID eingeben.' }); return; }
     setPreviewData({ loading: true });
     try {
-      const result = await request<{ rows: Record<string, unknown>[] }>(`/widgets/${encodeURIComponent(widgetId)}/query`, {
+      const result = await request<{ rows: Record<string, unknown>[]; actions?: WidgetDataState['actions'] }>(`/widgets/${encodeURIComponent(widgetId)}/query`, {
         method: 'POST',
         body: JSON.stringify({ patientId: previewPatientId.trim(), ...(previewNamespace.trim() ? { patientNamespace: previewNamespace.trim() } : {}), ...(previewEhrId.trim() ? { ehrId: previewEhrId.trim() } : {}) }),
       });
-      setPreviewData({ rows: result.rows });
+      setPreviewData({ rows: result.rows, ...(result.actions ? { actions: result.actions } : {}) });
     } catch (reason) { setPreviewData({ error: reason instanceof Error ? reason.message : 'Vorschau fehlgeschlagen.' }); }
   };
   const isDraftSelected = editor.aqlFunctionId === DRAFT_AQL_ID && Boolean(draftAql);
@@ -215,6 +226,24 @@ export default function WidgetsAdmin() {
   const dirty = snapshot(editor) !== savedSnapshot || aqlChanged || isDraftSelected;
   const isSaved = 'id' in editor;
   const missingMappings = ROLES.filter((role) => editor.configuration[role.id] && !columnKeys.includes(editor.configuration[role.id] as string));
+
+  const actions = editor.configuration.actions;
+  const rowActions = Boolean(actions?.open || actions?.edit);
+  // The widget keeps the version it was set up with; the list shows the published one.
+  const lineage = (form?: SectionForm) => form && (form.parent_id || form.id);
+  const publishedForms = sectionForms.filter((form) => form.status === 'published').sort((a, b) => a.name.localeCompare(b.name, 'de'));
+  const targetLineage = lineage(sectionForms.find((form) => form.id === actions?.formId));
+  const targetForm = publishedForms.find((form) => targetLineage && lineage(form) === targetLineage);
+  const actionProblem = !actions || !(actions.create || rowActions) ? ''
+    : !actions.formId ? 'Bitte ein Zielformular wählen.'
+      : rowActions && !actions.referenceColumn ? 'Zum Öffnen und Bearbeiten braucht das Widget die Spalte mit der Dokument-UID (c/uid/value).'
+        : rowActions && !columnKeys.includes(actions.referenceColumn!) ? `Dokument-UID: „${actions.referenceColumn}“ gibt es in dieser AQL nicht.` : '';
+  const setActions = (next: Partial<WidgetActions>) => {
+    const merged = { ...actions, ...next };
+    config({ actions: { ...merged, ...((merged.open || merged.edit) && !merged.referenceColumn ? { referenceColumn: uidColumn(selectedAql?.query) } : {}) } });
+  };
+  /** Another query has other columns, so every column choice starts over. */
+  const resetColumns = (query?: string) => ({ valueColumn: undefined, labelColumn: undefined, timeColumn: undefined, ...(actions ? { actions: { ...actions, referenceColumn: rowActions ? uidColumn(query) : undefined } } : {}) });
 
   /** Edits the query text of whichever AQL is selected - the unsaved draft or a listed stored query. */
   const setSelectedQuery = (query: string) => {
@@ -235,7 +264,7 @@ export default function WidgetsAdmin() {
       setSelectedQuery(setAqlSelectColumnAlias(selectedAql.query, column.index, alias));
       // Mappings that pointed at the old name follow the column to its new alias.
       const follow = (value?: string) => (value === column.key ? alias : value);
-      setEditor((current) => ({ ...current, configuration: { ...current.configuration, valueColumn: follow(current.configuration.valueColumn), labelColumn: follow(current.configuration.labelColumn), timeColumn: follow(current.configuration.timeColumn) } }));
+      setEditor((current) => ({ ...current, configuration: { ...current.configuration, valueColumn: follow(current.configuration.valueColumn), labelColumn: follow(current.configuration.labelColumn), timeColumn: follow(current.configuration.timeColumn), ...(current.configuration.actions ? { actions: { ...current.configuration.actions, referenceColumn: follow(current.configuration.actions.referenceColumn) } } : {}) } }));
       setAliasEdit(null);
       setError('');
       setNotice(isDraftSelected ? `Alias „${alias}“ gesetzt. Die AQL wird beim Speichern als Stored Query angelegt.` : `Alias „${alias}“ gesetzt. Beim Speichern wird eine neue Version von ${qualifiedName(selectedAql)} auf EHRbase angelegt.`);
@@ -261,7 +290,7 @@ export default function WidgetsAdmin() {
     const safePkg = sanitizeName(editor.configuration.packageName || 'custom', 'pkg');
     const safeName = sanitizeName(editor.name || 'widget', 'w') + '-' + Date.now().toString().slice(-4);
     setDraftAql({ id: DRAFT_AQL_ID, packageName: safePkg, name: safeName, description: 'Eigene AQL für Widget', query: 'SELECT e/ehr_id/value AS ehr_id FROM EHR e[ehr_id/value = $ehrId]', enabled: true });
-    patch({ aqlFunctionId: DRAFT_AQL_ID, configuration: { ...editor.configuration, valueColumn: undefined, labelColumn: undefined, timeColumn: undefined } });
+    patch({ aqlFunctionId: DRAFT_AQL_ID, configuration: { ...editor.configuration, ...resetColumns() } });
     setShowQuery(true);
     setNotice('Neue AQL als Entwurf angelegt. Sie wird erst beim Speichern als Stored Query auf EHRbase definiert.'); setError('');
   };
@@ -316,7 +345,7 @@ export default function WidgetsAdmin() {
 
   const previewPanel = (
         <aside className="wa-preview">
-          <div className="wa-preview-head"><span className="wa-step-number">4</span><div><h2>Vorschau</h2><span>Live-Daten eines Testpatienten</span></div></div>
+          <div className="wa-preview-head"><span className="wa-step-number">5</span><div><h2>Vorschau</h2><span>Live-Daten eines Testpatienten</span></div></div>
           <label className="wa-field">Test-Patient
             <select className="form-input" value={previewPatients.find((item) => item.patientId === previewPatientId)?.id || ''} onChange={(event) => {
               const selected = previewPatients.find((item) => item.id === event.target.value);
@@ -378,7 +407,7 @@ export default function WidgetsAdmin() {
         <div className="wa-toolbar-actions">
           <label className="wa-switch" title="Nur aktive Widgets stehen in Compositions zur Verfügung"><input type="checkbox" checked={editor.enabled} onChange={(event) => patch({ enabled: event.target.checked })} /><span className="wa-switch-track" /><span>Aktiv</span></label>
           {isSaved && <button className="wa-icon-btn wa-danger" title="Widget löschen" aria-label="Widget löschen" onClick={() => void remove()}><Trash2 size={16} /></button>}
-          <button className="btn" disabled={saving || !editor.aqlFunctionId || (isSaved && !dirty)} onClick={() => void save()}><Save size={15} /> {saving ? 'Speichert…' : 'Speichern'}</button>
+          <button className="btn" disabled={saving || !editor.aqlFunctionId || Boolean(actionProblem) || (isSaved && !dirty)} onClick={() => void save()}><Save size={15} /> {saving ? 'Speichert…' : 'Speichern'}</button>
         </div>
       </div>
       {(error || notice) && <div className={`wa-banner ${error ? 'is-error' : 'is-success'}`} role={error ? 'alert' : 'status'}>{error ? <AlertTriangle size={16} /> : <Check size={16} />}<span>{error || notice}</span><button className="wa-icon-btn" aria-label="Meldung schließen" onClick={() => { setError(''); setNotice(''); }}><X size={14} /></button></div>}
@@ -387,7 +416,7 @@ export default function WidgetsAdmin() {
         <div className="wa-steps">
           <Step number={1} title="Datenquelle" hint="Stored Query von EHRbase, die das Widget pro Patient ausführt.">
             <AqlPicker items={aql} draft={draftAql} value={editor.aqlFunctionId} onCreateDraft={createDraftAql}
-              onSelect={(id) => patch({ aqlFunctionId: id, configuration: { ...editor.configuration, valueColumn: undefined, labelColumn: undefined, timeColumn: undefined } })} />
+              onSelect={(id) => patch({ aqlFunctionId: id, configuration: { ...editor.configuration, ...resetColumns(aql.find((item) => item.id === id)?.query) } })} />
             {selectedAql && <div className="wa-source-meta">
               {isDraftSelected && draftAql
                 ? <div className="wa-draft-name"><input aria-label="AQL-Namespace" className="form-input" value={draftAql.packageName} onChange={(event) => setDraftAql({ ...draftAql, packageName: event.target.value.trim() })} /><span>::</span><input aria-label="AQL-Name" className="form-input" value={draftAql.name} onChange={(event) => setDraftAql({ ...draftAql, name: event.target.value.trim() })} /></div>
@@ -437,6 +466,28 @@ export default function WidgetsAdmin() {
                 <label className="wa-field wa-field-critical">Kritisch über<input className="form-input" type="number" value={editor.configuration.referenceRange?.criticalHigh ?? ''} onChange={(event) => setRange('criticalHigh', event.target.value)} /></label>
               </div>}
             </div>
+          </Step>
+
+          <Step number={4} title="Aktionen" hint="Optional. Öffnet Dokumente dieses Widgets in dem Formular, in dem es liegt. Neues und Geändertes wird gemeinsam mit dem Formular gespeichert.">
+            <div className="wa-actions" role="group" aria-label="Aktionen">
+              {ACTIONS.map(({ id, label, hint }) => <label key={id} className="wa-action"><input type="checkbox" checked={Boolean(actions?.[id])} onChange={(event) => setActions({ [id]: event.target.checked })} /><span><strong>{label}</strong><small>{hint}</small></span></label>)}
+            </div>
+            {(actions?.create || rowActions) && <div className="wa-settings-row">
+              <label className="wa-field wa-field-grow">Zielformular
+                <select className="form-input" value={targetForm?.id || ''} onChange={(event) => setActions({ formId: event.target.value || undefined })}>
+                  <option value="">Formularteil wählen…</option>
+                  {publishedForms.map((form) => <option key={form.id} value={form.id}>{form.name} · {form.version}</option>)}
+                </select>
+              </label>
+              {rowActions && <label className="wa-field wa-field-grow">Dokument-UID
+                <select className="form-input" value={actions?.referenceColumn && columnKeys.includes(actions.referenceColumn) ? actions.referenceColumn : ''} onChange={(event) => setActions({ referenceColumn: event.target.value || undefined })}>
+                  <option value="">Spalte wählen…</option>
+                  {columns.map((column) => <option key={column.index} value={column.key}>{column.key} · {column.expression}</option>)}
+                </select>
+              </label>}
+            </div>}
+            {actions?.formId && !targetForm && sectionForms.length > 0 && (actions.create || rowActions) && <div className="wa-empty is-warning"><AlertTriangle size={14} /> Das Zielformular ist nicht veröffentlicht. Bis dahin sind die Aktionen gesperrt.</div>}
+            {actionProblem && <div className="wa-empty is-warning"><AlertTriangle size={14} /> {actionProblem}</div>}
           </Step>
           {previewPanel}
         </div>

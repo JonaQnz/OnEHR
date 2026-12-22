@@ -68,7 +68,8 @@ npm workspaces (`apps/*`, `packages/*`):
   Form/Form Section's lineage. Code that needs "every prior submission of
   this Form Section regardless of which version was active" resolves by
   `parent_id`, not `id` (see `listFormSessions`'s `parentFormId` filter).
-- **Data widgets** - read-only clinical-data cards (list/text/trend/
+- **Data widgets** - clinical-data cards, optionally with actions that open,
+  edit or create the listed documents (`widgetActionService.ts`) (list/text/trend/
   metric/matrix/timeline display), each backed by a stored AQL function.
   `CompositionDataBlock['display']` (in `packages/core`) and
   `dataWidgetService.ts`'s own `displays` array are two independent

@@ -943,3 +943,108 @@ describe('CompositionRuntime manualAdd (repeatable) blocks', () => {
     expect(screen.getByText(/mindestens 1 erforderlich/i)).toBeInTheDocument();
   });
 });
+
+describe('Widget actions in the running form', () => {
+  const HOST = 'widget-host';
+  const section = {
+    id: 'diagnosis-form', name: 'Diagnose', canonical_json: {
+      id: 'diagnosis-form', name: 'Diagnose', version: '1', bindings: {}, locales: {}, sourceTemplates: [],
+      settings: { runtime: { autosaveEnabled: false } },
+      layout: { type: 'form', children: [{ id: 'notes', type: 'input-text', label: 'Notiz' }] },
+    },
+  };
+  /** A form consisting of one widget with two stored documents. */
+  function stub({ mode = 'edit', opened = 'doc-a::sys::2' } = {}) {
+    const calls: Array<{ method: string; url: string; body: any }> = [];
+    const sessions: Record<string, any> = {};
+    let session: any = { id: 'parent', compositionFormId: HOST, patientId: 'p1', ehrId: 'ehr1', mode, status: 'draft', childSessions: {}, childSessionGroups: {}, children: [], progress: { total: 0, started: 0, ready: 0, submitted: 0 } };
+    const withChildren = (children: any[]) => { session = { ...session, children, childSessionGroups: { list: children.map((child) => child.sessionId) }, progress: { ...session.progress, total: children.length } }; };
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input).replace(/^.*\/api/, ''); const method = init?.method || 'GET';
+      const body = init?.body ? JSON.parse(init.body as string) : undefined;
+      if (method !== 'GET') calls.push({ method, url, body });
+      if (url.endsWith(`/forms/${HOST}`)) return jsonResponse({ id: HOST, name: 'Übersicht', canonical_json: { extensions: { 'watehr.composition': { schemaVersion: '1.0', pages: [{ id: 'p', title: 'p', blocks: [{ id: 'list', type: 'data', title: 'Diagnosen', display: 'list', widgetId: 'w' }] }] } } } });
+      if (url.includes('/forms/')) {
+        if (url.endsWith('/composition-data')) return jsonResponse({ rows: [{ name: 'Hypertonie', uid: 'doc-a::sys::1' }, { name: 'Asthma', uid: 'doc-b::sys::1' }], actions: { formId: 'diagnosis-form', referenceColumn: 'uid', create: true, open: true, edit: true } });
+        return jsonResponse(section);
+      }
+      if (url.endsWith('/form-launches')) {
+        const id = `s${Object.keys(sessions).length + 1}`;
+        sessions[id] = { id, patientId: 'p1', formId: 'diagnosis-form', mode: body.mode, status: 'in_progress', revision: 1, values: { notes: `Inhalt ${id}` }, runtimeContext: { aql: {} }, ...(body.mode === 'create' ? {} : { providerReference: body.mode === 'edit' && body.providerReference.startsWith('doc-a') ? opened : body.providerReference }) };
+        return jsonResponse({ session: sessions[id] });
+      }
+      if (url.includes('/form-sessions/')) return jsonResponse(sessions[url.split('/form-sessions/')[1].split('/')[0]]);
+      if (url.endsWith('/instances')) {
+        const child = sessions[body.childSessionId];
+        withChildren([...session.children, { blockId: 'list', sessionId: child.id, formId: 'diagnosis-form', status: 'in_progress', manualAdd: true, optional: true, instanceIndex: session.children.length + 1, mode: child.mode, reference: child.providerReference }]);
+        return jsonResponse(session);
+      }
+      if (method === 'DELETE') { withChildren(session.children.filter((child: any) => !url.endsWith(child.sessionId))); return jsonResponse(session); }
+      if (url.endsWith('/save-plan')) return jsonResponse({ children: session.children.map((child: any) => ({ ...child, plan: child.mode === 'edit' ? { state: 'unchanged', operation: 'skip' } : { state: 'changed', operation: 'creation' } })) });
+      if (url.endsWith('/transaction')) return jsonResponse({ id: 't', status: 'prepared', operations: [] });
+      if (url.endsWith('/commit')) return jsonResponse({ id: 't', status: 'committed', operations: [{ id: 'o' }] });
+      if (url.includes('/composition-sessions')) return jsonResponse(session);
+      if (url.endsWith('/patients')) return jsonResponse([]);
+      return jsonResponse({});
+    }));
+    renderWithAuth(<MemoryRouter><CompositionRuntime formId={HOST} initialPatientId="p1" initialEhrId="ehr1" initialMode={mode as 'edit'} embedded /></MemoryRouter>);
+    return { calls, launches: () => calls.filter((call) => call.url.endsWith('/form-launches')).map((call) => call.body), of: (suffix: string) => calls.filter((call) => call.url.endsWith(suffix)) };
+  }
+  const buttons = (name: string) => screen.findAllByRole('button', { name });
+
+  it('opens a row read-only in its version without adding it to the form', async () => {
+    const backend = stub();
+    fireEvent.click((await buttons('Öffnen'))[0]);
+    await screen.findByDisplayValue('Inhalt s1');
+    expect(backend.launches()[0]).toMatchObject({ mode: 'view', load: 'provider', forceNew: true, providerReference: 'doc-a::sys::1', formId: 'diagnosis-form', compositionContext: { compositionSessionId: 'parent', blockId: 'list' } });
+    expect(backend.of('/instances')).toEqual([]);
+    const shown = screen.getByRole('region', { name: 'Geöffnetes Dokument' });
+    expect(shown).toHaveTextContent('Nur Anzeige · Version 1');
+    fireEvent.click(within(shown).getByRole('button', { name: 'Schließen' }));
+    expect(screen.queryByDisplayValue('Inhalt s1')).toBeNull();
+  });
+
+  it('edits a document once and says when the list was outdated', async () => {
+    const backend = stub();
+    fireEvent.click((await buttons('Bearbeiten'))[0]);
+    await screen.findByDisplayValue('Inhalt s1');
+    expect(screen.getByText(/inzwischen geändert/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Bearbeiten' })[0]).toBeEnabled());
+    fireEvent.click(screen.getAllByRole('button', { name: 'Bearbeiten' })[0]);
+    await waitFor(() => expect(document.activeElement).toHaveAttribute('data-section', 'list:s1'));
+    expect(backend.launches()).toHaveLength(1);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Bearbeiten' })[1]);
+    await screen.findByDisplayValue('Inhalt s2');
+    expect(screen.getAllByText(/inzwischen geändert/)).toHaveLength(1);
+  });
+
+  it('shows what will be saved before saving', async () => {
+    const backend = stub();
+    fireEvent.click(await screen.findByRole('button', { name: 'Neu' }));
+    await screen.findByDisplayValue('Inhalt s1');
+    expect(backend.launches()[0]).toMatchObject({ mode: 'create', load: 'never' });
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Bearbeiten' })[1]).toBeEnabled());
+    fireEvent.click(screen.getAllByRole('button', { name: 'Bearbeiten' })[1]);
+    await screen.findByDisplayValue('Inhalt s2');
+    // A document that is only shown takes no part in saving.
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Öffnen' })[0]).toBeEnabled());
+    fireEvent.click(screen.getAllByRole('button', { name: 'Öffnen' })[0]);
+    await screen.findByDisplayValue('Inhalt s3');
+    fireEvent.click(screen.getByRole('button', { name: /Alle finalisieren/ }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('heading')).toHaveTextContent('1 Dokument wird gespeichert');
+    expect(within(dialog).getAllByRole('listitem').map((item) => item.textContent)).toEqual([expect.stringMatching(/Inhalt s1.*Neu$/), expect.stringMatching(/Inhalt s2.*Unverändert$/)]);
+    expect(backend.of('/transaction')).toEqual([]);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }));
+    await waitFor(() => expect(backend.of('/commit')).toHaveLength(1));
+    expect(backend.of('/transaction')[0].body.expectedRevisions).toEqual({ s1: 1, s2: 1 });
+  });
+
+  it('a form that is only viewed offers opening, nothing else', async () => {
+    const backend = stub({ mode: 'view' });
+    await buttons('Öffnen');
+    expect(screen.queryByRole('button', { name: 'Neu' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Bearbeiten' })).toBeNull();
+    expect(backend.of('/composition-sessions')).toEqual([]);
+  });
+});

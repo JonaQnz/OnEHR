@@ -8,6 +8,7 @@ import {
 } from 'core';
 import { HttpError } from '../middleware/errorHandler';
 import { resolvePublishedVersion, hasPinnedSections } from './formIdentity';
+import { compositionBlock } from './widgetActionService';
 import {
   createFormSession,
   loadFormSessionFromProvider,
@@ -52,7 +53,8 @@ export async function launchForm(input: FormLaunchRequest, actor: SessionActor):
   if (requestedForm.status === 'archived' && input.compositionContext?.compositionSessionId) {
     const parent = await prisma.compositionSession.findUnique({ where: { id: input.compositionContext.compositionSessionId } });
     const host = parent && await prisma.form.findUnique({ where: { id: parent.compositionFormId } });
-    pinned = Boolean(host && hasPinnedSections(host));
+    // A widget is no release and follows the published version.
+    pinned = Boolean(host && hasPinnedSections(host) && compositionBlock(host, input.compositionContext.blockId)?.type !== 'data');
   }
   const form = pinned ? requestedForm : await resolvePublishedVersion(requestedForm);
   if (!form) throw new HttpError(409, 'Only published forms can be launched through the integration API');
