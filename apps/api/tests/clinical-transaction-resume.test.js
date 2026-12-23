@@ -24,6 +24,7 @@ const original = {
   formFindUnique: prisma.form.findUnique,
   formSessionFindMany: prisma.formSession.findMany,
   clinicalTransactionFindUnique: prisma.clinicalTransaction.findUnique,
+  clinicalTransactionFindMany: prisma.clinicalTransaction.findMany,
   clinicalTransactionUpdateMany: prisma.clinicalTransaction.updateMany,
   clinicalTransactionUpdate: prisma.clinicalTransaction.update,
   clinicalTransactionOperationFindMany: prisma.clinicalTransactionOperation.findMany,
@@ -322,7 +323,7 @@ test('a Contribution read back without a version for every operation is never re
   } finally { store.restore(); }
 });
 
-test('an unclear POST outcome is blocked from replay and reported as a clarification state, not failed', async () => {
+test('an unclear POST outcome stays open under its own ID until the CDR can be asked', async () => {
   const error = new Error('The Contribution commit outcome is unknown (502): the CDR may have committed it.');
   error.code = 'CONTRIBUTION_OUTCOME_UNKNOWN';
   const store = installStore({ postError: error });
@@ -333,18 +334,15 @@ test('an unclear POST outcome is blocked from replay and reported as a clarifica
     );
     assert.equal(store.getTransaction().status, 'committing');
     assert.notEqual(store.getTransaction().status, 'failed');
-    assert.equal(store.getTransaction().contributionUid, null);
+    assert.equal(store.getTransaction().contributionUid, 'txn-1');
     assert.equal(store.getTransaction().errorCode, 'CONTRIBUTION_OUTCOME_UNKNOWN');
     assert.equal(store.counts.posts, 1);
 
     await assert.rejects(
       clinicalTransactions.commitClinicalTransaction('txn-1', actor),
-      (thrown) => {
-        assert.equal(thrown.details?.code, 'CONTRIBUTION_OUTCOME_UNKNOWN');
-        assert.match(thrown.message, /outcome is unknown/);
-        return true;
-      },
+      (thrown) => thrown.status === 502,
     );
+    assert.equal(store.getTransaction().status, 'committing', 'an unanswered question proves nothing');
     assert.equal(store.counts.posts, 1, 'an unclear POST is never replayed');
     assert.equal(store.counts.readbacks, 0);
   } finally { store.restore(); }
@@ -385,6 +383,7 @@ test('prepare does not delete/re-prepare a transaction whose outcome is unclear 
     errorCode: 'CONTRIBUTION_OUTCOME_UNKNOWN', errorMessage: 'The Contribution commit outcome is unknown', createdAt: now,
   };
   prisma.clinicalTransaction.findUnique = async () => ({ ...existing });
+  prisma.clinicalTransaction.findMany = async () => [];
   prisma.clinicalTransactionOperation.findFirst = async () => ({ ...operation });
   prisma.clinicalTransactionOperation.findMany = async () => [{ ...operation }];
   prisma.clinicalTransaction.delete = async () => { throw new Error('prepare must not delete an unclear transaction'); };
@@ -395,6 +394,7 @@ test('prepare does not delete/re-prepare a transaction whose outcome is unclear 
     assert.equal(result.operations.length, 1);
   } finally {
     prisma.clinicalTransaction.findUnique = original.clinicalTransactionFindUnique;
+    prisma.clinicalTransaction.findMany = original.clinicalTransactionFindMany;
     prisma.clinicalTransactionOperation.findFirst = original.clinicalTransactionOperationFindFirst;
     prisma.clinicalTransactionOperation.findMany = original.clinicalTransactionOperationFindMany;
     prisma.clinicalTransaction.delete = original.clinicalTransactionDelete;

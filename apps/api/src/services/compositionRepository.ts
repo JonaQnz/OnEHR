@@ -32,6 +32,8 @@ export interface CompositionRepository {
   getVersionHistory(context: FormDataProviderContext, compositionUid: string): Promise<CompositionVersion[]>;
   /** One version's full audit metadata + content, fetched lazily on demand. */
   getVersionContent(context: FormDataProviderContext, versionUid: string): Promise<{ version: CompositionVersion; flat: Record<string, unknown> } | undefined>;
+  /** First version of the document stored under this ID, if there is one. */
+  findDocument?(context: FormDataProviderContext, documentId: string): Promise<string | undefined>;
   /** One version exactly as stored, in canonical JSON. */
   readDocument(context: FormDataProviderContext, versionUid: string): Promise<Record<string, unknown>>;
   /**
@@ -70,6 +72,7 @@ function ehrbaseRepository(): CompositionRepository {
     buildEdit: (context, form, versionUid, values) => ehrbaseDataProvider.buildEdit(context, form, versionUid, values),
     getVersionHistory: (context, compositionUid) => ehrbaseDataProvider.getVersionHistory(context, compositionUid),
     getVersionContent: (context, versionUid) => ehrbaseDataProvider.getVersionContent(context, versionUid),
+    findDocument: (context, documentId) => ehrbaseDataProvider.findDocument(context, documentId),
     readDocument: (context, versionUid) => ehrbaseDataProvider.readDocument(context, versionUid),
     // Confirmed live against the real sandbox EHRbase (Epic 4 research):
     // POST /ehr/{ehr_id}/contribution correctly commits multiple

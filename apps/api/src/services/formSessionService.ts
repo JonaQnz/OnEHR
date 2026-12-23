@@ -1023,7 +1023,13 @@ export async function submitFormSessionToProvider(
     changeType: desiredChangeType,
     changeDescription,
     ehrId: result.metadata?.ehrId,
-  }, submitReference, { expectedRevision: validation.session.revision });
+  }, submitReference, { expectedRevision: validation.session.revision }).catch(async (error) => {
+    // A second request saved the same form at the same time.
+    const current = await prisma.formSession.findUnique({ where: { id: input.session.id } });
+    if (current?.status === 'submitted' && result.reference && current.providerReference === result.reference) return undefined;
+    return handleWriteConflict(error);
+  });
+  if (!updated) return { session: await getFormSession(input.session.id, actor), provider: result };
   const notices = await notifySuccessfulSubmission(updated, actor, providerId, result.reference, input.form.definition, result);
   if (result.metadata?.ehrId) startPostCommitSteps([{ ehrId: result.metadata.ehrId, formSessionId: updated.id, formId: input.form.id }]);
   return {

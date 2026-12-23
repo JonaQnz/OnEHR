@@ -133,6 +133,10 @@ async function currentPatientMatches(parent: PublicCompositionSession): Promise<
     && patient.patientNamespace === parent.patientNamespace && patient.ehrId === parent.ehrId);
 }
 
+/** A save without any recorded result is taken for interrupted after this time. */
+const ABANDONED_AFTER_MS = 2 * 60_000;
+const NOT_SAVED = 'CLINICAL_TRANSACTION_NOT_SAVED';
+
 // Provider errors that prove neither a rejection nor a successful commit.
 // A POST that ended like this may have landed in the CDR, so it must never
 // be retried blindly - see ehrbaseDataProvider's postContribution.
@@ -162,6 +166,7 @@ export async function prepareClinicalTransaction(
 ): Promise<PublicClinicalTransaction> {
   const sessionId = text(compositionSessionId, 'compositionSessionId');
   const clientRequestId = options.clientRequestId?.trim() || undefined;
+  const { finished, expectedRevisions } = await finishOpenTransactions(sessionId, actor, options.expectedRevisions);
 
   if (clientRequestId) {
     const existing = await prisma.clinicalTransaction.findUnique({ where: { compositionSessionId_clientRequestId: { compositionSessionId: sessionId, clientRequestId } } });
@@ -194,7 +199,7 @@ export async function prepareClinicalTransaction(
     }
   }
 
-  const { session: validated, valid, children } = await validateCompositionSession(sessionId, actor, options.expectedRevisions);
+  const { session: validated, valid, children } = await validateCompositionSession(sessionId, actor, expectedRevisions);
   if (!valid) {
     // Per-form validity readout ("Discharge Summary valid / Medication 2
     // errors / Nursing Summary not started") so the UI can point the user at
@@ -226,6 +231,8 @@ export async function prepareClinicalTransaction(
     blockId: child.blockId, state: child.plan.state,
     ...(child.sessionId ? { formSessionId: child.sessionId, revision: child.revision } : {}),
   }] : []));
+  // The earlier save turned out to be complete.
+  if (!pending.length && finished) return finished;
   if (!pending.length && !skipped.length) throw new HttpError(409, 'No pending forms to submit');
   const childSessionIds = pending.map((child) => child.sessionId as string);
   if (new Set(childSessionIds).size !== childSessionIds.length) throw new HttpError(409, 'A child session cannot be submitted twice');
@@ -298,6 +305,34 @@ export async function prepareClinicalTransaction(
   return publicTransaction(created.transaction, created.operations);
 }
 
+/**
+ * Settles saves of this session whose result never arrived, from whichever
+ * page they were started, before anything is written again. Input made since
+ * then is not part of them and goes into the new save.
+ */
+async function finishOpenTransactions(compositionSessionId: string, actor: ClinicalTransactionActor, revisions?: Record<string, number>) {
+  const open = await prisma.clinicalTransaction.findMany({
+    // Without a Contribution UID nothing can be looked up (saved by an older version).
+    where: { compositionSessionId, status: 'committing', contributionUid: { not: null } }, orderBy: { createdAt: 'asc' },
+  });
+  let finished: PublicClinicalTransaction | undefined;
+  let expectedRevisions = revisions;
+  for (const record of open) {
+    try {
+      finished = await commitClinicalTransaction(record.id, actor);
+    } catch (error) {
+      if (error instanceof HttpError && error.details?.code === NOT_SAVED) continue;
+      throw error;
+    }
+    // A repeated request may carry newer input, which needs a save of its own.
+    await prisma.clinicalTransaction.update({ where: { id: record.id }, data: { clientRequestId: null } });
+    // The caller still knows the revisions from before.
+    const saved = await prisma.formSession.findMany({ where: { id: { in: finished.operations.map((op) => op.formSessionId) }, status: 'submitted' }, select: { id: true } });
+    expectedRevisions = expectedRevisions && Object.fromEntries(Object.entries(expectedRevisions).filter(([id]) => !saved.some((row) => row.id === id)));
+  }
+  return { finished, expectedRevisions };
+}
+
 export async function getClinicalTransaction(id: string, actor: ClinicalTransactionActor): Promise<PublicClinicalTransaction> {
   const { record, operations } = await loadTransaction(id, actor);
   return publicTransaction(record, operations);
@@ -315,7 +350,7 @@ export async function listClinicalTransactions(compositionSessionId: string, act
 
 async function markFailed(transactionId: string, error: { code?: string; message: string }, conflict = false): Promise<void> {
   await prisma.$transaction([
-    prisma.clinicalTransaction.update({ where: { id: transactionId }, data: { status: conflict ? 'conflict' : 'failed', errorCode: error.code, errorMessage: error.message, revision: { increment: 1 } } }),
+    prisma.clinicalTransaction.update({ where: { id: transactionId }, data: { status: conflict ? 'conflict' : 'failed', contributionUid: null, errorCode: error.code, errorMessage: error.message, revision: { increment: 1 } } }),
     prisma.clinicalTransactionOperation.updateMany({ where: { transactionId, status: { in: ['ready', 'pending'] } }, data: { status: conflict ? 'conflict' : 'failed', errorMessage: error.message } }),
   ]);
 }
@@ -342,8 +377,8 @@ async function markResumable(transactionId: string, contributionUid: string, err
 
 /**
  * A POST whose outcome is unknown may still have been committed by the CDR.
- * Persists that clarification state (still 'committing', no UID, a stable
- * errorCode) so every later commit call is blocked instead of replaying it.
+ * The transaction stays 'committing' under its reserved Contribution UID, so
+ * the next call asks the CDR for it instead of replaying the write.
  */
 async function markOutcomeUnknown(transactionId: string, error: { code?: string; message: string }): Promise<void> {
   await prisma.clinicalTransaction.update({
@@ -453,12 +488,44 @@ async function commitSequentialFallback(
   const status = anyFailed ? (anySucceeded || hasUnknownOutcome ? 'partial' : 'failed') : 'committed';
   const finalRecord = await prisma.clinicalTransaction.update({ where: { id: record.id }, data: {
     status,
+    contributionUid: null,
     atomic: false,
     ...(status === 'failed' ? { errorCode: 'CLINICAL_TRANSACTION_SEQUENTIAL_FAILED', errorMessage: 'None of the forms could be saved' } : {}),
     revision: { increment: 1 },
   } });
   const finalOperations = await prisma.clinicalTransactionOperation.findMany({ where: { transactionId: record.id }, orderBy: [{ operationIndex: 'asc' }, { createdAt: 'asc' }] });
   return publicTransaction(finalRecord, finalOperations);
+}
+
+async function contributionExists(repository: ReturnType<typeof getCompositionRepository>, context: FormDataProviderContext, contributionUid: string): Promise<boolean> {
+  if (!repository) throw new Error('The active data provider cannot look up a Contribution');
+  return repository.getContribution(context, contributionUid).then(() => true, (error) => {
+    if ((error as { code?: string })?.code === 'CONTRIBUTION_NOT_FOUND') return false;
+    throw error;
+  });
+}
+
+/**
+ * The CDR refuses a new document that is already stored: an earlier save of
+ * the same section arrived late. The section continues with that document, so
+ * the next attempt adds a version to it.
+ */
+async function adoptOwnDocuments(operations: Array<{ formSessionId: string; baseVersionUid: string | null }>, ehrId: string, actor: ClinicalTransactionActor): Promise<void> {
+  const repository = getCompositionRepository('ehrbase');
+  for (const { formSessionId } of operations.filter((op) => !op.baseVersionUid)) {
+    try {
+      const session = await prisma.formSession.findUnique({ where: { id: formSessionId } });
+      if (!session || !repository?.findDocument) continue;
+      const context: FormDataProviderContext = {
+        mode: session.mode, patientId: session.patientId, ...(session.patientNamespace ? { patientNamespace: session.patientNamespace } : {}),
+        ehrId, sessionId: session.id, userId: actor.userId, authMode: actor.authMode,
+      };
+      const draftReference = await repository.findDocument(context, session.id);
+      if (draftReference) await prisma.formSession.updateMany({ where: { id: session.id, status: { not: 'submitted' }, draftReference: null }, data: { providerId: 'ehrbase', draftReference } });
+    } catch {
+      console.warn('[clinicalTransactionService] Could not look up the document of a refused section');
+    }
+  }
 }
 
 /**
@@ -474,9 +541,10 @@ async function commitSequentialFallback(
  * that point on the CDR state is known and the same endpoint resumes the
  * transaction - readback and reconciliation run without a second POST, and
  * no failure after the checkpoint is ever reported as 'failed' (that would
- * overwrite a known CDR state). A POST whose outcome is unknown has no UID;
- * it is kept in 'committing' with a clarification errorCode and every later
- * call is blocked instead of replaying it.
+ * overwrite a known CDR state). The Contribution is posted under the
+ * transaction's own ID, reserved before the POST. If its outcome is unknown,
+ * the next call looks that ID up: found means saved, not found means nothing
+ * was saved and the transaction fails.
  *
  * `status: committing` is set via a conditional update on `status: 'ready'`
  * (a resumption claims via compare-and-set on the persisted revision) so a
@@ -487,11 +555,13 @@ export async function commitClinicalTransaction(id: string, actor: ClinicalTrans
   const { record, operations } = await loadTransaction(id, actor);
   if (record.status === 'committed') return publicTransaction(record, operations); // idempotent: already done
 
-  let contributionUid = record.contributionUid || undefined;
-  const resuming = record.status === 'committing' && Boolean(contributionUid);
+  const resuming = record.status === 'committing' && Boolean(record.contributionUid);
+  let contributionUid = resuming ? record.contributionUid || undefined : undefined;
+  // Reserved, but not confirmed by the CDR as far as this record knows.
+  const reserved = resuming && contributionUid === record.id;
 
   if (record.status === 'ready') {
-    const claimed = await prisma.clinicalTransaction.updateMany({ where: { id: record.id, status: 'ready' }, data: { status: 'committing', revision: { increment: 1 } } });
+    const claimed = await prisma.clinicalTransaction.updateMany({ where: { id: record.id, status: 'ready' }, data: { status: 'committing', contributionUid: record.id, revision: { increment: 1 } } });
     if (claimed.count === 0) {
       throw new HttpError(409, `Transaction is '${record.status}', not ready to commit`, { code: 'CLINICAL_TRANSACTION_NOT_READY' });
     }
@@ -499,6 +569,9 @@ export async function commitClinicalTransaction(id: string, actor: ClinicalTrans
     // Authorized resumption of an already accepted Contribution: claim via
     // compare-and-set on the checkpoint revision, so only one request may
     // read it back / reconcile at a time.
+    if (reserved && !record.errorCode && Date.now() - record.updatedAt.getTime() < ABANDONED_AFTER_MS) {
+      throw new HttpError(409, 'Das Speichern läuft noch. Bitte in zwei Minuten erneut versuchen.', { code: 'CLINICAL_TRANSACTION_COMMIT_IN_PROGRESS' });
+    }
     const claimed = await prisma.clinicalTransaction.updateMany({
       where: { id: record.id, status: 'committing', revision: record.revision, contributionUid },
       data: { revision: { increment: 1 } },
@@ -507,8 +580,8 @@ export async function commitClinicalTransaction(id: string, actor: ClinicalTrans
       throw new HttpError(409, 'This transaction is already being resumed by another request', { code: 'CLINICAL_TRANSACTION_COMMIT_IN_PROGRESS' });
     }
   } else if (record.status === 'committing') {
-    // No UID checkpoint: either another request holds the claim, or the POST
-    // outcome is unknown and must be clarified instead of replayed.
+    // Saved by an older version without a reserved UID: the outcome cannot be
+    // looked up and must not be replayed.
     const code = record.errorCode && OUTCOME_UNKNOWN_ERROR_CODES.includes(record.errorCode) ? record.errorCode : 'CLINICAL_TRANSACTION_COMMIT_IN_PROGRESS';
     throw new HttpError(409, record.errorMessage || 'This transaction is already being committed by another request', { code });
   } else {
@@ -556,7 +629,7 @@ export async function commitClinicalTransaction(id: string, actor: ClinicalTrans
 
     if (!operations.length) {
       // Nothing to save is a success, but never an empty Contribution.
-      return publicTransaction(await prisma.clinicalTransaction.update({ where: { id: record.id }, data: { status: 'committed', revision: { increment: 1 } } }), []);
+      return publicTransaction(await prisma.clinicalTransaction.update({ where: { id: record.id }, data: { status: 'committed', contributionUid: null, revision: { increment: 1 } } }), []);
     }
 
     const repository = getCompositionRepository('ehrbase');
@@ -626,7 +699,7 @@ export async function commitClinicalTransaction(id: string, actor: ClinicalTrans
           operationIndex,
           correlationId: op.id,
           data,
-          ...(op.baseVersionUid ? { precedingVersionUid: op.baseVersionUid } : {}),
+          ...(op.baseVersionUid ? { precedingVersionUid: op.baseVersionUid } : { documentId: op.formSessionId }),
           desiredChangeType,
           ...(op.changeDescription ? { changeDescription: op.changeDescription } : {}),
         };
@@ -636,7 +709,11 @@ export async function commitClinicalTransaction(id: string, actor: ClinicalTrans
       const posted = await repository!.postContribution({
         context,
         operations: builtOperations,
+        contributionId: record.id,
         ...(record.description ? { transactionDescription: record.description } : {}),
+      }).catch(async (error) => {
+        if (!OUTCOME_UNKNOWN_ERROR_CODES.includes(error?.code) || !await contributionExists(repository, context, record.id).catch(() => false)) throw error;
+        return { contributionUid: record.id, ehrId: record.ehrId };
       });
       contributionUid = posted.contributionUid;
       readbackEhrId = posted.ehrId;
@@ -644,7 +721,7 @@ export async function commitClinicalTransaction(id: string, actor: ClinicalTrans
       // Contribution UID is persisted before the CDR is read back.
       await prisma.clinicalTransaction.update({
         where: { id: record.id },
-        data: { contributionUid, errorCode: null, errorMessage: null },
+        data: { status: 'committing', contributionUid, errorCode: null, errorMessage: null },
       });
       readbackInput = {
         context,
@@ -652,6 +729,11 @@ export async function commitClinicalTransaction(id: string, actor: ClinicalTrans
         ...(record.description ? { transactionDescription: record.description } : {}),
       };
     } else {
+      if (reserved && !await contributionExists(repository, context, contributionUid)) {
+        const message = 'Das letzte Speichern ist nicht angekommen, es wurde nichts gespeichert. Bitte erneut speichern.';
+        await markFailed(record.id, { code: NOT_SAVED, message });
+        throw new HttpError(409, message, { code: NOT_SAVED });
+      }
       // Resume: readback correlation only needs each operation's index and
       // preceding version - never rebuild canonical data or require the
       // CDR's web template tree again.
@@ -694,6 +776,7 @@ export async function commitClinicalTransaction(id: string, actor: ClinicalTrans
       throw new HttpError(502, message, { code: 'CLINICAL_TRANSACTION_INCOMPLETE' });
     }
 
+    const changedSince = new Set<string>();
     try {
       // Session update, version event and operation update are confirmed
       // together; every write is absolute/upsert-by-UID, so repeating this
@@ -706,10 +789,18 @@ export async function commitClinicalTransaction(id: string, actor: ClinicalTrans
           if (op.status === 'committed' && op.resultVersionUid === versionUid) continue;
           const session = sessionById.get(op.formSessionId);
           if (!session) throw new Error(`Form session ${op.formSessionId} no longer exists`);
-          if (op.preparedRevision === null || session.revision !== op.preparedRevision) {
-            throw new Error('The CDR accepted the transaction but the local session revision changed. Manual reconciliation required.');
+          if (op.preparedRevision === null) {
+            throw new Error('The CDR accepted the transaction but the local session revision is unknown. Manual reconciliation required.');
           }
-          await applySuccessfulProviderCommit(session.id, {
+          if (session.revision !== op.preparedRevision) {
+            // Edited after this save: the document is stored, the newer input
+            // is still open and becomes its next version. A section closed
+            // meanwhile stays closed.
+            if (!['submitted', 'cancelled'].includes(session.status)) {
+              await tx.formSession.update({ where: { id: session.id, revision: session.revision }, data: { providerId: 'ehrbase', draftReference: versionUid } });
+            }
+            changedSince.add(session.id);
+          } else await applySuccessfulProviderCommit(session.id, {
             providerId: 'ehrbase',
             reference: versionUid,
             values: session.values as any,
@@ -744,13 +835,13 @@ export async function commitClinicalTransaction(id: string, actor: ClinicalTrans
       data: { status: 'committed', contributionUid: checkpointUid, atomic: true, errorCode: null, errorMessage: null, revision: { increment: 1 } },
     });
     for (const [index, op] of operations.entries()) {
-      if (op.status === 'committed') continue;
+      if (op.status === 'committed' || changedSince.has(op.formSessionId)) continue;
       const session = sessionById.get(op.formSessionId);
       if (session) await notifySuccessfulSubmission(session, actor, 'ehrbase', resultByIndex.get(index));
     }
     startPostCommitSteps(operations.flatMap((op) => {
       const session = sessionById.get(op.formSessionId);
-      return session ? [{ ehrId: readbackEhrId, formSessionId: session.id, formId: session.formId }] : [];
+      return session && !changedSince.has(session.id) ? [{ ehrId: readbackEhrId, formSessionId: session.id, formId: session.formId }] : [];
     }));
     return publicTransaction(committed, finalOperations);
   } catch (error) {
@@ -778,6 +869,7 @@ export async function commitClinicalTransaction(id: string, actor: ClinicalTrans
       await markFailed(record.id, { code, message });
       throw new HttpError(409, message, { code });
     }
+    if (code === 'CONTRIBUTION_VERSION_CONFLICT') await adoptOwnDocuments(operations, record.ehrId, actor);
     await markFailed(record.id, { code, message }, isConflict);
     throw new HttpError(isConflict ? 409 : 502, message, { code: code || 'CLINICAL_TRANSACTION_COMMIT_FAILED' });
   }

@@ -18,6 +18,7 @@ geändert hat. Erster Anwendungsfall sind die Basisdiagnosen.
 |---|---|---|
 | Mehrere Abschnitte als eine CONTRIBUTION speichern | Vorhanden, standardmäßig atomar | `clinicalTransactionService.ts` |
 | Prepare/Commit, Schutz vor Doppelklick, Wiederaufnahme, unklare Antwort | Vorhanden, mit Tests | `clinicalTransactionService.ts` |
+| Kein doppeltes Dokument nach verlorener Antwort | Vorhanden, mit Tests. Neue Dokumente tragen die ID ihrer Formularsitzung, eine Contribution die ID ihres Vorgangs. EHRbase nimmt jede ID nur einmal an (geprüft mit 2.30.0) | `ehrbaseDataProvider.ts` (`commitComposition`), `clinicalTransactionService.ts` (`finishOpenTransactions`) |
 | Veraltete Version wird vom CDR abgelehnt (412) | Vorhanden | `ehrbaseDataProvider.ts` (`postContribution`) |
 | Entwürfe innerhalb eines zusammengesetzten Formulars bleiben lokal | **Vorhanden** | `LiveForm.tsx` (`stage = inline ‖ …`) |
 | Fachlicher Vergleich zweier Stände | Vorhanden, nur für die Historie genutzt | `diff.ts` (`compareRuntimeValues`) |

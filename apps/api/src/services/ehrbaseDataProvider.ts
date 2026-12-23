@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { checkedTree } from './templateBindingService';
 import { HttpError } from '../middleware/errorHandler';
 import { safeStatus } from '../middleware/diagnostics';
@@ -92,6 +93,9 @@ export interface ContributionOperation {
   /** Stable transaction-operation UUID, available again during readback. */
   correlationId?: string;
   data: Record<string, unknown>;
+  /** UUID the new document is stored under, so that repeating a creation can
+   * never store a second one. Ignored for an existing document. */
+  documentId?: string;
   /** Full `{uid}::{system}::N` of the version this modifies/amends - absent
    * for a creation. */
   precedingVersionUid?: string;
@@ -102,6 +106,9 @@ export interface ContributionOperation {
 export interface ContributionCommitInput {
   context: FormDataProviderContext;
   operations: ContributionOperation[];
+  /** UUID the Contribution is stored under. The CDR accepts it once, and it
+   * answers later whether a commit without a response arrived. */
+  contributionId?: string;
   /** The overall clinical transaction's own description (e.g. "Stationäre
    * Entlassung"), distinct from each operation's own changeDescription. */
   transactionDescription?: string;
@@ -131,6 +138,13 @@ export interface ContributionDetails {
   committer?: PartyReference;
   description?: string;
   versions: ContributionVersionSummary[];
+}
+
+interface CompositionWrite {
+  result: FormDataProviderSubmitResult;
+  ehrId: string;
+  templateId: string;
+  fullVersionUid?: string;
 }
 
 export class EhrbaseProviderError extends Error implements FormDataProviderError {
@@ -267,6 +281,21 @@ function changeTypeCode(changeType: DesiredChangeType | 'creation' | 'modificati
   return changeType === 'amendment' ? '250' : changeType === 'modification' ? '251' : '249';
 }
 
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/** The CDR refused the write: its base version is outdated, or the document
+ * already exists. */
+function isStaleWrite(error: unknown): boolean {
+  return error instanceof EhrbaseProviderError
+    && (error.status === 412 || error.code === 'COMPOSITION_VERSION_CONFLICT' || error.code === 'CONTRIBUTION_VERSION_CONFLICT');
+}
+
+/** No usable answer: the document may have been stored nevertheless. */
+function isUnclearWrite(error: unknown): boolean {
+  return error instanceof EhrbaseProviderError
+    && (error.status === undefined || error.status === 408 || error.status >= 500 || error.code === 'CONTRIBUTION_READBACK_FAILED');
+}
+
 function notPreservable(error: Error): never {
   throw new EhrbaseProviderError(`${error.message} Es wurde nichts gespeichert.`, 'COMPOSITION_NOT_PRESERVABLE', 409);
 }
@@ -329,6 +358,9 @@ function latestComposition(data: any): Record<string, any> | undefined {
 // step, not assumed - a fresh connection is always attempted at least once.
 // `false` means "seen to be ignored"; absent means "unknown, attempt it".
 const lifecycleHeaderSupport = new Map<string, boolean>();
+
+// The system ID of each connection's CDR; it is part of every version UID.
+const systemIds = new Map<string, string>();
 
 async function getWebTemplateTree(form: CanonicalForm): Promise<unknown> {
   const tplId = form.sourceTemplates[0].id;
@@ -461,11 +493,11 @@ export class EhrbaseDataProvider implements FormDataProvider {
    * Where a change cannot be placed, the document may be rebuilt from the form
    * instead, keeping its time - but only if that provably loses nothing.
    */
-  private async applyEdit(ehrId: string, form: FormDataProviderSubmitInput['form'], versionUid: string, values: FormSessionValues, wtTree: unknown, composerName?: string): Promise<{ composition: Record<string, unknown> } | { rebuild: { time?: string }; problem: CompositionMergeError }> {
+  private async applyEdit(ehrId: string, form: FormDataProviderSubmitInput['form'], versionUid: string, values: FormSessionValues, wtTree: unknown, composerName?: string): Promise<{ composition: Record<string, unknown>; original: Record<string, any> } | { rebuild: { time?: string }; problem: CompositionMergeError }> {
     const [flat, original] = await Promise.all([this.readComposition(ehrId, versionUid, 'FLAT'), this.readComposition(ehrId, versionUid)]);
     assertTemplate(original, form);
     try {
-      return { composition: encodeComposition(() => applyFormChanges(form.definition, original, flat, values, wtTree, { composerName })) };
+      return { composition: encodeComposition(() => applyFormChanges(form.definition, original, flat, values, wtTree, { composerName })), original };
     } catch (error) {
       if (!(error instanceof CompositionMergeError)) throw error;
       const { lostPaths, startTime } = checkCompositionPreservation(form.definition, flat, wtTree);
@@ -482,6 +514,41 @@ export class EhrbaseDataProvider implements FormDataProvider {
     if ('composition' in edit) return edit.composition;
     if (edit.problem.problem === 'unsupported') return notPreservable(edit.problem);
     return encodeComposition(() => buildCanonicalComposition(form.definition, values as unknown as RuntimeValues, wtTree, { composerName: context.userId, ...edit.rebuild }));
+  }
+
+  /** The version UID a new document gets when stored under this ID. */
+  private async firstVersionUid(ehrId: string, documentId: string | undefined): Promise<string | undefined> {
+    if (!documentId || !UUID.test(documentId)) return undefined;
+    const url = await this.providerBaseUrl();
+    let systemId = systemIds.get(url);
+    if (!systemId) {
+      const response = await this.http.get(`${url}/ehr/${encodeURIComponent(ehrId)}`, await this.requestOptions()).catch((error) => this.handleError(error)) as ProviderResponse;
+      systemId = text(response.data?.system_id?.value);
+      if (!systemId) return undefined;
+      systemIds.set(url, systemId);
+    }
+    return `${documentId}::${systemId}::1`;
+  }
+
+  /** The first version of the document stored under this ID, if there is one. */
+  public async findDocument(context: FormDataProviderContext, documentId: string): Promise<string | undefined> {
+    const ehrId = await this.resolveEhrId(context);
+    const versionUid = await this.firstVersionUid(ehrId, documentId);
+    if (!versionUid) return undefined;
+    return this.readComposition(ehrId, versionUid).then(() => versionUid, (error) => {
+      if (error instanceof EhrbaseProviderError && error.status === 404) return undefined;
+      throw error;
+    });
+  }
+
+  /** The current version of a document and whether it holds exactly these
+   * values, entered by this user. */
+  private async compareWithStored(ehrId: string, input: FormDataProviderSubmitInput, uid: string): Promise<{ versionUid?: string; same: boolean }> {
+    const edit = await this.applyEdit(ehrId, input.form, uid, input.values, await getWebTemplateTree(input.form.definition), input.context.userId);
+    if (!('composition' in edit)) return { same: false };
+    const { uid: storedUid, composer, ...stored } = edit.original;
+    const { composer: author, ...wanted } = edit.composition as Record<string, any>;
+    return { versionUid: text(storedUid?.value), same: composer?.name === author?.name && isDeepStrictEqual(stored, wanted) };
   }
 
   public async readDocument(context: FormDataProviderContext, versionUid: string): Promise<Record<string, unknown>> {
@@ -909,9 +976,11 @@ export class EhrbaseDataProvider implements FormDataProvider {
     const creations = input.operations.filter(op => !op.precedingVersionUid);
     if (creations.length > 1 && new Set(creations.map(creationMarker)).size !== creations.length) return correlationFailure();
     const overallChangeType = input.operations.every((op) => op.desiredChangeType === 'creation') ? 'creation' : 'modification';
+    const firstVersions = await Promise.all(input.operations.map(op => (op.precedingVersionUid ? undefined : this.firstVersionUid(ehrId, op.documentId))));
     const body = {
-      versions: input.operations.map((op) => ({
-        data: op.data,
+      ...(input.contributionId ? { uid: { _type: 'HIER_OBJECT_ID', value: input.contributionId } } : {}),
+      versions: input.operations.map((op, index) => ({
+        data: firstVersions[index] ? { ...op.data, uid: { _type: 'OBJECT_VERSION_ID', value: firstVersions[index] } } : op.data,
         ...(op.precedingVersionUid ? { preceding_version_uid: { value: op.precedingVersionUid } } : {}),
         // Contribution's job here is the grouped *finalize* step (Epic 4's
         // own scope decision) - drafts stay on the existing FLAT autosave
@@ -973,6 +1042,7 @@ export class EhrbaseDataProvider implements FormDataProvider {
     // reported as such, never guessed and never read back speculatively.
     const contributionUid = referenceFrom(response) || text(response.data?.uid?.value);
     if (!contributionUid) throw new EhrbaseProviderError('EHRbase accepted the Contribution but did not return its UID', 'CONTRIBUTION_UID_MISSING', 502);
+    if (input.contributionId && contributionUid !== input.contributionId) console.warn('[EhrbaseDataProvider] CDR did not keep the requested Contribution ID; a commit without a response cannot be traced on this connection');
     return { contributionUid, ehrId };
   }
 
@@ -1035,7 +1105,7 @@ export class EhrbaseDataProvider implements FormDataProvider {
       return this.handleError(error);
     }
     throw new EhrbaseProviderError(
-      `The Contribution commit outcome is unknown${typeof status === 'number' ? ` (${status})` : ''}: the CDR may have committed it. Read the Contribution back before retrying.`,
+      `EHRbase hat nicht geantwortet${typeof status === 'number' ? ` (${status})` : ''}. Es ist unklar, ob gespeichert wurde. Bitte erneut speichern: Zuerst wird geprüft, was angekommen ist, doppelte Dokumente entstehen nicht.`,
       'CONTRIBUTION_OUTCOME_UNKNOWN',
       typeof status === 'number' ? status : 502,
     );
@@ -1130,11 +1200,45 @@ export class EhrbaseDataProvider implements FormDataProvider {
     }
   }
 
+  /**
+   * Writes one form as a document of its own. A repeated write never stores a
+   * second document: a new one is stored under the ID of its form session, and
+   * a refused or unanswered write is first compared with what the CDR holds.
+   */
   private async commitComposition(
     input: FormDataProviderSubmitInput,
     label: 'submit' | 'draft',
     extra?: { auditHeaders?: Record<string, string> },
-  ): Promise<{ result: FormDataProviderSubmitResult; ehrId: string; templateId: string; fullVersionUid?: string }> {
+  ): Promise<CompositionWrite> {
+    const target: { ehrId?: string; base?: string; created?: string } = {};
+    try {
+      return await this.writeComposition(input, label, target, extra);
+    } catch (error) {
+      const uid = target.base ?? target.created;
+      const stale = isStaleWrite(error);
+      if (!target.ehrId || !uid || !(stale || isUnclearWrite(error))) throw error;
+      const stored = await this.compareWithStored(target.ehrId, input, uid.split('::')[0]!).catch(() => undefined);
+      if (stored?.same && stored.versionUid && stored.versionUid !== target.base) {
+        const id = templateId(input.form);
+        return { result: { providerId: this.id, reference: stored.versionUid, metadata: { ehrId: target.ehrId, templateId: id } }, ehrId: target.ehrId, templateId: id, fullVersionUid: stored.versionUid };
+      }
+      if (!stale) throw error;
+      // An earlier attempt of this session arrived without an answer, and the
+      // values changed since: they become the next version of that document.
+      if (target.created && stored?.versionUid === target.created) {
+        return this.commitComposition({ ...input, reference: target.created, continuesDraft: true }, label, extra);
+      }
+      if (!target.base && !stored) throw error;
+      throw new EhrbaseProviderError('The composition changed since it was loaded. Reload the form before saving.', 'COMPOSITION_VERSION_CONFLICT', 409);
+    }
+  }
+
+  private async writeComposition(
+    input: FormDataProviderSubmitInput,
+    label: 'submit' | 'draft',
+    target: { ehrId?: string; base?: string; created?: string },
+    extra?: { auditHeaders?: Record<string, string> },
+  ): Promise<CompositionWrite> {
     const mode = input.context.mode;
     if (mode === 'view') {
       throw new EhrbaseProviderError('A composition cannot be submitted from view mode', 'FORM_MODE_READ_ONLY', 403);
@@ -1177,6 +1281,9 @@ export class EhrbaseDataProvider implements FormDataProvider {
         return this.handleError(error);
       }
     }
+    const documentId = versionUid ? undefined : input.context.sessionId;
+    const created = await this.firstVersionUid(ehrId, documentId);
+    Object.assign(target, { ehrId, base: versionUid, created });
     // Only edit mode touches a document this session did not create itself.
     const edit = mode === 'edit' && versionUid
       ? await this.applyEdit(ehrId, input.form, versionUid, input.values, wtTree ?? await getWebTemplateTree(input.form.definition), input.context.userId)
@@ -1197,6 +1304,7 @@ export class EhrbaseDataProvider implements FormDataProvider {
         operations: [{
           operationIndex: 0,
           data: canonical as Record<string, unknown>,
+          ...(documentId ? { documentId } : {}),
           ...(versionUid ? { precedingVersionUid: versionUid } : {}),
           desiredChangeType: versionUid ? 'modification' : 'creation',
         }],
@@ -1210,12 +1318,14 @@ export class EhrbaseDataProvider implements FormDataProvider {
       };
     }
 
-    const body = edited ?? encodeComposition(() => toOpenEhrFlatComposition(
+    const body: Record<string, unknown> = edited ?? encodeComposition(() => toOpenEhrFlatComposition(
       input.form.definition,
       input.values,
       encoderContext,
       wtTree,
     ));
+    const root = created && Object.keys(body).find((key) => !key.startsWith('ctx/'))?.split('/')[0];
+    if (root) body[`${root}/_uid`] = created;
     let response: ProviderResponse;
     const options = await this.requestOptions();
     if (extra?.auditHeaders) options.headers = { ...options.headers, ...extra.auditHeaders };

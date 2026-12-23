@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
+const http = require('node:http');
 const { join } = require('node:path');
 const test = require('node:test');
 const { testForm, testValues } = require('../support/testForms');
@@ -18,6 +19,30 @@ const auth = {
 const ICD = 'http://fhir.de/CodeSystem/bfarm/icd-10-gm';
 const root = join(__dirname, '../../../..');
 let server; let login; let prisma;
+
+// The app reaches EHRbase through this proxy, so that a test can disturb the
+// connection: `network(request)` returns 'lost' (EHRbase works, the answer
+// does not arrive), 'unsent' or a promise to wait for after answering.
+let network = () => undefined;
+const proxy = http.createServer((request, response) => {
+  const chunks = [];
+  request.on('data', (chunk) => chunks.push(chunk)).on('end', async () => {
+    const { hostname, port, host } = new URL(baseUrl);
+    const disturbed = network(request);
+    if (disturbed && disturbed !== 'lost') response.writeHead(504).end('{}');
+    if (disturbed === 'unsent') return;
+    await disturbed;
+    const forwarded = http.request({ hostname, port, method: request.method, path: request.url, headers: { ...request.headers, host } }, (answer) => {
+      const parts = [];
+      answer.on('data', (part) => parts.push(part)).on('end', () => {
+        if (response.writableEnded) return;
+        if (disturbed) response.writeHead(504).end('{}');
+        else response.writeHead(answer.statusCode, answer.headers).end(Buffer.concat(parts));
+      });
+    });
+    forwarded.end(Buffer.concat(chunks));
+  });
+});
 
 async function cdr(method, path, body, headers = {}) {
   const response = await fetch(`${baseUrl}${path}`, {
@@ -46,8 +71,9 @@ async function api(method, path, body) {
 
 test.before(async () => {
   if (skip) return;
+  await new Promise((resolve) => { proxy.listen(0, '127.0.0.1', resolve); });
   require('../../dist/services/ehrbaseConnectionPlugins').getEhrbaseRequestConfig = async () => ({
-    ehrbaseUrl: baseUrl, auth, headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    ehrbaseUrl: `http://127.0.0.1:${proxy.address().port}${new URL(baseUrl).pathname}`, auth, headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
   });
   prisma = require('../../dist/db/prisma').default;
   login = require('../support/testAuth').installTestAuth();
@@ -57,7 +83,7 @@ test.before(async () => {
     await cdr('POST', '/definition/template/adl1.4', readFileSync(join(root, file), 'utf8'), { 'Content-Type': 'application/xml', Accept: 'application/xml' });
   }
 });
-test.after(async () => { login?.restore(); await server?.close(); await prisma?.$disconnect(); });
+test.after(async () => { login?.restore(); await server?.close(); proxy.close(); proxy.closeAllConnections(); await prisma?.$disconnect(); });
 
 /** Saves and publishes a test form the way the designer does. */
 async function publish(name, change = (form) => form) {
@@ -188,6 +214,201 @@ test('a draft and its submission store the same as the common save', { skip }, a
     const { session: submitted } = await api('POST', `/form-sessions/${session.id}/provider/submit`, {});
     assert.deepEqual(await run.elements(submitted.providerReference), EXPECTED[name], `${name}: submitted`);
   }
+});
+
+const isWrite = (request) => ['POST', 'PUT'].includes(request.method) && /\/(composition|contribution)(\/|\?|$)/.test(request.url);
+/** The next write reaches EHRbase, but no answer comes back until `network` is reset. */
+const disconnectAfterWrite = () => {
+  let written = false;
+  network = (request) => { written ||= isWrite(request); return written ? 'lost' : undefined; };
+};
+/** Only the answer to the next write is lost. */
+const loseNextAnswer = () => {
+  let written = false;
+  network = (request) => { if (written || !isWrite(request)) return undefined; written = true; return 'lost'; };
+};
+const reasonIn = (elementsById) => elementsById.at0002[0].value;
+
+test('saving a single form again after a lost answer never stores a second document', { skip }, async (t) => {
+  t.after(() => { network = () => undefined; });
+  for (const name of ['aufnahme', 'diagnose']) {
+    const field = name === 'aufnahme' ? 'grund' : 'kommentar'; const node = name === 'aufnahme' ? 'at0002' : 'at0069';
+    const run = await scenario();
+    const submit = (session) => call('POST', `/form-sessions/${session.id}/provider/submit`, {});
+    const begun = async () => { const session = await run.open(await run.begin(), name); return fill(session, testValues(name)); };
+
+    // The document is found right away: the user notices nothing.
+    const first = await begun();
+    loseNextAnswer();
+    const found = await submit(first);
+    assert.equal(found.status, 200, JSON.stringify(found.body));
+    assert.deepEqual(await run.elements(found.body.session.providerReference), EXPECTED[name]);
+    assert.deepEqual(await run.versions(), [1]);
+
+    // EHRbase stays away; the next attempt recognises the document.
+    const second = await begun();
+    disconnectAfterWrite();
+    assert.ok((await submit(second)).status >= 500);
+    network = () => undefined;
+    assert.equal((await submit(second)).status, 200);
+    assert.deepEqual(await run.versions(), [1, 1]);
+
+    // Changed in between: the change becomes the next version of the same document.
+    const third = await begun();
+    disconnectAfterWrite();
+    assert.ok((await submit(third)).status >= 500);
+    network = () => undefined;
+    const open = await api('GET', `/form-sessions/${third.id}`);
+    await fill(open, { ...open.values, [field]: 'Nachgetragen' });
+    const changed = await submit(third);
+    assert.equal(changed.status, 200, JSON.stringify(changed.body));
+    assert.equal((await run.elements(changed.body.session.providerReference))[node][0].value, 'Nachgetragen');
+    assert.deepEqual(await run.versions(), [1, 1, 2]);
+
+    // The same for a new version of an existing document.
+    const edit = await run.open(await run.begin('edit'), name, changed.body.session.providerReference);
+    await fill(edit, { ...edit.values, [field]: 'Geändert' });
+    disconnectAfterWrite();
+    assert.ok((await submit(edit)).status >= 500);
+    network = () => undefined;
+    const edited = await submit(edit);
+    assert.equal(edited.status, 200, JSON.stringify(edited.body));
+    assert.deepEqual(await run.versions(), [1, 1, 3]);
+  }
+});
+
+test('two requests at once and lost drafts lead to one document', { skip }, async (t) => {
+  t.after(() => { network = () => undefined; });
+  const run = await scenario();
+  for (const name of ['aufnahme', 'diagnose']) {
+    const session = await run.open(await run.begin(), name);
+    await fill(session, testValues(name));
+    const { session: ready } = await api('POST', `/form-sessions/${session.id}/validate`, {});
+    const both = await Promise.all([1, 2].map(() => call('POST', `/form-sessions/${session.id}/provider/submit`, { validatedRevision: ready.revision })));
+    // The slower one may also be told that the form is already submitted.
+    assert.ok(both.some(({ status }) => status === 200) && both.every(({ status }) => [200, 409].includes(status)), JSON.stringify(both.map(({ status, body }) => [status, body.error])));
+  }
+  assert.deepEqual(await run.versions(), [1, 1]);
+
+  const session = await run.open(await run.begin(), 'aufnahme');
+  disconnectAfterWrite();
+  const draft = await api('POST', `/form-sessions/${session.id}/provider/draft`, { values: testValues('aufnahme'), expectedRevision: session.revision });
+  network = () => undefined;
+  const next = await api('POST', `/form-sessions/${session.id}/provider/draft`, { values: { ...testValues('aufnahme'), grund: 'Weitergeschrieben' }, expectedRevision: draft.revision });
+  assert.equal(reasonIn(await run.elements(next.draftReference)), 'Weitergeschrieben');
+  assert.deepEqual(await run.versions(), [1, 1, 2]);
+});
+
+test('a document changed by someone else after a lost answer is a conflict, not overwritten', { skip }, async (t) => {
+  t.after(() => { network = () => undefined; });
+  const run = await scenario();
+  const session = await fill(await run.open(await run.begin(), 'aufnahme'), testValues('aufnahme'));
+  disconnectAfterWrite();
+  await call('POST', `/form-sessions/${session.id}/provider/submit`, {});
+  network = () => undefined;
+  const [[uid]] = (await cdr('POST', '/query/aql', { q: `SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c WHERE e/ehr_id/value = '${run.patient.ehrId}'` })).rows;
+  const other = await run.open(await run.begin('edit'), 'aufnahme', uid);
+  await fill(other, { ...other.values, grund: 'Von jemand anderem' });
+  await api('POST', `/form-sessions/${other.id}/provider/submit`, {});
+  const refused = await call('POST', `/form-sessions/${session.id}/provider/submit`, {});
+  assert.equal(refused.status, 409, JSON.stringify(refused.body));
+  assert.equal(refused.body.code ?? refused.body.messages[0].code, 'COMPOSITION_VERSION_CONFLICT');
+  assert.deepEqual(await run.versions(), [2]);
+});
+
+test('a common save is settled from any page before it is repeated', { skip }, async (t) => {
+  t.after(() => { network = () => undefined; });
+  const run = await scenario();
+  const prepare = (parent, clientRequestId) => call('POST', `/composition-sessions/${parent.id}/transaction`, { clientRequestId });
+  const commit = ({ body }) => call('POST', `/composition-sessions/transaction/${body.id}/commit`);
+  const begun = async () => {
+    const parent = await run.begin(); const sessions = {};
+    for (const name of ['aufnahme', 'diagnose']) sessions[name] = await fill(await run.open(parent, name), testValues(name));
+    return { parent, sessions };
+  };
+  const refresh = (session) => api('GET', `/form-sessions/${session.id}`);
+
+  // Only the answer is lost: nothing to notice.
+  const quick = await begun();
+  loseNextAnswer();
+  assert.equal((await commit(await prepare(quick.parent, 'tab-1'))).body.status, 'committed');
+  assert.deepEqual(await run.versions(), [1, 1]);
+
+  // No answer at all. Another tab finds the save complete.
+  const lost = await begun();
+  disconnectAfterWrite();
+  const unclear = await commit(await prepare(lost.parent, 'tab-1'));
+  assert.equal(unclear.status, 409);
+  assert.equal(unclear.body.code, 'CONTRIBUTION_OUTCOME_UNKNOWN');
+  assert.equal((await prepare(lost.parent, 'tab-2')).status, 502, 'EHRbase is still away');
+  network = () => undefined;
+  const found = await prepare(lost.parent, 'tab-2');
+  assert.equal(found.body.status, 'committed', JSON.stringify(found.body));
+  assert.equal(found.body.operations.length, 2);
+  assert.equal((await commit(found)).body.status, 'committed');
+  assert.deepEqual(await run.versions(), [1, 1, 1, 1]);
+
+  // Changed since then: only the change is saved, as a new version.
+  const edited = await begun();
+  disconnectAfterWrite();
+  await commit(await prepare(edited.parent, 'tab-1'));
+  network = () => undefined;
+  const session = await refresh(edited.sessions.aufnahme);
+  const changed = await fill(session, { ...session.values, grund: 'Nachgetragen' });
+  const other = await refresh(edited.sessions.diagnose);
+  const again = await call('POST', `/composition-sessions/${edited.parent.id}/transaction`, {
+    clientRequestId: 'tab-1', expectedRevisions: { [changed.id]: changed.revision, [other.id]: other.revision },
+  });
+  assert.equal(again.status, 201, JSON.stringify(again.body));
+  const { body: saved } = await commit(again);
+  assert.deepEqual(saved.operations.map((operation) => [operation.blockId, operation.status]), [['aufnahme', 'committed']]);
+  assert.equal(reasonIn(await run.elements(saved.operations[0].resultVersionUid)), 'Nachgetragen');
+  assert.deepEqual(await run.versions(), [1, 1, 1, 1, 1, 2]);
+
+  // The request never arrived: saving again stores everything once.
+  const unsent = await begun();
+  network = (request) => (isWrite(request) ? 'unsent' : undefined);
+  assert.equal((await commit(await prepare(unsent.parent, 'tab-1'))).status, 409);
+  network = () => undefined;
+  assert.equal((await commit(await prepare(unsent.parent, 'tab-1'))).body.status, 'committed');
+  assert.deepEqual(await run.versions(), [1, 1, 1, 1, 1, 1, 1, 2]);
+});
+
+test('a common save arriving late or left behind by a stopped server blocks nobody', { skip }, async (t) => {
+  t.after(() => { network = () => undefined; });
+  const run = await scenario();
+  const prepare = (parent, clientRequestId) => call('POST', `/composition-sessions/${parent.id}/transaction`, { clientRequestId });
+  const commit = ({ body }) => call('POST', `/composition-sessions/transaction/${body.id}/commit`);
+
+  // The first request reaches EHRbase only after the second one is prepared.
+  const begun = async () => {
+    const session = await run.begin();
+    for (const name of ['aufnahme', 'diagnose']) await fill(await run.open(session, name), testValues(name));
+    return session;
+  };
+  const parent = await begun();
+  let release;
+  network = (request) => (isWrite(request) ? new Promise((resolve) => { release = resolve; }) : undefined);
+  assert.equal((await commit(await prepare(parent, 'tab-1'))).status, 409);
+  network = () => undefined;
+  const second = await prepare(parent, 'tab-2');
+  release();
+  while (!(await run.versions()).length) await new Promise((resolve) => { setTimeout(resolve, 50); });
+  assert.equal((await commit(second)).status, 409);
+  assert.deepEqual(await run.versions(), [1, 1]);
+  const third = await commit(await prepare(parent, 'tab-2'));
+  assert.equal(third.body.status, 'committed', JSON.stringify(third.body));
+  assert.deepEqual(await run.versions(), [2, 2]);
+
+  // The server stopped between its two notes; nothing had been sent.
+  const stopped = await begun();
+  const { body: left } = await prepare(stopped, 'tab-1');
+  const leave = (updatedAt) => prisma.clinicalTransaction.update({ where: { id: left.id }, data: { status: 'committing', contributionUid: left.id, updatedAt } });
+  await leave(new Date());
+  assert.equal((await prepare(stopped, 'tab-2')).body.code, 'CLINICAL_TRANSACTION_COMMIT_IN_PROGRESS');
+  await leave(new Date(Date.now() - 3 * 60_000));
+  assert.equal((await commit(await prepare(stopped, 'tab-2'))).body.status, 'committed');
+  assert.deepEqual(await run.versions(), [1, 1, 2, 2]);
 });
 
 test('what a script or a user must not send is refused with the field', { skip }, async () => {

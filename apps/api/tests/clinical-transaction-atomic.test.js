@@ -32,6 +32,7 @@ const original = {
   formFindUnique: prisma.form.findUnique,
   formSessionFindMany: prisma.formSession.findMany,
   clinicalTransactionFindUnique: prisma.clinicalTransaction.findUnique,
+  clinicalTransactionFindMany: prisma.clinicalTransaction.findMany,
   clinicalTransactionUpdateMany: prisma.clinicalTransaction.updateMany,
   clinicalTransactionUpdate: prisma.clinicalTransaction.update,
   clinicalTransactionOperationFindMany: prisma.clinicalTransactionOperation.findMany,
@@ -75,6 +76,7 @@ function installStore({ baseVersionUids = {}, sessionReferences = {} } = {}) {
   prisma.$transaction = async (arg) => (Array.isArray(arg) ? Promise.all(arg) : arg(prisma));
   prisma.form.findUnique = async ({ where }) => forms.get(where.id) || null;
   prisma.formSession.findMany = async ({ where }) => where.id.in.map((id) => sessionRows.get(id)).filter(Boolean);
+  prisma.clinicalTransaction.findMany = async () => [];
   prisma.clinicalTransaction.findUnique = async () => ({ ...transaction });
   prisma.clinicalTransaction.updateMany = async ({ where, data }) => {
     if (transaction.status !== where.status) return { count: 0 };
@@ -122,6 +124,7 @@ function installStore({ baseVersionUids = {}, sessionReferences = {} } = {}) {
       prisma.form.findUnique = original.formFindUnique;
       prisma.formSession.findMany = original.formSessionFindMany;
       prisma.clinicalTransaction.findUnique = original.clinicalTransactionFindUnique;
+      prisma.clinicalTransaction.findMany = original.clinicalTransactionFindMany;
       prisma.clinicalTransaction.updateMany = original.clinicalTransactionUpdateMany;
       prisma.clinicalTransaction.update = original.clinicalTransactionUpdate;
       prisma.clinicalTransactionOperation.findMany = original.clinicalTransactionOperationFindMany;
