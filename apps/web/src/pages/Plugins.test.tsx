@@ -12,11 +12,12 @@ const hapi = { packageName: 'formbuilder-plugin-hapi-terminology', label: 'Termi
 const scores = { packageName: 'formbuilder-plugin-clinical-scores', label: 'Klinische Scores', version: '1.0.0', category: 'Berechnung', permissions: [], builtIn: true };
 
 const bodies: Record<string, unknown>[] = [];
-function server({ plugins = [] as object[], file = '', repository = '', broken = '', health = 'ok' } = {}) {
+function server({ local = [] as Record<string, unknown>[], plugins = [] as object[], file = '', repository = '', broken = '', health = 'ok' } = {}) {
   const on = new Set<string>();
   const sent: string[] = [];
   bodies.length = 0;
   let submission: Record<string, unknown> | undefined;
+  let packages: Record<string, unknown>[] = [icd, hapi, scores];
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     if (url.endsWith('/config/plugin-hub')) return Response.json({ sources: plugins.length ? [{ name: 'Klinik', url: 'https://example.org/hub/registry.json' }] : [], submissionRepository: repository });
     if (url.endsWith('/config/check/terminology')) return Response.json({ state: health });
@@ -25,18 +26,28 @@ function server({ plugins = [] as object[], file = '', repository = '', broken =
     if (url.endsWith('/source')) return Response.json({ format: 'onehr.plugin', formatVersion: 1, files: [{ path: 'package.json', content: '{}' }, { path: 'screenshots/a.png', content: 'iVBORw0KGgoAAAA', encoding: 'base64' }] });
     if (url.includes('/plugin-hub')) {
       const body = init?.body && JSON.parse(String(init.body));
+      if (url.endsWith('/install')) {
+        const item = local.find((entry) => url.includes(`/${entry.id}/`))!;
+        if (item.packageName === broken) return Response.json({ error: 'Auf diesem Server fehlt: x' }, { status: 422 });
+        packages = [...packages.filter((entry) => entry.packageName !== item.packageName), { ...item, label: item.name, fromHub: true }];
+        sent.push(`install ${item.packageName} ${item.version}`);
+        return Response.json({ packages: packages.map((entry) => ({ ...entry, enabled: on.has(String(entry.packageName)) })), contributions: [] }, { status: 201 });
+      }
       if (url.endsWith('/decision')) { submission = { ...submission, ...body }; sent.push(`decision ${body.status}`); return Response.json({ status: body.status }); }
       if (body) { bodies.push(body); submission = { ...offer({}), id: 'a1', mine: true, status: 'pending', submittedAt: '2026-12-24T10:00:00Z', sha256: 'f00' }; sent.push('submit ' + (body.packageName || body.plugin.format)); return Response.json({ id: 'a1' }, { status: 201 }); }
       if (url.endsWith('/a1')) return Response.json({ plugin: { files: [{ path: 'src/index.ts', content: 'export const labor = 1;' }] } });
-      return Response.json({ canReview: true, items: submission ? [submission] : [] });
+      const own = local.find((entry) => url.endsWith('/' + entry.id));
+      if (own) return Response.json({ plugin: { files: [{ path: 'package.json', content: own.packageName === 'formbuilder-plugin-karte' ? '{"exports":{"./frontend":"./src/frontend.tsx"}}' : '{}' }] } });
+      return Response.json({ canReview: true, items: [...local, ...(submission ? [submission] : [])] });
     }
+    if (init?.method === 'DELETE') { packages = packages.filter((entry) => !url.endsWith('/' + entry.packageName)); sent.push('remove'); }
     if (init?.method === 'POST') {
       const { packageName } = JSON.parse(String(init.body));
       if (packageName === broken) return Response.json({ error: 'startet nicht' }, { status: 400 });
       if (url.endsWith('/load')) on.add(packageName); else on.delete(packageName);
       sent.push(`${url.split('/plugins')[1]} ${packageName}`);
     }
-    return Response.json({ packages: [icd, hapi, scores].map((item) => ({ ...item, enabled: on.has(item.packageName) })),
+    return Response.json({ packages: packages.map((item) => ({ ...item, enabled: on.has(String(item.packageName)) })),
       contributions: on.has(hapi.packageName) ? [{ pluginId: 'hapi', extensionPoint: 'terminology', key: 'hapi', capabilities: ['search', 'import'] }] : [] });
   }));
   render(<MemoryRouter><Plugins /></MemoryRouter>);
@@ -57,7 +68,7 @@ it('switches on what a plugin needs along with it, after showing the plan', asyn
   expect(sent).toEqual([]);
 
   fireEvent.click(dialog.getByText('Rechte bestätigen und einschalten'));
-  expect(await screen.findByText('Terminologieserver und ICD-10-GM-Import (BfArM) wurden eingeschaltet.')).toBeInTheDocument();
+  expect(await screen.findByText('Terminologieserver wurde eingeschaltet. ICD-10-GM-Import (BfArM) wurde eingeschaltet.')).toBeInTheDocument();
   expect(sent).toEqual([`/load ${hapi.packageName}`, `/load ${icd.packageName}`]);
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(screen.getByText('Einrichten und benutzen')).toHaveAttribute('href', '/terminology');
@@ -112,7 +123,58 @@ it('hands out what a hub plugin needs from the hub as well', async () => {
 const offer = (over: object) => ({ packageName: 'formbuilder-plugin-labor', name: 'Laborwerte', version: '1.2.0', description: 'Labor', category: 'Daten', permissions: ['ehrbase:read'],
   requires: [], services: [], author: 'Klinik', license: 'MIT', language: 'DE', ...over });
 
-it('lists hub plugins and updates, hands out the checked file and never installs it', async () => {
+const approved = (over: object) => ({ ...offer({}), mine: true, status: 'approved', submittedAt: '2026-12-24T10:00:00Z', sha256: 'f00', ...over });
+const basis = approved({ id: 'b1', packageName: 'formbuilder-plugin-basis', name: 'Basis', version: '2.0.0', services: ['Laborserver'] });
+const labor = approved({ id: 'c1', requires: [{ type: 'service', plugin: 'formbuilder-plugin-basis' }] });
+
+it('installs an approved plugin with what it needs, after showing the plan, and removes it again', async () => {
+  const sent = server({ local: [labor, basis] });
+  fireEvent.click((await card('Laborwerte')).getByText('Details'));
+  expect(screen.getByText(/Im Hub, wird mit installiert/)).toBeInTheDocument();
+  fireEvent.click(await screen.findByText('Installieren prüfen'));
+  const dialog = within(screen.getByRole('dialog'));
+  expect(dialog.getByRole('heading', { name: 'Plugins installieren' })).toBeInTheDocument();
+  expect(dialog.getAllByText('wird installiert und eingeschaltet')).toHaveLength(2);
+  expect(dialog.getAllByText(/Rechte: Daten aus EHRbase lesen/)).toHaveLength(2);
+  expect(dialog.getByText('Laborserver')).toBeInTheDocument();
+  expect(sent).toEqual([]);
+  fireEvent.click(dialog.getByText('Rechte bestätigen und installieren'));
+  expect(await screen.findByText('Basis wurde installiert und eingeschaltet. Laborwerte wurde installiert und eingeschaltet.')).toBeInTheDocument();
+  expect(sent).toEqual(['install formbuilder-plugin-basis 2.0.0', '/load formbuilder-plugin-basis', 'install formbuilder-plugin-labor 1.2.0', '/load formbuilder-plugin-labor']);
+
+  expect(screen.queryByText('Entfernen')).toBeNull();
+  fireEvent.click(screen.getByText('Ausschalten'));
+  fireEvent.click(await screen.findByText('Entfernen'));
+  expect(await screen.findByText('Laborwerte wurde entfernt.')).toBeInTheDocument();
+  expect((await card('Laborwerte')).getByText('Im Hub')).toBeInTheDocument();
+});
+
+it('says why a plugin cannot be installed and does not switch it on', async () => {
+  const sent = server({ local: [basis], broken: String(basis.packageName) });
+  fireEvent.click((await card('Basis')).getByText('Details'));
+  fireEvent.click(await screen.findByText('Installieren prüfen'));
+  fireEvent.click(screen.getByText('Rechte bestätigen und installieren'));
+  expect(await screen.findByText('Basis: Auf diesem Server fehlt: x')).toBeInTheDocument();
+  expect(sent).toEqual([]);
+});
+
+it('updates without switching on, and leaves plugins with their own pages to the next image', async () => {
+  const sent = server({ local: [approved({ id: 'd1', packageName: scores.packageName + '-x', name: 'Neu', version: '1.0.0' }), approved({ id: 'e1', packageName: hapi.packageName, name: 'Terminologieserver', version: '1.1.0', requires: [] }),
+    approved({ id: 'f1', packageName: 'formbuilder-plugin-karte', name: 'Karte' })] });
+  fireEvent.click((await card('Karte')).getByText('Details'));
+  expect(await screen.findByText(/bringt eigene Oberfläche mit/)).toBeInTheDocument();
+  expect(screen.queryByText('Installieren prüfen')).toBeNull();
+  fireEvent.click(screen.getByText('Zurück'));
+  fireEvent.click((await card(hapi.label)).getByText('Einschalten …'));
+  fireEvent.click(await screen.findByText('Update prüfen'));
+  expect(within(screen.getByRole('dialog')).getByText('1.0.0 → 1.1.0')).toBeInTheDocument();
+  expect(screen.getByText('wird aktualisiert')).toBeInTheDocument();
+  fireEvent.click(screen.getByText('Rechte bestätigen und aktualisieren'));
+  expect(await screen.findByText('Terminologieserver 1.1.0 wurde installiert.')).toBeInTheDocument();
+  expect(sent).toEqual([`install ${hapi.packageName} 1.1.0`]);
+});
+
+it('lists plugins from other hubs, hands out the checked file and installs them only after a review here', async () => {
   const { webcrypto, createHash } = await import('node:crypto');
   vi.stubGlobal('crypto', webcrypto);
   const file = '{"format":"onehr.plugin","files":[]}';
@@ -128,12 +190,16 @@ it('lists hub plugins and updates, hands out the checked file and never installs
   expect(screen.queryByText('Einschalten prüfen')).toBeNull();
   fireEvent.click(await screen.findByText('Plugin-Datei herunterladen'));
   await waitFor(() => expect(click).toHaveBeenCalledOnce());
+  expect(screen.queryByText('Installieren prüfen')).toBeNull();
+  fireEvent.click(screen.getByText('Zur Prüfung übernehmen'));
+  expect(await screen.findByText('Plugin zur Prüfung übernommen.')).toBeInTheDocument();
+  expect(bodies[0]).toEqual({ metadata: { author: 'Klinik', license: 'MIT', language: 'DE' }, plugin: JSON.parse(file) });
 
-  fireEvent.click(screen.getByText('Zurück'));
+  fireEvent.click(screen.getByText('Katalog'));
   fireEvent.click((await card(icd.label)).getByText('Einschalten …'));
   expect(await screen.findByText(/stimmt nicht mit der Prüfsumme/)).toBeInTheDocument();
   expect(screen.queryByText('Plugin-Datei herunterladen')).toBeNull();
-  expect(sent).toEqual([]);
+  expect(sent).toEqual(['submit onehr.plugin']);
 });
 
 it('keeps working when a catalogue is broken', async () => {

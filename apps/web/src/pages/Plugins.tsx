@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import { ArrowLeft, Boxes, Calculator, FormInput, Puzzle, RefreshCw, Search, Tags } from 'lucide-react';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { API_BASE_URL } from '../integration/apiBaseUrl';
-import { decidePlugin, isMet, localPluginHub, newer, pluginCatalogue, pluginHubConfig, submitPlugin,
-  type Entry, type HubPlugin, type LocalPlugin, type LocalPluginHub, type PluginPackage, type PluginResponse } from '../integration/plugins';
+import { decidePlugin, installPlugin, isMet, localPluginHub, newer, pluginCatalogue, pluginHubConfig, removePlugin, submitPlugin, updateOf as update,
+  type Entry, type HubPlugin, type LocalPlugin, type LocalPluginHub, type PluginPackage, type PluginResponse, type Step } from '../integration/plugins';
 import { PluginDetails, PluginSwitchDialog } from '../components/PluginDetails';
 import './studio.css';
 import './hub.css';
@@ -29,8 +29,6 @@ function entriesOf(packages: PluginPackage[], offers: HubPlugin[]): Entry[] {
 }
 const offered = (offer: HubPlugin): Entry => ({ id: offer.packageName, name: offer.name, description: offer.description, version: offer.version, category: offer.category, source: offer.source, hub: offer });
 
-const update = ({ version, hub }: Entry) => hub && version && newer(hub.version, version) ? hub : undefined;
-
 function state({ local, submission }: Entry): [string, string] {
   if (submission) return [{ pending: 'is-draft', approved: 'is-live', rejected: 'is-muted' }[submission.status], STATUS[submission.status]];
   if (!local) return ['is-info', 'Im Hub'];
@@ -52,7 +50,7 @@ export default function Plugins() {
   const [show, setShow] = useState('');
   const [hub, setHub] = useState<LocalPluginHub>({ items: [], canReview: false });
   const [queue, setQueue] = useState(false);
-  const [checking, setChecking] = useState(false);
+  const [checking, setChecking] = useState<'on' | 'update' | ''>('');
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -83,7 +81,7 @@ export default function Plugins() {
   // The id of a submission is a checksum, so it never collides with a package name.
   const submission = hub.items.find((item) => item.id === selected);
   const current: Entry | undefined = submission ? { ...offered(submission), submission } : entries.find((entry) => entry.id === selected);
-  const open = (id: string) => { setSelected(id); setChecking(false); setReason(''); setError(''); setMessage(''); };
+  const open = (id: string) => { setSelected(id); setChecking(''); setReason(''); setError(''); setMessage(''); };
   const visible = hub.items.filter((item) => hub.canReview || item.mine);
 
   async function act(work: () => Promise<unknown>, done: string) {
@@ -109,12 +107,22 @@ export default function Plugins() {
     if (!response.ok) throw new Error(`${entry.name}: ${body.error || 'Das hat nicht geklappt.'}`);
     setData({ packages: body.packages, contributions: body.contributions });
   }
-  /** One after the other, what is needed first. Stops at the first that fails; those before it stay on. */
-  async function turnOn(plugins: Entry[]) {
+  /** One after the other, what is needed first. Stops at the first that fails; those before it stay. */
+  async function run(steps: Step[]) {
     setBusy(true); setMessage(''); setError('');
     const done: string[] = [];
-    const report = () => { if (done.length) setMessage(`${done.join(' und ')} ${done.length > 1 ? 'wurden' : 'wurde'} eingeschaltet.`); };
-    try { for (const plugin of plugins) { await turn(plugin, true); done.push(plugin.name); } setChecking(false); }
+    const report = () => setMessage(done.map((text) => text + '.').join(' '));
+    try {
+      for (const { entry, install, turnOn } of steps) {
+        if (install) {
+          try { const { packages, contributions } = await installPlugin(install.id!); setData({ packages, contributions }); }
+          catch (cause) { throw new Error(`${entry.name}: ${cause instanceof Error ? cause.message : 'Das hat nicht geklappt.'}`); }
+          done.push(`${entry.name} ${install.version} wurde installiert`);
+        }
+        if (turnOn) { await turn(entry, true); done[install ? done.length - 1 : done.length] = `${entry.name} wurde ${install ? 'installiert und ' : ''}eingeschaltet`; }
+      }
+      setChecking('');
+    }
     catch (reason) { setError(reason instanceof Error ? reason.message : 'Das hat nicht geklappt.'); }
     finally { report(); setBusy(false); }
   }
@@ -125,6 +133,17 @@ export default function Plugins() {
     finally { setBusy(false); }
   }
 
+  async function remove(entry: Entry) {
+    setBusy(true); setMessage(''); setError('');
+    try {
+      const { packages, contributions } = await removePlugin(entry.id);
+      setData({ packages, contributions }); setSelected(''); setQueue(false); setMessage(`${entry.name} wurde entfernt.`);
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Das hat nicht geklappt.'); }
+    finally { setBusy(false); }
+  }
+  /** A plugin from another hub goes through the review here before it can be installed. */
+  const adopt = ({ author, license, language }: HubPlugin, raw: string) => act(() => submitPlugin({ metadata: { author, license, language }, plugin: JSON.parse(raw) }), 'Plugin zur Prüfung übernommen.');
+
   const words = query.trim().toLowerCase();
   const matches = entries.filter((entry) => (!category || entry.category === category)
     && (!show || (show === 'on' ? entry.local?.enabled : show === 'local' ? entry.local : !entry.local || update(entry)))
@@ -133,10 +152,11 @@ export default function Plugins() {
   const details = (entry: Entry) => {
     const review = entry.submission;
     return <PluginDetails key={entry.id} entry={entry} status={state(entry)} offer={entry.local ? update(entry) : entry.hub} entries={entries} data={data} busy={busy}
-      onOpen={open} onCheck={() => { setMessage(''); setError(''); setChecking(true); }} onSwitchOff={() => void turnOff(entry)}
+      onOpen={open} onCheck={(newVersion) => { setMessage(''); setError(''); setChecking(newVersion ? 'update' : 'on'); }} onSwitchOff={() => void turnOff(entry)}
+      onRemove={() => void remove(entry)} onAdopt={(offer, raw) => void adopt(offer, raw)}
       onSubmitted={() => { setSelected(''); setQueue(true); setError(''); setMessage('Plugin zur Prüfung eingereicht.'); refresh((n) => n + 1); }}>
       {review?.status === 'pending' && hub.canReview && <div className="hub-review">
-        <p>Vor der Freigabe den ganzen Quelltext und die Abhängigkeiten lesen. Die automatische Prüfung erkennt keinen schädlichen Code.</p>
+        <p>Nach der Freigabe lässt sich das Plugin hier installieren und läuft dann als Teil des Servers. Vorher den ganzen Quelltext und die Abhängigkeiten lesen. Die automatische Prüfung erkennt keinen schädlichen Code.</p>
         <label>Rückmeldung<textarea rows={3} maxLength={500} value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Bei Rückgabe bitte den Grund nennen"/></label>
         <div className="studio-actions">
           <button className="btn" type="button" disabled={busy} onClick={() => void decide(review, 'approved')}>Für lokalen Hub freigeben</button>
@@ -162,7 +182,7 @@ export default function Plugins() {
     </div>}
     {current ? details(current) : queue ? <section className="studio-panel hub-detail">
       <h2>{hub.canReview ? 'Einreichungen prüfen' : 'Meine Einreichungen'}</h2>
-      <p>Alles bleibt auf diesem Server. Eine Freigabe zeigt das Plugin im Katalog. Sie installiert nichts und schaltet nichts ein.</p>
+      <p>Alles bleibt auf diesem Server. Erst ein freigegebenes Plugin lässt sich installieren. Die Freigabe selbst installiert nichts und schaltet nichts ein.</p>
       {!loading && !visible.length && <p>Noch keine Einreichungen.</p>}
       {visible.map((item) => <div key={item.id} className="hub-request">
         <div><strong>{item.name} · v{item.version}</strong><p>{item.author} · {new Date(item.submittedAt).toLocaleDateString('de-DE')}</p></div>
@@ -202,7 +222,7 @@ export default function Plugins() {
       {loading && <div role="status">Plugins werden geladen …</div>}
       {!loading && !matches.length && <div className="studio-empty">Keine passenden Plugins gefunden.</div>}
     </>}
-    {checking && current && <PluginSwitchDialog entry={current} entries={entries} data={data} busy={busy} error={error} onConfirm={(plugins) => void turnOn(plugins)}
-      onClose={() => { setChecking(false); setError(''); }}/>}
+    {checking && current && <PluginSwitchDialog entry={current} update={checking === 'update'} entries={entries} data={data} busy={busy} error={error} onConfirm={(steps) => void run(steps)}
+      onClose={() => { setChecking(''); setError(''); }}/>}
   </div>;
 }

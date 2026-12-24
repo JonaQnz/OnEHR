@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { FormBuilderPlugin, PLUGIN_PERMISSIONS, PluginLogger, PluginManifest, PluginRegistry } from 'plugin-api';
 import { getConfig, getPluginSettings } from '../services/configService';
+import { newerVersion } from './pluginVersions';
 
 const logger: PluginLogger = {
   debug: () => console.debug('[PLUGIN] Event'),
@@ -36,6 +37,8 @@ export interface PluginPackageInfo {
   openAt?: string;
   /** Part of the web app; there is nothing to switch. */
   builtIn?: boolean;
+  /** Installed from the local hub, not part of the image. */
+  fromHub?: boolean;
 }
 
 export interface PluginPackageStatus extends PluginPackageInfo {
@@ -97,10 +100,14 @@ export async function loadPluginPackage(packageName: string): Promise<PluginMani
 
   let loaded: unknown;
   try {
-    loaded = require(normalizedName);
+    const installed = installedPluginPackages().get(normalizedName);
+    if (installed?.info.fromHub) linkServerModules();
+    loaded = require(installed?.info.fromHub ? installed.folder : normalizedName);
   } catch (error) {
     const message = error instanceof Error ? error.message : 'unknown module error';
     const failure = `Unable to load plugin ${normalizedName}: ${message}`;
+    // Or the next attempt would run the same code again, whatever has replaced it on disk.
+    clearPluginRequireCache(normalizedName);
     failedPackages.set(normalizedName, failure);
     throw new Error(failure);
   }
@@ -117,6 +124,7 @@ export async function loadPluginPackage(packageName: string): Promise<PluginMani
   } catch (error) {
     const message = error instanceof Error ? error.message : 'unknown activation error';
     const failure = `Unable to activate plugin ${normalizedName}: ${message}`;
+    clearPluginRequireCache(normalizedName);
     failedPackages.set(normalizedName, failure);
     throw new Error(failure);
   }
@@ -130,7 +138,9 @@ export async function loadPluginPackage(packageName: string): Promise<PluginMani
  * to avoid disturbing dependencies that may be shared elsewhere. */
 function clearPluginRequireCache(packageName: string): void {
   let packageRoot: string;
-  try {
+  const installed = installedPluginPackages().get(packageName);
+  if (installed) packageRoot = installed.folder;
+  else try {
     packageRoot = path.dirname(require.resolve(`${packageName}/package.json`));
   } catch {
     try { packageRoot = path.dirname(require.resolve(packageName)); }
@@ -172,18 +182,42 @@ function packageInfo(source: any): PluginPackageInfo {
   };
 }
 
-/** Packages next to this app that are built for the plugin API, switched on or not. */
+/** Where plugins from the local hub are installed. Under DATA_DIR, so they outlast a new image. */
+export const hubPluginRoot = () => path.join(process.env.DATA_DIR || path.resolve(__dirname, '../../../../data'), 'plugins');
+
+/** The node_modules folder with the libraries of this server. */
+export function serverModules(): string {
+  const found = (require.resolve.paths('plugin-api') || []).find((root) => fs.existsSync(path.join(root, 'plugin-api')));
+  if (!found) throw new Error('plugin-api is not installed');
+  return found;
+}
+
+/** Lets plugins under DATA_DIR use the server's own libraries, the very same instances. The path differs between images. */
+export function linkServerModules(): void {
+  const link = path.join(hubPluginRoot(), 'node_modules');
+  const target = serverModules();
+  try { if (fs.readlinkSync(link) === target) return; fs.unlinkSync(link); } catch (error: any) { if (error.code !== 'ENOENT') throw error; }
+  fs.symlinkSync(target, link, 'dir');
+}
+
+/** Packages next to this app or from the local hub that are built for the plugin API, switched on or not. */
 function installedPluginPackages(): Map<string, { folder: string; info: PluginPackageInfo }> {
   const found = new Map<string, { folder: string; info: PluginPackageInfo }>();
-  for (const root of require.resolve.paths('plugin-api') || []) {
+  const hubRoot = hubPluginRoot();
+  for (const root of [...(require.resolve.paths('plugin-api') || []), hubRoot]) {
+    const fromHub = root === hubRoot;
     let names: string[];
     try { names = fs.readdirSync(root); } catch { continue; }
     for (const name of names) {
-      if (!name.startsWith('formbuilder-') || found.has(name)) continue;
+      if (!name.startsWith('formbuilder-') || (found.has(name) && !fromHub)) continue;
       try {
         const folder = fs.realpathSync(path.join(root, name));
         const source = JSON.parse(fs.readFileSync(path.join(folder, 'package.json'), 'utf8'));
-        if (source.name === name && (source.dependencies?.['plugin-api'] || source.peerDependencies?.['plugin-api'])) found.set(name, { folder, info: packageInfo(source) });
+        if (source.name !== name || !(source.dependencies?.['plugin-api'] || source.peerDependencies?.['plugin-api'])) continue;
+        // The image may have caught up with, or overtaken, what the hub once delivered.
+        const shipped = found.get(name)?.info;
+        if (shipped && (shipped.builtIn || !newerVersion(source.version, shipped.version || '0'))) continue;
+        found.set(name, { folder, info: { ...packageInfo(source), ...(fromHub ? { fromHub } : {}) } });
       } catch { /* not a package */ }
     }
   }

@@ -12,7 +12,7 @@ interface PluginFacts { author?: string; license?: string; requires?: PluginRequ
 
 /** A plugin on this server, switched on or not (GET /plugins). */
 export interface PluginPackage extends PluginFacts {
-  packageName: string; enabled: boolean; fromEnvironment?: boolean; builtIn?: boolean;
+  packageName: string; enabled: boolean; fromEnvironment?: boolean; builtIn?: boolean; fromHub?: boolean;
   manifest?: { id: string; version: string; name: string; description?: string; extensionPoints: string[]; permissions?: string[] };
   error?: string; label?: string; description?: string; version?: string; category?: string; openAt?: string;
   permissions?: string[];
@@ -25,6 +25,8 @@ export interface HubPlugin extends PluginFacts {
   packageName: string; name: string; version: string; description: string; category: string;
   permissions: string[]; requires: PluginRequirement[]; services: PluginService[];
   author: string; license: string; language: string; source: string; file: string; sha256: string;
+  /** Only in the local hub of this server, which can install it. */
+  id?: string;
 }
 
 /** A submission in the local hub of this server. */
@@ -34,9 +36,9 @@ export interface LocalPluginHub { items: LocalPlugin[]; canReview: boolean }
 /** One card: a plugin on this server, one offered in a hub, or both. */
 export interface Entry { id: string; name: string; description: string; version?: string; category: string; source: string; local?: PluginPackage; hub?: HubPlugin; submission?: LocalPlugin }
 
-async function call(path: string, body?: unknown) {
-  const response = await fetch(API_BASE_URL + path, { credentials: 'include',
-    ...(body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}) });
+async function call(path: string, body?: unknown, method = body ? 'POST' : 'GET') {
+  const response = await fetch(API_BASE_URL + path, { credentials: 'include', method,
+    ...(body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}) });
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(result.error || 'Das hat nicht geklappt.');
   return result;
@@ -51,6 +53,8 @@ export async function localPluginHub(): Promise<LocalPluginHub> {
 }
 export const submitPlugin = (body: { metadata: unknown; packageName: string; screenshots?: string[] } | { metadata: unknown; plugin: unknown }) => call('/plugin-hub', body);
 export const decidePlugin = (id: string, status: 'approved' | 'rejected', reason: string) => call(`/plugin-hub/${id}/decision`, { status, reason });
+export const installPlugin = (id: string): Promise<PluginResponse> => call(`/plugin-hub/${id}/install`, {});
+export const removePlugin = (packageName: string): Promise<PluginResponse> => call(`/plugins/packages/${encodeURIComponent(packageName)}`, undefined, 'DELETE');
 export const pluginSource = (packageName: string) => call(`/plugins/packages/${encodeURIComponent(packageName)}/source`);
 
 export const PERMISSIONS: Record<string, string> = {
@@ -90,6 +94,21 @@ export function installPlan(entry: Entry, entries: Entry[], data: PluginResponse
   };
   visit(entry);
   return { order, missing };
+}
+
+/** A newer version in a hub than the one on this server. */
+export const updateOf = ({ version, hub }: Entry) => hub && version && newer(hub.version, version) ? hub : undefined;
+
+export interface Step { entry: Entry; install?: HubPlugin; turnOn: boolean }
+/** What one click does: install or update the plugin, take along what it needs, switch it on. */
+export function stepsFor(entry: Entry, entries: Entry[], data: PluginResponse, update = false): { steps: Step[]; missing: PluginRequirement[]; elsewhere: Entry[] } {
+  const offer = update ? updateOf(entry) : undefined;
+  const { order, missing } = installPlan(offer ? { ...entry, local: undefined, hub: offer } : entry, entries, data);
+  const all = order.map((item, index): Step => index === order.length - 1
+    ? { entry, install: offer ?? (entry.local ? undefined : entry.hub), turnOn: !update }
+    : { entry: item, install: item.local ? undefined : item.hub, turnOn: true });
+  const possible = (step: Step) => !step.install || Boolean(step.install.id);
+  return { steps: all.filter(possible), missing, elsewhere: all.filter((step) => !possible(step)).map((step) => step.entry) };
 }
 
 export const serviceOf = (service: PluginService) => typeof service === 'string' ? { name: service, text: undefined, check: undefined } : service;

@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Power } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { checkService, installPlan, isMet, loadPluginFile, PERMISSIONS, pluginSource, requirementName, saveFile, serviceOf,
-  type Entry, type PluginFile, type PluginResponse, type ServiceState } from '../integration/plugins';
+import { checkService, installPlan, isMet, loadPluginFile, PERMISSIONS, pluginSource, requirementName, saveFile, serviceOf, stepsFor,
+  type Entry, type HubPlugin, type PluginFile, type PluginResponse, type ServiceState, type Step } from '../integration/plugins';
 import { PluginSubmission } from './PluginSubmission';
 
 const SERVICE_STATE: Record<ServiceState, [string, string]> = { ready: ['is-live', 'Erreichbar'], down: ['is-danger', 'Nicht erreichbar'], unchecked: ['is-muted', 'Nicht geprüft'] };
@@ -54,36 +54,57 @@ function Services({ services, ask }: { services: NonNullable<Entry['local']>['se
   })}</>;
 }
 
-/** What switching on will do, before any plugin code runs. The counterpart of BundleImportDialog. */
-export function PluginSwitchDialog({ entry, entries, data, busy, error, onConfirm, onClose }: {
-  entry: Entry; entries: Entry[]; data: PluginResponse; busy: boolean; error: string; onConfirm: (plugins: Entry[]) => void; onClose: () => void;
+/** What the click will do, before any plugin code runs. The counterpart of BundleImportDialog. */
+export function PluginSwitchDialog({ entry, update, entries, data, busy, error, onConfirm, onClose }: {
+  entry: Entry; update: boolean; entries: Entry[]; data: PluginResponse; busy: boolean; error: string; onConfirm: (steps: Step[]) => void; onClose: () => void;
 }) {
-  const { order, missing } = installPlan(entry, entries, data);
-  const plugins = order.filter((item) => item.local);
-  const absent = [...missing.map(requirementName), ...order.filter((item) => !item.local).map((item) => `${item.name} (im Hub, noch nicht auf diesem Server)`)];
-  const services = plugins.flatMap((item) => (item.local!.services || []).map(serviceOf));
+  const { steps, missing, elsewhere } = stepsFor(entry, entries, data, update);
+  const absent = [...missing.map(requirementName), ...elsewhere.map((item) => `${item.name} (in einem anderen Hub, noch nicht auf diesem Server)`)];
+  const facts = ({ entry: item, install }: Step) => install ?? item.local!;
+  const services = steps.flatMap((step) => (facts(step).services || []).map(serviceOf));
+  const verb = update ? 'aktualisieren' : steps.some((step) => step.install) ? 'installieren' : 'einschalten';
+  const effect = ({ install, turnOn }: Step) => !install ? 'wird eingeschaltet' : turnOn ? 'wird installiert und eingeschaltet' : 'wird aktualisiert';
   return <div role="presentation" className="bundle-dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
     <div role="dialog" aria-modal="true" aria-labelledby="plugin-switch-title" className="bundle-dialog">
-      <div className="studio-panel-head"><h2 id="plugin-switch-title">{plugins.length > 1 ? 'Plugins einschalten' : 'Plugin einschalten'}</h2>
-        <small>{entry.name}{entry.version && <> <span className="bundle-version">{entry.version}</span></>}</small></div>
+      <div className="studio-panel-head"><h2 id="plugin-switch-title">{steps.length > 1 ? 'Plugins' : 'Plugin'} {verb}</h2>
+        <small>{entry.name} <span className="bundle-version">{update && `${entry.version} → `}{facts(steps[steps.length - 1]).version}</span></small></div>
       <div className="bundle-dialog-body">
-        <section aria-label="Plugins"><h4 className="bundle-group-title">Plugins ({plugins.length})</h4><div className="bundle-rows">{plugins.map((item) => {
-          const rights = item.local!.permissions;
-          return <div key={item.id} className="bundle-row"><div className="bundle-row-main"><div className="bundle-row-name">{item.name}</div>
-            <div className="bundle-row-message">{item !== entry && 'Abhängigkeit. '}{!rights ? 'Macht keine Angaben zu seinen Rechten.' : rights.length ? 'Rechte: ' + rights.map((right) => PERMISSIONS[right] || right).join(', ') : 'Keine besonderen Rechte.'}</div></div>
-            <span className="studio-status is-live">wird eingeschaltet</span></div>;
+        <section aria-label="Plugins"><h4 className="bundle-group-title">Plugins ({steps.length})</h4><div className="bundle-rows">{steps.map((step) => {
+          const rights = facts(step).permissions;
+          return <div key={step.entry.id} className="bundle-row" style={{ flexWrap: 'wrap' }}><div className="bundle-row-main" style={{ flexBasis: '14rem' }}><div className="bundle-row-name">{step.entry.name}</div>
+            <div className="bundle-row-message">{step.entry !== entry && 'Abhängigkeit. '}{!rights ? 'Macht keine Angaben zu seinen Rechten.' : rights.length ? 'Rechte: ' + rights.map((right) => PERMISSIONS[right] || right).join(', ') : 'Keine besonderen Rechte.'}</div></div>
+            <span className="studio-status is-live">{effect(step)}</span></div>;
         })}</div></section>
         {services.length > 0 && <section aria-label="Dienste"><h4 className="bundle-group-title">Dienste</h4><div className="bundle-rows">{services.map(({ name, text }) =>
           <div key={name} className="bundle-row"><div className="bundle-row-main"><div className="bundle-row-name">{name}</div>{text && <div className="bundle-row-message">{text}</div>}</div>
             <span className="studio-status is-muted">nicht enthalten</span></div>)}</div></section>}
-        {absent.length > 0 && <div role="alert" className="studio-error">Fehlt hier: {absent.join(', ')}. Einschalten geht trotzdem, das Plugin arbeitet aber erst mit der Abhängigkeit.</div>}
-        <div className="studio-muted" style={{ fontSize: '.78rem' }}>Plugins laufen als Teil des Servers. Technisch können sie auf alles zugreifen, worauf der Server zugreift.</div>
+        {absent.length > 0 && <div role="alert" className="studio-error">Fehlt hier: {absent.join(', ')}. Es geht trotzdem, das Plugin arbeitet aber erst mit der Abhängigkeit.</div>}
+        <div className="studio-muted" style={{ fontSize: '.78rem' }}>Plugins laufen als Teil des Servers. Technisch können sie auf alles zugreifen, worauf der Server zugreift, auch auf Patientendaten.</div>
       </div>
       <div className="bundle-dialog-foot">{error && <span role="alert" className="studio-error">{error}</span>}
         <button type="button" className="btn btn-secondary" disabled={busy} onClick={onClose}>Abbrechen</button>
-        <button type="button" className="btn" disabled={busy} onClick={() => onConfirm(plugins)}>{busy ? 'Wird eingeschaltet …' : 'Rechte bestätigen und einschalten'}</button></div>
+        <button type="button" className="btn" disabled={busy} onClick={() => onConfirm(steps)}>{busy ? 'Bitte warten …' : `Rechte bestätigen und ${verb}`}</button></div>
     </div>
   </div>;
+}
+
+/** Whether the plugin has a part that has to be built into the web app. */
+const hasFrontend = (files: PluginFile[]) => {
+  try { return Boolean(JSON.parse(files.find((file) => file.path === 'package.json')!.content).exports?.['./frontend']); } catch { return false; }
+};
+
+/** The ways from a hub into onEHR: a click for the local hub, the review for others, the next image for the rest. */
+function Obtain({ entry, offer, busy, raw, files, onCheck, onAdopt, children }: {
+  entry: Entry; offer: HubPlugin; busy: boolean; raw: string; files: PluginFile[]; onCheck: () => void; onAdopt: (offer: HubPlugin, raw: string) => void; children: React.ReactNode;
+}) {
+  if (hasFrontend(files)) return <><p>Dieses Plugin bringt eigene Oberfläche mit. Es kommt deshalb nur mit dem nächsten Image.</p>{children}</>;
+  return <>
+    {offer.id
+      ? <div className="studio-actions"><button className="btn" type="button" disabled={busy} onClick={onCheck}>{entry.local ? 'Update prüfen' : 'Installieren prüfen'} <ArrowRight size={16}/></button></div>
+      : <><p>Dieses Plugin kommt aus einem anderen Hub. Vor dem Installieren wird es hier geprüft und freigegeben.</p>
+        <div className="studio-actions"><button className="btn" type="button" disabled={busy} onClick={() => onAdopt(offer, raw)}>Zur Prüfung übernehmen</button></div></>}
+    <details><summary>Stattdessen mit dem nächsten Image ausliefern</summary>{children}</details>
+  </>;
 }
 
 /** How a hub plugin, and what it needs from there, gets into onEHR. */
@@ -105,20 +126,20 @@ function TakeOver({ entry, offer, entries, data, raw }: { entry: Entry; offer: N
     finally { setBusy(false); }
   }
   return <>
-    <h3>Aufnehmen</h3>
-    <p>onEHR lädt keinen Plugin-Code im laufenden Betrieb nach. {replaces(offer) ? 'Die neue Version' : 'Dieses Plugin'} kommt mit dem nächsten Image: herunterladen, im Quellprojekt aufnehmen, prüfen und neu bauen.</p>
+    <p>Herunterladen, im Quellprojekt aufnehmen, prüfen und neu bauen.</p>
     {others.length > 0 && <p>Mit dabei, weil es gebraucht wird: {others.map((item) => item.name).join(', ')}.</p>}
     {off.length > 0 && <p>Auf diesem Server vorhanden und beim Einschalten mit dabei: {off.map((item) => item.name).join(', ')}.</p>}
     {missing.length > 0 && <p role="alert">Weder hier noch im Hub: {missing.map(requirementName).join(', ')}.</p>}
     <pre className="hub-code">{files.map((item) => `node scripts/add-plugin.mjs ${nameOf(item)} --sha256 ${item.sha256}${replaces(item) ? ' --replace' : ''}`).join('\n')}</pre>
     {error && <div role="alert" className="studio-error">{error}</div>}
-    <div><button className={replaces(offer) ? 'btn btn-secondary' : 'btn'} type="button" disabled={busy} onClick={() => void save()}>{files.length > 1 ? `${files.length} Plugin-Dateien herunterladen` : 'Plugin-Datei herunterladen'}</button></div>
+    <div><button className="btn btn-secondary" type="button" disabled={busy} onClick={() => void save()}>{files.length > 1 ? `${files.length} Plugin-Dateien herunterladen` : 'Plugin-Datei herunterladen'}</button></div>
   </>;
 }
 
-export function PluginDetails({ entry, status, offer, entries, data, busy, children, onOpen, onCheck, onSwitchOff, onSubmitted }: {
+export function PluginDetails({ entry, status, offer, entries, data, busy, children, onOpen, onCheck, onSwitchOff, onRemove, onAdopt, onSubmitted }: {
   entry: Entry; status: [string, string]; offer?: Entry['hub']; entries: Entry[]; data: PluginResponse; busy: boolean; children?: React.ReactNode;
-  onOpen: (id: string) => void; onCheck: () => void; onSwitchOff: () => void; onSubmitted: () => void;
+  onOpen: (id: string) => void; onCheck: (update: boolean) => void; onSwitchOff: () => void; onRemove: () => void;
+  onAdopt: (offer: HubPlugin, raw: string) => void; onSubmitted: () => void;
 }) {
   const { local, submission: review } = entry;
   const about = local ?? entry.hub!;
@@ -147,8 +168,8 @@ export function PluginDetails({ entry, status, offer, entries, data, busy, child
       {about.requires?.map((need) => {
         const met = isMet(need, data);
         const helper = entries.find((item) => item.id === need.plugin);
-        const text = met ? '' : !helper ? 'Weder auf diesem Server noch im Hub.' : !local ? (helper.local ? 'Auf diesem Server vorhanden, noch aus.' : 'Im Hub, wird mit aufgenommen.')
-          : helper.local ? (local.enabled ? 'Auf diesem Server vorhanden, noch aus.' : 'Wird beim Einschalten mit eingeschaltet.') : 'Im Hub, aber noch nicht auf diesem Server.';
+        const text = met ? '' : !helper ? 'Weder auf diesem Server noch im Hub.' : !local ? (helper.local ? 'Auf diesem Server vorhanden, wird mit eingeschaltet.' : helper.hub?.id ? 'Im Hub, wird mit installiert.' : 'In einem anderen Hub.')
+          : helper.local ? (local.enabled ? 'Auf diesem Server vorhanden, noch aus.' : 'Wird beim Einschalten mit eingeschaltet.') : helper.hub?.id && !local.enabled ? 'Im Hub, wird beim Einschalten mit installiert.' : 'Im Hub, aber noch nicht auf diesem Server.';
         return <div key={need.type + need.capability} className="bundle-row" style={{ flexWrap: 'wrap' }}>
           <div className="bundle-row-main" style={{ flexBasis: '16rem' }}><div className="bundle-row-name">{helper?.name || requirementName(need)}</div>
             <div className="bundle-row-message">{helper && requirementName(need) + '. '}{text}{helper && <> <button type="button" className="hub-link" onClick={() => onOpen(helper.id)}>Ansehen</button></>}</div></div>
@@ -169,7 +190,8 @@ export function PluginDetails({ entry, status, offer, entries, data, busy, child
     {canSwitch && <div className="studio-actions">
       {local.enabled
         ? <button className="btn btn-secondary" type="button" disabled={busy} onClick={onSwitchOff}><Power size={15}/> Ausschalten</button>
-        : <button className="btn" type="button" disabled={busy} onClick={onCheck}>Einschalten prüfen <ArrowRight size={16}/></button>}
+        : <button className="btn" type="button" disabled={busy} onClick={() => onCheck(false)}>Einschalten prüfen <ArrowRight size={16}/></button>}
+      {local.fromHub && !local.enabled && <button className="btn btn-secondary" type="button" disabled={busy} onClick={onRemove}>Entfernen</button>}
       {local.enabled && local.openAt && <Link className="btn btn-secondary" to={local.openAt}>Einrichten und benutzen</Link>}
     </div>}
     {local?.fromEnvironment && <p>In der Serverumgebung fest eingetragen (FORM_BUILDER_PLUGINS). Nach einem Neustart ist es wieder an.</p>}
@@ -178,7 +200,10 @@ export function PluginDetails({ entry, status, offer, entries, data, busy, child
       <h3>{local ? `Version ${offer.version} im Hub` : 'Quelltext'}</h3>
       {published.error ? <div role="alert" className="studio-error">{published.error}</div> : !published.raw && <p>Datei wird geprüft …</p>}
       <Source files={hubFiles}/>
-      {published.raw && (!review || review.status === 'approved') && <TakeOver entry={entry} offer={offer} entries={entries} data={data} raw={published.raw}/>}
+      {published.raw && !review && <><h3>{local ? 'Aktualisieren' : 'Installieren'}</h3>
+        <Obtain entry={entry} offer={offer} busy={busy} raw={published.raw} files={hubFiles} onCheck={() => onCheck(Boolean(local))} onAdopt={onAdopt}>
+          <TakeOver entry={entry} offer={offer} entries={entries} data={data} raw={published.raw}/></Obtain></>}
+      {review?.status === 'approved' && <div className="studio-actions"><button className="btn btn-secondary" type="button" onClick={() => onOpen(review.packageName)}>Im Katalog öffnen</button></div>}
     </>}
     {children}
     {canSwitch && <PluginSubmission key={entry.id} plugin={local} entries={entries} onSubmitted={onSubmitted}/>}

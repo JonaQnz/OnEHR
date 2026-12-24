@@ -25,7 +25,7 @@ Eindeutige Quellennamen vergeben. Nur selbst kontrollierte bzw. vertrauenswürdi
 
 Für Plugins ist ein eigenes Repository aus derselben Vorlage vorgesehen, getrennt von den Formularen. Der lokale Plugin-Hub braucht keines. Die Datei für `submissions/` bereitet onEHR unter **Plugins → Details → Für den Hub vorbereiten** vor. Der Katalog führt sie getrennt unter `plugins`.
 
-Plugins sind Servercode mit vollem Zugriff. Der Test führt sie nicht aus und erkennt keinen schädlichen Code. Vor der Freigabe den ganzen Quelltext und die Abhängigkeiten lesen und bei neuen Versionen mit der alten vergleichen. onEHR installiert Plugins nicht selbst aus dem Katalog.
+Plugins sind Servercode mit vollem Zugriff. Der Test führt sie nicht aus und erkennt keinen schädlichen Code. Vor der Freigabe den ganzen Quelltext und die Abhängigkeiten lesen und bei neuen Versionen mit der alten vergleichen. onEHR installiert Plugins nicht direkt aus diesem Katalog, sondern erst nach einer Freigabe im lokalen Hub des jeweiligen Servers.
 
 ## GitHub optional einrichten
 

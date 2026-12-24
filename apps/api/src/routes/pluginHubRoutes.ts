@@ -3,18 +3,26 @@ import { requirePermission } from '../middleware/auth';
 import { asyncHandler, HttpError } from '../middleware/errorHandler';
 import { hasPermission } from '../services/authorizationService';
 import { digest, hubStore, type HubRecord } from '../services/hubStore';
-import { checkPluginSubmission, exportPluginSource, withScreenshots, type PluginEntry } from '../services/pluginSourceService';
-import { pluginPackageFolder } from '../plugins/pluginRegistry';
+import { checkPluginSubmission, exportPluginSource, withScreenshots, type PluginEntry, type PluginSource } from '../services/pluginSourceService';
+import { getPluginPackageStatuses, pluginPackageFolder, pluginRegistry } from '../plugins/pluginRegistry';
+import { installHubPlugin } from '../plugins/pluginInstaller';
+import { writePluginAuditEvent } from '../services/auditService';
 
 /**
- * The local plugin hub: submit, review, list - like hubRoutes.ts for forms.
- * Submissions are kept as text. Nothing here installs or runs them.
+ * The local plugin hub: submit, review, list, install - like hubRoutes.ts for forms.
+ * Submissions are kept as text. Only an approved one can be installed, and its code runs once it is switched on.
  */
 const hub = Router();
 hub.use(requirePermission('plugin.configure'), json({ limit: '16mb' }));
 
 type Submission = HubRecord & PluginEntry;
 const store = hubStore<Submission>('plugin-hub');
+
+async function sourceOf(entry: Submission): Promise<PluginSource> {
+  const { plugin } = await store.content(entry.id);
+  if (digest(JSON.stringify(plugin)) !== entry.sha256) throw new HttpError(409, 'Paket wurde verändert.');
+  return plugin;
+}
 
 hub.get('/', asyncHandler(async (req, res) => {
   const canReview = hasPermission(req.principal!, 'system.configure');
@@ -44,9 +52,18 @@ hub.get('/:id', asyncHandler(async (req, res) => {
   const entry = await store.read(String(req.params.id));
   if (entry.status !== 'approved' && entry.owner !== req.principal!.userId && !hasPermission(req.principal!, 'system.configure'))
     throw new HttpError(403, 'Keine Berechtigung für diese Einreichung.');
-  const { plugin } = await store.content(entry.id);
-  if (digest(JSON.stringify(plugin)) !== entry.sha256) throw new HttpError(409, 'Paket wurde verändert.');
-  res.set('Cache-Control', 'no-store').json({ plugin });
+  res.set('Cache-Control', 'no-store').json({ plugin: await sourceOf(entry) });
+}));
+
+/** Takes the code from the hub's own copy, never from the request, so what runs is what was reviewed. */
+hub.post('/:id/install', asyncHandler(async (req, res) => {
+  const entry = await store.read(String(req.params.id));
+  if (entry.status !== 'approved') throw new HttpError(409, 'Nur freigegebene Plugins lassen sich installieren.');
+  await installHubPlugin(await sourceOf(entry), async () => {
+    try { await writePluginAuditEvent(req.principal, 'plugin.installed', entry.packageName, { version: entry.version, sha256: entry.sha256 }); }
+    catch { throw new HttpError(503, 'Das Plugin wurde nicht installiert, weil sich der Vorgang nicht protokollieren ließ.'); }
+  });
+  res.status(201).json({ ...pluginRegistry.snapshot(), packages: getPluginPackageStatuses() });
 }));
 
 hub.post('/:id/decision', requirePermission('system.configure'), asyncHandler(async (req, res) => {
