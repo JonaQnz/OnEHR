@@ -1,14 +1,24 @@
 import fs from 'fs';
 import path from 'path';
 import { FormBuilderPlugin, PLUGIN_PERMISSIONS, PluginLogger, PluginManifest, PluginRegistry, type PluginStorage } from 'plugin-api';
+import { errorOrigin } from '../middleware/diagnostics';
 import { dataDirectory, getConfig, getPluginSettings } from '../services/configService';
 import { newerVersion } from './pluginVersions';
 
+/**
+ * What the log says about a plugin: the registry's fixed message, which plugin
+ * it was and where an error came from. A plugin's own text and all other
+ * details are left out, since they may carry clinical content.
+ */
+export function pluginLogLine(message: string, details: Record<string, unknown> = {}): string {
+  const named = Object.fromEntries(['pluginId', 'hook', 'actionId'].flatMap((key) => (typeof details[key] === 'string' ? [[key, details[key]]] : [])));
+  return `[PLUGIN] ${message} ${JSON.stringify({ ...named, ...errorOrigin(details.cause) })}`;
+}
 const logger: PluginLogger = {
-  debug: () => console.debug('[PLUGIN] Event'),
-  info: () => console.info('[PLUGIN] Event'),
-  warn: () => console.warn('[PLUGIN] Event'),
-  error: () => console.error('[PLUGIN] Event'),
+  debug: (message, details) => console.debug(pluginLogLine(message, details)),
+  info: (message, details) => console.info(pluginLogLine(message, details)),
+  warn: (message, details) => console.warn(pluginLogLine(message, details)),
+  error: (message, details) => console.error(pluginLogLine(message, details)),
 };
 
 /** Something else that has to run here before the plugin is of any use. */
@@ -149,7 +159,7 @@ export async function loadPluginPackage(packageName: string): Promise<PluginMani
     // Or the next attempt would run the same code again, whatever has replaced it on disk.
     clearPluginRequireCache(normalizedName);
     failedPackages.set(normalizedName, failure);
-    throw new Error(failure);
+    throw Object.assign(new Error(failure), { cause: error });
   }
 
   try {
@@ -166,7 +176,7 @@ export async function loadPluginPackage(packageName: string): Promise<PluginMani
     const failure = `Unable to activate plugin ${normalizedName}: ${message}`;
     clearPluginRequireCache(normalizedName);
     failedPackages.set(normalizedName, failure);
-    throw new Error(failure);
+    throw Object.assign(new Error(failure), { cause: error });
   }
 }
 
@@ -296,7 +306,8 @@ export async function loadConfiguredPlugins(configured?: string): Promise<void> 
     try {
       await loadPluginPackage(packageName);
     } catch (error) {
-      console.error('[PLUGIN] Configuration load failed');
+      const { cause = error } = error as { cause?: unknown };
+      console.error('[PLUGIN] Configuration load failed', JSON.stringify({ packageName, ...errorOrigin(cause) }));
     }
   }
 }

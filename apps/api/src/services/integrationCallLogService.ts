@@ -1,4 +1,5 @@
 import prisma from '../db/prisma';
+import { errorOrigin } from '../middleware/diagnostics';
 
 /**
  * Persistent capture of every outbound write Forms sends to an external
@@ -57,7 +58,7 @@ export async function logIntegrationCall(input: LogIntegrationCallInput): Promis
       },
     });
   } catch (error) {
-    console.error('[IntegrationCallLog] Failed to persist call log (the call itself was unaffected)');
+    console.error('[IntegrationCallLog] Failed to persist call log (the call itself was unaffected)', JSON.stringify(errorOrigin(error)));
   }
 }
 

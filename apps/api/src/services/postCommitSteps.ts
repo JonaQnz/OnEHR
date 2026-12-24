@@ -1,4 +1,5 @@
 import type { Prisma } from '@prisma/client';
+import { errorOrigin } from '../middleware/diagnostics';
 import { getFormFolderMapping, resolveFolderPath, type FormDefinitionV1 } from 'core';
 import prisma from '../db/prisma';
 import { HttpError } from '../middleware/errorHandler';
@@ -58,7 +59,7 @@ export function startPostCommitSteps(commits: Array<Pick<CommittedVersion, 'ehrI
   void runPostCommitSteps();
   for (const commit of commits) {
     void verifyFhirForSubmission(commit.formId, commit.ehrId, { sessionId: commit.formSessionId, operation: 'verify-after-submit' })
-      .catch(() => console.warn('[postCommitSteps] FHIR verification after submit failed'));
+      .catch((error) => console.warn('[postCommitSteps] FHIR verification after submit failed', JSON.stringify(errorOrigin(error))));
   }
 }
 
@@ -67,7 +68,7 @@ let running: Promise<void> = Promise.resolve();
 /** Runs every due step. One at a time: filing rewrites the EHR's complete
  * folder tree, so parallel steps of one save would overwrite each other. */
 export function runPostCommitSteps(): Promise<void> {
-  running = running.then(runDueSteps).catch(() => console.warn('[postCommitSteps] Could not process pending steps'));
+  running = running.then(runDueSteps).catch((error) => console.warn('[postCommitSteps] Could not process pending steps', JSON.stringify(errorOrigin(error))));
   return running;
 }
 
@@ -81,7 +82,7 @@ export async function retryPostCommitStep(id: string): Promise<string> {
       where: { id, status: { in: ['pending', 'failed'] } },
       data: { status: 'pending', attempts: 0, nextAttemptAt: new Date(), lastError: null },
     })).count;
-  }).catch(() => console.warn('[postCommitSteps] Could not reset a step'));
+  }).catch((error) => console.warn('[postCommitSteps] Could not reset a step', JSON.stringify(errorOrigin(error))));
   await runPostCommitSteps();
   const step = await prisma.postCommitStep.findUnique({ where: { id } });
   if (!step) throw new HttpError(404, 'Step not found');
@@ -110,7 +111,7 @@ async function runDueSteps(): Promise<void> {
       await fileCompositionIntoFolder(step.ehrId, path, step.versionUid);
       await prisma.postCommitStep.update({ where: { id: step.id }, data: { status: 'completed', lastError: null } });
     } catch (error) {
-      console.warn(`[postCommitSteps] Step '${step.kind}' failed (attempt ${attempts} of ${MAX_ATTEMPTS}); the document itself is saved`);
+      console.warn(`[postCommitSteps] Step '${step.kind}' failed (attempt ${attempts} of ${MAX_ATTEMPTS}); the document itself is saved`, JSON.stringify(errorOrigin(error)));
       await prisma.postCommitStep.update({ where: { id: step.id }, data: {
         status: attempts >= MAX_ATTEMPTS ? 'failed' : 'pending',
         nextAttemptAt: new Date(Date.now() + retryDelay(attempts)),

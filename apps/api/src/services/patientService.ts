@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { errorOrigin } from '../middleware/diagnostics';
 import prisma from '../db/prisma';
 import { HttpError } from '../middleware/errorHandler';
 import { bindAqlParameters } from './aqlFunctionService';
@@ -263,7 +264,7 @@ export async function createPatient(input: CreatePatientInput) {
 export async function listPatients(sync = true) {
   if (sync) {
     try { await syncPatientsFromEhrbase(); }
-    catch (error) { console.warn('[PATIENT SYNC] Keeping local patient list after synchronization failure'); }
+    catch (error) { console.warn('[PATIENT SYNC] Keeping local patient list after synchronization failure', JSON.stringify(errorOrigin(error))); }
   }
   return prisma.patient.findMany({ orderBy: { createdAt: 'desc' } });
 }

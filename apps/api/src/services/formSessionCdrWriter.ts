@@ -1,4 +1,5 @@
 import prisma from '../db/prisma';
+import { errorOrigin } from '../middleware/diagnostics';
 import {
   isFormDataProviderError,
   type FormDataProviderContext,
@@ -105,7 +106,7 @@ export async function pushDraftToProvider(args: {
       // here (as every other push failure does) would hide a real risk of
       // overwriting it. Surface it distinctly instead of swallowing it.
       if (isVersionConflict(error)) return mapProviderError(error);
-      console.warn('[formSessionCdrWriter] Provider autosave failed, local draft saved');
+      console.warn('[formSessionCdrWriter] Provider autosave failed, local draft saved', JSON.stringify(errorOrigin(error)));
     }
   } else if (args.provider.capabilities.includes('draft') && args.provider.draft) {
     const seedReference = writeReference(args);
@@ -132,7 +133,7 @@ export async function pushDraftToProvider(args: {
       // here (as every other push failure does) would hide a real risk of
       // overwriting it. Surface it distinctly instead of swallowing it.
       if (isVersionConflict(error)) return mapProviderError(error);
-      console.warn('[formSessionCdrWriter] Provider autosave failed, local draft saved');
+      console.warn('[formSessionCdrWriter] Provider autosave failed, local draft saved', JSON.stringify(errorOrigin(error)));
     }
   }
   return { updated, providerResult };

@@ -1,4 +1,5 @@
 import { withTransactionLock } from '../db/transactionLock';
+import { errorOrigin } from '../middleware/diagnostics';
 import { randomUUID } from 'node:crypto';
 import prisma from '../db/prisma';
 import type { Prisma } from '@prisma/client';
@@ -943,7 +944,7 @@ export async function applySuccessfulProviderCommit(
     };
     if (options.requireVersionEvent) await steps();
     // The document is already saved: failing now would invite a second submit.
-    else await steps().catch(() => console.error('[formSessionService] Could not record the follow-up steps of a saved document'));
+    else await steps().catch((error) => console.error('[formSessionService] Could not record the follow-up steps of a saved document', JSON.stringify(errorOrigin(error))));
   }
   return updated;
 }
@@ -979,9 +980,9 @@ export async function notifySuccessfulSubmission(
       metadata: { providerId, providerReference: reference, status: 'submitted', ...(provider ? { provider } : {}) },
     });
     return result.messages;
-  } catch {
+  } catch (error) {
     // The durable commit already succeeded. Never retry a write for a notification.
-    console.warn('[PLUGIN] Could not notify after submission');
+    console.warn('[PLUGIN] Could not notify after submission', JSON.stringify(errorOrigin(error)));
     return [{ severity: 'warning', message: 'Gespeichert. Die Plugin-Benachrichtigung ist fehlgeschlagen.' }];
   }
 }

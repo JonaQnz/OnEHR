@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { checkedTree } from './templateBindingService';
 import { HttpError } from '../middleware/errorHandler';
-import { safeStatus } from '../middleware/diagnostics';
+import { errorOrigin, safeStatus } from '../middleware/diagnostics';
 import axios, { type AxiosInstance } from 'axios';
 import type {
   CanonicalForm,
@@ -369,7 +369,7 @@ async function getWebTemplateTree(form: CanonicalForm): Promise<unknown> {
     wt = await getRemoteWebTemplate(tplId);
   } catch (err: any) {
     if (err instanceof EhrbaseProviderError) throw err;
-    console.warn('[EhrbaseDataProvider] WebTemplate request failed');
+    console.warn('[EhrbaseDataProvider] WebTemplate request failed', JSON.stringify(errorOrigin(err)));
     const status = err.response?.status || 500;
     throw new EhrbaseProviderError(`Failed to fetch WebTemplate '${tplId}': ${err.message}`, 'TEMPLATE_NOT_FOUND', status);
   }
@@ -1195,7 +1195,7 @@ export class EhrbaseDataProvider implements FormDataProvider {
         changeTypeCode: text(response.data?.commit_audit?.change_type?.value),
       };
     } catch (error) {
-      console.warn('[EhrbaseDataProvider] Could not read back version metadata for lifecycle verification');
+      console.warn('[EhrbaseDataProvider] Could not read back version metadata for lifecycle verification', JSON.stringify(errorOrigin(error)));
       return undefined;
     }
   }

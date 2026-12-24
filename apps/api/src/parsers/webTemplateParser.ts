@@ -1,4 +1,5 @@
 import { FieldRegistryItem, FieldConstraint, FormElementLayout, OpenEhrBinding, type ArchetypeInstanceDefinition, deriveDefaultWidget } from 'core';
+import { errorOrigin } from '../middleware/diagnostics';
 import { parseOpenEhrAqlPath, buildConstraintModelFromWebTemplate, wtCardinality, wtCodeListInput, wtUnitInput, wtUnitOptions, wtNumericConstraint, wtProportionKinds } from 'openehr-engine';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -805,7 +806,7 @@ export function parseWebTemplate(webTemplate: any): {
     }
     layoutChildren.forEach(flagFreeText);
   } catch (error) {
-    console.warn('[webTemplateParser] OPT constraint model enrichment failed (non-fatal, import continues without it)');
+    console.warn('[webTemplateParser] OPT constraint model enrichment failed (non-fatal, import continues without it)', JSON.stringify(errorOrigin(error)));
   }
 
   return {

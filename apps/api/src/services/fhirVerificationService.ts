@@ -1,4 +1,5 @@
 import prisma from '../db/prisma';
+import { errorOrigin } from '../middleware/diagnostics';
 import { getFormFhirMapping, migrateCanonicalFormToV1 } from 'core';
 import { searchFhirResource } from './fhirCdrService';
 import { EhrbaseDataProvider, type LatestCompositionContext } from './ehrbaseDataProvider';
@@ -57,7 +58,7 @@ export async function verifyFhirForSubmission(
       form: { id: stored.id, version: stored.version, definition },
     });
   } catch (error) {
-    console.warn('[fhirVerificationService] Could not load composition context alongside FHIR verification');
+    console.warn('[fhirVerificationService] Could not load composition context alongside FHIR verification', JSON.stringify(errorOrigin(error)));
   }
 
   return { status: 'ok', resourceType: mapping.resourceType, bundle, ...(composition ? { composition } : {}) };

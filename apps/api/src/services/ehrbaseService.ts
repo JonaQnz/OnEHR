@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { errorOrigin } from '../middleware/diagnostics';
 import { getEhrbaseRequestConfig } from './ehrbaseConnectionPlugins';
 
 export interface EhrbaseTemplateSummary {
@@ -17,7 +18,7 @@ export async function listRemoteTemplates(): Promise<EhrbaseTemplateSummary[]> {
     const response = await axios.get(url, { headers, auth });
     return response.data || [];
   } catch (error: any) {
-    console.error('[ehrbaseService] Failed to list templates');
+    console.error('[ehrbaseService] Failed to list templates', JSON.stringify(errorOrigin(error)));
     throw new Error('Failed to fetch templates from EHRbase: ' + (error.response?.data?.message || error.message), { cause: error });
   }
 }
@@ -32,7 +33,7 @@ export async function getRemoteWebTemplate(templateId: string): Promise<any> {
     const response = await axios.get(url, { headers, auth });
     return response.data;
   } catch (error: any) {
-    console.error('[ehrbaseService] Failed to get WebTemplate');
+    console.error('[ehrbaseService] Failed to get WebTemplate', JSON.stringify(errorOrigin(error)));
     throw new Error(`Failed to fetch WebTemplate ${templateId} from EHRbase: ` + (error.response?.data?.message || error.message), { cause: error });
   }
 }
@@ -57,7 +58,7 @@ export async function getRemoteTemplateOpt(templateId: string): Promise<string> 
     const response = await axios.get(url, { headers, auth, responseType: 'text', transformResponse: (data) => data });
     return response.data as string;
   } catch (error: any) {
-    console.error('[ehrbaseService] Failed to get OPT XML');
+    console.error('[ehrbaseService] Failed to get OPT XML', JSON.stringify(errorOrigin(error)));
     throw new Error(`Failed to fetch OPT XML ${templateId} from EHRbase: ` + (error.response?.data?.message || error.message), { cause: error });
   }
 }
@@ -75,7 +76,7 @@ export async function uploadTemplateOpt(optXml: string): Promise<void> {
   try {
     await axios.post(`${ehrbaseUrl}/definition/template/adl1.4`, optXml, { headers, auth, transformRequest: (data) => data });
   } catch (error: any) {
-    console.error('[ehrbaseService] Failed to upload OPT');
+    console.error('[ehrbaseService] Failed to upload OPT', JSON.stringify(errorOrigin(error)));
     throw new Error('Failed to upload template to EHRbase: ' + (error.response?.data?.message || error.message), { cause: error });
   }
 }
@@ -112,7 +113,7 @@ export async function listStoredQueries(): Promise<EhrbaseStoredQueryDefinition[
     const response = await axios.get(`${ehrbaseUrl}/definition/query`, { headers, auth });
     return Array.isArray(response.data) ? response.data : [];
   } catch (error: any) {
-    console.error('[ehrbaseService] Failed to list stored queries');
+    console.error('[ehrbaseService] Failed to list stored queries', JSON.stringify(errorOrigin(error)));
     throw new Error('Failed to fetch stored queries from EHRbase: ' + (error.response?.data?.message || error.message), { cause: error });
   }
 }
@@ -130,7 +131,7 @@ export async function putStoredQuery(qualifiedName: string, aql: string): Promis
     const response = await axios.put(`${ehrbaseUrl}/definition/query/${encodeURIComponent(qualifiedName)}`, { q: aql, type: 'AQL' }, { headers, auth });
     return response.data;
   } catch (error: any) {
-    console.error('[ehrbaseService] Failed to define stored query');
+    console.error('[ehrbaseService] Failed to define stored query', JSON.stringify(errorOrigin(error)));
     throw new Error('Failed to define stored query on EHRbase: ' + (error.response?.data?.message || error.message), { cause: error });
   }
 }
@@ -145,7 +146,7 @@ export async function executeStoredQuery(qualifiedName: string, parameters: Reco
     const response = await axios.post(`${ehrbaseUrl}/query/${encodeURIComponent(qualifiedName)}`, { query_parameters: parameters }, { headers, auth });
     return rowsFromResultSet(response.data);
   } catch (error: any) {
-    console.error('[ehrbaseService] Failed to execute stored query');
+    console.error('[ehrbaseService] Failed to execute stored query', JSON.stringify(errorOrigin(error)));
     throw new Error(error.response?.data?.message || error.message || 'Stored query execution failed', { cause: error });
   }
 }
