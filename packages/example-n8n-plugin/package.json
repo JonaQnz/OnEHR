@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "displayName": "n8n-Workflow",
   "description": "Legt je Formular einen Webhook-Workflow in n8n an und übergibt Eingaben dorthin.",
+  "author": "onEHR",
   "onehr": {
     "category": "Beispiel",
     "permissions": [
@@ -11,7 +12,19 @@
       "network:request"
     ],
     "services": [
-      "n8n"
+      {
+        "name": "n8n",
+        "text": "Eigener n8n-Server. Adresse und API-Key stehen unter Einstellungen → Plugins."
+      }
+    ],
+    "provides": [
+      "Datenanbieter „n8n“ zum Absenden von Formularen",
+      "Webhooks vor und nach Laden, Speichern, Prüfen und Absenden",
+      "Anlegen eines passenden Workflows in n8n je Formular"
+    ],
+    "steps": [
+      "Unter Einstellungen → Plugins Adresse und API-Key von n8n eintragen.",
+      "Im Formular unter „Als n8n Form konfigurieren“ die gewünschten Zeitpunkte wählen."
     ],
     "openAt": "/config"
   },

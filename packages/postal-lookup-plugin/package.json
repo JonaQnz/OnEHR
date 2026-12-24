@@ -3,13 +3,21 @@
   "version": "1.0.0",
   "displayName": "Postleitzahlen",
   "description": "Ermittelt Ort und Bundesland zu einer Postleitzahl (DE, AT, CH, LI) über die offene OpenPLZ API. Aufruf aus einem Formular-Script.",
+  "author": "onEHR",
   "onehr": {
     "category": "Daten",
     "permissions": [
       "network:request"
     ],
     "services": [
-      "OpenPLZ API (Internet)"
+      {
+        "name": "OpenPLZ API (Internet)",
+        "text": "Offener Dienst unter openplzapi.org. Gesendet werden nur Land und Postleitzahl."
+      }
+    ],
+    "provides": [
+      "Funktion „PLZ-Nachschlage“ für Formular-Scripts (org.openehr.postal-lookup.lookup)",
+      "Ergebnis mit Ort, Bundesland und Land"
     ]
   },
   "main": "dist/index.js",

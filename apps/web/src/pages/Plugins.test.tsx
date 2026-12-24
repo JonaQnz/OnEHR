@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import Plugins from './Plugins';
 
@@ -7,27 +7,32 @@ afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 const icd = { packageName: 'formbuilder-plugin-icd10gm', label: 'ICD-10-GM-Import (BfArM)', description: 'Lädt die ICD-10-GM', version: '1.0.0', category: 'Terminologie',
   permissions: ['network:request'], requires: [{ type: 'terminologyProvider', capability: 'import', plugin: 'formbuilder-plugin-hapi-terminology' }], openAt: '/terminology' };
-const hapi = { packageName: 'formbuilder-plugin-hapi-terminology', label: 'Terminologieserver', description: 'HAPI', version: '1.0.0', category: 'Terminologie', permissions: ['network:request'], services: ['HAPI-FHIR-Server'] };
+const hapi = { packageName: 'formbuilder-plugin-hapi-terminology', label: 'Terminologieserver', description: 'HAPI', version: '1.0.0', category: 'Terminologie', permissions: ['network:request'],
+  services: [{ name: 'HAPI-FHIR-Server', text: 'Mit Docker starten', check: 'terminology' }], provides: ['Codesuche'], steps: ['Server starten'] };
 const scores = { packageName: 'formbuilder-plugin-clinical-scores', label: 'Klinische Scores', version: '1.0.0', category: 'Berechnung', permissions: [], builtIn: true };
 
-function server({ plugins = [] as object[], file = '', repository = '' } = {}) {
+const bodies: Record<string, unknown>[] = [];
+function server({ plugins = [] as object[], file = '', repository = '', broken = '', health = 'ok' } = {}) {
   const on = new Set<string>();
   const sent: string[] = [];
+  bodies.length = 0;
   let submission: Record<string, unknown> | undefined;
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     if (url.endsWith('/config/plugin-hub')) return Response.json({ sources: plugins.length ? [{ name: 'Klinik', url: 'https://example.org/hub/registry.json' }] : [], submissionRepository: repository });
+    if (url.endsWith('/config/check/terminology')) return Response.json({ state: health });
     if (url.endsWith('/registry.json')) return Response.json({ schema: 1, packages: [], plugins });
     if (url.startsWith('https://example.org/hub/')) return new Response(file);
-    if (url.endsWith('/source')) return Response.json({ format: 'onehr.plugin', formatVersion: 1, files: [{ path: 'package.json', content: '{}' }] });
+    if (url.endsWith('/source')) return Response.json({ format: 'onehr.plugin', formatVersion: 1, files: [{ path: 'package.json', content: '{}' }, { path: 'screenshots/a.png', content: 'iVBORw0KGgoAAAA', encoding: 'base64' }] });
     if (url.includes('/plugin-hub')) {
       const body = init?.body && JSON.parse(String(init.body));
       if (url.endsWith('/decision')) { submission = { ...submission, ...body }; sent.push(`decision ${body.status}`); return Response.json({ status: body.status }); }
-      if (body) { submission = { ...offer({}), id: 'a1', mine: true, status: 'pending', submittedAt: '2026-12-24T10:00:00Z', sha256: 'f00' }; sent.push('submit ' + (body.packageName || body.plugin.format)); return Response.json({ id: 'a1' }, { status: 201 }); }
+      if (body) { bodies.push(body); submission = { ...offer({}), id: 'a1', mine: true, status: 'pending', submittedAt: '2026-12-24T10:00:00Z', sha256: 'f00' }; sent.push('submit ' + (body.packageName || body.plugin.format)); return Response.json({ id: 'a1' }, { status: 201 }); }
       if (url.endsWith('/a1')) return Response.json({ plugin: { files: [{ path: 'src/index.ts', content: 'export const labor = 1;' }] } });
       return Response.json({ canReview: true, items: submission ? [submission] : [] });
     }
     if (init?.method === 'POST') {
       const { packageName } = JSON.parse(String(init.body));
+      if (packageName === broken) return Response.json({ error: 'startet nicht' }, { status: 400 });
       if (url.endsWith('/load')) on.add(packageName); else on.delete(packageName);
       sent.push(`${url.split('/plugins')[1]} ${packageName}`);
     }
@@ -39,28 +44,50 @@ function server({ plugins = [] as object[], file = '', repository = '' } = {}) {
 }
 const card = async (name: string) => within((await screen.findByRole('heading', { name })).closest('article')!);
 
-it('shows rights and missing dependencies before a plugin is switched on', async () => {
+it('switches on what a plugin needs along with it, after showing the plan', async () => {
   const sent = server();
   fireEvent.click((await card(icd.label)).getByText('Einschalten …'));
-  expect(sent).toEqual([]);
   expect(screen.getByText('Andere Server im Netzwerk oder Internet aufrufen')).toBeInTheDocument();
-  expect(screen.getByText('Fehlt')).toBeInTheDocument();
+  expect(screen.getByText('Ausgeschaltet')).toBeInTheDocument();
+  expect(screen.getByText(/Wird beim Einschalten mit eingeschaltet/)).toBeInTheDocument();
+  fireEvent.click(screen.getByText('Einschalten prüfen'));
+  const dialog = within(screen.getByRole('dialog'));
+  expect(dialog.getAllByText('wird eingeschaltet')).toHaveLength(2);
+  expect(dialog.getByText('HAPI-FHIR-Server')).toBeInTheDocument();
+  expect(sent).toEqual([]);
 
-  fireEvent.click(screen.getByText('Terminologieserver ansehen'));
-  expect(screen.getByText('HAPI-FHIR-Server')).toBeInTheDocument();
-  fireEvent.click(screen.getByText('Rechte bestätigen und einschalten'));
-  expect(await screen.findByText('Terminologieserver wurde eingeschaltet.')).toBeInTheDocument();
+  fireEvent.click(dialog.getByText('Rechte bestätigen und einschalten'));
+  expect(await screen.findByText('Terminologieserver und ICD-10-GM-Import (BfArM) wurden eingeschaltet.')).toBeInTheDocument();
+  expect(sent).toEqual([`/load ${hapi.packageName}`, `/load ${icd.packageName}`]);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.getByText('Einrichten und benutzen')).toHaveAttribute('href', '/terminology');
+
+  fireEvent.click(screen.getByText('Ansehen'));
+  expect(screen.getByText('Wird gebraucht von: ICD-10-GM-Import (BfArM).')).toBeInTheDocument();
+  expect(await screen.findByText('Erreichbar')).toBeInTheDocument();
+  fireEvent.click(screen.getByText('Ausschalten'));
+  await screen.findByText('Terminologieserver wurde ausgeschaltet.');
   fireEvent.click(screen.getByText('Zurück'));
+  expect((await card(icd.label)).getByText('Abhängigkeit fehlt, siehe Details.')).toBeInTheDocument();
+});
 
+it('leaves the plugin off when something it needs does not start', async () => {
+  const sent = server({ broken: hapi.packageName });
   fireEvent.click((await card(icd.label)).getByText('Einschalten …'));
-  expect(screen.getByText('Vorhanden')).toBeInTheDocument();
+  fireEvent.click(screen.getByText('Einschalten prüfen'));
   fireEvent.click(screen.getByText('Rechte bestätigen und einschalten'));
-  expect(await screen.findByText('Einrichten und benutzen')).toHaveAttribute('href', '/terminology');
-  fireEvent.click(screen.getByText('Zurück'));
+  expect(await screen.findByText('Terminologieserver: startet nicht')).toBeInTheDocument();
+  expect(sent).toEqual([]);
+});
 
-  fireEvent.click((await card(hapi.label)).getByText('Ausschalten'));
-  expect(await screen.findByText('Abhängigkeit fehlt, siehe Details.')).toBeInTheDocument();
-  expect(sent).toEqual([`/load ${hapi.packageName}`, `/load ${icd.packageName}`, `/unload ${hapi.packageName}`]);
+it('shows pictures, contents, first steps and whether the service answers', async () => {
+  server({ health: 'error' });
+  fireEvent.click((await card(hapi.label)).getByText('Einschalten …'));
+  expect(await screen.findByAltText('Terminologieserver, Bild 1')).toHaveAttribute('src', 'data:image/png;base64,iVBORw0KGgoAAAA');
+  for (const text of ['Codesuche', 'Server starten', 'Mit Docker starten', 'Nicht geprüft']) expect(screen.getByText(text)).toBeInTheDocument();
+  fireEvent.click(screen.getByText('Einschalten prüfen'));
+  fireEvent.click(screen.getByText('Rechte bestätigen und einschalten'));
+  expect(await screen.findByText('Nicht erreichbar')).toBeInTheDocument();
 });
 
 it('offers no switch for functions that are part of the app', async () => {
@@ -68,7 +95,18 @@ it('offers no switch for functions that are part of the app', async () => {
   const entry = await card(scores.label);
   expect(entry.getByText('Fest eingebaut')).toBeInTheDocument();
   fireEvent.click(entry.getByText('Details'));
-  expect(screen.queryByText(/einschalten$/i)).toBeNull();
+  expect(screen.queryByText('Einschalten prüfen')).toBeNull();
+});
+
+it('hands out what a hub plugin needs from the hub as well', async () => {
+  server({ file: '{"files":[]}', plugins: [offer({ sha256: 'a'.repeat(64), file: 'a'.repeat(64) + '.json', requires: [{ type: 'service', plugin: 'formbuilder-plugin-basis' }, { type: 'other', plugin: 'formbuilder-plugin-weg' }] }),
+    offer({ sha256: 'b'.repeat(64), file: 'b'.repeat(64) + '.json', packageName: 'formbuilder-plugin-basis', name: 'Basis', version: '2.0.0' })] });
+  vi.stubGlobal('crypto', { subtle: { digest: async () => new Uint8Array(32).fill(0xaa).buffer } });
+  fireEvent.click((await card('Laborwerte')).getByText('Details'));
+  const commands = await screen.findByText(/add-plugin.mjs formbuilder-plugin-basis-2.0.0.json/);
+  expect(commands.textContent!.split('\n').map((line) => line.split(' ')[2])).toEqual(['formbuilder-plugin-basis-2.0.0.json', 'formbuilder-plugin-labor-1.2.0.json']);
+  expect(screen.getByText('2 Plugin-Dateien herunterladen')).toBeInTheDocument();
+  expect(screen.getByText('Weder hier noch im Hub: other.')).toBeInTheDocument();
 });
 
 const offer = (over: object) => ({ packageName: 'formbuilder-plugin-labor', name: 'Laborwerte', version: '1.2.0', description: 'Labor', category: 'Daten', permissions: ['ehrbase:read'],
@@ -87,9 +125,9 @@ it('lists hub plugins and updates, hands out the checked file and never installs
   fireEvent.click((await card('Laborwerte')).getByText('Details'));
   expect(screen.getByText('Daten aus EHRbase lesen')).toBeInTheDocument();
   expect(await screen.findByText(/add-plugin.mjs formbuilder-plugin-labor-1.2.0.json --sha256/)).toBeInTheDocument();
-  expect(screen.queryByText(/einschalten$/i)).toBeNull();
+  expect(screen.queryByText('Einschalten prüfen')).toBeNull();
   fireEvent.click(await screen.findByText('Plugin-Datei herunterladen'));
-  expect(click).toHaveBeenCalledOnce();
+  await waitFor(() => expect(click).toHaveBeenCalledOnce());
 
   fireEvent.click(screen.getByText('Zurück'));
   fireEvent.click((await card(icd.label)).getByText('Einschalten …'));
@@ -124,8 +162,15 @@ it('submits, reviews and lists a plugin on this server without GitHub', async ()
   fireEvent.click(screen.getByText('Für den Hub vorbereiten'));
   for (const label of ['Autor oder Organisation', 'Lizenz']) fireEvent.change(screen.getByLabelText(label), { target: { value: 'Test' } });
   fireEvent.click(screen.getByRole('checkbox'));
+  const pictures = screen.getByLabelText(/^Screenshots/);
+  expect(screen.getByText(/Braucht außerdem: Terminologieserver/)).toBeInTheDocument();
+  fireEvent.change(pictures, { target: { files: [new File(['x'], 'a.jpg', { type: 'image/jpeg' })] } });
+  fireEvent.click(screen.getByText('Im lokalen Hub einreichen'));
+  expect(await screen.findByText('Bitte nur PNG-Dateien bis 2 MB auswählen.')).toBeInTheDocument();
+  fireEvent.change(pictures, { target: { files: [new File(['abc'], 'a.png', { type: 'image/png' })] } });
   fireEvent.click(screen.getByText('Im lokalen Hub einreichen'));
   expect(await screen.findByText('Plugin zur Prüfung eingereicht.')).toBeInTheDocument();
+  expect(bodies[0].screenshots).toEqual([btoa('abc')]);
 
   fireEvent.click(await screen.findByText('Ansehen'));
   expect(await screen.findByText('export const labor = 1;')).toBeInTheDocument();
@@ -139,7 +184,7 @@ it('submits, reviews and lists a plugin on this server without GitHub', async ()
   expect(entry.getByText('Lokaler Hub · Klinik')).toBeInTheDocument();
   fireEvent.click(entry.getByText('Details'));
   expect(await screen.findByText('Plugin-Datei herunterladen')).toBeInTheDocument();
-  expect(screen.queryByText(/einschalten$/i)).toBeNull();
+  expect(screen.queryByText('Einschalten prüfen')).toBeNull();
   expect(sent).toEqual([`submit ${icd.packageName}`, 'decision approved']);
 });
 

@@ -3,13 +3,28 @@
   "version": "1.0.0",
   "displayName": "Terminologieserver (HAPI FHIR)",
   "description": "Verbindet onEHR mit einem HAPI-FHIR-Server: Codes suchen und prüfen (ICD-10-GM, OPS, SNOMED CT, LOINC) und eigene Codelisten pflegen.",
+  "author": "onEHR",
   "onehr": {
     "category": "Terminologie",
     "permissions": [
       "network:request"
     ],
     "services": [
-      "HAPI-FHIR-Server"
+      {
+        "name": "HAPI-FHIR-Server",
+        "text": "Mit dem Docker-Compose des Projekts starten: docker compose up -d terminology-db terminology. Die Adresse steht unter Einstellungen → Terminologien.",
+        "check": "terminology"
+      }
+    ],
+    "provides": [
+      "Codesuche und Codeprüfung in Formularfeldern",
+      "Eigene Codelisten anlegen, versionieren und veröffentlichen",
+      "Speicher für eingespielte Kataloge wie die ICD-10-GM"
+    ],
+    "steps": [
+      "HAPI-FHIR-Server starten, falls noch keiner läuft.",
+      "Unter Einstellungen → Terminologien die Adresse eintragen oder das Feld für die Servervorgabe leer lassen.",
+      "Unter Terminologien eine Codeliste anlegen oder einen Katalog einspielen."
     ],
     "openAt": "/config"
   },

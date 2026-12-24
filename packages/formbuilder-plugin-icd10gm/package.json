@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "displayName": "ICD-10-GM-Import (BfArM)",
   "description": "Lädt die ICD-10-GM vom BfArM (ClaML/XML), prüft sie gegen das mitgelieferte Schema und spielt sie in den Terminologieserver ein.",
+  "author": "onEHR",
   "onehr": {
     "category": "Terminologie",
     "permissions": [
@@ -14,6 +15,22 @@
         "capability": "import",
         "plugin": "formbuilder-plugin-hapi-terminology"
       }
+    ],
+    "services": [
+      {
+        "name": "Downloadseite des BfArM (Internet)",
+        "text": "Ohne Internetzugang die ZIP-Datei selbst herunterladen und beim Einspielen auswählen."
+      }
+    ],
+    "provides": [
+      "Abschnitt „Kataloge“ unter Terminologien",
+      "Alle ICD-10-GM-Codes, mit denen kodiert werden darf",
+      "Prüfung der Datei gegen das mitgelieferte Schema"
+    ],
+    "steps": [
+      "Unter Terminologien bei „Kataloge“ auf „Einspielen“ klicken.",
+      "Version wählen, die Downloadbedingungen des BfArM lesen und zustimmen.",
+      "Nach dem Einspielen stehen die Codes in der Codesuche der Formulare bereit."
     ],
     "openAt": "/terminology"
   },

@@ -25,10 +25,10 @@ export function addPlugin(file, { sha256, replace = false, root = repository }) 
     if (!replace) throw new Error(`${entry.packageName} gibt es schon in ${folder}. Zum Ersetzen --replace angeben.`);
     rmSync(folder, { recursive: true });
   }
-  for (const { path, content } of plugin.files) {
+  for (const { path, content, encoding } of plugin.files) {
     const target = join(folder, path);
     mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, content);
+    writeFileSync(target, Buffer.from(content, encoding ?? 'utf8'));
   }
   return { ...entry, folder };
 }

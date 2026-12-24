@@ -3,7 +3,7 @@ import { requirePermission } from '../middleware/auth';
 import { asyncHandler, HttpError } from '../middleware/errorHandler';
 import { hasPermission } from '../services/authorizationService';
 import { digest, hubStore, type HubRecord } from '../services/hubStore';
-import { checkPluginSubmission, exportPluginSource, type PluginEntry } from '../services/pluginSourceService';
+import { checkPluginSubmission, exportPluginSource, withScreenshots, type PluginEntry } from '../services/pluginSourceService';
 import { pluginPackageFolder } from '../plugins/pluginRegistry';
 
 /**
@@ -11,7 +11,7 @@ import { pluginPackageFolder } from '../plugins/pluginRegistry';
  * Submissions are kept as text. Nothing here installs or runs them.
  */
 const hub = Router();
-hub.use(requirePermission('plugin.configure'), json({ limit: '10mb' }));
+hub.use(requirePermission('plugin.configure'), json({ limit: '16mb' }));
 
 type Submission = HubRecord & PluginEntry;
 const store = hubStore<Submission>('plugin-hub');
@@ -23,14 +23,14 @@ hub.get('/', asyncHandler(async (req, res) => {
     ({ ...item, mine: owner === req.principal!.userId })) });
 }));
 
-/** Either a plugin installed here ({ metadata, packageName }) or a prepared file ({ metadata, plugin }). */
+/** Either a plugin installed here ({ metadata, packageName, screenshots? }) or a prepared file ({ metadata, plugin }). */
 hub.post('/', asyncHandler(async (req, res) => {
-  const { metadata, packageName, plugin: file } = req.body ?? {};
+  const { metadata, packageName, screenshots, plugin: file } = req.body ?? {};
   let source = file;
   if (packageName !== undefined) {
     const folder = pluginPackageFolder(String(packageName));
     if (!folder) throw new HttpError(404, 'Dieses Plugin ist hier nicht installiert.');
-    source = exportPluginSource(folder);
+    source = withScreenshots(exportPluginSource(folder), screenshots);
   }
   const { entry, plugin } = checkPluginSubmission({ metadata, plugin: source });
   const previous = (await store.list()).filter(r => r.packageName === entry.packageName && r.version === entry.version);

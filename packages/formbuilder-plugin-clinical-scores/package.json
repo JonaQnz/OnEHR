@@ -3,10 +3,19 @@
   "version": "1.0.0",
   "displayName": "Klinische Scores",
   "description": "Rechenfunktionen für Formular-Scripts, z. B. BMI und NEWS2.",
+  "author": "onEHR",
   "onehr": {
     "category": "Berechnung",
     "builtIn": true,
-    "permissions": []
+    "permissions": [],
+    "provides": [
+      "BMI, NEWS2, qSOFA, SOFA (vereinfacht), Barthel, GCS",
+      "CHA₂DS₂-VASc, HAS-BLED",
+      "Cockcroft-Gault, eGFR"
+    ],
+    "steps": [
+      "Im Formular-Script aufrufen, z. B. clinical.calculateBmi."
+    ]
   },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",

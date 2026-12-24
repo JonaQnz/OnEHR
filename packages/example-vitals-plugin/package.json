@@ -3,12 +3,17 @@
   "version": "1.0.0",
   "displayName": "Beispiel Vitalwerte",
   "description": "Kleines Beispiel zum Testen des Plugin-Systems. Ohne Nutzen im Betrieb.",
+  "author": "onEHR",
   "onehr": {
     "category": "Beispiel",
     "permissions": [
       "form:read",
       "form:write",
       "ehrbase:read"
+    ],
+    "provides": [
+      "Beispielfeld und Beispielaktionen",
+      "Widget-Paket „Klinische Übersicht“ mit Laborwerten, Laborbefunden und Diagnosen"
     ]
   },
   "main": "dist/index.js",

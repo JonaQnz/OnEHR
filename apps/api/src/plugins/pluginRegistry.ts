@@ -13,17 +13,25 @@ const logger: PluginLogger = {
 /** Something else that has to run here before the plugin is of any use. */
 export interface PluginRequirement { type: string; capability?: string; plugin?: string }
 
+/** A service outside onEHR. `check` names the probe that tells whether it answers (settingsChecks.ts). */
+export type PluginService = string | { name: string; text?: string; check?: string };
+
 /** Read from package.json, because a manifest is only known after running the plugin's code. */
 export interface PluginPackageInfo {
   label?: string;
   description?: string;
   version?: string;
+  author?: string;
+  license?: string;
   category?: string;
   /** Undefined if the package does not say. */
   permissions?: string[];
   requires?: PluginRequirement[];
-  /** Services outside onEHR, in words. */
-  services?: string[];
+  services?: PluginService[];
+  /** What it adds to onEHR, in words. */
+  provides?: string[];
+  /** How to start using it. */
+  steps?: string[];
   /** Where to go in onEHR once it is switched on. */
   openAt?: string;
   /** Part of the web app; there is nothing to switch. */
@@ -152,7 +160,10 @@ function packageInfo(source: any): PluginPackageInfo {
   const store = source.onehr && typeof source.onehr === 'object' ? source.onehr : {};
   return {
     label: text(source.displayName), description: text(source.description), version: text(source.version),
-    category: text(store.category), services: texts(store.services),
+    author: text(source.author) || text(source.author?.name), license: text(source.license),
+    category: text(store.category), provides: texts(store.provides), steps: texts(store.steps),
+    services: Array.isArray(store.services) ? store.services.filter((entry: any) => text(entry) || text(entry?.name))
+      .map((entry: any) => typeof entry === 'string' ? entry : { name: entry.name, text: text(entry.text), check: text(entry.check) }) : undefined,
     permissions: texts(store.permissions)?.filter((entry) => (PLUGIN_PERMISSIONS as readonly string[]).includes(entry)),
     requires: Array.isArray(store.requires) ? store.requires.filter((entry: any) => text(entry?.type))
       .map((entry: any) => ({ type: entry.type, capability: text(entry.capability), plugin: text(entry.plugin) })) : undefined,

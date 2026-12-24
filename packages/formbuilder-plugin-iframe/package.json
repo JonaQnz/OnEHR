@@ -3,10 +3,14 @@
   "version": "1.0.0",
   "displayName": "Iframe-Feld",
   "description": "Bettet eine Webseite als Feld in ein Formular ein.",
+  "author": "onEHR",
   "onehr": {
     "category": "Formularfeld",
     "permissions": [
       "form:read"
+    ],
+    "provides": [
+      "Feld „Iframe“ mit Adresse, Höhe und Rahmen"
     ]
   },
   "main": "dist/index.js",
