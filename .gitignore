@@ -22,6 +22,7 @@ lib/
 /data/
 /.data/*
 **/data/config.json
+**/data/config.json.*
 
 # Logs
 logs
@@ -52,3 +53,9 @@ __pycache__/
 .venv/
 .omc/
 .pytest_cache/
+
+# OpenCode: locally bundled MCP server (scripts/opencode/setup.sh)
+.opencode/mcp/
+# Written per machine with absolute paths; copy opencode.example.json to start
+/opencode.json
+.opencode/onehr-designer/
