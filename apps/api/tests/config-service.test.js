@@ -11,6 +11,7 @@ const {
   getSafeConfig,
   parseAdminAllowlist,
   saveConfig,
+  initConfig,
 } = require('../dist/services/configService');
 const { getEhrbaseRequestConfig } = require('../dist/services/ehrbaseConnectionPlugins');
 
@@ -223,5 +224,66 @@ test('TEST-only compose EHRbase is runtime-only and never persisted or counted i
   } finally {
     restoreEnv(previous);
     fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
+test('fields a sign-in plugin declares are stored; whatever it does not call readable is masked', () => {
+  const { pluginRegistry } = require('../dist/plugins/pluginRegistry');
+  const { validateSettings } = require('../dist/services/settingsValidation');
+  const previous = snapshotEnv(['DATA_DIR']);
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'onehr-config-test-'));
+  process.env.DATA_DIR = tempDir;
+  const before = getEhrbaseConnections();
+  const lookup = pluginRegistry.getConnectionAuthProvider;
+  const provider = { id: 'demo-auth', displayName: 'Demo', fields: [{ key: 'tenantName', label: 'Mandant' }, { key: 'clientSecret', label: 'Schlüssel', type: 'secret' }], createRequestConfig: async () => ({ headers: {} }) };
+  pluginRegistry.getConnectionAuthProvider = (id) => (id === 'demo-auth' ? provider : lookup.call(pluginRegistry, id));
+  const stored = () => getEhrbaseConnections().find((item) => item.id === 'demo');
+  const shown = () => getSafeConfig().ehrbaseConnections.find((item) => item.id === 'demo');
+  try {
+    const connection = { id: 'demo', name: 'Demo', url: 'https://ehr.example/rest', authPlugin: 'demo-auth', tenantName: 'nord', clientSecret: 'only-for-tests' };
+    saveConfig({ ehrbaseConnections: [connection], activeEhrbaseConnectionId: 'demo' });
+    assert.equal(stored().clientSecret, 'only-for-tests');
+    assert.equal(fs.statSync(path.join(tempDir, 'config.json')).mode & 0o777, 0o600, 'credentials are for the owner only');
+    assert.deepEqual(fs.readdirSync(tempDir), ['config.json'], 'no temporary file is left behind');
+    assert.deepEqual([shown().tenantName, shown().clientSecret], ['nord', '***']);
+    saveConfig({ ehrbaseConnections: [{ ...shown(), tenantName: 'sued' }] });
+    assert.deepEqual([stored().tenantName, stored().clientSecret], ['sued', 'only-for-tests'], 'the mask does not overwrite the secret');
+    assert.match(validateSettings({ ehrbaseConnections: [{ ...shown(), url: 'https://elsewhere.example/rest' }] }, getConfig()), /Schlüssel.*neu eingeben/, 'a stored secret never goes to a new address');
+    pluginRegistry.getConnectionAuthProvider = () => undefined;
+    assert.equal(shown().tenantName, '***', 'plugin off: nothing is known to be harmless');
+  } finally {
+    pluginRegistry.getConnectionAuthProvider = lookup;
+    saveConfig({ ehrbaseConnections: before.filter((item) => !['debug-ehrbase', 'test-ehrbase'].includes(item.id)) });
+    restoreEnv(previous);
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
+test('a named DATA_DIR wins over a config.json lying elsewhere, and an unreadable one is kept', () => {
+  const previous = snapshotEnv(['DATA_DIR']);
+  const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'onehr-config-cwd-'));
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'onehr-config-test-'));
+  const cwd = process.cwd();
+  const read = (dir) => fs.readFileSync(path.join(dir, 'config.json'), 'utf8');
+  fs.mkdirSync(path.join(elsewhere, 'data'));
+  fs.writeFileSync(path.join(elsewhere, 'data', 'config.json'), '{"note":"other installation"}');
+  const errors = console.error;
+  console.error = () => {};
+  try {
+    process.chdir(elsewhere);
+    process.env.DATA_DIR = dataDir;
+    saveConfig({ pluginSettings: { demo: { a: 1 } } });
+    assert.deepEqual(JSON.parse(read(dataDir)).pluginSettings, { demo: { a: 1 } });
+    assert.equal(read(path.join(elsewhere, 'data')), '{"note":"other installation"}');
+
+    fs.writeFileSync(path.join(dataDir, 'config.json'), '{"half": ');
+    initConfig();
+    assert.equal(fs.readFileSync(path.join(dataDir, 'config.json.unreadable'), 'utf8'), '{"half": ');
+  } finally {
+    console.error = errors;
+    process.chdir(cwd);
+    restoreEnv(previous);
+    fs.rmSync(elsewhere, { recursive: true, force: true });
+    fs.rmSync(dataDir, { recursive: true, force: true });
   }
 });

@@ -1,5 +1,5 @@
 import argon2 from 'argon2';
-import { ApplicationRole as DbRole } from '@prisma/client';
+import { ApplicationRole as DbRole, type Prisma } from '@prisma/client';
 import type { Principal } from 'core';
 import prisma from '../db/prisma';
 import { permissionsForRoles, type ApplicationRole } from './authorizationService';
@@ -22,11 +22,11 @@ export interface PublicUser {
 
 function assertUsername(username: string): string {
   const value = username.trim();
-  if (!/^[a-zA-Z0-9._-]{3,80}$/.test(value)) throw new UserServiceError(400, 'Username must contain 3–80 letters, numbers, dots, underscores, or dashes');
+  if (!/^[a-zA-Z0-9._-]{3,80}$/.test(value)) throw new UserServiceError(400, 'Der Benutzername braucht 3 bis 80 Zeichen: Buchstaben, Ziffern, Punkt, Unterstrich oder Bindestrich.');
   return value;
 }
 function assertPassword(password: string, minimumLength = 12): string {
-  if (password.length < minimumLength) throw new UserServiceError(400, `Password must contain at least ${minimumLength} characters`);
+  if (password.length < minimumLength) throw new UserServiceError(400, `Das Passwort braucht mindestens ${minimumLength} Zeichen.`);
   return password;
 }
 function rolesOf(user: UserWithRoles): ApplicationRole[] {
@@ -67,14 +67,20 @@ export async function createLocalUser(input: { username: string; password: strin
   try {
     const user = await prisma.$transaction(async (tx) => {
       const created = await tx.applicationUser.create({ data: { username, passwordHash, displayName: input.displayName?.trim() || null, email: input.email?.trim() || null, roles: { create: roles.map((role) => ({ role })) }, }, include: { roles: true } });
-      await tx.auditEvent.create({ data: { ...(actorUserId ? { actorUserId } : {}), action: 'user.created', resourceType: 'user', resourceId: created.id, metadata: { roles } } });
+      await writeUserAudit(tx, actorUserId, { action: 'user.created', resourceType: 'user', resourceId: created.id, metadata: { roles } });
       return created;
     });
     return publicUser(user as unknown as UserWithRoles & { lastLoginAt?: Date | null });
   } catch (error: any) {
-    if (error?.code === 'P2002') throw new UserServiceError(409, 'Username already exists');
+    if (error?.code === 'P2002') throw new UserServiceError(409, 'Diesen Benutzernamen gibt es bereits.');
     throw error;
   }
+}
+/** The log entry of a change, in the same transaction. Someone without a user record, like the built-in
+ * development user, is named in the details: a failed reference would undo the change itself. */
+async function writeUserAudit(tx: Prisma.TransactionClient, actorUserId: string | undefined, event: { action: string; resourceType: string; resourceId: string; metadata?: Prisma.InputJsonObject }): Promise<void> {
+  const known = actorUserId ? await tx.applicationUser.findUnique({ where: { id: actorUserId }, select: { id: true } }) : null;
+  await tx.auditEvent.create({ data: { ...event, ...(known ? { actorUserId } : actorUserId ? { metadata: { ...event.metadata, actorUserId } } : {}) } });
 }
 /** How many OTHER active users (besides `excludeUserId`) currently hold
  * ADMIN - used to guard against ever leaving the system with zero active
@@ -97,15 +103,15 @@ export async function updateUser(id: string, input: { displayName?: string; emai
         const current = await tx.applicationUser.findUnique({ where: { id }, include: { roles: true } });
         const wasAdmin = current?.roles.some((entry) => entry.role === DbRole.ADMIN);
         if (wasAdmin && (await countOtherActiveAdmins(tx, id)) === 0) {
-          throw new UserServiceError(409, 'Cannot remove ADMIN from the last remaining active administrator.');
+          throw new UserServiceError(409, 'Der letzte aktive Administrator kann diese Rolle nicht verlieren.');
         }
       }
       const updated = await tx.applicationUser.update({ where: { id }, data: { ...(input.displayName !== undefined ? { displayName: input.displayName.trim() || null } : {}), ...(input.email !== undefined ? { email: input.email.trim() || null } : {}), ...(roles ? { roles: { deleteMany: {}, create: roles.map((role) => ({ role })) } } : {}) }, include: { roles: true } });
-      await tx.auditEvent.create({ data: { ...(actorUserId ? { actorUserId } : {}), action: roles ? 'user.role-changed' : 'user.updated', resourceType: 'user', resourceId: id, metadata: roles ? { roles } : {} } });
+      await writeUserAudit(tx, actorUserId, { action: roles ? 'user.role-changed' : 'user.updated', resourceType: 'user', resourceId: id, metadata: roles ? { roles } : {} });
       return updated;
     });
     return publicUser(user as unknown as UserWithRoles & { lastLoginAt?: Date | null });
-  } catch (error: any) { if (error?.code === 'P2025') throw new UserServiceError(404, 'User not found'); throw error; }
+  } catch (error: any) { if (error?.code === 'P2025') throw new UserServiceError(404, 'Diesen Benutzer gibt es nicht.'); throw error; }
 }
 export async function setUserStatus(id: string, active: boolean, actorUserId?: string): Promise<PublicUser> {
   // Same QA finding as updateUser above: an admin could deactivate their
@@ -113,31 +119,31 @@ export async function setUserStatus(id: string, active: boolean, actorUserId?: s
   // were the last one) or deactivate the last remaining active admin.
   // Self-deactivation is blocked outright - there is never a legitimate
   // reason to deactivate your own account through this endpoint.
-  if (!active && actorUserId && id === actorUserId) throw new UserServiceError(400, 'You cannot deactivate your own account.');
+  if (!active && actorUserId && id === actorUserId) throw new UserServiceError(400, 'Das eigene Konto lässt sich nicht sperren.');
   try {
     const user = await prisma.$transaction(async (tx) => {
       if (!active) {
         const current = await tx.applicationUser.findUnique({ where: { id }, include: { roles: true } });
         const isAdmin = current?.roles.some((entry) => entry.role === DbRole.ADMIN);
         if (isAdmin && (await countOtherActiveAdmins(tx, id)) === 0) {
-          throw new UserServiceError(409, 'Cannot deactivate the last remaining active administrator.');
+          throw new UserServiceError(409, 'Der letzte aktive Administrator lässt sich nicht sperren.');
         }
       }
       const updated = await tx.applicationUser.update({ where: { id }, data: { status: active ? 'active' : 'inactive' }, include: { roles: true } });
       if (!active) await tx.applicationSession.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: new Date() } });
-      await tx.auditEvent.create({ data: { ...(actorUserId ? { actorUserId } : {}), action: active ? 'user.activated' : 'user.deactivated', resourceType: 'user', resourceId: id } });
+      await writeUserAudit(tx, actorUserId, { action: active ? 'user.activated' : 'user.deactivated', resourceType: 'user', resourceId: id });
       return updated;
     });
     return publicUser(user as unknown as UserWithRoles & { lastLoginAt?: Date | null });
-  } catch (error: any) { if (error?.code === 'P2025') throw new UserServiceError(404, 'User not found'); throw error; }
+  } catch (error: any) { if (error?.code === 'P2025') throw new UserServiceError(404, 'Diesen Benutzer gibt es nicht.'); throw error; }
 }
 export async function resetPassword(id: string, password: string, actorUserId?: string): Promise<void> {
   const passwordHash = await argon2.hash(assertPassword(password), PASSWORD_OPTIONS);
   try {
-    await prisma.$transaction(async (tx) => { await tx.applicationUser.update({ where: { id }, data: { passwordHash } }); await tx.applicationSession.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: new Date() } }); await tx.auditEvent.create({ data: { ...(actorUserId ? { actorUserId } : {}), action: 'user.password-reset', resourceType: 'user', resourceId: id } }); });
-  } catch (error: any) { if (error?.code === 'P2025') throw new UserServiceError(404, 'User not found'); throw error; }
+    await prisma.$transaction(async (tx) => { await tx.applicationUser.update({ where: { id }, data: { passwordHash } }); await tx.applicationSession.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: new Date() } }); await writeUserAudit(tx, actorUserId, { action: 'user.password-reset', resourceType: 'user', resourceId: id }); });
+  } catch (error: any) { if (error?.code === 'P2025') throw new UserServiceError(404, 'Diesen Benutzer gibt es nicht.'); throw error; }
 }
-export async function revokeUserSessions(id: string, actorUserId?: string): Promise<void> { await prisma.$transaction(async (tx) => { await tx.applicationSession.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: new Date() } }); await tx.auditEvent.create({ data: { ...(actorUserId ? { actorUserId } : {}), action: 'auth.session.revoked', resourceType: 'user', resourceId: id } }); }); }
+export async function revokeUserSessions(id: string, actorUserId?: string): Promise<void> { await prisma.$transaction(async (tx) => { await tx.applicationSession.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: new Date() } }); await writeUserAudit(tx, actorUserId, { action: 'auth.session.revoked', resourceType: 'user', resourceId: id }); }); }
 
 /** Pure core of "should an existing user's stored roles be overwritten by
  * what the identity provider just asserted": no roles asserted (undefined)

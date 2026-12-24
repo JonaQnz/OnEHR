@@ -104,3 +104,13 @@ it('opens group settings and removes all descendants without deleting a sibling'
   expect(screen.getByText('Other')).toBeInTheDocument();
   expect(screen.queryByRole('complementary')).toBeNull();
 });
+
+it('never runs markup that comes with a form, e.g. from the hub', async () => {
+  const { container } = render(<Designer data={[
+    { ...field, label: '<b>Name</b><img src=x onerror="window.__hacked=1"><script>window.__hacked=1</script>' },
+    { id: 'link', element: 'HyperLink', content: 'Mehr dazu', href: ' JavaScript:alert(1)' },
+  ]} />);
+  await screen.findAllByText('Name');
+  expect(container.querySelector('[onerror], script')).toBeNull();
+  expect(container.querySelector('a[href*="cript:"]')).toBeNull();
+});

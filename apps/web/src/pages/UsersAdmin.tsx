@@ -1,20 +1,100 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { useAuth } from '../App';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { API_BASE_URL } from '../integration/apiBaseUrl';
 
-type User = { id: string; username?: string; displayName?: string; email?: string; status: 'active' | 'inactive'; roles: ('USER' | 'ADMIN')[] };
+type Role = 'USER' | 'ADMIN';
+type User = { id: string; username?: string; displayName?: string; email?: string; status: 'active' | 'inactive'; roles: Role[] };
 const api = `${API_BASE_URL}/admin/users`;
+const MIN_PASSWORD = 12;
+const EMPTY = { username: '', displayName: '', email: '', password: '', role: 'USER' as Role };
+const ROLES: Record<Role, string> = { USER: 'Benutzer', ADMIN: 'Administrator' };
+const roleOptions = (Object.keys(ROLES) as Role[]).map((role) => <option key={role} value={role}>{ROLES[role]}</option>);
+
+async function call(path: string, method = 'GET', body?: Record<string, unknown>): Promise<{ users?: User[] }> {
+  const response = await fetch(api + path, { method, credentials: 'include', ...(body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}) });
+  const data = response.status === 204 ? {} : await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || 'Das hat nicht geklappt. Bitte noch einmal versuchen.');
+  return data;
+}
 
 export default function UsersAdmin() {
-  useDocumentTitle('Users');
-  const [users, setUsers] = useState<User[]>([]); const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
-  const [draft, setDraft] = useState({ username: '', displayName: '', email: '', password: '', role: 'USER' as 'USER' | 'ADMIN' });
-  const load = useCallback(async () => { const response = await fetch(api, { credentials: 'include' }); const data = await response.json(); if (!response.ok) throw new Error(data.error || 'Users could not be loaded'); setUsers(data.users || []); }, []);
+  useDocumentTitle('Benutzer');
+  const external = useAuth().mode === 'hip';
+  const [users, setUsers] = useState<User[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [draft, setDraft] = useState(EMPTY);
+  const [reset, setReset] = useState<{ id: string; password: string } | null>(null);
+
+  const load = useCallback(async () => { setUsers((await call('')).users || []); setLoaded(true); }, []);
   useEffect(() => { void load().catch((reason: Error) => setError(reason.message)); }, [load]);
-  const create = async (event: FormEvent) => { event.preventDefault(); setBusy(true); setError(''); try { const response = await fetch(api, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...draft, roles: [draft.role] }) }); const data = await response.json(); if (!response.ok) throw new Error(data.error || 'User could not be created'); setDraft({ username: '', displayName: '', email: '', password: '', role: 'USER' }); await load(); } catch (reason) { setError(reason instanceof Error ? reason.message : 'User could not be created'); } finally { setBusy(false); } };
-  const update = async (id: string, body: Record<string, unknown>) => { setError(''); try { const response = await fetch(`${api}/${id}`, { method: 'PATCH', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); const data = await response.json(); if (!response.ok) throw new Error(data.error || 'User could not be updated'); await load(); } catch (reason) { setError(reason instanceof Error ? reason.message : 'User could not be updated'); } };
-  const action = async (id: string, path: string, body?: Record<string, unknown>) => { setError(''); try { const response = await fetch(`${api}/${id}/${path}`, { method: 'POST', credentials: 'include', headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined }); if (!response.ok) { const data = await response.json(); throw new Error(data.error || 'Action failed'); } await load(); } catch (reason) { setError(reason instanceof Error ? reason.message : 'Action failed'); } };
-  return <div style={{ maxWidth: 1000, margin: '0 auto' }}><h1 style={{ marginTop: 0 }}>User management</h1><p style={{ color: 'var(--text-muted)' }}>Local Forms accounts, roles and server-side sessions.</p>{error && <p style={{ color: 'var(--danger-hover)' }}>{error}</p>}
-    <form className="card" onSubmit={create} style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '1rem', marginBottom: '1.5rem' }}><h3 style={{ gridColumn: '1 / -1', margin: 0 }}>Create user</h3><input className="form-input" placeholder="Username" required value={draft.username} onChange={(event) => setDraft({ ...draft, username: event.target.value })} /><input className="form-input" placeholder="Display name" value={draft.displayName} onChange={(event) => setDraft({ ...draft, displayName: event.target.value })} /><input className="form-input" type="email" placeholder="Email (optional)" value={draft.email} onChange={(event) => setDraft({ ...draft, email: event.target.value })} /><input className="form-input" type="password" minLength={12} placeholder="Password (min. 12 characters)" required value={draft.password} onChange={(event) => setDraft({ ...draft, password: event.target.value })} /><select className="form-input" value={draft.role} onChange={(event) => setDraft({ ...draft, role: event.target.value as 'USER' | 'ADMIN' })}><option value="USER">USER</option><option value="ADMIN">ADMIN</option></select><button className="btn" disabled={busy} type="submit">{busy ? 'Creating…' : 'Create user'}</button></form>
-    <div className="card"><h3 style={{ marginTop: 0 }}>Users</h3><div style={{ display: 'grid', gap: '.75rem' }}>{users.map((user) => <section key={user.id} style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '1rem', borderBottom: '1px solid var(--border)', paddingBottom: '.75rem' }}><div><strong>{user.displayName || user.username || 'External user'}</strong><div style={{ color: 'var(--text-muted)', fontSize: '.9rem' }}>{user.username || 'External identity'} · {user.email || 'No email'} · {user.status}</div><div style={{ display: 'flex', gap: '.5rem', marginTop: '.5rem' }}><select className="form-input" style={{ width: 110 }} value={user.roles.includes('ADMIN') ? 'ADMIN' : 'USER'} onChange={(event) => void update(user.id, { roles: [event.target.value] })}><option value="USER">USER</option><option value="ADMIN">ADMIN</option></select><button className="btn secondary" onClick={() => void action(user.id, user.status === 'active' ? 'deactivate' : 'activate')}>{user.status === 'active' ? 'Deactivate' : 'Activate'}</button></div></div><div style={{ display: 'flex', flexDirection: 'column', gap: '.5rem' }}><button className="btn secondary" onClick={() => { const password = window.prompt('New password (at least 12 characters)'); if (password) void action(user.id, 'reset-password', { password }); }}>Reset password</button><button className="btn secondary" onClick={() => void action(user.id, 'revoke-sessions')}>Revoke sessions</button></div></section>)}</div></div></div>;
+
+  const run = async (work: () => Promise<unknown>, done: string): Promise<boolean> => {
+    setBusy(true); setError(''); setMessage('');
+    try { await work(); await load(); setMessage(done); return true; }
+    catch (reason) { setError(reason instanceof Error ? reason.message : 'Das hat nicht geklappt.'); return false; }
+    finally { setBusy(false); }
+  };
+  const create = async (event: FormEvent) => {
+    event.preventDefault();
+    const { role, ...account } = draft;
+    if (await run(() => call('', 'POST', { ...account, roles: [role] }), `${account.displayName || account.username} wurde angelegt.`)) setDraft(EMPTY);
+  };
+  const setPassword = async (event: FormEvent, name: string) => {
+    event.preventDefault();
+    if (reset && await run(() => call(`/${reset.id}/reset-password`, 'POST', { password: reset.password }), `Neues Passwort für ${name} gespeichert.`)) setReset(null);
+  };
+  const field = (key: 'username' | 'displayName' | 'email' | 'password', label: string, type = 'text') => <label className="form-label" style={{ margin: 0 }}>{label}
+    <input className="form-input" type={type} value={draft[key]} required={key === 'username' || key === 'password'} minLength={key === 'password' ? MIN_PASSWORD : undefined}
+      autoComplete={key === 'password' ? 'new-password' : 'off'} onChange={(event) => setDraft({ ...draft, [key]: event.target.value })} />
+  </label>;
+
+  return <div style={{ maxWidth: 1000, margin: '0 auto' }}>
+    <h1 style={{ marginTop: 0 }}>Benutzer</h1>
+    <p style={{ color: 'var(--text-muted)' }}>{external
+      ? 'Konten, Passwörter und Rollen kommen aus HIP / Keycloak und werden bei jeder Anmeldung übernommen. Hier lässt sich ein Konto für onEHR sperren.'
+      : 'Konten und Rollen für die Anmeldung an onEHR.'}</p>
+    {error && <p role="alert" style={{ color: 'var(--danger-hover)' }}>{error}</p>}
+    {message && <p role="status">{message}</p>}
+    {!external && <form className="card" onSubmit={create} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', gap: '1rem', alignItems: 'end', marginBottom: '1.5rem' }}>
+      <h3 style={{ gridColumn: '1 / -1', margin: 0 }}>Benutzer anlegen</h3>
+      {field('username', 'Benutzername')}
+      {field('displayName', 'Name')}
+      {field('email', 'E-Mail (freiwillig)', 'email')}
+      {field('password', `Passwort (mindestens ${MIN_PASSWORD} Zeichen)`, 'password')}
+      <label className="form-label" style={{ margin: 0 }}>Rolle<select className="form-input" value={draft.role} onChange={(event) => setDraft({ ...draft, role: event.target.value as Role })}>{roleOptions}</select></label>
+      <button className="btn" disabled={busy} type="submit">Anlegen</button>
+    </form>}
+    <div className="card">
+      <h3 style={{ marginTop: 0 }}>Konten</h3>
+      {loaded && !users.length && <p style={{ color: 'var(--text-muted)' }}>Noch keine Konten.</p>}
+      {users.map((user) => {
+        const name = user.displayName || user.username || 'Externes Konto';
+        const active = user.status === 'active';
+        return <section key={user.id} aria-label={name} style={{ display: 'flex', flexWrap: 'wrap', gap: '.75rem 1rem', alignItems: 'center', borderTop: '1px solid var(--border)', padding: '.85rem 0' }}>
+          <div style={{ flex: '1 1 260px', minWidth: 0, overflowWrap: 'anywhere' }}>
+            <strong>{name}</strong>
+            <div style={{ color: 'var(--text-muted)', fontSize: '.9rem' }}>{[user.username || 'über HIP / Keycloak', user.email, external && ROLES[user.roles.includes('ADMIN') ? 'ADMIN' : 'USER'], !active && 'gesperrt'].filter(Boolean).join(' · ')}</div>
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '.5rem' }}>
+            {!external && <select className="form-input" aria-label={`Rolle von ${name}`} disabled={busy} style={{ width: 'auto' }} value={user.roles.includes('ADMIN') ? 'ADMIN' : 'USER'}
+              onChange={(event) => { const role = event.target.value as Role; void run(() => call(`/${user.id}`, 'PATCH', { roles: [role] }), `${name} ist jetzt ${ROLES[role]}.`); }}>{roleOptions}</select>}
+            {!external && user.username && <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => setReset(reset?.id === user.id ? null : { id: user.id, password: '' })}>Passwort ändern</button>}
+            <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => void run(() => call(`/${user.id}/revoke-sessions`, 'POST'), `${name} wurde überall abgemeldet.`)}>Überall abmelden</button>
+            <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => void run(() => call(`/${user.id}/${active ? 'deactivate' : 'activate'}`, 'POST'), `${name} ist ${active ? 'gesperrt' : 'wieder aktiv'}.`)}>{active ? 'Sperren' : 'Entsperren'}</button>
+          </div>
+          {reset?.id === user.id && <form onSubmit={(event) => void setPassword(event, name)} style={{ flex: '1 1 100%', display: 'flex', flexWrap: 'wrap', gap: '.5rem', alignItems: 'end' }}>
+            <label className="form-label" style={{ flex: '1 1 260px', margin: 0 }}>{`Neues Passwort (mindestens ${MIN_PASSWORD} Zeichen)`}
+              <input className="form-input" type="password" autoComplete="new-password" autoFocus required minLength={MIN_PASSWORD} value={reset.password} onChange={(event) => setReset({ ...reset, password: event.target.value })} />
+            </label>
+            <button className="btn" type="submit" disabled={busy}>Speichern</button>
+            <button className="btn btn-secondary" type="button" onClick={() => setReset(null)}>Abbrechen</button>
+          </form>}
+        </section>;
+      })}
+    </div>
+  </div>;
 }

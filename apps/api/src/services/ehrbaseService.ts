@@ -18,7 +18,7 @@ export async function listRemoteTemplates(): Promise<EhrbaseTemplateSummary[]> {
     return response.data || [];
   } catch (error: any) {
     console.error('[ehrbaseService] Failed to list templates');
-    throw new Error('Failed to fetch templates from EHRbase: ' + (error.response?.data?.message || error.message));
+    throw new Error('Failed to fetch templates from EHRbase: ' + (error.response?.data?.message || error.message), { cause: error });
   }
 }
 
@@ -33,7 +33,7 @@ export async function getRemoteWebTemplate(templateId: string): Promise<any> {
     return response.data;
   } catch (error: any) {
     console.error('[ehrbaseService] Failed to get WebTemplate');
-    throw new Error(`Failed to fetch WebTemplate ${templateId} from EHRbase: ` + (error.response?.data?.message || error.message));
+    throw new Error(`Failed to fetch WebTemplate ${templateId} from EHRbase: ` + (error.response?.data?.message || error.message), { cause: error });
   }
 }
 
@@ -58,7 +58,7 @@ export async function getRemoteTemplateOpt(templateId: string): Promise<string> 
     return response.data as string;
   } catch (error: any) {
     console.error('[ehrbaseService] Failed to get OPT XML');
-    throw new Error(`Failed to fetch OPT XML ${templateId} from EHRbase: ` + (error.response?.data?.message || error.message));
+    throw new Error(`Failed to fetch OPT XML ${templateId} from EHRbase: ` + (error.response?.data?.message || error.message), { cause: error });
   }
 }
 
@@ -76,7 +76,7 @@ export async function uploadTemplateOpt(optXml: string): Promise<void> {
     await axios.post(`${ehrbaseUrl}/definition/template/adl1.4`, optXml, { headers, auth, transformRequest: (data) => data });
   } catch (error: any) {
     console.error('[ehrbaseService] Failed to upload OPT');
-    throw new Error('Failed to upload template to EHRbase: ' + (error.response?.data?.message || error.message));
+    throw new Error('Failed to upload template to EHRbase: ' + (error.response?.data?.message || error.message), { cause: error });
   }
 }
 
@@ -113,7 +113,7 @@ export async function listStoredQueries(): Promise<EhrbaseStoredQueryDefinition[
     return Array.isArray(response.data) ? response.data : [];
   } catch (error: any) {
     console.error('[ehrbaseService] Failed to list stored queries');
-    throw new Error('Failed to fetch stored queries from EHRbase: ' + (error.response?.data?.message || error.message));
+    throw new Error('Failed to fetch stored queries from EHRbase: ' + (error.response?.data?.message || error.message), { cause: error });
   }
 }
 
@@ -131,7 +131,7 @@ export async function putStoredQuery(qualifiedName: string, aql: string): Promis
     return response.data;
   } catch (error: any) {
     console.error('[ehrbaseService] Failed to define stored query');
-    throw new Error('Failed to define stored query on EHRbase: ' + (error.response?.data?.message || error.message));
+    throw new Error('Failed to define stored query on EHRbase: ' + (error.response?.data?.message || error.message), { cause: error });
   }
 }
 
@@ -146,6 +146,6 @@ export async function executeStoredQuery(qualifiedName: string, parameters: Reco
     return rowsFromResultSet(response.data);
   } catch (error: any) {
     console.error('[ehrbaseService] Failed to execute stored query');
-    throw new Error(error.response?.data?.message || error.message || 'Stored query execution failed');
+    throw new Error(error.response?.data?.message || error.message || 'Stored query execution failed', { cause: error });
   }
 }

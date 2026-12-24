@@ -26,14 +26,14 @@ test('an unexpected Error is redacted to a generic message at 500, never echoing
   const res = fakeResponse();
   errorHandler(new Error('duplicate key value violates unique constraint "patient_namespace_id_key" on table "Patient"'), {}, res, () => {});
   assert.equal(res.statusCode, 500);
-  assert.equal(res.body.error, 'Unexpected server error');
+  assert.equal(res.body.error, 'Unerwarteter Fehler auf dem Server.');
 });
 
 test('a thrown non-Error value is also redacted to the generic message at 500', () => {
   const res = fakeResponse();
   errorHandler('a raw string throw', {}, res, () => {});
   assert.equal(res.statusCode, 500);
-  assert.equal(res.body.error, 'Unexpected server error');
+  assert.equal(res.body.error, 'Unerwarteter Fehler auf dem Server.');
 });
 
 test('an HttpError\'s details (validation messages) are still passed through to the client', () => {
@@ -44,4 +44,19 @@ test('an HttpError\'s details (validation messages) are still passed through to 
   assert.equal(res.body.error, 'Validation failed');
   assert.deepEqual(res.body.messages, details.messages);
   assert.equal(res.body.code, 'FORM_SCRIPT_INVALID');
+});
+
+test('a connected system that is down or refuses is named as the cause, without its address or answer', () => {
+  const failure = (response) => Object.assign(new Error('connect ECONNREFUSED 10.0.0.7:8080'), { isAxiosError: true, config: { url: 'http://10.0.0.7:8080/ehrbase' }, response });
+  const down = fakeResponse();
+  errorHandler(failure(undefined), {}, down, () => {});
+  assert.deepEqual([down.statusCode, down.body.code], [503, 'UPSTREAM_UNAVAILABLE']);
+  const wrapped = fakeResponse();
+  errorHandler(new Error('Failed to fetch templates: connect ECONNREFUSED 10.0.0.7:8080', { cause: failure(undefined) }), {}, wrapped, () => {});
+  assert.deepEqual(wrapped.body, down.body, 'also when a service worded its own error');
+  const refused = fakeResponse();
+  errorHandler(failure({ status: 401, data: { secret: 'internal answer' } }), {}, refused, () => {});
+  assert.deepEqual([refused.statusCode, refused.body.code], [502, 'UPSTREAM_REJECTED'], 'a 401 from there is not a 401 here');
+  assert.match(refused.body.error, /HTTP 401/);
+  assert.doesNotMatch(JSON.stringify([down.body, refused.body]), /10\.0\.0\.7|internal answer|ECONNREFUSED/);
 });

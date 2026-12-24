@@ -10,6 +10,7 @@
 // elsewhere in the barrel is.
 import { resolveAqlResultPath } from 'core/aql-runtime';
 import { buildGlobalFunctionsObject } from './registeredFunctions';
+import { SCRIPT_LOCKDOWN } from './scriptLockdown';
 
 export interface FormScriptUiState {
   visible?: boolean;
@@ -214,6 +215,9 @@ const asRows = (value: unknown): Record<string, unknown>[] => (
     ? value.filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object' && !Array.isArray(item)))
     : []
 );
+
+/** For the person filling in the form: what went wrong, without the stack. That one is in the script log. */
+const plainMessage = (error: unknown) => (error instanceof Error ? error.message : printable(error));
 
 function post(type: string, payload: Record<string, unknown> = {}): void {
   workerScope.postMessage({ type, ...payload });
@@ -712,7 +716,9 @@ function isEmpty(value: unknown): boolean {
     || value === ''
     || (Array.isArray(value) && value.length === 0)
     // A coded text keeps its codes when the text itself is emptied.
-    || (typeof value === 'object' && 'value' in value && isEmpty(value.value));
+    || (typeof value === 'object' && 'value' in value && isEmpty(value.value))
+    // A quantity starts out with its unit only.
+    || (typeof value === 'object' && 'magnitude' in value && isEmpty(value.magnitude));
 }
 
 function callApi(
@@ -1084,10 +1090,7 @@ async function loadScript(message: InitMessage): Promise<void> {
   requiredFields = new Set(message.requiredFields);
   const prelude = `
 const defineFormScript = (setup) => setup;
-for (const key of ["fetch", "XMLHttpRequest", "WebSocket", "EventSource", "Worker", "SharedWorker", "eval", "Function", "localStorage", "sessionStorage", "indexedDB", "caches"]) {
-  try { Object.defineProperty(globalThis, key, { value: undefined, configurable: false, writable: false }); } catch {}
-}
-`;
+${SCRIPT_LOCKDOWN}`;
   const functions = await loadRuntimeFunctions(message.runtimeFunctions || []);
   const moduleUrl = URL.createObjectURL(new Blob([prelude, '\n', message.compiled], { type: 'text/javascript' }));
   try {
@@ -1277,10 +1280,10 @@ workerScope.onmessage = (event) => {
       if ('requestId' in message) {
         post('response', {
           requestId: message.requestId,
-          result: { cancelled: true, message: printable(error) || 'Form Script Runtime-Fehler' },
+          result: { cancelled: true, message: plainMessage(error) || 'Form Script Runtime-Fehler' },
         });
       } else if (message.type === 'init') {
-        post('init-error', { message: printable(error) || 'Form Script konnte nicht initialisiert werden.' });
+        post('init-error', { message: `Das Script dieses Formulars konnte nicht starten, Berechnungen und Prüfungen fehlen deshalb: ${plainMessage(error) || 'unbekannter Fehler'}` });
       }
     }
   })();

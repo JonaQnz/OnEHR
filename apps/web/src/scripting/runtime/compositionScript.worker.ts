@@ -1,3 +1,4 @@
+import { SCRIPT_LOCKDOWN } from './scriptLockdown';
 type CompositionStatus = { currentPage: string; completedBlocks: string[]; pendingBlocks: string[]; state: 'draft' | 'in_progress' | 'completed' | 'submitted' };
 type InitMessage = { type: 'init'; compiled: string; pageIds: string[]; blockIds: string[]; dataBlockIds: string[]; status: CompositionStatus };
 type DataPickMessage = { type: 'data:pick'; id: string; row: Record<string, unknown> };
@@ -23,7 +24,7 @@ function sdk() {
 
 async function init(message: InitMessage) {
   pages = new Set(message.pageIds); blocks = new Set(message.blockIds); dataBlocks = new Set(message.dataBlockIds); visiblePages = new Set(message.pageIds); visibleBlocks = new Set(message.blockIds); status = message.status;
-  const prelude = `const defineCompositionScript = (setup) => setup; for (const key of ["fetch","XMLHttpRequest","WebSocket","EventSource","Worker","SharedWorker","eval","Function","localStorage","sessionStorage","indexedDB","caches"]) { try { Object.defineProperty(globalThis, key, { value: undefined, configurable: false, writable: false }); } catch {} }`;
+  const prelude = `const defineCompositionScript = (setup) => setup;${SCRIPT_LOCKDOWN}`;
   const url = URL.createObjectURL(new Blob([prelude, '\n', message.compiled], { type: 'text/javascript' }));
   try { const module = await import(/* @vite-ignore */ url); if (typeof module.default !== 'function') throw new Error('Das Composition Script muss defineCompositionScript(...) als Default Export bereitstellen.'); await module.default(sdk()); post('ready'); }
   finally { URL.revokeObjectURL(url); }

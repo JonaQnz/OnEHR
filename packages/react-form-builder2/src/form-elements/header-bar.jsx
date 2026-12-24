@@ -5,6 +5,7 @@
 import React from 'react';
 import DragHandle from './component-drag-handle';
 import store from '../stores/store';
+import myxss from './myxss';
 
 function getTypeIcon(element) {
   if (element === 'FieldSet') return 'fas fa-folder';
@@ -76,7 +77,7 @@ export default class HeaderBar extends React.Component {
         {!isContainerOrStatic ? (
           <div className="field-title-info">
             <span className="field-title-emoji" style={{ marginRight: '0.2rem' }}>{emoji}</span>
-            <span className="field-title-text" dangerouslySetInnerHTML={{ __html: labelText }} />
+            <span className="field-title-text" dangerouslySetInnerHTML={{ __html: myxss.process(labelText) }} />
             {hasRequiredLabel && (
               <span className="label-required badge badge-danger">Required</span>
             )}

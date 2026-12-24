@@ -3,7 +3,11 @@
 // wires up both in one import, no separate expect.extend() call needed.
 import '@testing-library/jest-dom/vitest';
 import { afterEach } from 'vitest';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
+
+// The default of one second is too short for a busy machine (parallel test
+// shards, a build next to it); a passing test never waits this long.
+configure({ asyncUtilTimeout: 4000 });
 
 // Without this, every render() in a test file stays mounted into the same
 // jsdom document for the rest of that file - a later test's screen.getByX

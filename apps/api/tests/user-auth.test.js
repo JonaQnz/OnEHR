@@ -19,10 +19,15 @@ test('permission checks use only the normalized Principal', () => {
   assert.throws(() => requirePermission(principal, 'system.configure'), (error) => error instanceof AuthorizationError && error.status === 403);
 });
 
-test('HIP mode is configured exclusively through the active HIP / Keycloak connection plugin', () => {
+test('HIP mode is configured exclusively through the active HIP / Keycloak connection plugin', async (t) => {
+  const hip = { userAuthMode: 'hip', activeEhrbaseConnectionId: 'hip', ehrbaseConnections: [{ id: 'hip', name: 'HIP', url: 'https://ehr.example', authPlugin: 'hip-keycloak', keycloakBaseUrl: 'https://hip.example', keycloakRealm: 'forms', keycloakClientId: 'forms-ui' }] };
   assert.equal(getUserAuthMode({ userAuthMode: 'local' }), 'local');
   assert.equal(isUserAuthConfigured({ userAuthMode: 'hip' }), false);
-  assert.equal(isUserAuthConfigured({ userAuthMode: 'hip', activeEhrbaseConnectionId: 'hip', ehrbaseConnections: [{ id: 'hip', name: 'HIP', url: 'https://ehr.example', authPlugin: 'hip-keycloak', keycloakBaseUrl: 'https://hip.example', keycloakRealm: 'forms', keycloakClientId: 'forms-ui' }] }), true);
+  assert.equal(isUserAuthConfigured(hip), false, 'without the HIP plugin nobody can sign in through HIP');
+  const plugins = require('../dist/plugins/pluginRegistry');
+  await plugins.loadPluginPackage('formbuilder-plugin-hip');
+  t.after(() => plugins.unloadPluginPackage('formbuilder-plugin-hip'));
+  assert.equal(isUserAuthConfigured(hip), true);
 });
 
 test('development-only disabled authentication is never configured in production', () => {

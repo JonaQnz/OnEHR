@@ -835,7 +835,8 @@ class HyperLink extends React.Component {
           <label className={'form-label'}>
             <a
               target="_blank"
-              href={this.props.data.href}
+              rel="noopener noreferrer"
+              href={/^\s*(https?:|mailto:|tel:|\/|#)/i.test(this.props.data.href || '') ? this.props.data.href : undefined}
               dangerouslySetInnerHTML={{
                 __html: myxss.process(this.props.data.content),
               }}

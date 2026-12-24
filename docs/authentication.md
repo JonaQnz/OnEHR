@@ -19,7 +19,7 @@ FORMS_BOOTSTRAP_ADMIN_EMAIL=admin-name@example.com
 
 In `USER_AUTH_MODE=hip`, Forms accounts are shadow users created from a successful Keycloak login (see Modes below) - there is no local password to bootstrap. EHRbase/Keycloak generally has no notion of "Forms admin" role, so two mechanisms decide it, checked on **every** HIP login (not just the first):
 
-1. **Token role claims.** If the Keycloak access token's `realm_access.roles` or the roles for this connection's `resource_access[client_id]` contain anything matching `/admin/i`, the user is granted ADMIN.
+1. **Token role claims.** If the Keycloak access token's `realm_access.roles` or the roles for this connection's `resource_access[client_id]` contain anything matching `/admin/i`, the user is granted ADMIN. That also matches a role like `administrative-staff`: enter the exact role name as **Administrator-Rolle** on the connection (Settings) and only that role counts.
 2. **`FORMS_HIP_ADMIN_EMAILS`** - a comma-separated, case-insensitive allowlist of emails (or Keycloak subjects/usernames) that are always granted ADMIN on HIP login, regardless of what the token itself claims:
 
 ```text
@@ -43,7 +43,12 @@ Set `SESSION_LIFETIME_MINUTES` to change the server-side session lifetime (defau
 ## Security properties
 
 - Browser cookie: opaque id, `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` when `SESSION_COOKIE_SECURE=true`.
+- Failed logins are limited per user name and address (10 in 15 minutes) and per address (100). Behind a reverse proxy set `TRUST_PROXY` to the number of proxies, otherwise all visitors count as one address.
 - Passwords use Argon2id; hashes and tokens are never returned by APIs or put in plugin/browser contexts.
 - Deactivating a user and resetting a password revoke all active sessions.
+- A person signing in is checked with exactly the name and password they typed, always with Keycloak's `password` grant. The account stored on the connection for the server's own requests never stands in for a missing name or password, whatever grant type the connection uses.
+- Only Keycloak's `invalid_grant` counts as a wrong password. If Keycloak cannot be reached or refuses the client itself, the login answers 503, says so, and does not count towards the brake on password guessing. Plugins report this with an error that has `code: 'LOGIN_UNAVAILABLE'`.
 - HIP credentials are checked only by the active HIP / Keycloak system plugin. The returned access token is not persisted, exposed to the browser or forwarded to Forms plugins.
+- In the built app a Content Security Policy only allows scripts from onEHR's own address. HTML that arrives with a form or a value cannot run code, and form scripts run in a worker without network access. The policy comes from the API, so it applies when the API serves the web app (`WEB_DIST_DIR`), not to the Vite development server.
+- `config.json` is written with mode 0600 and replaced atomically.
 - Audit events cover authentication and user administration. Target-system authentication remains inside the relevant system connection plugin.

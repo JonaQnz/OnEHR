@@ -1,6 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
 import type { Principal } from 'core';
-import { AuthorizationError, requirePermission as assertPermission } from '../services/authorizationService';
+import { AuthorizationError, permissionsForRoles, requirePermission as assertPermission } from '../services/authorizationService';
 import { getConfig } from '../services/configService';
 import { getCurrentAuthContext, getUserAuthMode, type AuthContext } from '../services/userAuthService';
 
@@ -35,7 +35,7 @@ export function deriveAuthMode(authSource: Principal['authSource'] | undefined):
 
 function developmentPrincipal(): Principal | undefined {
   if (getUserAuthMode(getConfig()) !== 'disabled-development-only' || process.env.NODE_ENV === 'production') return undefined;
-  return { userId: 'development', subject: 'development', issuer: 'forms:development', authSource: 'local', displayName: 'Development user', roles: ['ADMIN'], permissions: ['patient.search', 'patient.read', 'form.execute', 'form-session.read-own', 'form-session.write-own', 'composition.read', 'composition.write', 'terminology.read', 'form.design', 'form.publish', 'plugin.configure', 'system.configure', 'user.manage', 'audit.read'] };
+  return { userId: 'development', subject: 'development', issuer: 'forms:development', authSource: 'local', displayName: 'Development user', roles: ['ADMIN'], permissions: permissionsForRoles(['ADMIN']) };
 }
 
 export function requireAuthentication(req: Request, res: Response, next: NextFunction): void {

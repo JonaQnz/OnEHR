@@ -3,7 +3,8 @@ import path from 'path';
 
 /** `disabled-development-only` is intentionally explicit and is rejected in production. */
 export type UserAuthMode = 'local' | 'hip' | 'disabled-development-only';
-export type EhrbaseAuthPluginId = 'none' | 'basic' | 'hip-keycloak';
+/** 'none' and 'basic' are built in; any other id comes from a plugin (e.g. 'hip-keycloak' from formbuilder-plugin-hip). */
+export type EhrbaseAuthPluginId = 'none' | 'basic' | (string & {});
 
 /** A separately selectable openEHR endpoint. Secrets are persisted server-side
  * and are masked before this model is returned through the settings API. */
@@ -14,6 +15,8 @@ export interface EhrbaseConnection {
     authPlugin: EhrbaseAuthPluginId;
     username?: string;
     password?: string;
+    // Read only by formbuilder-plugin-hip; stored here so a connection keeps
+    // its settings while that plugin is switched off.
     keycloakBaseUrl?: string;
     keycloakRealm?: string;
     keycloakClientId?: string;
@@ -25,7 +28,7 @@ export interface EhrbaseConnection {
     // concept for administrative visit data, and this connection's own
     // Patient-creation identity (Patient -> EHR id) also lives here rather
     // than EHRbase's plain /ehr endpoint when a HIP connection is active.
-    // See ehrbaseConnectionPlugins.ts's createFhirPatient/buildIsikPatientResource.
+    // Used by formbuilder-plugin-hip's createFhirPatient.
     fhirBaseUrl?: string;
     /** e.g. "https://gematik.de/fhir/isik/StructureDefinition/ISiKPatient" - written into Patient.meta.profile. */
     fhirPatientProfile?: string;
@@ -157,10 +160,18 @@ function getCandidateConfigFiles(): string[] {
 
 function getSaveConfigFile(): string {
   const candidates = getCandidateConfigFiles();
+  // A folder that was named explicitly wins, also before its first save. Otherwise a new
+  // installation (or a test) would write into whichever config.json happens to lie around.
+  if (process.env.DATA_DIR) return candidates[0];
   for (const file of candidates) {
     if (fs.existsSync(file)) return file;
   }
   return candidates[0];
+}
+
+/** The folder config.json lives in; plugins keep their own files below it. */
+export function dataDirectory(): string {
+  return path.dirname(getSaveConfigFile());
 }
 
 let persistedConfig: AppConfig = {};
@@ -169,14 +180,24 @@ function stringValue(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() ? value.trim() : undefined;
 }
 
+const OWN_CONNECTION_FIELDS = new Set(['id', 'name', 'url', 'authPlugin', 'username', 'password', 'keycloakBaseUrl', 'keycloakRealm', 'keycloakClientId',
+  'keycloakGrantType', 'subjectNamespace', 'defaultEhrId', 'fhirBaseUrl', 'fhirPatientProfile', 'fhirPatientMapping', 'fhirPatientFormId']);
+/** Fields a sign-in plugin declared for its connections (`ConnectionAuthProvider.fields`) beyond the ones listed above. */
+function pluginConnectionFields(raw: object): [string, string][] {
+  return Object.entries(raw).flatMap(([key, value]) => (!OWN_CONNECTION_FIELDS.has(key) && /^[a-z][A-Za-z0-9]{0,63}$/.test(key) && stringValue(value) ? [[key, stringValue(value)!] as [string, string]] : []));
+}
+let readableFields: (authPlugin: string) => readonly string[] = () => [];
+/** Tells which plugin fields may be shown again. All others are masked, also while the plugin is switched off. */
+export function setReadableConnectionFields(lookup: (authPlugin: string) => readonly string[]): void { readableFields = lookup; }
+
 function normalizeConnection(value: unknown): EhrbaseConnection | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
   const raw = value as Record<string, unknown>;
   const id = stringValue(raw.id);
   const url = stringValue(raw.url);
   if (!id || !url) return undefined;
-  const plugin = raw.authPlugin === 'basic' || raw.authPlugin === 'hip-keycloak' || raw.authPlugin === 'none'
-    ? raw.authPlugin : 'none';
+  // Keep a plugin's method even while the plugin is off; the connection then reports it as unavailable instead of silently losing it.
+  const plugin = typeof raw.authPlugin === 'string' && /^[a-z0-9]+(?:[._-][a-z0-9]+)*$/.test(raw.authPlugin) ? raw.authPlugin : 'none';
   return {
     id,
     name: stringValue(raw.name) || id,
@@ -196,6 +217,7 @@ function normalizeConnection(value: unknown): EhrbaseConnection | undefined {
       ? { fhirPatientMapping: Object.fromEntries(Object.entries(raw.fhirPatientMapping as Record<string, unknown>).flatMap(([k, v]) => (stringValue(v) ? [[k, stringValue(v)!]] : []))) }
       : {}),
     ...(stringValue(raw.fhirPatientFormId) ? { fhirPatientFormId: stringValue(raw.fhirPatientFormId) } : {}),
+    ...Object.fromEntries(pluginConnectionFields(raw)),
   };
 }
 
@@ -284,26 +306,38 @@ function mergeMaskedConnections(updates: unknown): EhrbaseConnection[] | undefin
     const raw = entry as Record<string, unknown>;
     const previous = existing.get(normalized.id);
     if (raw.password === '***' && previous?.password) normalized.password = previous.password;
+    for (const [key, entry] of pluginConnectionFields(raw)) {
+      if (entry !== '***') continue;
+      const kept = (previous as Record<string, unknown> | undefined)?.[key];
+      if (kept) (normalized as unknown as Record<string, unknown>)[key] = kept;
+      else delete (normalized as unknown as Record<string, unknown>)[key];
+    }
     return normalized;
   });
 }
 
 function safeConnection(connection: EhrbaseConnection): EhrbaseConnection {
-  return { ...connection, password: connection.password ? '***' : '' };
+  const readable = readableFields(connection.authPlugin);
+  return {
+    ...connection, password: connection.password ? '***' : '',
+    ...Object.fromEntries(pluginConnectionFields(connection).filter(([key]) => !readable.includes(key)).map(([key]) => [key, '***'])),
+  };
 }
 
 export function initConfig() {
-  const candidates = getCandidateConfigFiles();
-  for (const file of candidates) {
-    if (fs.existsSync(file)) {
-      try {
-        const loaded = JSON.parse(fs.readFileSync(file, 'utf8'));
-        persistedConfig = { ...persistedConfig, ...loaded };
-        console.log("Loaded AppConfig overrides from file");
-      } catch (e) {
-        console.error("Failed to parse config file");
-      }
-    }
+  // The file that is saved to is the one that is read. Another place only counts while that
+  // file does not exist yet, so older installations keep their settings until the first save.
+  const own = getSaveConfigFile();
+  const file = fs.existsSync(own) ? own : getCandidateConfigFiles().find((candidate) => fs.existsSync(candidate));
+  if (!file) return;
+  try {
+    persistedConfig = { ...persistedConfig, ...JSON.parse(fs.readFileSync(file, 'utf8')) };
+    console.log(file === own ? 'Loaded AppConfig overrides from file' : `Loaded AppConfig overrides from ${file}; the next save goes to ${own}`);
+  } catch (e) {
+    // The next save replaces the file, so what is in it now is kept beside it.
+    const copy = `${file}.unreadable`;
+    try { fs.copyFileSync(file, copy); fs.chmodSync(copy, 0o600); } catch { /* a read-only folder: nothing will be replaced either */ }
+    console.error(`Failed to parse config file ${file}: onEHR starts without its settings. A copy is in ${copy}.`);
   }
 }
 
@@ -400,7 +434,20 @@ export function saveConfig(updates: AppConfig) {
 function persist(nextConfig: AppConfig) {
     const target = getSaveConfigFile();
     fs.mkdirSync(path.dirname(target), { recursive: true });
-    fs.writeFileSync(target, JSON.stringify(nextConfig, null, 2), 'utf8');
+    const content = JSON.stringify(nextConfig, null, 2);
+    // The file holds credentials: readable by its owner only, and replaced in one step so that a
+    // crash while writing cannot leave half a configuration behind.
+    const temporary = `${target}.${process.pid}.tmp`;
+    try {
+        fs.writeFileSync(temporary, content, { encoding: 'utf8', mode: 0o600 });
+        try { const { uid, gid } = fs.statSync(target); fs.chownSync(temporary, uid, gid); } catch { /* new file, or not ours to change */ }
+        fs.renameSync(temporary, target);
+    } catch (error) {
+        fs.rmSync(temporary, { force: true });
+        // A single file mounted into a container cannot be replaced, only written to.
+        if (!['EBUSY', 'EXDEV'].includes((error as NodeJS.ErrnoException).code || '')) throw error;
+        fs.writeFileSync(target, content, 'utf8');
+    }
     persistedConfig = nextConfig;
 }
 

@@ -3,7 +3,7 @@ import type { Principal } from 'core';
 import type { Request } from 'express';
 import prisma from '../db/prisma';
 import { getConfig, type AppConfig, type UserAuthMode } from './configService';
-import { authenticateActiveHipLogin } from './ehrbaseConnectionPlugins';
+import { authenticateActiveHipLogin, findConnectionAuthProvider } from './ehrbaseConnectionPlugins';
 import { writeAuditEvent } from './auditService';
 import { createLocalUser, resolveExternalIdentity, UserServiceError, verifyLocalPassword } from './userService';
 import { permissionsForRoles } from './authorizationService';
@@ -21,7 +21,9 @@ function localIssuer(): string { return 'forms:local'; }
 function isHipConfigured(config: AppConfig = getConfig()): boolean {
   const connections = config.ehrbaseConnections || [];
   const active = connections.find((connection) => connection.id === config.activeEhrbaseConnectionId) || connections[0];
-  return Boolean(active?.authPlugin === 'hip-keycloak' && active.keycloakBaseUrl && active.keycloakRealm && active.keycloakClientId);
+  const provider = active && findConnectionAuthProvider(active.authPlugin);
+  if (!active || !provider?.authenticateLogin) return false;
+  return (provider.fields || []).every((field) => !field.required || Boolean(String((active as any)[field.key] ?? '').trim()));
 }
 
 export function getUserAuthMode(config: AppConfig = getConfig()): UserAuthMode { return config.userAuthMode === 'hip' ? 'hip' : config.userAuthMode === 'disabled-development-only' ? 'disabled-development-only' : 'local'; }
@@ -75,16 +77,25 @@ export async function ensureBootstrapAdmin(): Promise<void> {
 export async function loginLocal(username: string, password: string): Promise<{ context: AuthContext; cookie: string }> { if (getUserAuthMode() !== 'local') throw new UserAuthError(400, 'Local login is disabled'); const principal = await verifyLocalPassword(username, password); if (!principal) { await writeAuditEvent({ action: 'auth.login.failed', resourceType: 'auth', metadata: { source: 'local' } }); throw new UserAuthError(401, 'Invalid username or password'); } const session = await createSession(principal); await writeAuditEvent({ actorUserId: principal.userId, action: 'auth.login.success', resourceType: 'session', resourceId: session.context.sessionId, metadata: { source: 'local' } }); return session; }
 
 export async function loginHip(username: string, password: string): Promise<{ context: AuthContext; cookie: string }> {
-  if (getUserAuthMode() !== 'hip' || !isHipConfigured()) throw new UserAuthError(503, 'HIP login is not configured for the active system connection');
+  if (getUserAuthMode() !== 'hip' || !isHipConfigured()) throw new UserAuthError(503, 'Die Anmeldung über HIP ist für die aktive Verbindung nicht eingerichtet.');
+  let identity: Awaited<ReturnType<typeof authenticateActiveHipLogin>> | undefined;
   try {
-    const identity = await authenticateActiveHipLogin(username, password);
+    // Never ask a provider about nobody: it could answer for its own system account.
+    if (!username.trim() || !password) throw new UserAuthError(401, 'A user name and a password are required');
+    identity = await authenticateActiveHipLogin(username, password);
     const principal = await resolveExternalIdentity(identity);
     const session = await createSession({ ...principal, authSource: 'plugin:hip-keycloak' });
     await writeAuditEvent({ actorUserId: principal.userId, action: 'auth.login.success', resourceType: 'session', resourceId: session.context.sessionId, metadata: { source: 'hip-keycloak', issuer: identity.issuer } });
     return session;
   } catch (error) {
-    await writeAuditEvent({ action: 'auth.login.failed', resourceType: 'auth', metadata: { source: 'hip-keycloak' } });
-    if (error instanceof UserServiceError) throw error;
+    const unavailable = (error as { code?: string })?.code === 'LOGIN_UNAVAILABLE';
+    await writeAuditEvent({ action: 'auth.login.failed', resourceType: 'auth', metadata: { source: 'hip-keycloak', ...(unavailable ? { reason: 'unavailable' } : {}) } });
+    if (error instanceof UserServiceError) throw new UserAuthError(error.status, 'Dieses Benutzerkonto ist gesperrt. Bitte an die Administration wenden.');
+    if (unavailable) {
+      console.error('[AUTH] The sign-in service could not be asked:', (error as Error).message);
+      throw new UserAuthError(503, 'Der Anmeldedienst (HIP / Keycloak) antwortet nicht. Das liegt nicht an Benutzername oder Passwort. Bitte später erneut versuchen.');
+    }
+    if (identity) throw error; // the password was right; something of our own failed
     throw new UserAuthError(401, 'HIP login failed');
   }
 }

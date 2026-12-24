@@ -7,13 +7,22 @@ export async function writeAuditEvent(input: {
   resourceId?: string;
   metadata?: Record<string, unknown>;
 }): Promise<void> {
-  await prisma.auditEvent.create({
+  const { actorUserId, metadata = {} } = input;
+  const write = (actor: { actorUserId?: string }, details: Record<string, unknown>) => prisma.auditEvent.create({
     data: {
-      ...(input.actorUserId ? { actorUserId: input.actorUserId } : {}),
+      ...actor,
       action: input.action,
       resourceType: input.resourceType,
       ...(input.resourceId ? { resourceId: input.resourceId } : {}),
-      metadata: (input.metadata || {}) as any,
+      metadata: details as any,
     },
   });
+  try {
+    await write(actorUserId ? { actorUserId } : {}, metadata);
+  } catch (error) {
+    // Someone without a user record, like the built-in development user: what happened is recorded all the
+    // same, with the id in the details. The action itself is already done and must not be reported as failed.
+    if (!actorUserId || (error as { code?: string }).code !== 'P2003') throw error;
+    await write({}, { ...metadata, actorUserId });
+  }
 }

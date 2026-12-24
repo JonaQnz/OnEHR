@@ -40,6 +40,10 @@ process.on('uncaughtException', (error) => {
 dotenv.config({ path: path.resolve(__dirname, '..', '.env') });
 initConfig();
 
+// Without a limit, an EHRbase that accepts a connection but never answers would hold every
+// request open for good. Calls that need another limit set their own.
+axios.defaults.timeout = 60_000;
+
 // Axios Logging Interceptors for Deep Debugging
 axios.interceptors.request.use((config) => {
   console.debug(`[HTTP REQUEST] ${safeMethod(config.method)}`);

@@ -121,3 +121,18 @@ test('setUserStatus: allows deactivating a plain USER regardless of admin count'
     assert.equal(result.status, 'inactive');
   } finally { store.restore(); }
 });
+
+test('an administrator without a user record can manage users; the log names them in the details', async () => {
+  const user = { id: 'u1', username: 'anna', status: 'active', roles: [{ role: 'USER' }] };
+  const store = installStore({ user, otherActiveAdmins: 1 });
+  try {
+    const written = [];
+    prisma.auditEvent.create = async ({ data }) => { written.push(data); return {}; };
+    prisma.applicationUser.findUnique = async ({ where }) => (where.id === 'u1' ? user : null);
+    await setUserStatus('u1', false, 'development-user');
+    await setUserStatus('u1', true, 'u1');
+    assert.equal(written[0].actorUserId, undefined, 'a reference to nobody would undo the change');
+    assert.equal(written[0].metadata.actorUserId, 'development-user');
+    assert.equal(written[1].actorUserId, 'u1');
+  } finally { store.restore(); }
+});

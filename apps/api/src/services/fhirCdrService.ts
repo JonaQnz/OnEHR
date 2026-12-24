@@ -141,7 +141,7 @@ export async function createFhirResource(resourceType: string, resource: Record<
       });
     });
     console.error('[fhirCdrService] Failed to create resource');
-    throw new Error(`Failed to create ${resourceType} on FHIR CDR: ${describeError(error)}`);
+    throw new Error(`Failed to create ${resourceType} on FHIR CDR: ${describeError(error)}`, { cause: error });
   }
 }
 
@@ -152,7 +152,7 @@ export async function getFhirResource(resourceType: string, id: string): Promise
     return response.data;
   } catch (error: any) {
     console.error('[fhirCdrService] Failed to get resource');
-    throw new Error(`Failed to fetch ${resourceType}/${id} from FHIR CDR: ${describeError(error)}`);
+    throw new Error(`Failed to fetch ${resourceType}/${id} from FHIR CDR: ${describeError(error)}`, { cause: error });
   }
 }
 
@@ -194,7 +194,7 @@ export async function searchFhirResource(
       });
     }
     console.error('[fhirCdrService] Failed to search resource');
-    throw new Error(`Failed to search ${resourceType} on FHIR CDR: ${describeError(error)}`);
+    throw new Error(`Failed to search ${resourceType} on FHIR CDR: ${describeError(error)}`, { cause: error });
   }
 }
 
@@ -205,6 +205,6 @@ export async function getFhirCdrMetadata(): Promise<any> {
     return response.data;
   } catch (error: any) {
     console.error('[fhirCdrService] Failed to fetch resource');
-    throw new Error(`Failed to fetch FHIR CDR metadata: ${describeError(error)}`);
+    throw new Error(`Failed to fetch FHIR CDR metadata: ${describeError(error)}`, { cause: error });
   }
 }
