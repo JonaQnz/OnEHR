@@ -17,7 +17,7 @@ const sections = {
 type Section = keyof typeof sections;
 type Settings = {
   ehrbaseConnections: Connection[]; activeEhrbaseConnectionId: string; userAuthMode: string; connectionAuthMethods?: AuthMethod[];
-  sessionLifetimeMinutes: number; sessionCookieSecure: boolean; patientRegistryPersonTemplateId: string;
+  sessionLifetimeMinutes: number; sessionCookieSecure?: boolean; patientRegistryPersonTemplateId: string;
   patientRegistryAql: string; patientCockpitFormParentId: string; patientSyncIntervalSeconds: number;
   autosaveDebounceMsDefault: number; autosaveEnabledByDefault: boolean; pushDraftsToProviderByDefault: boolean;
   sessionReuseDefault: string; requireAtomicCommitByDefault: boolean; scriptAiBaseUrl: string;
@@ -183,7 +183,7 @@ export default function Config() {
                 </select></label>
                 {number('sessionLifetimeMinutes', 'Gültigkeit neuer Sitzungen (Minuten)', 5, 10080)}
                 <p>5 Minuten bis 7 Tage. Bestehende Anmeldungen behalten ihre Laufzeit.</p>
-                <div className="cfg-note">Secure-Cookie-Attribut {config.sessionCookieSecure ? 'aktiv' : 'inaktiv'} · über die Umgebung verwaltet</div>
+                <div className="cfg-note">Sitzungs-Cookie nur über HTTPS: {config.sessionCookieSecure === undefined ? 'automatisch, sobald onEHR über HTTPS geöffnet wird' : config.sessionCookieSecure ? 'immer' : 'ausgeschaltet'} · über die Umgebung verwaltet</div>
               </div>
               <div data-section="hub" hidden={section !== 'hub'}>
                 <HubSettings value={config.hub} defaults={defaults} change={value => change('hub', value)}/>

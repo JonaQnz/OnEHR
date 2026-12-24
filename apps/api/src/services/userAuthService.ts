@@ -1,4 +1,4 @@
-import { randomBytes } from 'crypto';
+import { createHash, randomBytes } from 'crypto';
 import type { Principal } from 'core';
 import type { Request } from 'express';
 import prisma from '../db/prisma';
@@ -9,13 +9,23 @@ import { createLocalUser, resolveExternalIdentity, UserServiceError, verifyLocal
 import { permissionsForRoles } from './authorizationService';
 
 const SESSION_COOKIE = 'forms_session';
+/** `sessionId` names the session in the database and the audit log. It is not the token in the cookie. */
 export interface AuthContext { principal: Principal; sessionId: string; }
 export class UserAuthError extends Error { constructor(public readonly status: number, message: string) { super(message); } }
 
 function base64Url(value: Buffer): string { return value.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, ''); }
-function randomId(): string { return base64Url(randomBytes(32)); }
+function newSessionToken(): string { return base64Url(randomBytes(32)); }
+/**
+ * What onEHR stores about a session. Only the browser has the token itself, so
+ * nobody can take a session over with what the database, a backup or the audit
+ * log shows. The token is random, so a plain hash cannot be guessed back.
+ */
+export function sessionIdOf(token: string): string { return createHash('sha256').update(token).digest('hex'); }
 function parseCookies(header: string | undefined): Record<string, string> { return header ? Object.fromEntries(header.split(';').map((entry) => { const [key, ...value] = entry.trim().split('='); return [key, decodeURIComponent(value.join('='))]; }).filter(([key]) => Boolean(key))) : {}; }
-function cookieFlags(config: AppConfig): string { return `HttpOnly; Path=/; SameSite=Lax${config.sessionCookieSecure ? '; Secure' : ''}`; }
+/** Whether the browser uses HTTPS. Behind a proxy the request itself is plain HTTP, but the browser names its own address when it signs in or out. */
+export function usesHttps(req: Request): boolean { return req.secure || /^https:\/\//i.test(req.get('origin') || ''); }
+/** SESSION_COOKIE_SECURE decides if it is set; otherwise the cookie is Secure as soon as the browser uses HTTPS. */
+function sessionCookie(value: string, maxAgeSeconds: number, https: boolean, config: AppConfig): string { return `${SESSION_COOKIE}=${encodeURIComponent(value)}; Max-Age=${maxAgeSeconds}; HttpOnly; Path=/; SameSite=Lax${config.sessionCookieSecure ?? https ? '; Secure' : ''}`; }
 function sessionLifetimeMs(config: AppConfig): number { return Math.max(5, Math.min(7 * 24 * 60, config.sessionLifetimeMinutes || 480)) * 60_000; }
 function localIssuer(): string { return 'forms:local'; }
 function isHipConfigured(config: AppConfig = getConfig()): boolean {
@@ -30,8 +40,16 @@ export function getUserAuthMode(config: AppConfig = getConfig()): UserAuthMode {
 export function isUserAuthConfigured(config: AppConfig = getConfig()): boolean { if (getUserAuthMode(config) === 'disabled-development-only') return process.env.NODE_ENV !== 'production'; return getUserAuthMode(config) !== 'hip' || isHipConfigured(config); }
 export function frontendSafePrincipal(context: AuthContext | null) { if (!context) return null; const { principal } = context; return { user: { id: principal.userId, displayName: principal.displayName || principal.subject, authSource: principal.authSource, ...(principal.email ? { email: principal.email } : {}) }, roles: principal.roles, permissions: principal.permissions }; }
 
-async function createSession(principal: Principal, config = getConfig()): Promise<{ context: AuthContext; cookie: string }> { const sessionId = randomId(); await prisma.applicationSession.create({ data: { id: sessionId, userId: principal.userId, expiresAt: new Date(Date.now() + sessionLifetimeMs(config)) } }); return { context: { principal, sessionId }, cookie: `${SESSION_COOKIE}=${encodeURIComponent(sessionId)}; Max-Age=${Math.floor(sessionLifetimeMs(config) / 1000)}; ${cookieFlags(config)}` }; }
-function sessionIdFromRequest(req: Request): string | undefined { return parseCookies(req.headers.cookie)[SESSION_COOKIE]; }
+async function createSession(principal: Principal, https: boolean, config = getConfig()): Promise<{ context: AuthContext; cookie: string }> {
+  const token = newSessionToken();
+  const sessionId = sessionIdOf(token);
+  await prisma.applicationSession.create({ data: { id: sessionId, userId: principal.userId, expiresAt: new Date(Date.now() + sessionLifetimeMs(config)) } });
+  return { context: { principal, sessionId }, cookie: sessionCookie(token, Math.floor(sessionLifetimeMs(config) / 1000), https, config) };
+}
+function sessionIdFromRequest(req: Request): string | undefined {
+  const token = parseCookies(req.headers.cookie)[SESSION_COOKIE];
+  return token ? sessionIdOf(token) : undefined;
+}
 export async function getCurrentAuthContext(req: Request): Promise<AuthContext | null> {
   const sessionId = sessionIdFromRequest(req); if (!sessionId) return null;
   const session = await prisma.applicationSession.findUnique({ where: { id: sessionId }, include: { user: { include: { roles: true, identities: true } } } });
@@ -74,9 +92,19 @@ export async function ensureBootstrapAdmin(): Promise<void> {
   console.info('[AUTH] Bootstrap administrator created from explicit environment configuration');
 }
 
-export async function loginLocal(username: string, password: string): Promise<{ context: AuthContext; cookie: string }> { if (getUserAuthMode() !== 'local') throw new UserAuthError(400, 'Local login is disabled'); const principal = await verifyLocalPassword(username, password); if (!principal) { await writeAuditEvent({ action: 'auth.login.failed', resourceType: 'auth', metadata: { source: 'local' } }); throw new UserAuthError(401, 'Invalid username or password'); } const session = await createSession(principal); await writeAuditEvent({ actorUserId: principal.userId, action: 'auth.login.success', resourceType: 'session', resourceId: session.context.sessionId, metadata: { source: 'local' } }); return session; }
+export async function loginLocal(username: string, password: string, https = false): Promise<{ context: AuthContext; cookie: string }> {
+  if (getUserAuthMode() !== 'local') throw new UserAuthError(400, 'Local login is disabled');
+  const principal = await verifyLocalPassword(username, password);
+  if (!principal) {
+    await writeAuditEvent({ action: 'auth.login.failed', resourceType: 'auth', metadata: { source: 'local' } });
+    throw new UserAuthError(401, 'Invalid username or password');
+  }
+  const session = await createSession(principal, https);
+  await writeAuditEvent({ actorUserId: principal.userId, action: 'auth.login.success', resourceType: 'session', resourceId: session.context.sessionId, metadata: { source: 'local' } });
+  return session;
+}
 
-export async function loginHip(username: string, password: string): Promise<{ context: AuthContext; cookie: string }> {
+export async function loginHip(username: string, password: string, https = false): Promise<{ context: AuthContext; cookie: string }> {
   if (getUserAuthMode() !== 'hip' || !isHipConfigured()) throw new UserAuthError(503, 'Die Anmeldung über HIP ist für die aktive Verbindung nicht eingerichtet.');
   let identity: Awaited<ReturnType<typeof authenticateActiveHipLogin>> | undefined;
   try {
@@ -84,7 +112,7 @@ export async function loginHip(username: string, password: string): Promise<{ co
     if (!username.trim() || !password) throw new UserAuthError(401, 'A user name and a password are required');
     identity = await authenticateActiveHipLogin(username, password);
     const principal = await resolveExternalIdentity(identity);
-    const session = await createSession({ ...principal, authSource: 'plugin:hip-keycloak' });
+    const session = await createSession({ ...principal, authSource: 'plugin:hip-keycloak' }, https);
     await writeAuditEvent({ actorUserId: principal.userId, action: 'auth.login.success', resourceType: 'session', resourceId: session.context.sessionId, metadata: { source: 'hip-keycloak', issuer: identity.issuer } });
     return session;
   } catch (error) {
@@ -100,4 +128,12 @@ export async function loginHip(username: string, password: string): Promise<{ co
   }
 }
 
-export async function clearSession(req: Request): Promise<string> { const id = sessionIdFromRequest(req); if (id) { const session = await prisma.applicationSession.findUnique({ where: { id } }); await prisma.applicationSession.updateMany({ where: { id, revokedAt: null }, data: { revokedAt: new Date() } }); if (session) await writeAuditEvent({ actorUserId: session.userId, action: 'auth.logout', resourceType: 'session', resourceId: id }); } return `${SESSION_COOKIE}=; Max-Age=0; ${cookieFlags(getConfig())}`; }
+export async function clearSession(req: Request): Promise<string> {
+  const id = sessionIdFromRequest(req);
+  if (id) {
+    const session = await prisma.applicationSession.findUnique({ where: { id } });
+    await prisma.applicationSession.updateMany({ where: { id, revokedAt: null }, data: { revokedAt: new Date() } });
+    if (session) await writeAuditEvent({ actorUserId: session.userId, action: 'auth.logout', resourceType: 'session', resourceId: id });
+  }
+  return sessionCookie('', 0, usesHttps(req), getConfig());
+}

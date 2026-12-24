@@ -73,6 +73,7 @@ export interface AppConfig {
     localUsername?: string;
     localPassword?: string;
     defaultEhrId?: string;
+    /** From SESSION_COOKIE_SECURE. Not set: the cookie is Secure whenever the browser uses HTTPS. */
     sessionCookieSecure?: boolean;
     patientSyncIntervalSeconds?: number;
     hub?: HubSettings | null;
@@ -136,6 +137,12 @@ export interface AppConfig {
 export function resolveSessionAlwaysNew(perFormStorageStrategy: 'always_new' | 'update_latest' | undefined, sessionReuseDefault: AppConfig['sessionReuseDefault']): boolean {
     if (perFormStorageStrategy !== undefined) return perFormStorageStrategy === 'always_new';
     return sessionReuseDefault === 'always-new';
+}
+
+/** "true" or "false" from the environment; anything else counts as not set. */
+export function optionalBoolean(value: string | undefined): boolean | undefined {
+    const text = value?.trim().toLowerCase();
+    return text === 'true' ? true : text === 'false' ? false : undefined;
 }
 
 /** Comma-separated env value -> lowercase, trimmed, de-blanked list. Shared
@@ -375,7 +382,7 @@ export function getConfig(): AppConfig {
         bootstrapAdminEmail: resolve(undefined, process.env.FORMS_BOOTSTRAP_ADMIN_EMAIL),
         hipAdminIdentities: parseAdminAllowlist(resolve(undefined, process.env.FORMS_HIP_ADMIN_EMAILS)),
         defaultEhrId: activeConnection.defaultEhrId,
-        sessionCookieSecure: resolve(undefined, process.env.SESSION_COOKIE_SECURE, 'false') === 'true',
+        sessionCookieSecure: optionalBoolean(process.env.SESSION_COOKIE_SECURE),
         patientRegistryPersonTemplateId: resolve(persistedConfig.patientRegistryPersonTemplateId, process.env.PATIENT_REGISTRY_PERSON_TEMPLATE_ID, 'vg_Person.v1.1.1'),
         patientSyncIntervalSeconds: persistedConfig.patientSyncIntervalSeconds ?? 60,
         hub: persistedConfig.hub ?? null,
@@ -500,7 +507,7 @@ export function getSafeConfig(): Partial<AppConfig> {
         localUsername: full.localUsername || '',
         localPassword: full.localPassword ? '***' : '',
         defaultEhrId: activeConnection.defaultEhrId || full.defaultEhrId || '',
-        sessionCookieSecure: full.sessionCookieSecure || false,
+        sessionCookieSecure: full.sessionCookieSecure,
         patientRegistryPersonTemplateId: full.patientRegistryPersonTemplateId || 'vg_Person.v1.1.1',
         patientSyncIntervalSeconds: full.patientSyncIntervalSeconds ?? 60,
         hub: full.hub ?? null,

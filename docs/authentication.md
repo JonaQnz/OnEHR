@@ -42,7 +42,8 @@ Set `SESSION_LIFETIME_MINUTES` to change the server-side session lifetime (defau
 
 ## Security properties
 
-- Browser cookie: opaque id, `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` when `SESSION_COOKIE_SECURE=true`.
+- Browser cookie: opaque random token, `HttpOnly`, `SameSite=Lax`, `Path=/`. It is `Secure` as soon as the browser signs in over HTTPS; `SESSION_COOKIE_SECURE=true` or `false` overrides that.
+- The database and the audit log only hold a SHA-256 hash of the token. Neither they nor a backup are enough to take over a session. Sessions from versions that stored the token itself are no longer valid, so everyone signs in once after the update.
 - Failed logins are limited per user name and address (10 in 15 minutes) and per address (100). Behind a reverse proxy set `TRUST_PROXY` to the number of proxies, otherwise all visitors count as one address.
 - Passwords use Argon2id; hashes and tokens are never returned by APIs or put in plugin/browser contexts.
 - Deactivating a user and resetting a password revoke all active sessions.

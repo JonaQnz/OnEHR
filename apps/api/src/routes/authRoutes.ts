@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { AttemptLimiter } from '../middleware/attemptLimiter';
 import { asyncHandler } from '../middleware/errorHandler';
 import { getConfig } from '../services/configService';
-import { clearSession, frontendSafePrincipal, getUserAuthMode, isUserAuthConfigured, loginHip, loginLocal, UserAuthError } from '../services/userAuthService';
+import { clearSession, frontendSafePrincipal, getUserAuthMode, isUserAuthConfigured, loginHip, loginLocal, UserAuthError, usesHttps } from '../services/userAuthService';
 
 const router = Router();
 router.get('/config', (_req, res) => { const config = getConfig(); res.json({ mode: getUserAuthMode(config), authRequired: isUserAuthConfigured(config) }); });
@@ -22,7 +22,12 @@ router.post('/login', asyncHandler(async (req, res) => {
     return res.status(429).json({ error: 'Zu viele fehlgeschlagene Anmeldungen. Bitte in einigen Minuten erneut versuchen.' });
   }
   try {
-    const result = getUserAuthMode() === 'hip' ? await loginHip(username, password) : await loginLocal(username, password);
+    const https = usesHttps(req);
+    // Only a browser names its address here; tools on the server itself may use plain HTTP.
+    if (!https && process.env.APP_ENV === 'production' && /^http:\/\/(?!localhost\b|127\.|\[::1\])/i.test(req.get('origin') || '')) {
+      console.warn('[AUTH] Someone signs in over plain HTTP. Passwords and sessions can be read on the way; put HTTPS in front of onEHR.');
+    }
+    const result = getUserAuthMode() === 'hip' ? await loginHip(username, password, https) : await loginLocal(username, password, https);
     perUser.reset(user);
     res.setHeader('Set-Cookie', result.cookie);
     res.json({ authenticated: true, ...frontendSafePrincipal(result.context) });
