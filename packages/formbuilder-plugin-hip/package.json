@@ -18,14 +18,14 @@
       "EHRbase der HIP-Plattform",
       "FHIR-Connector der HIP-Plattform (nur für die Patientenanlage)"
     ],
-    "features": [
+    "provides": [
       "Neue Anmeldeart „HIP / Keycloak OAuth2“ für Systemverbindungen: onEHR holt sich selbst ein Token und erneuert es rechtzeitig.",
       "Anmeldung an onEHR mit HIP-Konten. Admin wird, wer im Token eine Admin-Rolle hat oder in FORMS_HIP_ADMIN_EMAILS steht.",
       "Neue Patienten werden als ISiK-Patient im FHIR-Connector angelegt. Die HIP verknüpft sie selbst mit einer EHR.",
       "Jeder Aufruf an den FHIR-Connector steht im Integrationsprotokoll.",
       "Welche Keycloak-Rolle in onEHR zum Administrator macht, lässt sich festlegen."
     ],
-    "setup": [
+    "steps": [
       "Plugin einschalten.",
       "Unter „Einstellungen“ → „Systemverbindungen“ eine Verbindung mit der Anmeldeart „HIP / Keycloak OAuth2“ anlegen: EHRbase-URL, Keycloak-URL, Realm, Client-ID und ein Dienstkonto.",
       "Für die Patientenanlage die FHIR-Adresse, das ISiK-Profil und das Personen-Formular mit seiner Feldzuordnung eintragen.",

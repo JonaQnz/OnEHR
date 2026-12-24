@@ -15,6 +15,9 @@ const folder = (t) => {
   return root;
 };
 
+const PNG = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(24)]).toString('base64');
+const picture = (over = {}) => ({ path: 'screenshots/a.png', content: PNG, encoding: 'base64', ...over });
+
 test('the hub publishes the newest plugin next to the form packages', async (t) => {
   const { build } = await import('../../registry-kit/build.mjs');
   const root = folder(t), out = path.join(root, 'dist');
@@ -30,6 +33,9 @@ test('the hub publishes the newest plugin next to the form packages', async (t) 
 test('the hub rejects plugins that hide something or run on install', async () => {
   const { validatePlugin } = await import('../../registry-kit/plugin.cjs');
   assert.equal(validatePlugin(submission()).packageName, 'formbuilder-plugin-labor');
+  const facts = { services: ['EHRbase', { name: 'HAPI', text: 'Starten', check: 'terminology' }], provides: ['Feld'], steps: ['Öffnen'] };
+  const { services, provides, steps } = validatePlugin(submission({ onehr: { category: 'Daten', permissions: [], ...facts } }, [picture()]));
+  assert.deepEqual({ services, provides, steps }, facts);
   const cases = [
     [submission({ scripts: { postinstall: 'node x.js' } }), /Installationsskripte/],
     [submission({}, [{ path: 'binding.gyp', content: '{}' }]), /Installationsskripte/],
@@ -40,6 +46,13 @@ test('the hub rejects plugins that hide something or run on install', async () =
     [submission({ onehr: { category: 'Daten', permissions: ['root'] } }), /permissions/],
     [submission({}, [{ path: 'src/a.ts', content: 'const apiKey = "abc123";' }]), /Zugangsdaten entfernen: src\/a.ts/],
     [submission({}, [{ path: 'tests/a.test.js', content: 'const apiKey = "0123456789abcdef";' }]), /Zugangsdaten entfernen: tests/],
+    [submission({}, [picture({ content: Buffer.from('<svg/>').toString('base64') })]), /PNG/],
+    [submission({}, [picture({ content: PNG + 'A'.repeat(3e6) })]), /2 MB/],
+    [submission({}, [picture({ encoding: undefined })]), /PNG/],
+    [submission({}, [picture({ path: 'src/a.png' })]), /Nur Screenshots/],
+    [submission({}, [1, 2, 3, 4, 5].map((n) => picture({ path: `screenshots/${n}.png` }))), /vier Screenshots/],
+    [submission({ onehr: { category: 'Daten', permissions: [], steps: 'x' } }), /onehr.steps/],
+    [submission({ onehr: { category: 'Daten', permissions: [], services: [{ name: 'X', check: 'http://intern' }] } }), /onehr.services/],
     [submission({}, [{ path: 'SRC/index.ts', content: '' }]), /Doppelte Datei/],
     ...['../x.ts', '/etc/x', 'src/../../x', '.npmrc', 'src/.env', 'dist/index.js', 'node_modules/core/index.js', 'src\\x.ts', 'src//x.ts']
       .map((name) => [submission({}, [{ path: name, content: '' }]), /Dateiname/]),
@@ -53,7 +66,7 @@ test('add-plugin takes only the checked file and replaces only on request', asyn
   const root = folder(t);
   fs.mkdirSync(path.join(root, 'packages/own-folder'), { recursive: true });
   const save = (over) => {
-    const raw = JSON.stringify(submission(over).plugin), file = path.join(root, 'plugin.json');
+    const raw = JSON.stringify(submission(over, [picture()]).plugin), file = path.join(root, 'plugin.json');
     fs.writeFileSync(file, raw);
     return [file, crypto.createHash('sha256').update(raw).digest('hex')];
   };
@@ -63,6 +76,7 @@ test('add-plugin takes only the checked file and replaces only on request', asyn
   const added = addPlugin(file, { root, sha256 });
   assert.equal(added.folder, path.join(root, 'packages/formbuilder-plugin-labor'));
   assert.equal(fs.readFileSync(path.join(added.folder, 'src/index.ts'), 'utf8'), 'export {};');
+  assert.equal(fs.readFileSync(path.join(added.folder, 'screenshots/a.png')).toString('base64'), PNG);
   assert.throws(() => addPlugin(file, { root, sha256 }), /--replace/);
 
   // An existing package keeps its folder name, and files the new version dropped are gone.
@@ -71,5 +85,5 @@ test('add-plugin takes only the checked file and replaces only on request', asyn
   fs.writeFileSync(path.join(root, 'packages/own-folder/old.ts'), '');
   const [next, checksum] = save({ version: '1.1.0' });
   assert.equal(addPlugin(next, { root, sha256: checksum, replace: true }).folder, path.join(root, 'packages/own-folder'));
-  assert.deepEqual(fs.readdirSync(path.join(root, 'packages/own-folder')).sort(), ['package.json', 'src']);
+  assert.deepEqual(fs.readdirSync(path.join(root, 'packages/own-folder')).sort(), ['package.json', 'screenshots', 'src']);
 });

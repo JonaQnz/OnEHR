@@ -9,12 +9,12 @@
     "category": "Berechnung",
     "builtIn": true,
     "permissions": [],
-    "features": [
+    "provides": [
       "Dreizehn klinische Scores und Formeln als Funktionen unter clinical.*, z. B. clinical.calculateNews2(...).",
       "Fehlt ein Messwert, kommt null statt eines zu niedrigen Scores.",
       "Läuft im Browser im Formular-Script. Es gehen keine Daten an andere Dienste."
     ],
-    "setup": [
+    "steps": [
       "Nichts einzuschalten: Die Funktionen stehen in jedem Formular-Script bereit.",
       "Im Script eines Formulars aufrufen, z. B. clinical.calculateBmi({ weightKg, heightCm })."
     ]

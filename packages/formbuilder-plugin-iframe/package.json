@@ -10,12 +10,12 @@
     "permissions": [
       "form:read"
     ],
-    "features": [
+    "provides": [
       "Feld „Iframe“ in der Werkzeugleiste des Formular-Designers.",
       "Adresse, Höhe und Rahmen pro Feld einstellbar.",
       "Die Webseite läuft abgeschottet: Sie kann das Formular nicht durch eine andere Seite ersetzen und bekommt keine Patientendaten."
     ],
-    "setup": [
+    "steps": [
       "Plugin einschalten.",
       "Im Formular-Designer das Feld „Iframe“ einfügen und die Adresse eintragen.",
       "Die Zielseite muss das Einbetten erlauben (kein X-Frame-Options: DENY)."

@@ -4,7 +4,8 @@ Das Plugin `formbuilder-plugin-icd10gm` holt die amtliche ICD-10-GM vom BfArM un
 
 ## Benutzen
 
-1. Unter **Plugins** „ICD-10-GM-Import (BfArM)“ einschalten. Das Terminologie-Plugin (HAPI) muss ebenfalls laufen.
+1. Unter **Plugins** „ICD-10-GM-Import (BfArM)“ einschalten. Das Terminologie-Plugin (HAPI) wird dabei mit
+   eingeschaltet. Der HAPI-Server selbst muss laufen.
 2. Unter **Terminologien** erscheint der Abschnitt **Kataloge**. „Einspielen“ fragt beim BfArM die angebotenen Versionen ab.
 3. Version wählen, die Downloadbedingungen lesen und ankreuzen, „Herunterladen und einspielen“.
 

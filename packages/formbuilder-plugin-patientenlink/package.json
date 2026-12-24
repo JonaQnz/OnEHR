@@ -8,13 +8,13 @@
   "onehr": {
     "category": "Patienten",
     "permissions": [],
-    "features": [
+    "provides": [
       "Bereich „Patientenlink“ im geöffneten Formular: Stand, offene Links und Gültigkeit auf einen Blick. „Patientenlink erstellen“ macht einen Link, der nur dieses eine Formular öffnet, ohne Konto und ohne Passwort.",
       "Der Patient sieht nur das Formular, keinen Namen und keine anderen Daten. Er kann zwischenspeichern und später weitermachen. Codelisten des Formulars kann er durchsuchen; Skript-Abfragen an andere Server (z. B. die Ortssuche zur Postleitzahl) sind im Link gesperrt.",
       "Nach dem Absenden prüft onEHR die Pflichtfelder. Das Formular steht dann als „Bereit“ zur Durchsicht; gespeichert in EHRbase wird erst, wenn jemand aus dem Team es absendet.",
       "Jeder Link läuft ab (Standard 7 Tage), gilt nur bis zum Absenden und lässt sich mit „Offene Links widerrufen“ sofort sperren. Gespeichert wird nur ein Hash des Links."
     ],
-    "setup": [
+    "steps": [
       "Plugin einschalten.",
       "Auf dieser Seite unter „Einstellungen“ Praxisname, Begrüßungstext und Gültigkeit eintragen. Ist onEHR für Patienten unter einer anderen Adresse erreichbar, diese als öffentliche Adresse eintragen.",
       "Ein Formular für den Patienten anlegen und speichern, dann im Bereich „Patientenlink“ auf „Patientenlink erstellen“ klicken und den Link weitergeben (z. B. per E-Mail oder SMS).",

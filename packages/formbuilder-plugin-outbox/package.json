@@ -14,14 +14,14 @@
       "Eine Webhook-Adresse Ihrer Wahl",
       "Ein SMTP-Server Ihrer Wahl"
     ],
-    "features": [
+    "provides": [
       "Ereignisse „Dokument abgesendet“ (in EHRbase gespeichert) und auf Wunsch „Dokument zwischengespeichert“.",
       "Webhook: JSON per POST mit Formular, Sitzung, Patienten-ID und EHRbase-Referenz; Formularwerte nur, wenn eingeschaltet. Jede Nachricht ist mit HMAC-SHA256 signiert und hat eine eindeutige ID.",
       "E-Mail über den eigenen SMTP-Server, nur mit Formular, Zeitpunkt und IDs, ohne medizinische Inhalte.",
       "Ausgang mit Wiederholung: Jede Nachricht wird zuerst gespeichert und bei Fehlern bis zu acht Mal mit wachsenden Pausen erneut gesendet (30 Sekunden bis 8 Stunden), auch über einen Neustart hinweg.",
       "Statusseite „Ausgang“ hier in den Details: was wartet, was ankam, was aufgegeben wurde. Nachrichten lassen sich sofort senden, erneut senden oder verwerfen. „Testnachricht senden“ prüft Webhook und E-Mail."
     ],
-    "setup": [
+    "steps": [
       "Plugin einschalten.",
       "Auf dieser Seite unter „Einstellungen“ die Webhook-Adresse und/oder E-Mail-Empfänger mit SMTP-Server eintragen und speichern.",
       "„Testnachricht senden“ klicken. Der Empfänger prüft die Signatur mit demselben Schlüssel: HMAC-SHA256 über Zeitstempel (X-OnEHR-Timestamp), einen Punkt und den Inhalt."

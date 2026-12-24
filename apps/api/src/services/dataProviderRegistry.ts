@@ -12,9 +12,7 @@ export interface DataProviderSummary {
  * Only genuinely built-in providers live here, hardcoded at import time -
  * currently just EHRbase, since it's the one provider every deployment of
  * this app needs regardless of which optional plugins are installed. A
- * provider that only makes sense alongside its own plugin (n8n workflow
- * submission alongside example-n8n-plugin, previously hardcoded here too -
- * see the `[[n8n-provider-moved-into-plugin]]` memory) is registered by
+ * provider that only makes sense alongside its own plugin is registered by
  * that plugin itself via `context.registerFormDataProvider()` and looked up
  * through `pluginRegistry` below, so it only exists when the plugin
  * providing it is actually loaded.

@@ -18,15 +18,18 @@
       }
     ],
     "services": [
-      "Downloadseite des BfArM (OPS, Alpha-ID-SE)"
+      {
+        "name": "Downloadseite des BfArM (OPS, Alpha-ID-SE)",
+        "text": "Ohne Internetzugang die ZIP-Datei selbst herunterladen und beim Einspielen auswählen."
+      }
     ],
-    "features": [
+    "provides": [
       "OPS: lädt die Systematik als ClaML vom BfArM und spielt alle kodierbaren Codes ein, auch die mit Zusatzstelle aus den Listen (z. B. 5-071.00 „… Offen chirurgisch“).",
       "Alpha-ID-SE: lädt die EDV-Fassung vom BfArM. Jeder Eintrag zeigt seine ICD-10-GM-Codes; nicht mehr gültige Einträge bleiben zum Entschlüsseln alter Codes erhalten, sind aber als inaktiv markiert.",
       "LOINC: liest die ZIP-Datei von loinc.org. Liegt die deutsche Sprachvariante bei, werden deren Texte genommen. Veraltete Codes sind inaktiv.",
       "Vor jedem Download müssen die Bedingungen des Herausgebers bestätigt werden. Jede Datei lässt sich auch selbst herunterladen und hochladen."
     ],
-    "setup": [
+    "steps": [
       "Erst das Plugin „Terminologieserver (HAPI FHIR)“ einschalten und einrichten.",
       "Dieses Plugin einschalten.",
       "Unter „Terminologien“ → „Kataloge“ OPS oder Alpha-ID-SE wählen, die BfArM-Bedingungen bestätigen und einspielen.",

@@ -37,7 +37,13 @@ test('local plugin hub: submit, review and list without installing anything', as
   assert.equal(await status('', { packageName: ICD }), 422, 'author, license and language are required');
   assert.equal(await status('', { metadata, plugin: file({ scripts: { postinstall: 'x' } }) }), 422);
   assert.equal(await status('', { metadata }), 422);
-  assert.equal(await status('', { metadata, packageName: ICD }), 201);
+  const png = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(24)]).toString('base64');
+  assert.equal(await status('', { metadata, packageName: ICD, screenshots: ['PHN2Zy8+'] }), 422);
+  assert.equal(await status('', { metadata, packageName: ICD, screenshots: Array(5).fill(png) }), 400);
+  const withPictures = await call('', { metadata, packageName: ICD, screenshots: [png, png] });
+  assert.equal(withPictures.status, 201);
+  const sent = (await (await call('/' + (await withPictures.json()).id)).json()).plugin.files.filter((entry) => entry.encoding);
+  assert.deepEqual(sent.map((entry) => [entry.path, entry.content]), [['screenshots/1.png', png], ['screenshots/2.png', png]]);
   assert.equal(await status('', { metadata, packageName: ICD }), 409);
   const { id } = await (await call('', { metadata, plugin: file() })).json();
   assert.equal((await (await call()).json()).items.length, 2);

@@ -26,3 +26,8 @@ export async function writeAuditEvent(input: {
     await write({}, { ...metadata, actorUserId });
   }
 }
+
+/** The development user has no row the event could point to (see middleware/auth.ts). */
+export const writePluginAuditEvent = (actor: { userId: string; issuer?: string } | undefined, action: string, packageName: string, metadata: Record<string, unknown> = {}) => writeAuditEvent({
+  ...(actor?.issuer === 'forms:development' ? {} : { actorUserId: actor?.userId }), action, resourceType: 'plugin', resourceId: packageName, metadata,
+});

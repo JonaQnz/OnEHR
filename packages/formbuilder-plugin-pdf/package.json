@@ -10,14 +10,14 @@
     "permissions": [
       "patient:read"
     ],
-    "features": [
+    "provides": [
       "„Formular als PDF“: Titel, Patientenkasten (Name, Geburtsdatum, Geschlecht, ID), alle ausgefüllten Felder nach Abschnitten, wiederholte Gruppen nummeriert.",
       "„Arztbrief als PDF“: Briefkopf, Absenderzeile und Anschriftenfeld nach DIN 5008, Datum, Betreff, Anrede, Inhalt und Grußformel. Ein Feld „Empfänger“ im Formular füllt das Anschriftenfeld.",
       "Unterschriftsfeld mit Ort, Datum, Name und Funktion; Fußzeile mit Seitenzahl auf jeder Seite.",
       "Ein noch nicht abgesendetes Formular wird sichtbar als „ENTWURF“ gedruckt.",
       "Die Knöpfe bleiben nach dem Absenden nutzbar. Das PDF entsteht auf dem Server und verlässt ihn nur zum eigenen Browser."
     ],
-    "setup": [
+    "steps": [
       "Plugin einschalten.",
       "Auf dieser Seite unter „Einstellungen“ Briefkopf, Unterschrift und Fußzeile eintragen und speichern. „Beispiel-Arztbrief“ in der Vorschau zeigt das Ergebnis.",
       "In einem geöffneten Formular unter „Aktionen“ auf „Formular als PDF“ oder „Arztbrief als PDF“ klicken."

@@ -143,7 +143,7 @@ a.studio-chip:hover { border-color: #c5bfff; color: var(--primary-hover); backgr
 .bundle-dialog { display: flex; flex-direction: column; width: 100%; max-width: 760px; max-height: 85vh; overflow: hidden; background: var(--bg-card); border: 1px solid var(--border); border-radius: 13px; box-shadow: var(--shadow-pop); color: var(--text-main); }
 .bundle-dialog .studio-panel-head { align-items: flex-start; flex-direction: column; }
 .bundle-dialog-body { flex: 1; overflow-y: auto; padding: 1rem 1.1rem; display: flex; flex-direction: column; gap: .9rem; }
-.bundle-dialog-foot { display: flex; align-items: center; justify-content: flex-end; gap: .6rem; padding: .85rem 1.1rem; border-top: 1px solid var(--border); }
+.bundle-dialog-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .6rem; padding: .85rem 1.1rem; border-top: 1px solid var(--border); }
 .bundle-dialog-foot .studio-error { margin-right: auto; padding: .4rem .7rem; }
 .bundle-dialog h2 { margin: 0; font-size: 1.05rem; font-weight: 680; }
 

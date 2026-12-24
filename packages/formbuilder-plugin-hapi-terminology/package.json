@@ -11,17 +11,21 @@
       "network:request"
     ],
     "services": [
-      "HAPI-FHIR-Server"
+      {
+        "name": "HAPI-FHIR-Server",
+        "text": "Im Docker-Compose des Projekts enthalten: docker compose up -d terminology-db terminology. Die Adresse steht hier unter „Einstellungen“.",
+        "check": "terminology"
+      }
     ],
     "openAt": "/config",
-    "features": [
+    "provides": [
       "Codesuche und Prüfung in Formularfeldern gegen ICD-10-GM, OPS, SNOMED CT, LOINC und eigene Kataloge.",
       "Eigene Codelisten anlegen, versionieren und veröffentlichen, unter „Terminologien“.",
       "Ganze Kataloge einspielen, z. B. die ICD-10-GM über das ICD-Plugin.",
       "Formularfelder lassen sich an ValueSets binden. Beim Speichern prüft onEHR den Code.",
       "Die Seite des Plugins zeigt, ob der Server antwortet und wie viele Kataloge er enthält."
     ],
-    "setup": [
+    "steps": [
       "Einen HAPI-FHIR-Server bereitstellen (im Docker-Compose als Dienst „terminology“ enthalten).",
       "Plugin einschalten.",
       "Auf dieser Seite unter „Einstellungen“ die Basis-URL eintragen, falls sie nicht http://terminology:8080/fhir ist.",

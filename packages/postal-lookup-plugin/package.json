@@ -11,15 +11,18 @@
       "network:request"
     ],
     "services": [
-      "OpenPLZ API (Internet)"
+      {
+        "name": "OpenPLZ API (Internet)",
+        "text": "Offener Dienst unter openplzapi.org. Gesendet werden nur Land und Postleitzahl."
+      }
     ],
-    "features": [
+    "provides": [
       "Script-Funktion „PLZ-Nachschlage“: aus Postleitzahl und Land werden Ort und Bundesland.",
       "Gehören mehrere Orte zu einer Postleitzahl, liefert „orte“ alle, damit das Formular eine Auswahl anbieten kann.",
       "Unterstützt Deutschland, Österreich, die Schweiz und Liechtenstein.",
       "Fragt die offene OpenPLZ API im Internet ab oder einen selbst betriebenen Dienst. Es geht nur die Postleitzahl hinaus."
     ],
-    "setup": [
+    "steps": [
       "Plugin einschalten und auf dieser Seite unter „Ausprobieren“ eine Postleitzahl nachschlagen.",
       "Im Script-Editor eines Formulars die Operation „PLZ-Nachschlage“ aufrufen und das Ergebnis in die Felder Ort und Bundesland schreiben.",
       "Der Server braucht Zugang zu openplzapi.org. Ohne Internet: OpenPLZ selbst betreiben und die Adresse unter „Einstellungen“ eintragen."

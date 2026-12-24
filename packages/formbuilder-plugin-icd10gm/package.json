@@ -18,15 +18,21 @@
       }
     ],
     "openAt": "/terminology",
-    "features": [
+    "provides": [
       "Zeigt die beim BfArM verfügbaren Jahrgänge der ICD-10-GM an.",
       "Lädt die ClaML-Datei, prüft sie gegen das mitgelieferte Schema und spielt sie als CodeSystem ein.",
       "Vor dem Download müssen die Bedingungen des BfArM bestätigt werden."
     ],
-    "setup": [
+    "steps": [
       "Erst das Plugin „Terminologieserver (HAPI FHIR)“ einschalten und einrichten.",
       "Dieses Plugin einschalten.",
       "Unter „Terminologien“ → „Kataloge“ den Jahrgang wählen, die BfArM-Bedingungen bestätigen und importieren."
+    ],
+    "services": [
+      {
+        "name": "Downloadseite des BfArM (Internet)",
+        "text": "Ohne Internetzugang die ZIP-Datei selbst herunterladen und beim Einspielen auswählen."
+      }
     ]
   },
   "main": "dist/index.js",

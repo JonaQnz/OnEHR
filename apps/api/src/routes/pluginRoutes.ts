@@ -1,11 +1,12 @@
 import { validSettingsUrl } from '../services/settingsValidation';
-import { Router, type Request } from 'express';
+import { Router } from 'express';
 import type { PluginActionContext } from 'plugin-api';
 import { pluginRegistry } from '../plugins/pluginRegistry';
 import { getConfig, getPluginSettings, getSafePluginSettings, saveConfig, savePluginSettings } from '../services/configService';
 import { canSwitchOnPluginPackage, getPluginPackageStatuses, loadPluginPackage, pluginPackageFolder, pluginsRequiredBySettings, unloadPluginPackage } from '../plugins/pluginRegistry';
 import { exportPluginSource } from '../services/pluginSourceService';
-import { writeAuditEvent } from '../services/auditService';
+import { writePluginAuditEvent as audit } from '../services/auditService';
+import { removeHubPlugin } from '../plugins/pluginInstaller';
 import { hasPermission } from '../services/authorizationService';
 import { deriveAuthMode, requirePermission } from '../middleware/auth';
 import { assertOwner } from '../services/formSessionLifecycle';
@@ -291,11 +292,6 @@ router.post('/actions/:pluginId/:actionId', requirePermission('form.execute'), a
   }
 }));
 
-/** The development user has no row the event could point to (see middleware/auth.ts). */
-const audit = (req: Request, action: string, packageName: string, metadata: Record<string, unknown> = {}) => writeAuditEvent({
-  ...(req.principal?.issuer === 'forms:development' ? {} : { actorUserId: req.principal?.userId }), action, resourceType: 'plugin', resourceId: packageName, metadata,
-});
-
 router.post('/load', requirePermission('plugin.configure'), asyncHandler(async (req, res) => {
   const packageName = typeof req.body?.packageName === 'string' ? req.body.packageName.trim() : '';
   if (!packageName) return res.status(400).json({ error: 'packageName is required' });
@@ -306,7 +302,7 @@ router.post('/load', requirePermission('plugin.configure'), asyncHandler(async (
     const wasOn = getPluginPackageStatuses().some((item) => item.packageName === packageName && item.enabled);
     manifest = await loadPluginPackage(packageName);
     // No plugin code without a trace of who switched it on.
-    try { await audit(req, 'plugin.enabled', packageName, { pluginId: manifest.id, version: manifest.version, permissions: [...(manifest.permissions || [])] }); }
+    try { await audit(req.principal, 'plugin.enabled', packageName, { pluginId: manifest.id, version: manifest.version, permissions: [...(manifest.permissions || [])] }); }
     catch {
       if (!wasOn) unloadPluginPackage(packageName);
       return res.status(503).json({ error: 'Das Plugin wurde nicht eingeschaltet, weil sich der Vorgang nicht protokollieren ließ.' });
@@ -336,8 +332,18 @@ router.post('/unload', requirePermission('plugin.configure'), asyncHandler(async
     return res.status(400).json({ error: message });
   }
   // Switching off has to work even when the log does not.
-  await audit(req, 'plugin.disabled', packageName).catch(() => console.error('[PluginRoutes] Audit event could not be written'));
+  await audit(req.principal, 'plugin.disabled', packageName).catch(() => console.error('[PluginRoutes] Audit event could not be written'));
   return res.json({ ...pluginRegistry.snapshot(), packageName, enabled: false, packages: getPluginPackageStatuses() });
+}));
+
+/** Undoes an installation from the local hub (pluginHubRoutes.ts). */
+router.delete('/packages/:packageName', requirePermission('plugin.configure'), asyncHandler(async (req, res) => {
+  const packageName = String(req.params.packageName);
+  await removeHubPlugin(packageName, () => audit(req.principal, 'plugin.removed', packageName));
+  // It may still be listed if it was switched on and did not start.
+  const configured = getConfig().pluginPackages || [];
+  if (configured.includes(packageName)) saveConfig({ pluginPackages: configured.filter((name) => name !== packageName) });
+  res.json({ ...pluginRegistry.snapshot(), packages: getPluginPackageStatuses() });
 }));
 
 export default router;

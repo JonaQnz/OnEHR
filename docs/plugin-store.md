@@ -3,19 +3,49 @@
 **Administration → Plugins** zeigt die Plugins auf diesem Server und die freigegebenen aus dem Hub. Nötig ist das Recht
 `plugin.configure`.
 
-Der Hub läuft lokal auf dem Server, wie bei den Formularen ohne GitHub-Ziel. GitHub ist dafür nicht nötig. Ein Unterschied bleibt: Ein
-Formular ist ein Datenpaket und wird im Betrieb importiert. Ein Plugin ist Servercode. **onEHR lädt keinen Plugin-Code aus dem Hub im
-laufenden Betrieb.** Neue Plugins kommen über das Quellprojekt in das nächste Image.
+Der Hub läuft lokal auf dem Server, wie bei den Formularen ohne GitHub-Ziel. GitHub ist dafür nicht nötig. Der Weg eines Plugins:
+einreichen, prüfen und freigeben, per Klick installieren.
+
+**Ein Plugin ist Servercode.** Es läuft im Server und kann auf alles zugreifen, auch auf Patientendaten. Die Freigabe ist deshalb die
+eigentliche Schranke: Installieren lässt sich nur, was hier freigegeben ist, und genau so, wie es freigegeben wurde.
+
+## Details
+
+„Details“ zeigt erste Schritte, Bilder, Abhängigkeiten, Paketinhalt, Rechte und den Quelltext. Bei den Abhängigkeiten steht:
+
+- **andere Plugins:** ob sie laufen, ausgeschaltet sind oder fehlen, und umgekehrt, welche Plugins dieses hier brauchen.
+- **eigene Dienste** wie ein HAPI-FHIR-Server: ob sie erreichbar sind. Gefragt wird nur bei eingeschaltetem Plugin und nur, wenn onEHR den
+  Dienst prüfen kann, sonst steht dort „Nicht geprüft“.
 
 ## Einschalten
 
-„Einschalten …“ öffnet die Details mit Rechten und Abhängigkeiten. Erst „Rechte bestätigen und einschalten“ führt den Code aus.
+„Einschalten prüfen“ zeigt zuerst, was passiert: welche Plugins angehen, welche Rechte sie nutzen und welche Dienste nötig sind. Erst „Rechte
+bestätigen und einschalten“ führt Code aus.
 
-- Eine fehlende Abhängigkeit wird angezeigt, sperrt aber nicht. Eigene Dienste wie ein HAPI-FHIR-Server werden nur genannt, nicht geprüft.
+- Abhängigkeiten, die auf dem Server vorhanden sind, werden mit eingeschaltet, zuerst sie, dann das Plugin. Beispiel: Der ICD-10-GM-Import
+  schaltet das HAPI-Plugin mit ein.
+- Eine fehlende Abhängigkeit wird angezeigt, sperrt aber nicht.
+- **Dienste startet onEHR nicht.** Den HAPI-Server startet, wer den Server betreibt: `docker compose up -d terminology-db terminology`.
 - Die Rechte sind Angaben des Plugins, keine technische Grenze. Verlangt der Code mehr, als in der `package.json` steht, wird er nicht aktiviert.
 - Ein- und Ausschalten steht im Audit-Protokoll (`plugin.enabled`, `plugin.disabled`). Lässt sich das Einschalten nicht protokollieren, bleibt das Plugin aus.
 - Plugins aus `FORM_BUILDER_PLUGINS` sind nach einem Neustart wieder an.
 - „Fest eingebaut“ (Klinische Scores) gehört zur Anwendung und hat keinen Schalter.
+
+## Installieren, aktualisieren, entfernen
+
+„Installieren prüfen“ in den Details zeigt, was passiert, „Rechte bestätigen und installieren“ führt es aus. Benötigte Plugins aus dem
+lokalen Hub werden mit installiert und eingeschaltet. Ein Neustart ist nicht nötig.
+
+- Der Server nimmt den Quelltext aus dem Hub, vergleicht die Prüfsumme und übersetzt ihn selbst. Er prüft dabei die Syntax, nicht die Typen.
+- **Er lädt nichts nach.** Es gibt kein `npm install`. Bibliotheken müssen schon auf dem Server sein und zur verlangten Version passen, sonst
+  lehnt er mit Begründung ab. Das gilt auch für Plugins mit eigener Oberfläche (`./frontend`). Beide kommen nur mit dem nächsten Image.
+- **Update:** Ein eingeschaltetes Plugin läuft danach mit der neuen Version weiter. Startet sie nicht, bleibt die alte.
+- **Entfernen** geht bei ausgeschalteten Plugins aus dem Hub. Was zum Image gehört, bleibt.
+- Liegt ein Plugin im Image und im Hub vor, gilt die höhere Version.
+- Im Audit-Protokoll stehen `plugin.installed` mit Version und Prüfsumme und `plugin.removed`. Ohne Eintrag wird nichts installiert.
+
+Installierte Plugins liegen unter `DATA_DIR/plugin-packages`, überstehen also ein neues Image. Verhindert eines den Start des Servers: seinen Ordner
+dort löschen und neu starten.
 
 ## Angaben in der package.json
 
@@ -29,15 +59,21 @@ Sie stehen dort und nicht nur im Manifest, damit der Store sie zeigen kann, ohne
     "category": "Terminologie",
     "permissions": ["network:request"],
     "requires": [{ "type": "terminologyProvider", "capability": "import", "plugin": "formbuilder-plugin-hapi-terminology" }],
-    "services": [],
+    "services": [{ "name": "Downloadseite des BfArM (Internet)", "text": "Ohne Internetzugang die ZIP-Datei selbst herunterladen …" }],
+    "provides": ["Abschnitt „Kataloge“ unter Terminologien"],
+    "steps": ["Unter Terminologien bei „Kataloge“ auf „Einspielen“ klicken."],
     "openAt": "/terminology"
   }
 }
 ```
 
 `permissions` muss dem Manifest entsprechen. `requires` nennt eine Fähigkeit, `plugin` ist nur ein Vorschlag, wer sie liefert.
-`openAt` ist die Seite für „Einrichten und benutzen“, falls das Plugin woanders benutzt wird. Einstellungen und eigene Bereiche stehen
-ohnehin in den Details.
+`provides` ist der Paketinhalt, `steps` sind die ersten Schritte. `openAt` ist die Seite für „Einrichten und benutzen“, falls das Plugin
+woanders benutzt wird; Einstellungen und eigene Bereiche stehen ohnehin in den Details. Autor und Lizenz kommen aus `author` und `license`.
+Ein Dienst kann `"check": "terminology"` oder `"check": "ehrbase"` angeben, dann zeigt der Store, ob er erreichbar ist.
+
+**Bilder** liegen als PNG im Ordner `screenshots/` des Plugins, höchstens vier mit je 2 MB, in der Reihenfolge der Dateinamen. Sie sind Teil
+der Plugin-Datei, die Prüfsumme gilt also auch für sie. Dateinamen, die mit `screenshot` beginnen, vermeiden: `.dockerignore` lässt sie weg.
 
 ## Eigene Oberfläche
 
@@ -74,13 +110,16 @@ zusammengehörige Felder unter einer Überschrift zusammen. `format` (`uri`, `em
 Eine Anmeldeart (`registerConnectionAuthProvider`) nennt ihre Angaben zur Verbindung unter `fields`. onEHR speichert sie mit; Felder mit
 `type: 'secret'` zeigt es nie wieder an und verlangt sie neu, wenn sich die Adresse ändert.
 
+Plugins mit `registerView` lassen sich per Klick aus dem Hub installieren. Nur ein Modul für die Web-App (`exports["./frontend"]`, z. B. ein
+eigenes Formularfeld) braucht das nächste Image.
+
 ## Einreichen
 
 - **Plugin auf diesem Server:** in den Details „Für den Hub vorbereiten“ öffnen, Autor, Lizenz und Sprache angeben, „Im lokalen Hub
-  einreichen“.
+  einreichen“. Eigene Screenshots sind möglich und ersetzen die mitgelieferten. Bitte keine Patientendaten zeigen.
 - **Plugin von einem anderen onEHR:** dort „Einreichung herunterladen“, hier unter **Einreichungen** als „Vorbereitete Datei“ auswählen.
 
-Die Einreichung enthält den Quelltext ohne `dist`, `node_modules`, versteckte Dateien und Verknüpfungen. Geprüft werden Aufbau, Angaben,
+Die Einreichung enthält Bilder und Quelltext ohne `dist`, `node_modules`, versteckte Dateien und Verknüpfungen. Geprüft werden Aufbau, Angaben,
 Dateinamen, Installationsskripte, Herkunft der Abhängigkeiten und einfache Muster für Zugangsdaten. Der Code wird nicht ausgeführt.
 
 ## Prüfen
@@ -89,15 +128,18 @@ Unter **Einreichungen** „Ansehen“ öffnen, den ganzen Quelltext und die Abh�
 zurückgeben. Dafür braucht es zusätzlich das Recht `system.configure`. **Ob der Code vertrauenswürdig ist, entscheidet nur die Person, die
 ihn liest.**
 
-- Eine Freigabe zeigt das Plugin im Katalog. Sie installiert nichts und schaltet nichts ein.
+- Eine Freigabe zeigt das Plugin im Katalog. Ab dann kann es jede Person mit `plugin.configure` installieren.
 - Eine Entscheidung ist endgültig. Eine zurückgegebene Version kann neu eingereicht werden, eine freigegebene braucht eine neue Nummer.
 - Der Katalog zeigt die höchste freigegebene Version.
 
-Einreichungen und Entscheidungen liegen unter `DATA_DIR/plugin-hub`. Der Ordner gehört in die Datensicherung.
+Einreichungen und Entscheidungen liegen unter `DATA_DIR/plugin-hub`. Dieser Ordner, `DATA_DIR/plugin-packages` (installierte Plugins) und
+`DATA_DIR/plugins` (Daten der Plugins) gehören in die Datensicherung.
 
-## Ein Plugin aus dem Hub aufnehmen
+## Mit dem Image ausliefern
 
-Im Quellprojekt, nicht auf dem Server. Datei und Befehl stehen in den Plugin-Details:
+Der Weg für Plugins mit eigener Oberfläche oder neuen Bibliotheken, und für alle, die im Betrieb nichts installieren wollen. Im
+Quellprojekt, nicht auf dem Server. Datei und Befehl stehen in den Plugin-Details. Braucht das Plugin weitere aus dem Hub, die hier
+fehlen, sind deren Dateien und Befehle mit dabei:
 
 ```bash
 node scripts/add-plugin.mjs formbuilder-plugin-name-1.0.0.json --sha256 PRUEFSUMME
@@ -126,13 +168,16 @@ Einstellung **Einstellungen → Plugin-Hub**. Von Hand einzurichten:
    eintragen.
 
 Danach erscheint beim Einreichen zusätzlich „Datei auf GitHub einreichen“. Der Link öffnet nur den Ordner `submissions/`; onEHR lädt nichts
-hoch. In einem öffentlichen Repository ist die Datei sofort sichtbar, schon vor der Freigabe. Mehr dazu in
+hoch. Plugins aus diesem Katalog lassen sich nicht direkt installieren: „Zur Prüfung übernehmen“ legt sie unter **Einreichungen** ab, und
+erst nach der Freigabe hier geht es weiter. In einem öffentlichen Repository ist die Datei sofort sichtbar, schon vor der Freigabe. Mehr dazu in
 [registry-kit/README.md](../registry-kit/README.md).
 
 ## Grenzen
 
 - Die Prüfsumme belegt, dass die Datei zum Katalog passt, nicht wer sie geschrieben hat. Signaturen gibt es noch nicht.
 - Der lokale Hub gehört zu einem Server. Andere onEHR sehen ihn nicht.
+- Laufen mehrere API-Prozesse mit demselben `DATA_DIR`, sehen die anderen ein neues Plugin erst nach einem Neustart eingeschaltet.
 
 Code: `registry-kit/plugin.cjs` (Prüfung), `scripts/add-plugin.mjs`, `apps/api/src/routes/pluginHubRoutes.ts`,
-`apps/api/src/services/{hubStore,pluginSourceService}.ts`, `apps/api/src/plugins/pluginRegistry.ts`, `apps/web/src/pages/Plugins.tsx`.
+`apps/api/src/services/{hubStore,pluginSourceService}.ts`, `apps/api/src/plugins/{pluginRegistry,pluginInstaller}.ts`, `apps/web/src/pages/Plugins.tsx`,
+`apps/web/src/components/PluginDetails.tsx`.

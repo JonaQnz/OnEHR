@@ -39,3 +39,5 @@
 .hub-grid article:nth-child(3) .hub-art { background:linear-gradient(115deg,#eeeafe,#e4efff); color:#53469b; }
 .hub-link { background:none; border:0; padding:0; font:inherit; color:#056c80; text-decoration:underline; cursor:pointer; }
 .hub-detail ul { margin:0; padding-left:1.2rem; line-height:1.6; }
+.hub-pictures { display:flex; flex-wrap:wrap; gap:1rem; padding:1rem; background:#eef3f8; border-radius:12px; }
+.hub-pictures img { max-width:min(100%,460px); max-height:300px; border:1px solid #d6e0ea; border-radius:8px; }
