@@ -1,6 +1,6 @@
 /**
- * Builds the shipped form bundle "Basisdiagnosen"
- * (examples/bundles/basisdiagnosen.json) with the regular exporter, from the
+ * Builds the shipped form bundle "Diagnosen"
+ * (examples/bundles/basisdiagnosen.json and its Hub card) with the regular exporter, from the
  * definitions below. Ids are fixed: a later edition of the bundle becomes a
  * new version of the forms somebody imported before.
  *
@@ -8,17 +8,23 @@
  */
 const { readFileSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
+const { createHash } = require('node:crypto');
 const { exportFormBundle } = require('../dist/services/formBundleService');
 const { parseWebTemplate } = require('../dist/parsers/webTemplateParser');
 
 const root = join(__dirname, '../../..');
 const target = join(root, 'examples/bundles/basisdiagnosen.json');
 const templates = join(root, 'packages/openehr-engine/tests/fixtures');
-const VERSION = '1.0.0';
+const cardTarget = join(root, 'examples/bundles/basisdiagnosen.card.json');
+const VERSION = '1.1.0';
 const TEMPLATE = 'vg_Diagnosis.v1.1.1';
 const ALIAS = 'vg_diagnosis.v1.1.1';
 const id = (part) => `ba515d1a-0000-4000-8000-00000000000${part}`;
-const [BASE, ADMISSION, HOST, WIDGET, QUERY, BUNDLE] = [1, 2, 3, 4, 5, 6].map(id);
+const [BASE, ADMISSION, HOST, WIDGET, QUERY, BUNDLE, PRINCIPAL, SECONDARY, SUSPECTED, CHRONIC, PAST] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 'a', 'b'].map(id);
+
+const DESCRIPTION = 'Sieben Formularteile für Diagnosen, einzeln in eigene Formulare einbindbar: Basis-, Aufnahme-, Haupt-, Neben-, Verdachts- und Dauerdiagnose sowie frühere Erkrankung. Mit Diagnoseliste und Codesuche für ICD-10-GM, deren Inhalt sich später hochladen lässt.';
+const section = (blockId, formId, title) => ({ id: blockId, type: 'form', formId, title, mode: 'create', manualAdd: true });
+const page = (pageId, title, blocks) => ({ id: pageId, title, blocks, layout: blocks.map(({ id: blockId }) => ({ id: `layout-${blockId}`, element: 'block', blockId })) });
 
 function definitions(webTemplate) {
   const fields = new Map(parseWebTemplate(webTemplate).fields.map((field) => [field.flatPath, field]));
@@ -37,9 +43,34 @@ function definitions(webTemplate) {
     children: children.map((child) => ({ type: 'column', spanLarge: 12 / children.length, spanMedium: 12 / children.length, spanSmall: 12, children: [child] })),
   });
   const primary = 'primary_diagnosis';
-  const name = () => field('diagnose', `${primary}/problem_diagnosis_name`, 'input-text', 'Diagnose', { required: true });
-  const certainty = () => field('sicherheit', `${primary}/diagnostic_certainty`, 'input-select', 'Diagnosesicherheit');
-  const comment = () => field('kommentar', `${primary}/comment`, 'input-textarea', 'Kommentar', { uiElement: 'TextArea' });
+  const qualifier = `${primary}/problem_diagnosis_qualifier`;
+  // Only a reference: ICD-10-GM is not part of the package. 'best-effort'
+  // keeps the sections usable until somebody uploads it.
+  const icd = {
+    enabled: true, allowMultiple: true,
+    terminologies: [{
+      id: 'http://fhir.de/CodeSystem/bfarm/icd-10-gm', label: 'ICD-10-GM', match: '=', providerId: 'hapi-terminology',
+      bindingId: 'http://fhir.de/ValueSet/bfarm/icd-10-gm', namespace: 'http://fhir.de/CodeSystem/bfarm/icd-10-gm', validationPolicy: 'best-effort',
+    }],
+  };
+  const name = () => field('diagnose', `${primary}/problem_diagnosis_name`, 'input-text', 'Diagnose', { required: true, codeMappings: icd });
+  const choice = (fieldId, path, label, extra) => field(fieldId, path, 'input-select', label, extra);
+  const date = (fieldId, path, label) => field(fieldId, `${primary}/${path}`, 'input-date-time', label);
+  const certainty = (extra) => choice('sicherheit', `${primary}/diagnostic_certainty`, 'Diagnosesicherheit', extra);
+  const status = (extra) => choice('status', `${qualifier}/active_inactive`, 'Status', extra);
+  const severity = () => choice('schweregrad', `${primary}/severity`, 'Schweregrad');
+  const site = () => field('lokalisation', `${primary}/body_site`, 'input-text', 'Lokalisation');
+  const onset = (label = 'Beginn') => date('beginn', 'date_time_of_onset', label);
+  const end = () => date('ende', 'date_time_of_resolution', 'Ende');
+  const caseNumber = () => field('fallnummer', 'context/case_identification/case_identifier', 'input-text', 'Fallnummer');
+  const comment = (label = 'Kommentar') => field('kommentar', `${primary}/comment`, 'input-textarea', label, { uiElement: 'TextArea' });
+  const ofCase = (category) => [
+    row(name()),
+    row(choice('kategorie', `${qualifier}/diagnostic_category`, 'Diagnoseart', { required: true, defaultValue: category }), certainty()),
+    row(severity(), site()),
+    row(onset(), caseNumber()),
+    row(comment()),
+  ];
   const form = (formId, title, description, layout, extensions = {}) => ({
     id: formId, parent_id: formId, name: title, version: VERSION, status: 'published',
     canonical_json: {
@@ -51,27 +82,53 @@ function definitions(webTemplate) {
   return [
     form(BASE, 'Basisdiagnose', 'Eine Diagnose der Problemliste. Jede Diagnose ist ein eigenes Dokument.', [
       row(name()),
-      row(field('status', `${primary}/problem_diagnosis_qualifier/active_inactive`, 'input-select', 'Status'), certainty()),
-      row(field('beginn', `${primary}/date_time_of_onset`, 'input-date-time', 'Beginn')),
+      row(status(), certainty()),
+      row(severity(), site()),
+      row(onset(), end()),
       row(comment()),
     ]),
     form(ADMISSION, 'Aufnahmediagnose', 'Eine Diagnose dieses Falls, neu erfasst oder aus den Basisdiagnosen übernommen.', [
       row(name()),
-      row(field('aufnahmediagnose', `${primary}/problem_diagnosis_qualifier/admission_diagnosis/coded_text_value`, 'input-select', 'Aufnahmediagnose', { required: true, defaultValue: 'at0108' }), certainty()),
-      row(field('fallnummer', 'context/case_identification/case_identifier', 'input-text', 'Fallnummer')),
+      row(choice('aufnahmediagnose', `${qualifier}/admission_diagnosis/coded_text_value`, 'Aufnahmediagnose', { required: true, defaultValue: 'at0108' }), certainty()),
+      row(caseNumber()),
       row(comment()),
     ]),
-    form(HOST, 'Aufnahme mit Basisdiagnosen', 'Basisdiagnosen ansehen, pflegen und als Aufnahmediagnose übernehmen. Alles wird gemeinsam gespeichert.', [], {
+    form(PRINCIPAL, 'Hauptdiagnose', 'Die Hauptdiagnose eines Falls.', ofCase('at0064')),
+    form(SECONDARY, 'Nebendiagnose', 'Eine Nebendiagnose eines Falls. Für mehrere den Abschnitt mehrfach hinzufügen.', ofCase('at0066')),
+    form(SUSPECTED, 'Verdachtsdiagnose', 'Eine vermutete, noch nicht bestätigte Diagnose.', [
+      row(name()),
+      row(certainty({ required: true, defaultValue: 'at0074' }), date('festgestellt', 'date_time_clinically_recognised', 'Verdacht seit')),
+      row(comment('Begründung')),
+    ]),
+    form(CHRONIC, 'Dauerdiagnose', 'Eine chronische Erkrankung mit ihrem aktuellen Stand.', [
+      row(name()),
+      row(choice('verlauf', `${qualifier}/course_label`, 'Verlauf', { required: true, defaultValue: 'at0079' }), status({ defaultValue: 'at0026' })),
+      row(choice('kontrolle', `${qualifier}/level_of_control`, 'Einstellung'), severity()),
+      row(onset('Bekannt seit')),
+      row(comment()),
+    ]),
+    form(PAST, 'Frühere Erkrankung', 'Eine abgeschlossene Erkrankung aus der Vorgeschichte.', [
+      row(name()),
+      row(choice('zeitbezug', `${qualifier}/current_past`, 'Zeitbezug', { required: true, defaultValue: 'at0061' }), site()),
+      row(onset(), end()),
+      row(comment()),
+    ]),
+    form(HOST, 'Diagnosen', DESCRIPTION, [], {
       'watehr.composition': {
         schemaVersion: '1.0',
-        pages: [{
-          id: 'diagnosen', title: 'Diagnosen',
-          blocks: [
+        pages: [
+          page('diagnosen', 'Basisdiagnosen', [
             { id: 'basisdiagnosen', type: 'data', title: 'Basisdiagnosen', widgetId: WIDGET, display: 'list' },
-            { id: 'aufnahmediagnose', type: 'form', formId: ADMISSION, title: 'Aufnahmediagnose', mode: 'create', manualAdd: true },
-          ],
-          layout: ['basisdiagnosen', 'aufnahmediagnose'].map((blockId) => ({ id: `layout-${blockId}`, element: 'block', blockId })),
-        }],
+            section('aufnahmediagnose', ADMISSION, 'Aufnahmediagnose'),
+          ]),
+          page('weitere', 'Weitere Diagnosen', [
+            section('hauptdiagnose', PRINCIPAL, 'Hauptdiagnose'),
+            section('nebendiagnose', SECONDARY, 'Nebendiagnose'),
+            section('verdachtsdiagnose', SUSPECTED, 'Verdachtsdiagnose'),
+            section('dauerdiagnose', CHRONIC, 'Dauerdiagnose'),
+            section('fruehere-erkrankung', PAST, 'Frühere Erkrankung'),
+          ]),
+        ],
       },
     }),
   ];
@@ -96,7 +153,7 @@ const AQL = [
 
 const query = {
   id: QUERY, packageName: 'basisdiagnosen', name: 'liste', description: 'Alle Diagnosen einer Person, je Dokument die Hauptdiagnose.',
-  query: AQL, ehrbaseVersion: VERSION, parameters: { ehr_id: { type: 'string', required: true } }, autoload: false, enabled: true,
+  query: AQL, ehrbaseVersion: '1.0.0', parameters: { ehr_id: { type: 'string', required: true } }, autoload: false, enabled: true,
 };
 const widget = {
   id: WIDGET, name: 'Basisdiagnosen', description: 'Diagnosen ansehen, ergänzen, bearbeiten und als Aufnahmediagnose übernehmen.', aqlFunctionId: QUERY, enabled: true,
@@ -122,13 +179,13 @@ async function buildBasisdiagnosenBundle() {
   const forms = new Map(definitions(webTemplate).map((row) => [row.id, row]));
   return exportFormBundle(HOST, {
     sourceInstance: () => 'onEHR',
-    now: () => new Date('2026-12-23T00:00:00.000Z'),
+    now: () => new Date('2026-12-24T00:00:00.000Z'),
     newId: () => BUNDLE,
     findForm: async (formId) => forms.get(formId) || null,
     findWidgetForm: async (formId) => forms.get(formId) || null,
     findWidget: async (widgetId) => (widgetId === WIDGET ? widget : null),
     findAqlFunction: async (queryId) => (queryId === QUERY ? query : null),
-    listStoredQueries: async () => [{ name: 'basisdiagnosen::liste', q: AQL, version: VERSION }],
+    listStoredQueries: async () => [{ name: 'basisdiagnosen::liste', q: AQL, version: '1.0.0' }],
     listCodeFunctionsInPackages: async () => [],
     getWebTemplate: async () => webTemplate,
     getTemplateOpt: async () => readFileSync(join(templates, `${TEMPLATE}.opt.xml`), 'utf8'),
@@ -137,11 +194,23 @@ async function buildBasisdiagnosenBundle() {
   });
 }
 
-module.exports = { buildBasisdiagnosenBundle, target };
+/** What the Hub shows, and compares the package with. */
+function cardOf(bundle, raw) {
+  const { manifest } = bundle;
+  return {
+    source: 'Mitgeliefert', packageId: 'org.onehr.diagnosen', name: manifest.name, description: manifest.description, category: 'Diagnosen',
+    language: 'DE', license: 'Projektbeispiel · siehe Repository', author: 'onEHR', version: manifest.version, lineage: manifest.source.lineageId,
+    rootHash: manifest.items.find((item) => item.key === manifest.root).checksum, sha256: createHash('sha256').update(raw).digest('hex'), file: '',
+  };
+}
+
+module.exports = { buildBasisdiagnosenBundle, cardOf, target, cardTarget };
 
 if (require.main === module) {
   buildBasisdiagnosenBundle().then((bundle) => {
-    writeFileSync(target, `${JSON.stringify(bundle, null, 1)}\n`);
+    const raw = `${JSON.stringify(bundle, null, 1)}\n`;
+    writeFileSync(target, raw);
+    writeFileSync(cardTarget, `${JSON.stringify(cardOf(bundle, raw), null, 2)}\n`);
     console.log(`${bundle.manifest.items.length} items written to ${target}`);
   });
 }

@@ -151,7 +151,7 @@ export interface TerminologyProviderContribution {
   key: string;
   providerId: string;
   label: string;
-  capabilities: readonly ('search' | 'lookup' | 'validate' | 'discover' | 'manage')[];
+  capabilities: readonly ('search' | 'lookup' | 'validate' | 'discover' | 'manage' | 'import')[];
 }
 
 export interface WorkflowContribution {

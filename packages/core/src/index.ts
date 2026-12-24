@@ -8,6 +8,7 @@ export * from './form-session';
 export * from './form-launch';
 export * from './form-data';
 export * from './terminology';
+export * from './terminology/file';
 export * from './form-scripting';
 export * from './fhir-mapping';
 export * from './folder-mapping';

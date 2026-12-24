@@ -4,6 +4,7 @@ import { requirePermission } from '../middleware/auth';
 import { asyncHandler, HttpError } from '../middleware/errorHandler';
 import { terminologyProviderRegistry } from '../services/terminologyProviderRegistry';
 import { writeAuditEvent } from '../services/auditService';
+import { listTerminologyReferences, terminologyImportFrom } from '../services/terminologyReferenceService';
 
 const router = Router();
 
@@ -14,7 +15,7 @@ const router = Router();
  * neutral `TerminologyProvider` methods (packages/core/terminology). See the
  * "Terminologie-Server-Integration" plan, section E.
  */
-function resolveProvider(req: Request, capability: 'search' | 'lookup' | 'validate' | 'discover' | 'manage') {
+function resolveProvider(req: Request, capability: 'search' | 'lookup' | 'validate' | 'discover' | 'manage' | 'import') {
   const id = typeof req.query.provider === 'string' ? req.query.provider : '';
   if (!id) throw new HttpError(400, 'Query parameter "provider" is required');
   const provider = terminologyProviderRegistry.get(id);
@@ -72,7 +73,7 @@ router.get('/search', requirePermission('terminology.read'), asyncHandler(async 
   const provider = resolveProvider(req, 'search');
   const query = stringParam(req, 'query');
   if (!query) throw new HttpError(400, 'Query parameter "query" is required');
-  const concepts = await provider.search({
+  const concepts = await callManage(provider.search({
     bindingId: stringParam(req, 'bindingId'),
     bindingVersion: stringParam(req, 'bindingVersion'),
     namespace: stringParam(req, 'namespace'),
@@ -80,7 +81,7 @@ router.get('/search', requirePermission('terminology.read'), asyncHandler(async 
     query,
     limit: numberParam(req, 'limit'),
     activeOnly: boolParam(req, 'activeOnly'),
-  });
+  }));
   res.json(concepts);
 }));
 
@@ -121,6 +122,19 @@ router.get('/bindings/:bindingId', requirePermission('terminology.read'), asyncH
   const provider = resolveProvider(req, 'discover');
   const binding = await provider.discover!.getBinding(req.params.bindingId, stringParam(req, 'bindingVersion'));
   res.json(binding || null);
+}));
+
+/** External terminologies the forms refer to, and whether their content is there. */
+router.get('/references', requirePermission('terminology.manage'), asyncHandler(async (_req, res) => {
+  res.json(await listTerminologyReferences());
+}));
+
+router.post('/import', requirePermission('terminology.manage'), requirePermission('terminology.publish'), asyncHandler(async (req, res) => {
+  const provider = resolveProvider(req, 'import');
+  const input = terminologyImportFrom(req.body);
+  const result = await callManage(provider.import!(input));
+  await writeAuditEvent({ actorUserId: req.principal?.userId, action: 'terminology.imported', resourceType: 'terminology', resourceId: input.bindingId || input.namespace, metadata: { provider: provider.id, version: input.version, conceptCount: result.conceptCount } });
+  res.status(201).json({ ...result, version: input.version });
 }));
 
 router.get('/manage/terminologies', requirePermission('terminology.manage'), asyncHandler(async (req, res) => {

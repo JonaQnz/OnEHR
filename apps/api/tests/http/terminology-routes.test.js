@@ -228,3 +228,55 @@ test('PUT .../concepts requires expectedRevision (optimistic locking) - rejected
     await server.close();
   }
 });
+
+test('external terminologies: shows what is missing and takes a large upload from those who may publish', async () => {
+  const prisma = require('../../dist/db/prisma').default;
+  const server = await startTestServer();
+  const auth = installTestAuth();
+  const { findMany } = prisma.form;
+  const { writeAuditEvent } = auditService;
+  const option = (id, extra = {}) => ({ id, label: id, providerId: 'fake-terminology', namespace: `urn:${id}`, bindingId: `vs:${id}`, ...extra });
+  const form = (name, ...terminologies) => ({ name, canonical_json: { layout: { type: 'form', children: [{ id: 'x', type: 'input-text', codeMappings: { enabled: true, terminologies } }] } } });
+  const uploads = [];
+  const audits = [];
+  prisma.form.findMany = async () => [form('A', option('icd'), option('own')), form('B', option('icd'), option('ops'), option('snomed', { bindingId: undefined }))];
+  auditService.writeAuditEvent = async (event) => { audits.push(event); };
+  const provider = fakeProvider({
+    capabilities: ['discover', 'manage', 'import'],
+    discover: { getBinding: async (id) => (id === 'vs:ops' ? { bindingId: id, label: 'OPS', bindingVersion: '2026' } : undefined) },
+    validate: async () => ({ status: 'unknown-namespace' }),
+    import: async (input) => { uploads.push(input); return { conceptCount: input.concepts.length }; },
+  });
+  provider.manage.listTerminologies = async () => [{ bindingId: 'vs:own', label: 'own', status: 'published' }];
+  const upload = (body) => fetch(`${server.baseUrl}/api/terminology/import?provider=fake-terminology`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const icd = { namespace: 'urn:icd', bindingId: 'vs:icd', label: 'icd', version: '2026', concepts: Array.from({ length: 16500 }, (_, index) => ({ code: `Q${index}`, display: `Krankheit Nummer ${index}` })) };
+  try {
+    await withProvider(provider, async () => {
+      auth.asUser(['terminology.read']);
+      assert.equal((await fetch(`${server.baseUrl}/api/terminology/references`)).status, 403);
+      auth.asUser(['terminology.manage']);
+      const references = await (await fetch(`${server.baseUrl}/api/terminology/references`)).json();
+      assert.deepEqual(references.map(({ label, state, version, usedBy, canImport }) => [label, state, version, usedBy, canImport]), [
+        ['icd', 'missing', undefined, ['A', 'B'], true], ['ops', 'available', '2026', ['B'], true], ['snomed', 'missing', undefined, ['B'], true],
+      ]);
+      assert.equal((await upload(icd)).status, 403);
+
+      auth.asUser(['terminology.manage', 'terminology.publish']);
+      const done = await upload(icd);
+      assert.equal(done.status, 201);
+      assert.deepEqual(await done.json(), { conceptCount: 16500, version: '2026' });
+      assert.equal(uploads.length, 1);
+      assert.deepEqual([audits[0].action, audits[0].metadata.conceptCount], ['terminology.imported', 16500]);
+
+      for (const wrong of [{ version: '' }, { version: '../x' }, { concepts: [] }, { concepts: [{ code: 'A' }, { code: 'A' }] }, { concepts: [{ display: 'ohne Code' }] }, { namespace: undefined }]) {
+        assert.equal((await upload({ ...icd, ...wrong })).status, 400, JSON.stringify(Object.keys(wrong)));
+      }
+      assert.equal(uploads.length, 1);
+    });
+  } finally {
+    prisma.form.findMany = findMany;
+    auditService.writeAuditEvent = writeAuditEvent;
+    auth.restore();
+    await server.close();
+  }
+});

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, ArrowRight, Boxes, GlassWater, Moon, PackageOpen, RefreshCw, Search } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Boxes, GlassWater, Moon, PackageOpen, RefreshCw, Search, Stethoscope } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { API_BASE_URL } from '../integration/apiBaseUrl';
@@ -9,6 +9,14 @@ import { HubSubmission } from '../components/HubSubmission';
 import { BundleContentsList, BundleImportDialog } from '../components/FormBundleViews';
 import './studio.css';
 import './hub.css';
+
+const [, drink, sleep, diagnoses] = starters;
+const DEMO = 'Erfordert HAPI-Terminologie mit Verwaltungsrechten und EHRbase. Demo ohne klinische Freigabe.';
+const STARTER_HINTS = new Map([
+  [drink, { title: 'Trinkmenge berechnen', text: 'Wasser auswählen und zweimal 150 mL eintragen. Das Formular berechnet 300 mL. „Besonderheit“ macht die Notiz zum Pflichtfeld.', note: DEMO }],
+  [sleep, { title: 'Schlaf über Mitternacht testen', text: '22 Uhr bis 6 Uhr am Folgetag erfassen. Mit 30 Minuten Wachzeit ergeben sich 450 Minuten Schlaf.', note: DEMO }],
+  [diagnoses, { title: 'Formularteile in eigene Formulare einbinden', text: 'Nach dem Import im eigenen Formular „Ganzes Formular“ hinzufügen und z. B. „Hauptdiagnose“ auswählen. ICD-10-GM ist optional. Die Datei lässt sich jederzeit unter „Terminologien“ hochladen, bis dahin werden Codes von Hand eingetragen.', note: 'Erfordert EHRbase. Die ICD-10-GM selbst ist nicht enthalten.' }],
+]);
 
 export default function Hub() {
   useDocumentTitle('OnEHR Hub');
@@ -78,6 +86,7 @@ export default function Hub() {
     return () => { active = false; };
   }, [revision]);
 
+  const hint = selected && STARTER_HINTS.get(selected);
   const submission = local.items.find(item => item === selected);
   useEffect(() => {
     if (!selected) return;
@@ -180,7 +189,7 @@ export default function Hub() {
           {[...new Set(entries.map(p=>p.source))].map(v=><option key={v}>{v}</option>)}</select>
       </div>
       <div className="hub-grid">{matches.map(p => <article className="studio-panel hub-card" key={p.source+p.packageId}>
-        <div className="hub-art">{p===starters[1]?<GlassWater size={30}/>:p===starters[2]?<Moon size={30}/>:<Boxes size={30}/>}<span>{p.category}</span><small>{p.language} · v{p.version}</small></div>
+        <div className="hub-art">{p===drink?<GlassWater size={30}/>:p===sleep?<Moon size={30}/>:p===diagnoses?<Stethoscope size={30}/>:<Boxes size={30}/>}<span>{p.category}</span><small>{p.language} · v{p.version}</small></div>
         <h2>{p.name}</h2><small>{p.author} · {p.source}</small><p>{p.description}</p>
         <footer><strong>{forms && installState(p, forms)}</strong><button className="btn" onClick={()=>{ setSuccess(''); setSelected(p); }}>Details <ArrowRight size={15}/></button></footer>
       </article>)}</div>
@@ -207,11 +216,7 @@ export default function Hub() {
           <div><span/>80 m</div>
         </div>
       </aside>}
-      {starters.includes(selected) && selected !== example && <aside className="hub-starter">
-        <div><strong>{selected===starters[1]?'Trinkmenge berechnen':'Schlaf über Mitternacht testen'}</strong>
-          <p>{selected===starters[1]?'Wasser auswählen und zweimal 150 mL eintragen. Das Formular berechnet 300 mL. „Besonderheit“ macht die Notiz zum Pflichtfeld.':'22 Uhr bis 6 Uhr am Folgetag erfassen. Mit 30 Minuten Wachzeit ergeben sich 450 Minuten Schlaf.'}</p>
-          <small>Erfordert HAPI-Terminologie mit Verwaltungsrechten und EHRbase. Demo ohne klinische Freigabe.</small>
-        </div></aside>}
+      {hint && <aside className="hub-starter"><div><strong>{hint.title}</strong><p>{hint.text}</p><small>{hint.note}</small></div></aside>}
       {picture && <img alt="Eingereichte Vorschau" src={picture}/>}
       {submission?.reason && <p>Rückmeldung · {submission.reason}</p>}
       {selected.screenshot && <img alt={'Vorschau von ' + selected.name} src={selected.screenshot} crossOrigin="anonymous" referrerPolicy="no-referrer"/>}

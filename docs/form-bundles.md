@@ -145,3 +145,21 @@ mit sichern und vor öffentlichem Dateizugriff schützen. Die lokale Ablage ben�
 atomarem Umbenennen und Hardlinks. Getrennte Instanzen teilen keine Warteschlange. Die technische
 Prüfung ersetzt weder die fachliche Freigabe noch die manuelle Kontrolle von Skripten, Screenshots,
 Daten und Weitergaberechten.
+
+## Terminologien nachreichen
+
+Eine externe Terminologie (`terminology-reference`) ist **optional**, wenn alle Felder, die sie verwenden, die
+Server-Validierung „Optional“ (`validationPolicy: 'best-effort'`) oder „Keine“ haben. Das Paket trägt dann `optional: true`:
+
+- Der Import läuft auch, wenn der Terminologie-Anbieter oder die Terminologie fehlt, und nennt beides als Hinweis.
+- Im Formular wird der Code von Hand eingegeben und mit Hinweis ungeprüft gespeichert.
+- Sobald die Terminologie da ist, sucht und prüft dasselbe Feld. Ein ungültiger Code blockiert dann.
+
+Steht ein Feld auf „Erforderlich“, bleibt das Speichern mit Code gesperrt, bis die Terminologie da ist. Ohne installierten
+Anbieter ist der Import dann ein Konflikt.
+
+**Hochladen:** „Terminologien“ → „Externe Terminologien“ listet alle Terminologien, auf die Formulare verweisen, und ob sie
+vorhanden sind (`GET /api/terminology/references`). Gelesen werden ein FHIR-CodeSystem als JSON, eine Tabelle mit den
+Spalten „code“ und „text“ und die Codetabelle des BfArM (`…_kodes.txt`). Gespeichert wird unter der Adresse, die die
+Formulare verwenden (`POST /api/terminology/import`, Rechte `terminology.manage` und `terminology.publish`, höchstens
+200.000 Codes). Eine vorhandene Version wird nie ersetzt. Felder ohne feste Version verwenden die neueste.

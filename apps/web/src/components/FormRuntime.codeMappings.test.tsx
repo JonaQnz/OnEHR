@@ -113,6 +113,60 @@ describe('FormRuntime codeMappings', () => {
     expect(screen.getByRole('option', { name: 'SNOMED CT' })).toBeInTheDocument();
   });
 
+  describe('a terminology that is supplied later', () => {
+    const optional = (validationPolicy?: string) => {
+      const definition = structuredClone(DEFINITION_SINGLE_TERMINOLOGY) as any;
+      Object.assign(definition.layout.children[0].codeMappings.terminologies[0], { providerId: 'hapi-terminology', bindingId: 'http://fhir.de/ValueSet/bfarm/icd-10-gm', validationPolicy });
+      return definition;
+    };
+    const type = async (definition: any, onSubmit: any) => {
+      vi.stubGlobal('fetch', vi.fn(async (url: string) => (url.includes('/validate') ? Response.json({ status: 'unknown-binding' }) : Response.json({ error: 'fehlt' }, { status: 404 }))));
+      render(<FormRuntime definition={definition} initialValues={{ diagnosis_name: { value: 'Hypertonie' } }} showHeader={false} submitLabel="Absenden" onSubmit={onSubmit} />);
+      fireEvent.click(screen.getByText(/\+ Code hinzufügen/i));
+      const code = await screen.findByRole('combobox');
+      fireEvent.focus(code);
+      fireEvent.change(code, { target: { value: 'I10.90' } });
+      expect(await screen.findByText(/Hier noch nicht hinterlegt/)).toBeInTheDocument();
+      fireEvent.blur(code);
+    };
+
+    it('accepts the typed code with a hint and lets the form be saved', async () => {
+      const onSubmit = vi.fn();
+      await type(optional('best-effort'), onSubmit);
+      expect(await screen.findByText(/noch nicht hinterlegt. Der Code wird ungeprüft gespeichert/)).toBeInTheDocument();
+      fireEvent.click(screen.getByText('Absenden'));
+      await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+      expect(JSON.stringify(onSubmit.mock.calls[0])).toContain('I10.90');
+    });
+
+    it('still blocks when the field insists on a checked code', async () => {
+      const onSubmit = vi.fn();
+      await type(optional(), onSubmit);
+      await waitFor(() => expect(screen.queryByText(/ungeprüft/)).toBeNull());
+      fireEvent.click(screen.getByText('Absenden'));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(onSubmit).not.toHaveBeenCalled();
+    });
+
+    it('fills an empty name from the chosen code and leaves a typed one alone', async () => {
+      vi.stubGlobal('fetch', vi.fn(async () => Response.json([{ namespace: 'urn:icd', namespaceVersion: '2026', code: 'I10.90', display: 'Essentielle Hypertonie' }])));
+      const onValuesChange = vi.fn();
+      render(<FormRuntime definition={optional('best-effort')} showSubmit={false} showHeader={false} onValuesChange={onValuesChange} />);
+      const pick = async () => {
+        const code = await screen.findByRole('combobox');
+        fireEvent.focus(code);
+        fireEvent.change(code, { target: { value: 'I10' } });
+        fireEvent.mouseDown(await screen.findByRole('option'));
+      };
+      fireEvent.click(screen.getByText(/\+ Code hinzufügen/i));
+      await pick();
+      await waitFor(() => expect(onValuesChange.mock.calls.at(-1)?.[0].diagnosis_name.value).toBe('Essentielle Hypertonie'));
+      fireEvent.change(document.querySelectorAll('input[type="text"]')[0], { target: { value: 'Bluthochdruck' } });
+      await pick();
+      await waitFor(() => expect(onValuesChange.mock.calls.at(-1)?.[0].diagnosis_name).toMatchObject({ value: 'Bluthochdruck', mappings: [{ code: 'I10.90', version: '2026' }] }));
+    });
+  });
+
   it('a codeMappings-disabled DV_TEXT field renders the plain original input, no mapping UI at all', () => {
     const definition = {
       ...DEFINITION_SINGLE_TERMINOLOGY,

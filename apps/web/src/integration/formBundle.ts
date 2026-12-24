@@ -88,7 +88,7 @@ export const BUNDLE_TYPE_LABELS: Record<BundleItemType, string> = {
   widget: 'Widgets',
   'code-function': 'Code-Funktionen',
   terminology: 'Eigene Terminologien',
-  'terminology-reference': 'Referenz-Terminologien',
+  'terminology-reference': 'Externe Terminologien',
   'script-connector': 'Script-Connectoren',
 };
 

@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { conceptFromExpansion, classifyFailureMessage, extractOperationOutcomeMessage, bindingSummaryFromValueSet } = require('../dist/terminologyProvider');
+const { matchConcepts, conceptFromExpansion, classifyFailureMessage, extractOperationOutcomeMessage, bindingSummaryFromValueSet } = require('../dist/terminologyProvider');
 
 // These are the pieces genuinely carrying business-logic risk in this
 // plugin (mapping/classification), tested directly rather than through a
@@ -27,6 +27,7 @@ test('classifyFailureMessage defaults to invalid-code for an unrecognized messag
 test('classifyFailureMessage recognizes an unknown CodeSystem/namespace', () => {
   assert.deepEqual(classifyFailureMessage('Unknown Code System \'http://example.com/bogus\''), { status: 'unknown-namespace' });
   assert.deepEqual(classifyFailureMessage('Unrecognized code system uri'), { status: 'unknown-namespace' });
+  assert.deepEqual(classifyFailureMessage("CodeSystem is unknown and can't be validated: urn:x"), { status: 'unknown-namespace' });
 });
 
 test('classifyFailureMessage recognizes an unknown ValueSet/binding', () => {
@@ -53,4 +54,14 @@ test('bindingSummaryFromValueSet prefers title over name over id, and reads the 
     bindingSummaryFromValueSet({ resourceType: 'ValueSet', id: 'only-id' }),
     { bindingId: 'only-id', label: 'only-id', namespace: undefined, bindingVersion: undefined },
   );
+});
+
+test('matchConcepts lists codes before texts, finds words in any order and hides inactive codes', () => {
+  const concepts = [{ code: 'E11.9', display: 'Diabetes mellitus, Typ 2' }, { code: 'X1', display: 'Folge von E11' }, { code: 'E11.0', display: 'Veraltet', active: false }];
+  const codes = (query, limit = 10, activeOnly = true) => matchConcepts(concepts, query, limit, activeOnly).map((concept) => concept.code);
+  assert.deepEqual(codes('e11'), ['E11.9', 'X1']);
+  assert.deepEqual(codes('typ mell'), ['E11.9']);
+  assert.deepEqual(codes('e11', 1), ['E11.9']);
+  assert.deepEqual(codes('e11', 10, false), ['E11.9', 'E11.0', 'X1']);
+  assert.deepEqual(codes(''), ['E11.9', 'X1']);
 });

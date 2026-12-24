@@ -88,9 +88,10 @@ export type TerminologyValidationOutcome =
  * - `required`: the code must successfully validate; either an
  *   `invalid-code` outcome OR an unreachable/erroring provider blocks
  *   submission.
- * - `best-effort`: an `invalid-code` outcome still blocks, but
- *   `unreachable`/`provider-error` only warns and lets the clinician
- *   continue.
+ * - `best-effort`: an `invalid-code` outcome still blocks, but a code that
+ *   cannot be checked only warns and lets the clinician continue - because
+ *   the server is unreachable, or because the terminology is not there yet
+ *   (a form package may bring a binding whose content is supplied later).
  * - `none`: no server-side validation is performed at all; the provider
  *   may still be used for search/autocomplete.
  *
@@ -143,10 +144,20 @@ export interface CustomTerminologySummary extends TerminologyBindingSummary {
   revision: string;
 }
 
+/** A complete external terminology (ICD-10-GM, OPS, ...), one version of it. */
+export interface TerminologyImport {
+  namespace: string;
+  /** Under which binding fields refer to all of its codes. */
+  bindingId?: string;
+  label: string;
+  version: string;
+  concepts: Array<Pick<TerminologyConcept, 'code' | 'display' | 'active'>>;
+}
+
 export interface TerminologyProvider {
   readonly id: string;
   readonly displayName: string;
-  readonly capabilities: readonly ('search' | 'lookup' | 'validate' | 'discover' | 'manage')[];
+  readonly capabilities: readonly ('search' | 'lookup' | 'validate' | 'discover' | 'manage' | 'import')[];
   search(input: TerminologySearchInput): Promise<TerminologyConcept[]>;
   lookup(input: TerminologyLookupInput): Promise<TerminologyConcept | undefined>;
   validate(input: TerminologyValidateInput): Promise<TerminologyValidationOutcome>;
@@ -157,6 +168,9 @@ export interface TerminologyProvider {
     searchBindings(query: string): Promise<TerminologyBindingSummary[]>;
     getBinding(bindingId: string, bindingVersion?: string): Promise<TerminologyBindingSummary | undefined>;
   };
+  /** Only present when `capabilities` includes `'import'`. Stores a new
+   * version next to earlier ones; an existing version is never replaced. */
+  import?(input: TerminologyImport): Promise<{ conceptCount: number }>;
   /** Only present when `capabilities` includes `'manage'` - CRUD + lifecycle
    * for self-authored ("custom") terminologies. */
   manage?: {

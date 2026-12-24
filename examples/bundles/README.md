@@ -25,19 +25,38 @@ Nach einem API-Build erzeugt `node apps/api/scripts/mobilitaet-bundle.js` das Pa
 Das WebTemplate stammt aus EHRbase 2.30.0 nach Upload des OPT. Bei inhaltlichen Änderungen
 auch Paketversion und Metadaten in `apps/web/src/integration/hub.ts` aktualisieren.
 
-## `basisdiagnosen.json`
+## Diagnosen (`basisdiagnosen.json`)
+
+Sieben Formularteile, die sich einzeln in eigene Formulare einbinden lassen. Im Hub unter „Diagnosen“ oder als Datei
+importieren, veröffentlichen, dann im eigenen Formular „Ganzes Formular“ hinzufügen und den Teil auswählen.
+
+| Formularteil | Vorbelegt | Felder außer Diagnose und Kommentar |
+|---|---|---|
+| „Basisdiagnose“ | nichts | Status, Sicherheit, Schweregrad, Lokalisation, Beginn, Ende |
+| „Aufnahmediagnose“ | Aufnahmediagnose: Ja | Sicherheit, Fallnummer |
+| „Hauptdiagnose“ | Diagnoseart: Hauptdiagnose | Sicherheit, Schweregrad, Lokalisation, Beginn, Fallnummer |
+| „Nebendiagnose“ | Diagnoseart: Nebendiagnose | wie Hauptdiagnose |
+| „Verdachtsdiagnose“ | Sicherheit: Vermutet | Verdacht seit, Begründung statt Kommentar |
+| „Dauerdiagnose“ | Verlauf: Chronisch, Status: Aktiv | Einstellung, Schweregrad, bekannt seit |
+| „Frühere Erkrankung“ | Zeitbezug: Vergangen | Lokalisation, Beginn, Ende |
+
+**ICD-10-GM ist optional und nicht enthalten.** Jede Diagnose hat neben dem Freitext „Code hinzufügen“. Solange die
+ICD-10-GM fehlt, wird der Code von Hand eingetragen und mit einem Hinweis ungeprüft gespeichert. Unter „Terminologien“ →
+„Externe Terminologien“ lässt sie sich jederzeit hochladen. Danach sucht dasselbe Feld nach Code und Text und lehnt
+ungültige Codes ab, ohne Änderung am Formular. Einen neuen Jahrgang einfach dazu hochladen, die Felder verwenden den neuesten.
+
+Weitere Bestandteile:
 
 | Bestandteil | Zweck |
 |---|---|
-| „Aufnahme mit Basisdiagnosen“ | Fertiges Formular mit Widget und Aufnahmediagnosen. Auch als Vorlage für eigene Formulare |
-| Widget „Basisdiagnosen“ | Liste der Diagnosen mit Neu, Öffnen, Bearbeiten und Übernehmen |
-| „Basisdiagnose“ | Formularteil hinter Neu, Öffnen und Bearbeiten |
-| „Aufnahmediagnose“ | Formularteil für die Diagnosen dieses Falls, Ziel von „Übernehmen“ |
+| „Diagnosen“ | Fertiges Formular mit dem Widget und allen Formularteilen. Auch als Vorlage für eigene Formulare |
+| Widget „Basisdiagnosen“ | Liste der Diagnosen mit Neu, Öffnen, Bearbeiten (als Basisdiagnose) und Übernehmen (als Aufnahmediagnose) |
 | `basisdiagnosen::liste` | Abfrage des Widgets |
 | `vg_Diagnosis.v1.1.1` | openEHR-Template (OPT und WebTemplate) |
 
 Gut zu wissen:
 
+- **Wer Version 1.0.0 importiert hat**, bekommt neue Versionen derselben Formulare. „Aufnahme mit Basisdiagnosen“ heißt jetzt „Diagnosen“.
 - **Jede Diagnose ist ein eigenes Dokument.** Nebendiagnosen in fremden Dokumenten bleiben beim Bearbeiten erhalten,
   stehen aber nicht in der Liste.
 - **„Übernehmen“ braucht einen Fall** (`encounterId` im Aufruf). Ohne Fall ist die Aktion gesperrt und sagt warum.
@@ -50,7 +69,7 @@ Gut zu wissen:
 - **Kein Fall heißt nicht „patientenweit“.** Dafür hat das Template kein Feld.
 - Die Liste zeigt Status und Sicherheit so, wie sie gespeichert sind, also auf Englisch (`Active`, `Confirmed`).
 
-Die Datei wird erzeugt, nicht von Hand bearbeitet. Quelle ist
+Die Datei und ihre Hub-Karte `basisdiagnosen.card.json` werden erzeugt, nicht von Hand bearbeitet. Quelle ist
 [basisdiagnosen-bundle.js](../../apps/api/scripts/basisdiagnosen-bundle.js):
 
 ```bash

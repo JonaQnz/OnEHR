@@ -1,5 +1,6 @@
 import drink from '../../../../examples/bundles/trinken/card.json';
 import sleep from '../../../../examples/bundles/schlaf/card.json';
+import diagnoses from '../../../../examples/bundles/basisdiagnosen.card.json';
 import { API_BASE_URL } from './apiBaseUrl';
 import { isFormBundle, type FormBundle } from './formBundle';
 
@@ -20,7 +21,7 @@ export const example: HubEntry = {
   sha256: 'c5ed48bc3cc7b9c7e8d19dcc7b9103fbdb76fd54c9ef9f7254dd57a443c74e43',
 };
 
-export const starters: HubEntry[] = [example, drink, sleep];
+export const starters: HubEntry[] = [example, drink, sleep, diagnoses];
 export type LocalEntry = HubEntry & {
   id:string; mine:boolean; reason?:string; status:'pending'|'approved'|'rejected'; submittedAt:string;
 };
@@ -95,6 +96,7 @@ export async function loadPackage(entry: HubEntry): Promise<FormBundle> {
   else if (entry === example) raw = (await import('../../../../examples/bundles/mobilitaet/mobilitaet.json?raw')).default;
   else if (entry === drink) raw = (await import('../../../../examples/bundles/trinken/trinken.json?raw')).default;
   else if (entry === sleep) raw = (await import('../../../../examples/bundles/schlaf/schlaf.json?raw')).default;
+  else if (entry === diagnoses) raw = (await import('../../../../examples/bundles/basisdiagnosen.json?raw')).default;
   else throw Error('Unbekanntes Starterpaket.');
   if (entry.file) {
     if (!crypto.subtle) throw new Error('Für externe Pakete ist HTTPS erforderlich.');

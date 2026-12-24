@@ -76,7 +76,7 @@ export class FhirClient {
   private readonly http: AxiosInstance;
 
   constructor(
-    private readonly baseUrl: string,
+    readonly baseUrl: string,
     private readonly logger: PluginLogger,
   ) {
     this.http = axios.create({
@@ -137,9 +137,9 @@ export class FhirClient {
    * comment) - not a manual versionId comparison, the real HTTP
    * precondition.
    */
-  async put<T = unknown>(path: string, body: unknown, ifMatch?: string): Promise<{ status: number; body: T; etag?: string }> {
+  async put<T = unknown>(path: string, body: unknown, ifMatch?: string, timeout?: number): Promise<{ status: number; body: T; etag?: string }> {
     try {
-      const response = await this.http.put(path, body, ifMatch ? { headers: { 'If-Match': `W/"${ifMatch}"` } } : undefined);
+      const response = await this.http.put(path, body, { ...(ifMatch ? { headers: { 'If-Match': `W/"${ifMatch}"` } } : {}), ...(timeout ? { timeout, maxBodyLength: Infinity } : {}) });
       if (response.status === 412) {
         throw new HapiRevisionConflictError(`${path} was modified by someone else since this revision was read - reload and retry`);
       }

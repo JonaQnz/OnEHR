@@ -5,6 +5,7 @@ import { Tags, Plus, Trash2, Send, Archive } from 'lucide-react';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { API_BASE_URL } from '../integration/apiBaseUrl';
 import { useAuth } from '../App';
+import { ExternalTerminologies } from '../components/ExternalTerminologies';
 
 interface TerminologyProviderSummary { id: string; displayName: string; capabilities: string[]; }
 interface CustomTerminologySummary {
@@ -232,6 +233,7 @@ export default function TerminologyAdmin() {
       </p>
 
           {error && <div role="alert" className="card" style={{ padding: '0.75rem 1rem', marginBottom: '1rem', color: '#b91c1c', background: '#fee2e2', border: '1px solid #fecaca' }}>{error}</div>}
+      {permissions.includes('terminology.manage') && <ExternalTerminologies canUpload={canPublish} />}
       {manageProviders.length === 0 && (
         <div className="card" style={{ padding: '1rem', color: '#64748b' }}>
           Kein Terminologie-Provider mit Verwaltungsfähigkeit ("manage") registriert - ist ein Terminologie-Plugin (z. B. HAPI Terminologie-Server) installiert und aktiviert?

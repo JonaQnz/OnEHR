@@ -3,6 +3,7 @@ import type { TerminologyProvider } from 'core';
 import { FhirClient } from './fhirClient';
 import * as ops from './terminologyProvider';
 import { createManage } from './manage';
+import { importTerminology } from './importTerminology';
 
 function environment(name: string): string | undefined {
   const processLike = (globalThis as typeof globalThis & { process?: { env?: Record<string, string | undefined> } }).process;
@@ -35,10 +36,11 @@ function createHapiTerminologyProvider(context: PluginActivationContext): Termin
   return {
     id: 'hapi-terminology',
     displayName: 'HAPI FHIR Terminology Server',
-    capabilities: ['search', 'lookup', 'validate', 'discover', 'manage'],
+    capabilities: ['search', 'lookup', 'validate', 'discover', 'manage', 'import'],
     search: (input) => ops.search(client(), input),
     lookup: (input) => ops.lookup(client(), input),
     validate: (input) => ops.validate(client(), input),
+    import: (input) => importTerminology(client(), input),
     discover: {
       searchBindings: (query) => ops.searchBindings(client(), query),
       getBinding: (bindingId, bindingVersion) => ops.getBinding(client(), bindingId, bindingVersion),

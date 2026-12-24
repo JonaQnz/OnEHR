@@ -3,10 +3,10 @@
  "manifest": {
   "format": "onehr.form-bundle",
   "bundleId": "ba515d1a-0000-4000-8000-000000000006",
-  "name": "Aufnahme mit Basisdiagnosen",
-  "version": "1.0.0",
-  "description": "Basisdiagnosen ansehen, pflegen und als Aufnahmediagnose übernehmen. Alles wird gemeinsam gespeichert.",
-  "createdAt": "2026-12-23T00:00:00.000Z",
+  "name": "Diagnosen",
+  "version": "1.1.0",
+  "description": "Sieben Formularteile für Diagnosen, einzeln in eigene Formulare einbindbar: Basis-, Aufnahme-, Haupt-, Neben-, Verdachts- und Dauerdiagnose sowie frühere Erkrankung. Mit Diagnoseliste und Codesuche für ICD-10-GM, deren Inhalt sich später hochladen lässt.",
+  "createdAt": "2026-12-24T00:00:00.000Z",
   "source": {
    "instance": "onEHR",
    "application": "onEHR",
@@ -19,9 +19,54 @@
     "key": "form:ba515d1a-0000-4000-8000-000000000003",
     "type": "composition",
     "id": "ba515d1a-0000-4000-8000-000000000003",
-    "name": "Aufnahme mit Basisdiagnosen",
-    "version": "1.0.0",
-    "checksum": "sha256:af8ac6aac6b68ddb421f71cdfe3821b8a3e3f22aecedbf842caebd93bea20c3c",
+    "name": "Diagnosen",
+    "version": "1.1.0",
+    "checksum": "sha256:1bd85e6a75551def911d431cf679de452c100708e4b03deca4529d3ecb3dc47f",
+    "embedded": true
+   },
+   {
+    "key": "form:ba515d1a-0000-4000-8000-00000000000b",
+    "type": "form",
+    "id": "ba515d1a-0000-4000-8000-00000000000b",
+    "name": "Frühere Erkrankung",
+    "version": "1.1.0",
+    "checksum": "sha256:d7ffcb80641d6c75570be482cdf69f05ba6f350d4a1f8d54fefdace1522cdd6f",
+    "embedded": true
+   },
+   {
+    "key": "form:ba515d1a-0000-4000-8000-00000000000a",
+    "type": "form",
+    "id": "ba515d1a-0000-4000-8000-00000000000a",
+    "name": "Dauerdiagnose",
+    "version": "1.1.0",
+    "checksum": "sha256:bd3466cb6bbef10cabbaedcc2f9d39ffabfea9e8e0b57e9f09e9c57f700e0b76",
+    "embedded": true
+   },
+   {
+    "key": "form:ba515d1a-0000-4000-8000-000000000009",
+    "type": "form",
+    "id": "ba515d1a-0000-4000-8000-000000000009",
+    "name": "Verdachtsdiagnose",
+    "version": "1.1.0",
+    "checksum": "sha256:6456be5d4d8b931f91b1493b3551a114ce5fb4b7f75d641b4c427c452d6bad7a",
+    "embedded": true
+   },
+   {
+    "key": "form:ba515d1a-0000-4000-8000-000000000008",
+    "type": "form",
+    "id": "ba515d1a-0000-4000-8000-000000000008",
+    "name": "Nebendiagnose",
+    "version": "1.1.0",
+    "checksum": "sha256:ae95cd94117c5f8d0e6b92adc248955b9f1ca21362478116d99b57e67e844b9d",
+    "embedded": true
+   },
+   {
+    "key": "form:ba515d1a-0000-4000-8000-000000000007",
+    "type": "form",
+    "id": "ba515d1a-0000-4000-8000-000000000007",
+    "name": "Hauptdiagnose",
+    "version": "1.1.0",
+    "checksum": "sha256:14997d98784c4e7426feeec8e1bd02bf545b6a2c7110403ee0bed63ce1a999f3",
     "embedded": true
    },
    {
@@ -29,8 +74,8 @@
     "type": "form",
     "id": "ba515d1a-0000-4000-8000-000000000002",
     "name": "Aufnahmediagnose",
-    "version": "1.0.0",
-    "checksum": "sha256:9305ba3ad40f00d26cce114bc7dacdd781907cd0f1fe9f47eef704bbf678da1e",
+    "version": "1.1.0",
+    "checksum": "sha256:995e1fe6d93044b691c966c8d11a9f9fc8d3faddd1ad3025e4e08be7024c87d7",
     "embedded": true
    },
    {
@@ -38,8 +83,8 @@
     "type": "form",
     "id": "ba515d1a-0000-4000-8000-000000000001",
     "name": "Basisdiagnose",
-    "version": "1.0.0",
-    "checksum": "sha256:7319a240fd6ed28fa50dc399e9eb338bbd882f83ce0bb7c895a9cff11f8262af",
+    "version": "1.1.0",
+    "checksum": "sha256:713a279c600e33489b86ebc6e509ec49adad9bb2016f21744773ed9d0f247e41",
     "embedded": true
    },
    {
@@ -68,6 +113,15 @@
     "version": "",
     "checksum": "sha256:1ab0706a343e132decd442a7eebc9a93cb0567f2348ad47746e1122cfbbd2fcd",
     "embedded": true
+   },
+   {
+    "key": "terminology-reference:hapi-terminology|http://fhir.de/ValueSet/bfarm/icd-10-gm|",
+    "type": "terminology-reference",
+    "id": "http://fhir.de/ValueSet/bfarm/icd-10-gm",
+    "name": "ICD-10-GM",
+    "version": "",
+    "checksum": "sha256:0713b34f244f84548a23373f641e9eb72f45781c238d4331d0016f4d0ca8a320",
+    "embedded": false
    }
   ],
   "dependencies": [
@@ -88,6 +142,46 @@
     "to": "form:ba515d1a-0000-4000-8000-000000000002"
    },
    {
+    "from": "form:ba515d1a-0000-4000-8000-000000000003",
+    "to": "form:ba515d1a-0000-4000-8000-000000000007"
+   },
+   {
+    "from": "form:ba515d1a-0000-4000-8000-000000000003",
+    "to": "form:ba515d1a-0000-4000-8000-000000000008"
+   },
+   {
+    "from": "form:ba515d1a-0000-4000-8000-000000000003",
+    "to": "form:ba515d1a-0000-4000-8000-000000000009"
+   },
+   {
+    "from": "form:ba515d1a-0000-4000-8000-000000000003",
+    "to": "form:ba515d1a-0000-4000-8000-00000000000a"
+   },
+   {
+    "from": "form:ba515d1a-0000-4000-8000-000000000003",
+    "to": "form:ba515d1a-0000-4000-8000-00000000000b"
+   },
+   {
+    "from": "form:ba515d1a-0000-4000-8000-00000000000b",
+    "to": "template:vg_Diagnosis.v1.1.1"
+   },
+   {
+    "from": "form:ba515d1a-0000-4000-8000-00000000000a",
+    "to": "template:vg_Diagnosis.v1.1.1"
+   },
+   {
+    "from": "form:ba515d1a-0000-4000-8000-000000000009",
+    "to": "template:vg_Diagnosis.v1.1.1"
+   },
+   {
+    "from": "form:ba515d1a-0000-4000-8000-000000000008",
+    "to": "template:vg_Diagnosis.v1.1.1"
+   },
+   {
+    "from": "form:ba515d1a-0000-4000-8000-000000000007",
+    "to": "template:vg_Diagnosis.v1.1.1"
+   },
+   {
     "from": "form:ba515d1a-0000-4000-8000-000000000002",
     "to": "template:vg_Diagnosis.v1.1.1"
    },
@@ -98,12 +192,48 @@
    {
     "from": "widget:ba515d1a-0000-4000-8000-000000000004",
     "to": "stored-query:basisdiagnosen::liste"
+   },
+   {
+    "from": "form:ba515d1a-0000-4000-8000-00000000000b",
+    "to": "terminology-reference:hapi-terminology|http://fhir.de/ValueSet/bfarm/icd-10-gm|"
+   },
+   {
+    "from": "form:ba515d1a-0000-4000-8000-00000000000a",
+    "to": "terminology-reference:hapi-terminology|http://fhir.de/ValueSet/bfarm/icd-10-gm|"
+   },
+   {
+    "from": "form:ba515d1a-0000-4000-8000-000000000009",
+    "to": "terminology-reference:hapi-terminology|http://fhir.de/ValueSet/bfarm/icd-10-gm|"
+   },
+   {
+    "from": "form:ba515d1a-0000-4000-8000-000000000008",
+    "to": "terminology-reference:hapi-terminology|http://fhir.de/ValueSet/bfarm/icd-10-gm|"
+   },
+   {
+    "from": "form:ba515d1a-0000-4000-8000-000000000007",
+    "to": "terminology-reference:hapi-terminology|http://fhir.de/ValueSet/bfarm/icd-10-gm|"
+   },
+   {
+    "from": "form:ba515d1a-0000-4000-8000-000000000002",
+    "to": "terminology-reference:hapi-terminology|http://fhir.de/ValueSet/bfarm/icd-10-gm|"
+   },
+   {
+    "from": "form:ba515d1a-0000-4000-8000-000000000001",
+    "to": "terminology-reference:hapi-terminology|http://fhir.de/ValueSet/bfarm/icd-10-gm|"
    }
   ],
   "requirements": {
    "scriptConnectors": [],
-   "terminologyProviders": [],
-   "externalTerminologies": []
+   "terminologyProviders": [
+    "hapi-terminology"
+   ],
+   "externalTerminologies": [
+    {
+     "providerId": "hapi-terminology",
+     "system": "http://fhir.de/CodeSystem/bfarm/icd-10-gm",
+     "valueSet": "http://fhir.de/ValueSet/bfarm/icd-10-gm"
+    }
+   ]
   }
  },
  "content": {
@@ -112,19 +242,19 @@
     "key": "form:ba515d1a-0000-4000-8000-000000000003",
     "id": "ba515d1a-0000-4000-8000-000000000003",
     "lineageId": "ba515d1a-0000-4000-8000-000000000003",
-    "name": "Aufnahme mit Basisdiagnosen",
-    "version": "1.0.0",
+    "name": "Diagnosen",
+    "version": "1.1.0",
     "status": "published",
     "isComposition": true,
     "definition": {
-     "name": "Aufnahme mit Basisdiagnosen",
-     "version": "1.0.0",
+     "name": "Diagnosen",
+     "version": "1.1.0",
      "schemaVersion": "1.0",
      "revision": 0,
      "bindings": {},
      "locales": {},
      "settings": {
-      "description": "Basisdiagnosen ansehen, pflegen und als Aufnahmediagnose übernehmen. Alles wird gemeinsam gespeichert."
+      "description": "Sieben Formularteile für Diagnosen, einzeln in eigene Formulare einbindbar: Basis-, Aufnahme-, Haupt-, Neben-, Verdachts- und Dauerdiagnose sowie frühere Erkrankung. Mit Diagnoseliste und Codesuche für ICD-10-GM, deren Inhalt sich später hochladen lässt."
      },
      "extensions": {
       "watehr.composition": {
@@ -132,7 +262,7 @@
        "pages": [
         {
          "id": "diagnosen",
-         "title": "Diagnosen",
+         "title": "Basisdiagnosen",
          "blocks": [
           {
            "id": "basisdiagnosen",
@@ -162,6 +292,79 @@
            "blockId": "aufnahmediagnose"
           }
          ]
+        },
+        {
+         "id": "weitere",
+         "title": "Weitere Diagnosen",
+         "blocks": [
+          {
+           "id": "hauptdiagnose",
+           "type": "form",
+           "formId": "ba515d1a-0000-4000-8000-000000000007",
+           "title": "Hauptdiagnose",
+           "mode": "create",
+           "manualAdd": true
+          },
+          {
+           "id": "nebendiagnose",
+           "type": "form",
+           "formId": "ba515d1a-0000-4000-8000-000000000008",
+           "title": "Nebendiagnose",
+           "mode": "create",
+           "manualAdd": true
+          },
+          {
+           "id": "verdachtsdiagnose",
+           "type": "form",
+           "formId": "ba515d1a-0000-4000-8000-000000000009",
+           "title": "Verdachtsdiagnose",
+           "mode": "create",
+           "manualAdd": true
+          },
+          {
+           "id": "dauerdiagnose",
+           "type": "form",
+           "formId": "ba515d1a-0000-4000-8000-00000000000a",
+           "title": "Dauerdiagnose",
+           "mode": "create",
+           "manualAdd": true
+          },
+          {
+           "id": "fruehere-erkrankung",
+           "type": "form",
+           "formId": "ba515d1a-0000-4000-8000-00000000000b",
+           "title": "Frühere Erkrankung",
+           "mode": "create",
+           "manualAdd": true
+          }
+         ],
+         "layout": [
+          {
+           "id": "layout-hauptdiagnose",
+           "element": "block",
+           "blockId": "hauptdiagnose"
+          },
+          {
+           "id": "layout-nebendiagnose",
+           "element": "block",
+           "blockId": "nebendiagnose"
+          },
+          {
+           "id": "layout-verdachtsdiagnose",
+           "element": "block",
+           "blockId": "verdachtsdiagnose"
+          },
+          {
+           "id": "layout-dauerdiagnose",
+           "element": "block",
+           "blockId": "dauerdiagnose"
+          },
+          {
+           "id": "layout-fruehere-erkrankung",
+           "element": "block",
+           "blockId": "fruehere-erkrankung"
+          }
+         ]
         }
        ]
       }
@@ -182,16 +385,1286 @@
     }
    },
    {
+    "key": "form:ba515d1a-0000-4000-8000-00000000000b",
+    "id": "ba515d1a-0000-4000-8000-00000000000b",
+    "lineageId": "ba515d1a-0000-4000-8000-00000000000b",
+    "name": "Frühere Erkrankung",
+    "version": "1.1.0",
+    "status": "published",
+    "isComposition": false,
+    "definition": {
+     "name": "Frühere Erkrankung",
+     "version": "1.1.0",
+     "schemaVersion": "1.0",
+     "revision": 0,
+     "bindings": {},
+     "locales": {},
+     "settings": {
+      "description": "Eine abgeschlossene Erkrankung aus der Vorgeschichte."
+     },
+     "extensions": {},
+     "sourceTemplates": [
+      {
+       "alias": "vg_diagnosis.v1.1.1",
+       "id": "vg_Diagnosis.v1.1.1",
+       "version": "1.1.1",
+       "type": "openEhrWebTemplate"
+      }
+     ],
+     "layout": {
+      "type": "form",
+      "children": [
+       {
+        "type": "row",
+        "children": [
+         {
+          "type": "column",
+          "spanLarge": 12,
+          "spanMedium": 12,
+          "spanSmall": 12,
+          "children": [
+           {
+            "type": "input-text",
+            "id": "diagnose",
+            "name": "diagnose",
+            "label": "Diagnose",
+            "binding": {
+             "path": "/content[openEHR-EHR-EVALUATION.problem_diagnosis.v1 and name/value='primary diagnosis']/data[at0001]/items[at0002]/value",
+             "flatPath": "vg_diagnosis.v1.1.1/primary_diagnosis/problem_diagnosis_name",
+             "rmType": "DV_TEXT",
+             "templateAlias": "vg_diagnosis.v1.1.1"
+            },
+            "required": true,
+            "codeMappings": {
+             "enabled": true,
+             "allowMultiple": true,
+             "terminologies": [
+              {
+               "id": "http://fhir.de/CodeSystem/bfarm/icd-10-gm",
+               "label": "ICD-10-GM",
+               "match": "=",
+               "providerId": "hapi-terminology",
+               "bindingId": "http://fhir.de/ValueSet/bfarm/icd-10-gm",
+               "namespace": "http://fhir.de/CodeSystem/bfarm/icd-10-gm",
+               "validationPolicy": "best-effort"
+              }
+             ]
+            }
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "row",
+        "children": [
+         {
+          "type": "column",
+          "spanLarge": 6,
+          "spanMedium": 6,
+          "spanSmall": 12,
+          "children": [
+           {
+            "type": "input-select",
+            "id": "zeitbezug",
+            "name": "zeitbezug",
+            "label": "Zeitbezug",
+            "options": [
+             {
+              "value": "at0062",
+              "text": "Aktuell",
+              "rmValue": "Current"
+             },
+             {
+              "value": "at0061",
+              "text": "Vergangen",
+              "rmValue": "Past"
+             }
+            ],
+            "binding": {
+             "path": "/content[openEHR-EHR-EVALUATION.problem_diagnosis.v1 and name/value='primary diagnosis']/data[at0001]/items[openEHR-EHR-CLUSTER.problem_qualifier.v2]/items[at0060]/value",
+             "flatPath": "vg_diagnosis.v1.1.1/primary_diagnosis/problem_diagnosis_qualifier/current_past",
+             "rmType": "DV_CODED_TEXT",
+             "templateAlias": "vg_diagnosis.v1.1.1"
+            },
+            "required": true,
+            "defaultValue": "at0061"
+           }
+          ]
+         },
+         {
+          "type": "column",
+          "spanLarge": 6,
+          "spanMedium": 6,
+          "spanSmall": 12,
+          "children": [
+           {
+            "type": "input-text",
+            "id": "lokalisation",
+            "name": "lokalisation",
+            "label": "Lokalisation",
+            "binding": {
+             "path": "/content[openEHR-EHR-EVALUATION.problem_diagnosis.v1 and name/value='primary diagnosis']/data[at0001]/items[at0012]/value",
+             "flatPath": "vg_diagnosis.v1.1.1/primary_diagnosis/body_site",
+             "rmType": "DV_TEXT",
+             "templateAlias": "vg_diagnosis.v1.1.1"
+            }
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "row",
+        "children": [
+         {
+          "type": "column",
+          "spanLarge": 6,
+          "spanMedium": 6,
+          "spanSmall": 12,
+          "children": [
+           {
+            "type": "input-date-time",
+            "id": "beginn",
+            "name": "beginn",
+            "label": "Beginn",
+            "binding": {
+             "path": "/content[openEHR-EHR-EVALUATION.problem_diagnosis.v1 and name/value='primary diagnosis']/data[at0001]/items[at0077]/value",
+             "flatPath": "vg_diagnosis.v1.1.1/primary_diagnosis/date_time_of_onset",
+             "rmType": "DV_DATE_TIME",
+             "templateAlias": "vg_diagnosis.v1.1.1"
+            }
+           }
+          ]
+         },
+         {
+          "type": "column",
+          "spanLarge": 6,
+          "spanMedium": 6,
+          "spanSmall": 12,
+          "children": [
+           {
+            "type": "input-date-time",
+            "id": "ende",
+            "name": "ende",
+            "label": "Ende",
+            "binding": {
+             "path": "/content[openEHR-EHR-EVALUATION.problem_diagnosis.v1 and name/value='primary diagnosis']/data[at0001]/items[at0030]/value",
+             "flatPath": "vg_diagnosis.v1.1.1/primary_diagnosis/date_time_of_resolution",
+             "rmType": "DV_DATE_TIME",
+             "templateAlias": "vg_diagnosis.v1.1.1"
+            }
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "row",
+        "children": [
+         {
+          "type": "column",
+          "spanLarge": 12,
+          "spanMedium": 12,
+          "spanSmall": 12,
+          "children": [
+           {
+            "type": "input-textarea",
+            "id": "kommentar",
+            "name": "kommentar",
+            "label": "Kommentar",
+            "binding": {
+             "path": "/content[openEHR-EHR-EVALUATION.problem_diagnosis.v1 and name/value='primary diagnosis']/data[at0001]/items[at0069]/value",
+             "flatPath": "vg_diagnosis.v1.1.1/primary_diagnosis/comment",
+             "rmType": "DV_TEXT",
+             "templateAlias": "vg_diagnosis.v1.1.1"
+            },
+            "uiElement": "TextArea"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     "id": "ba515d1a-0000-4000-8000-00000000000b",
+     "formScript": {
+      "language": "typescript",
+      "source": "import { defineFormScript } from \"@formbuilder/runtime\";\n\nexport default defineFormScript(({ form, ui, events, logger }) => {\n  // Formularspezifische Logik\n});\n",
+      "compiled": "",
+      "generatedTypes": "declare module \"@formbuilder/runtime\" {\n  export type MaybePromise<T> = T | Promise<T>;\n  export type ChangeSource = \"user\" | \"script\" | \"load\" | \"api\" | \"computed\";\n  export type FieldId = \"beginn\" | \"diagnose\" | \"ende\" | \"kommentar\" | \"lokalisation\" | \"zeitbezug\";\n  export type GroupId = never;\n  export type RepeatableGroupId = never;\n  export type SectionId = never;\n  export type TabId = never;\n  export type ButtonId = never;\n  export type TextId = never;\n  export type AlertId = never;\n  export type ConnectorOperation = never;\n\n  export interface GroupItems {\n    [groupId: string]: never;\n  }\n\n  export interface FormValues {\n    \"diagnose\": string | { value: string; mappings?: Array<{ terminologyId: string; code: string; match?: '>' | '=' | '<' | '?'; version?: string; display?: string }> } | null;\n    \"zeitbezug\": \"at0062\" | \"at0061\" | null;\n    \"lokalisation\": string | null;\n    \"beginn\": string | null;\n    \"ende\": string | null;\n    \"kommentar\": string | null;\n\n  }\n\n  export interface ConnectorInputs {\n    [operation: string]: never;\n  }\n\n  export interface ConnectorOutputs {\n    [operation: string]: never;\n  }\n\n  export interface ConnectorCatalog {\n    [connector: string]: never;\n  }\n\n  export interface ChangeEvent<T> {\n    value: T;\n    previousValue: T;\n    source: ChangeSource;\n    initialLoad: boolean;\n    signal: AbortSignal;\n  }\n\n  export interface SetValueOptions { emitChange?: boolean; }\n  export interface ChangeHandlerOptions { debounce?: number; cancelPrevious?: boolean; }\n  export interface PrefillMeta {\n    /** Shown next to the field as this value's provenance - typically the\n     * imported AQL function's \"package.name\", but any short label works. */\n    source: string;\n    timestamp?: string;\n  }\n\n  /** A validator's return value. A plain string (or the old bare-string\n   * return every existing script already uses) is always treated as a\n   * blocking error, unchanged from before - only the object form is new,\n   * for a non-blocking warning (or an explicit error with a message). */\n  export type FieldValidatorResult = string | { message: string; severity?: 'error' | 'warning' } | null | undefined;\n\n  export interface FieldApi<T> {\n    readonly value: T | undefined;\n    setValue(value: T, options?: SetValueOptions): void;\n    clear(options?: SetValueOptions): void;\n    /** Applies an AQL-sourced value, or - if the field already holds a\n     * different, non-prefill value (a clinician's own entry) - asks the\n     * host via a conflict dialog first. Resolves once the value actually\n     * landed (or the clinician declined). See docs/features/aql-prefill.md. */\n    prefill(value: T, meta: PrefillMeta): Promise<{ applied: boolean }>;\n    onChange(handler: (event: ChangeEvent<T>) => MaybePromise<void>, options?: ChangeHandlerOptions): void;\n    /** Return a plain string (or throw) for a blocking error, exactly as\n     * before - or { message, severity: 'warning' } for a non-blocking\n     * warning shown at the field without preventing submit. */\n    validate(handler: (value: T | undefined, context: ValidationContext) => MaybePromise<FieldValidatorResult>): void;\n  }\n\n  export interface GroupChangeEvent<T> {\n    index: number;\n    field: keyof T & FieldId;\n    fieldId: keyof T & FieldId;\n    value: T[keyof T];\n    previousValue: T[keyof T];\n    source: ChangeSource;\n  }\n\n  export interface GroupApi<T extends Record<string, unknown>> {\n    readonly items: readonly Readonly<T>[];\n    addItem(initial?: Partial<T>): number;\n    removeItem(index: number): void;\n    replaceItems(items: readonly T[]): void;\n    onAddItem(handler: (event: { index: number; item: Readonly<T> }) => MaybePromise<void>): void;\n    onRemoveItem(handler: (event: { index: number; item: Readonly<T> }) => MaybePromise<void>): void;\n    onItemChange(handler: (event: GroupChangeEvent<T>) => MaybePromise<void>): void;\n  }\n\n  export interface ComputedConfig<K extends FieldId, D extends readonly FieldId[]> {\n    dependsOn: D;\n    persist?: boolean;\n    calculate(values: Pick<FormValues, D[number]>): MaybePromise<FormValues[K]>;\n  }\n\n  export interface ValidationContext {\n    readonly form: FormApi;\n  }\n\n  export interface FormApi {\n    readonly values: Partial<FormValues>;\n    readonly errors: Partial<Record<FieldId, string>>;\n    field<K extends FieldId>(id: K): FieldApi<FormValues[K]>;\n    group<K extends RepeatableGroupId>(id: K): GroupApi<GroupItems[K]>;\n    updateValues(values: Partial<FormValues>): void;\n    computed<K extends FieldId, D extends readonly FieldId[]>(id: K, config: ComputedConfig<K, D>): void;\n    setErrors(errors: Partial<Record<FieldId, string | null | undefined>>): void;\n    isValid(): boolean;\n  }\n\n  export interface UiState {\n    visible?: boolean;\n    enabled?: boolean;\n    readonly?: boolean;\n    required?: boolean;\n  }\n\n  export interface UiComponentApi {\n    show(): void;\n    hide(): void;\n    enable(): void;\n    disable(): void;\n    setVisible(value: boolean): void;\n    setEnabled(value: boolean): void;\n    setReadonly(value: boolean): void;\n    setRequired(value: boolean): void;\n    setState(state: UiState): void;\n  }\n\n  export interface UiFieldApi extends UiComponentApi {\n    setLabel(value: string): void;\n    setPlaceholder(value: string): void;\n    setHelpText(value: string): void;\n    setOptions(options: readonly { value: string; label: string }[]): void;\n    onFocus(handler: () => MaybePromise<void>): void;\n    onBlur(handler: () => MaybePromise<void>): void;\n  }\n\n  export interface UiButtonApi extends UiComponentApi {\n    onClick(handler: () => MaybePromise<void>): void;\n    setLoading(value: boolean): void;\n  }\n\n  export interface UiApi {\n    field<K extends FieldId>(id: K): UiFieldApi;\n    group(id: GroupId): UiComponentApi;\n    section(id: SectionId): UiComponentApi;\n    tab(id: TabId): UiComponentApi;\n    button(id: ButtonId): UiButtonApi;\n    toast: {\n      success(message: string): void;\n      error(message: string): void;\n      info(message: string): void;\n      warning(message: string): void;\n    };\n  }\n\n  export interface LifecycleEvent {\n    cancel(message?: string): void;\n  }\n\n  export interface EventApi {\n    beforeLoad(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterLoad(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    beforeSave(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterSave(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    beforeSubmit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterSubmit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onInit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onReset(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onValidation(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onDestroy(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n  }\n\n  export interface FormScriptContext {\n    formId: string;\n    formVersion: string;\n    templateId?: string;\n    patientId?: string;\n    ehrId?: string;\n    encounterId?: string;\n    sessionId?: string;\n    locale: string;\n    mode: \"create\" | \"edit\" | \"view\" | \"preview\";\n    user: { id?: string; displayName?: string; roles: string[] };\n    /** Latest Flat Composition for the form template. It is read-only context, never field values. */\n    composition?: {\n      ehrId: string;\n      templateId: string;\n      reference?: string;\n      flat: Record<string, unknown>;\n      loadedAt: string;\n    };\n    /** Results of enabled, autoloaded AQL functions, keyed as \"package.name\". */\n    aql: Record<string, unknown>;\n  }\n\n  export interface StateApi {\n    get<T = unknown>(key: string): T | undefined;\n    set<T = unknown>(key: string, value: T): void;\n    delete(key: string): void;\n  }\n\n  export interface LoggerApi {\n    debug(message: string, details?: unknown): void;\n    info(message: string, details?: unknown): void;\n    warn(message: string, details?: unknown): void;\n    error(message: string | unknown, error?: unknown): void;\n  }\n\n  export interface ApiCallOptions {\n    signal?: AbortSignal;\n    timeoutMs?: number;\n  }\n\n  export interface Api {\n    call<K extends ConnectorOperation>(\n      operation: K,\n      input: ConnectorInputs[K],\n      options?: ApiCallOptions,\n    ): Promise<ConnectorOutputs[K]>;\n    request<C extends keyof ConnectorCatalog & string, O extends keyof ConnectorCatalog[C] & string>(\n      request: {\n        connector: C;\n        operation: O;\n        input: ConnectorCatalog[C][O] extends { input: infer I } ? I : never;\n      },\n      options?: ApiCallOptions,\n    ): Promise<ConnectorCatalog[C][O] extends { output: infer R } ? R : never>;\n  }\n\n  /** Built-in helper for resolving a value out of an AQL result row - see\n   * context.aql above for where the row data itself comes from. Not a\n   * function package (functions.*) - always available, core runtime. */\n  export interface AqlApi {\n    resolvePath(result: unknown, path: string): unknown;\n  }\n\n  export interface FormScriptSdk {\n    form: FormApi;\n    ui: UiApi;\n    api: Api;\n    context: FormScriptContext;\n    /** Synchronous, browser-safe functions contributed by installed function packages. */\n    functions: Record<string, Record<string, (...args: unknown[]) => unknown>>;\n    aql: AqlApi;\n    state: StateApi;\n    events: EventApi;\n    logger: LoggerApi;\n  }\n\n  export function defineFormScript(\n    setup: (sdk: FormScriptSdk) => MaybePromise<void>,\n  ): (sdk: FormScriptSdk) => MaybePromise<void>;\n}\n",
+      "diagnostics": []
+     }
+    }
+   },
+   {
+    "key": "form:ba515d1a-0000-4000-8000-00000000000a",
+    "id": "ba515d1a-0000-4000-8000-00000000000a",
+    "lineageId": "ba515d1a-0000-4000-8000-00000000000a",
+    "name": "Dauerdiagnose",
+    "version": "1.1.0",
+    "status": "published",
+    "isComposition": false,
+    "definition": {
+     "name": "Dauerdiagnose",
+     "version": "1.1.0",
+     "schemaVersion": "1.0",
+     "revision": 0,
+     "bindings": {},
+     "locales": {},
+     "settings": {
+      "description": "Eine chronische Erkrankung mit ihrem aktuellen Stand."
+     },
+     "extensions": {},
+     "sourceTemplates": [
+      {
+       "alias": "vg_diagnosis.v1.1.1",
+       "id": "vg_Diagnosis.v1.1.1",
+       "version": "1.1.1",
+       "type": "openEhrWebTemplate"
+      }
+     ],
+     "layout": {
+      "type": "form",
+      "children": [
+       {
+        "type": "row",
+        "children": [
+         {
+          "type": "column",
+          "spanLarge": 12,
+          "spanMedium": 12,
+          "spanSmall": 12,
+          "children": [
+           {
+            "type": "input-text",
+            "id": "diagnose",
+            "name": "diagnose",
+            "label": "Diagnose",
+            "binding": {
+             "path": "/content[openEHR-EHR-EVALUATION.problem_diagnosis.v1 and name/value='primary diagnosis']/data[at0001]/items[at0002]/value",
+             "flatPath": "vg_diagnosis.v1.1.1/primary_diagnosis/problem_diagnosis_name",
+             "rmType": "DV_TEXT",
+             "templateAlias": "vg_diagnosis.v1.1.1"
+            },
+            "required": true,
+            "codeMappings": {
+             "enabled": true,
+             "allowMultiple": true,
+             "terminologies": [
+              {
+               "id": "http://fhir.de/CodeSystem/bfarm/icd-10-gm",
+               "label": "ICD-10-GM",
+               "match": "=",
+               "providerId": "hapi-terminology",
+               "bindingId": "http://fhir.de/ValueSet/bfarm/icd-10-gm",
+               "namespace": "http://fhir.de/CodeSystem/bfarm/icd-10-gm",
+               "validationPolicy": "best-effort"
+              }
+             ]
+            }
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "row",
+        "children": [
+         {
+          "type": "column",
+          "spanLarge": 6,
+          "spanMedium": 6,
+          "spanSmall": 12,
+          "children": [
+           {
+            "type": "input-select",
+            "id": "verlauf",
+            "name": "verlauf",
+            "label": "Verlauf",
+            "options": [
+             {
+              "value": "at0081",
+              "text": "Akut",
+              "rmValue": "Acute"
+             },
+             {
+              "value": "at0094",
+              "text": "Akut bei chronisch",
+              "rmValue": "Acute-on-chronic"
+             },
+             {
+              "value": "at0079",
+              "text": "Chronisch",
+              "rmValue": "Chronic"
+             }
+            ],
+            "binding": {
+             "path": "/content[openEHR-EHR-EVALUATION.problem_diagnosis.v1 and name/value='primary diagnosis']/data[at0001]/items[openEHR-EHR-CLUSTER.problem_qualifier.v2]/items[at0077]/value",
+             "flatPath": "vg_diagnosis.v1.1.1/primary_diagnosis/problem_diagnosis_qualifier/course_label",
+             "rmType": "DV_CODED_TEXT",
+             "templateAlias": "vg_diagnosis.v1.1.1"
+            },
+            "required": true,
+            "defaultValue": "at0079"
+           }
+          ]
+         },
+         {
+          "type": "column",
+          "spanLarge": 6,
+          "spanMedium": 6,
+          "spanSmall": 12,
+          "children": [
+           {
+            "type": "input-select",
+            "id": "status",
+            "name": "status",
+            "label": "Status",
+            "options": [
+             {
+              "value": "at0026",
+              "text": "Aktiv",
+              "rmValue": "Active"
+             },
+             {
+              "value": "at0027",
+              "text": "Inaktiv",
+              "rmValue": "Inactive"
+             }
+            ],
+            "binding": {
+             "path": "/content[openEHR-EHR-EVALUATION.problem_diagnosis.v1 and name/value='primary diagnosis']/data[at0001]/items[openEHR-EHR-CLUSTER.problem_qualifier.v2]/items[at0003]/value",
+             "flatPath": "vg_diagnosis.v1.1.1/primary_diagnosis/problem_diagnosis_qualifier/active_inactive",
+             "rmType": "DV_CODED_TEXT",
+             "templateAlias": "vg_diagnosis.v1.1.1"
+            },
+            "defaultValue": "at0026"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "row",
+        "children": [
+         {
+          "type": "column",
+          "spanLarge": 6,
+          "spanMedium": 6,
+          "spanSmall": 12,
+          "children": [
+           {
+            "type": "input-select",
+            "id": "kontrolle",
+            "name": "kontrolle",
+            "label": "Einstellung",
+            "options": [
+             {
+              "value": "at0099",
+              "text": "Kontrolliert",
+              "rmValue": "Controlled"
+             },
+             {
+              "value": "at0100",
+              "text": "Unbestimmt",
+              "rmValue": "Indeterminate"
+             },
+             {
+              "value": "at0101",
+              "text": "Nicht kontrolliert",
+              "rmValue": "Not controlled"
+             }
+            ],
+            "binding": {
+             "path": "/content[openEHR-EHR-EVALUATION.problem_diagnosis.v1 and name/value='primary diagnosis']/data[at0001]/items[openEHR-EHR-CLUSTER.problem_qualifier.v2]/items[at0098]/value",
+             "flatPath": "vg_diagnosis.v1.1.1/primary_diagnosis/problem_diagnosis_qualifier/level_of_control",
+             "rmType": "DV_CODED_TEXT",
+             "templateAlias": "vg_diagnosis.v1.1.1"
+            }
+           }
+          ]
+         },
+         {
+          "type": "column",
+          "spanLarge": 6,
+          "spanMedium": 6,
+          "spanSmall": 12,
+          "children": [
+           {
+            "type": "input-select",
+            "id": "schweregrad",
+            "name": "schweregrad",
+            "label": "Schweregrad",
+            "options": [
+             {
+              "value": "at0047",
+              "text": "Leicht",
+              "rmValue": "Mild"
+             },
+             {
+              "value": "at0048",
+              "text": "Mäßig",
+              "rmValue": "Moderate"
+             },
+             {
+              "value": "at0049",
+              "text": "Schwer",
+              "rmValue": "Severe"
+             }
+            ],
+            "binding": {
+             "path": "/content[openEHR-EHR-EVALUATION.problem_diagnosis.v1 and name/value='primary diagnosis']/data[at0001]/items[at0005]/value",
+             "flatPath": "vg_diagnosis.v1.1.1/primary_diagnosis/severity",
+             "rmType": "DV_CODED_TEXT",
+             "templateAlias": "vg_diagnosis.v1.1.1"
+            }
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "row",
+        "children": [
+         {
+          "type": "column",
+          "spanLarge": 12,
+          "spanMedium": 12,
+          "spanSmall": 12,
+          "children": [
+           {
+            "type": "input-date-time",
+            "id": "beginn",
+            "name": "beginn",
+            "label": "Bekannt seit",
+            "binding": {
+             "path": "/content[openEHR-EHR-EVALUATION.problem_diagnosis.v1 and name/value='primary diagnosis']/data[at0001]/items[at0077]/value",
+             "flatPath": "vg_diagnosis.v1.1.1/primary_diagnosis/date_time_of_onset",
+             "rmType": "DV_DATE_TIME",
+             "templateAlias": "vg_diagnosis.v1.1.1"
+            }
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "row",
+        "children": [
+         {
+          "type": "column",
+          "spanLarge": 12,
+          "spanMedium": 12,
+          "spanSmall": 12,
+          "children": [
+           {
+            "type": "input-textarea",
+            "id": "kommentar",
+            "name": "kommentar",
+            "label": "Kommentar",
+            "binding": {
+             "path": "/content[openEHR-EHR-EVALUATION.problem_diagnosis.v1 and name/value='primary diagnosis']/data[at0001]/items[at0069]/value",
+             "flatPath": "vg_diagnosis.v1.1.1/primary_diagnosis/comment",
+             "rmType": "DV_TEXT",
+             "templateAlias": "vg_diagnosis.v1.1.1"
+            },
+            "uiElement": "TextArea"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     "id": "ba515d1a-0000-4000-8000-00000000000a",
+     "formScript": {
+      "language": "typescript",
+      "source": "import { defineFormScript } from \"@formbuilder/runtime\";\n\nexport default defineFormScript(({ form, ui, events, logger }) => {\n  // Formularspezifische Logik\n});\n",
+      "compiled": "",
+      "generatedTypes": "declare module \"@formbuilder/runtime\" {\n  export type MaybePromise<T> = T | Promise<T>;\n  export type ChangeSource = \"user\" | \"script\" | \"load\" | \"api\" | \"computed\";\n  export type FieldId = \"beginn\" | \"diagnose\" | \"kommentar\" | \"kontrolle\" | \"schweregrad\" | \"status\" | \"verlauf\";\n  export type GroupId = never;\n  export type RepeatableGroupId = never;\n  export type SectionId = never;\n  export type TabId = never;\n  export type ButtonId = never;\n  export type TextId = never;\n  export type AlertId = never;\n  export type ConnectorOperation = never;\n\n  export interface GroupItems {\n    [groupId: string]: never;\n  }\n\n  export interface FormValues {\n    \"diagnose\": string | { value: string; mappings?: Array<{ terminologyId: string; code: string; match?: '>' | '=' | '<' | '?'; version?: string; display?: string }> } | null;\n    \"verlauf\": \"at0081\" | \"at0094\" | \"at0079\" | null;\n    \"status\": \"at0026\" | \"at0027\" | null;\n    \"kontrolle\": \"at0099\" | \"at0100\" | \"at0101\" | null;\n    \"schweregrad\": \"at0047\" | \"at0048\" | \"at0049\" | null;\n    \"beginn\": string | null;\n    \"kommentar\": string | null;\n\n  }\n\n  export interface ConnectorInputs {\n    [operation: string]: never;\n  }\n\n  export interface ConnectorOutputs {\n    [operation: string]: never;\n  }\n\n  export interface ConnectorCatalog {\n    [connector: string]: never;\n  }\n\n  export interface ChangeEvent<T> {\n    value: T;\n    previousValue: T;\n    source: ChangeSource;\n    initialLoad: boolean;\n    signal: AbortSignal;\n  }\n\n  export interface SetValueOptions { emitChange?: boolean; }\n  export interface ChangeHandlerOptions { debounce?: number; cancelPrevious?: boolean; }\n  export interface PrefillMeta {\n    /** Shown next to the field as this value's provenance - typically the\n     * imported AQL function's \"package.name\", but any short label works. */\n    source: string;\n    timestamp?: string;\n  }\n\n  /** A validator's return value. A plain string (or the old bare-string\n   * return every existing script already uses) is always treated as a\n   * blocking error, unchanged from before - only the object form is new,\n   * for a non-blocking warning (or an explicit error with a message). */\n  export type FieldValidatorResult = string | { message: string; severity?: 'error' | 'warning' } | null | undefined;\n\n  export interface FieldApi<T> {\n    readonly value: T | undefined;\n    setValue(value: T, options?: SetValueOptions): void;\n    clear(options?: SetValueOptions): void;\n    /** Applies an AQL-sourced value, or - if the field already holds a\n     * different, non-prefill value (a clinician's own entry) - asks the\n     * host via a conflict dialog first. Resolves once the value actually\n     * landed (or the clinician declined). See docs/features/aql-prefill.md. */\n    prefill(value: T, meta: PrefillMeta): Promise<{ applied: boolean }>;\n    onChange(handler: (event: ChangeEvent<T>) => MaybePromise<void>, options?: ChangeHandlerOptions): void;\n    /** Return a plain string (or throw) for a blocking error, exactly as\n     * before - or { message, severity: 'warning' } for a non-blocking\n     * warning shown at the field without preventing submit. */\n    validate(handler: (value: T | undefined, context: ValidationContext) => MaybePromise<FieldValidatorResult>): void;\n  }\n\n  export interface GroupChangeEvent<T> {\n    index: number;\n    field: keyof T & FieldId;\n    fieldId: keyof T & FieldId;\n    value: T[keyof T];\n    previousValue: T[keyof T];\n    source: ChangeSource;\n  }\n\n  export interface GroupApi<T extends Record<string, unknown>> {\n    readonly items: readonly Readonly<T>[];\n    addItem(initial?: Partial<T>): number;\n    removeItem(index: number): void;\n    replaceItems(items: readonly T[]): void;\n    onAddItem(handler: (event: { index: number; item: Readonly<T> }) => MaybePromise<void>): void;\n    onRemoveItem(handler: (event: { index: number; item: Readonly<T> }) => MaybePromise<void>): void;\n    onItemChange(handler: (event: GroupChangeEvent<T>) => MaybePromise<void>): void;\n  }\n\n  export interface ComputedConfig<K extends FieldId, D extends readonly FieldId[]> {\n    dependsOn: D;\n    persist?: boolean;\n    calculate(values: Pick<FormValues, D[number]>): MaybePromise<FormValues[K]>;\n  }\n\n  export interface ValidationContext {\n    readonly form: FormApi;\n  }\n\n  export interface FormApi {\n    readonly values: Partial<FormValues>;\n    readonly errors: Partial<Record<FieldId, string>>;\n    field<K extends FieldId>(id: K): FieldApi<FormValues[K]>;\n    group<K extends RepeatableGroupId>(id: K): GroupApi<GroupItems[K]>;\n    updateValues(values: Partial<FormValues>): void;\n    computed<K extends FieldId, D extends readonly FieldId[]>(id: K, config: ComputedConfig<K, D>): void;\n    setErrors(errors: Partial<Record<FieldId, string | null | undefined>>): void;\n    isValid(): boolean;\n  }\n\n  export interface UiState {\n    visible?: boolean;\n    enabled?: boolean;\n    readonly?: boolean;\n    required?: boolean;\n  }\n\n  export interface UiComponentApi {\n    show(): void;\n    hide(): void;\n    enable(): void;\n    disable(): void;\n    setVisible(value: boolean): void;\n    setEnabled(value: boolean): void;\n    setReadonly(value: boolean): void;\n    setRequired(value: boolean): void;\n    setState(state: UiState): void;\n  }\n\n  export interface UiFieldApi extends UiComponentApi {\n    setLabel(value: string): void;\n    setPlaceholder(value: string): void;\n    setHelpText(value: string): void;\n    setOptions(options: readonly { value: string; label: string }[]): void;\n    onFocus(handler: () => MaybePromise<void>): void;\n    onBlur(handler: () => MaybePromise<void>): void;\n  }\n\n  export interface UiButtonApi extends UiComponentApi {\n    onClick(handler: () => MaybePromise<void>): void;\n    setLoading(value: boolean): void;\n  }\n\n  export interface UiApi {\n    field<K extends FieldId>(id: K): UiFieldApi;\n    group(id: GroupId): UiComponentApi;\n    section(id: SectionId): UiComponentApi;\n    tab(id: TabId): UiComponentApi;\n    button(id: ButtonId): UiButtonApi;\n    toast: {\n      success(message: string): void;\n      error(message: string): void;\n      info(message: string): void;\n      warning(message: string): void;\n    };\n  }\n\n  export interface LifecycleEvent {\n    cancel(message?: string): void;\n  }\n\n  export interface EventApi {\n    beforeLoad(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterLoad(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    beforeSave(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterSave(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    beforeSubmit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterSubmit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onInit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onReset(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onValidation(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onDestroy(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n  }\n\n  export interface FormScriptContext {\n    formId: string;\n    formVersion: string;\n    templateId?: string;\n    patientId?: string;\n    ehrId?: string;\n    encounterId?: string;\n    sessionId?: string;\n    locale: string;\n    mode: \"create\" | \"edit\" | \"view\" | \"preview\";\n    user: { id?: string; displayName?: string; roles: string[] };\n    /** Latest Flat Composition for the form template. It is read-only context, never field values. */\n    composition?: {\n      ehrId: string;\n      templateId: string;\n      reference?: string;\n      flat: Record<string, unknown>;\n      loadedAt: string;\n    };\n    /** Results of enabled, autoloaded AQL functions, keyed as \"package.name\". */\n    aql: Record<string, unknown>;\n  }\n\n  export interface StateApi {\n    get<T = unknown>(key: string): T | undefined;\n    set<T = unknown>(key: string, value: T): void;\n    delete(key: string): void;\n  }\n\n  export interface LoggerApi {\n    debug(message: string, details?: unknown): void;\n    info(message: string, details?: unknown): void;\n    warn(message: string, details?: unknown): void;\n    error(message: string | unknown, error?: unknown): void;\n  }\n\n  export interface ApiCallOptions {\n    signal?: AbortSignal;\n    timeoutMs?: number;\n  }\n\n  export interface Api {\n    call<K extends ConnectorOperation>(\n      operation: K,\n      input: ConnectorInputs[K],\n      options?: ApiCallOptions,\n    ): Promise<ConnectorOutputs[K]>;\n    request<C extends keyof ConnectorCatalog & string, O extends keyof ConnectorCatalog[C] & string>(\n      request: {\n        connector: C;\n        operation: O;\n        input: ConnectorCatalog[C][O] extends { input: infer I } ? I : never;\n      },\n      options?: ApiCallOptions,\n    ): Promise<ConnectorCatalog[C][O] extends { output: infer R } ? R : never>;\n  }\n\n  /** Built-in helper for resolving a value out of an AQL result row - see\n   * context.aql above for where the row data itself comes from. Not a\n   * function package (functions.*) - always available, core runtime. */\n  export interface AqlApi {\n    resolvePath(result: unknown, path: string): unknown;\n  }\n\n  export interface FormScriptSdk {\n    form: FormApi;\n    ui: UiApi;\n    api: Api;\n    context: FormScriptContext;\n    /** Synchronous, browser-safe functions contributed by installed function packages. */\n    functions: Record<string, Record<string, (...args: unknown[]) => unknown>>;\n    aql: AqlApi;\n    state: StateApi;\n    events: EventApi;\n    logger: LoggerApi;\n  }\n\n  export function defineFormScript(\n    setup: (sdk: FormScriptSdk) => MaybePromise<void>,\n  ): (sdk: FormScriptSdk) => MaybePromise<void>;\n}\n",
+      "diagnostics": []
+     }
+    }
+   },
+   {
+    "key": "form:ba515d1a-0000-4000-8000-000000000009",
+    "id": "ba515d1a-0000-4000-8000-000000000009",
+    "lineageId": "ba515d1a-0000-4000-8000-000000000009",
+    "name": "Verdachtsdiagnose",
+    "version": "1.1.0",
+    "status": "published",
+    "isComposition": false,
+    "definition": {
+     "name": "Verdachtsdiagnose",
+     "version": "1.1.0",
+     "schemaVersion": "1.0",
+     "revision": 0,
+     "bindings": {},
+     "locales": {},
+     "settings": {
+      "description": "Eine vermutete, noch nicht bestätigte Diagnose."
+     },
+     "extensions": {},
+     "sourceTemplates": [
+      {
+       "alias": "vg_diagnosis.v1.1.1",
+       "id": "vg_Diagnosis.v1.1.1",
+       "version": "1.1.1",
+       "type": "openEhrWebTemplate"
+      }
+     ],
+     "layout": {
+      "type": "form",
+      "children": [
+       {
+        "type": "row",
+        "children": [
+         {
+          "type": "column",
+          "spanLarge": 12,
+          "spanMedium": 12,
+          "spanSmall": 12,
+          "children": [
+           {
+            "type": "input-text",
+            "id": "diagnose",
+            "name": "diagnose",
+            "label": "Diagnose",
+            "binding": {
+             "path": "/content[openEHR-EHR-EVALUATION.problem_diagnosis.v1 and name/value='primary diagnosis']/data[at0001]/items[at0002]/value",
+             "flatPath": "vg_diagnosis.v1.1.1/primary_diagnosis/problem_diagnosis_name",
+             "rmType": "DV_TEXT",
+             "templateAlias": "vg_diagnosis.v1.1.1"
+            },
+            "required": true,
+            "codeMappings": {
+             "enabled": true,
+             "allowMultiple": true,
+             "terminologies": [
+              {
+               "id": "http://fhir.de/CodeSystem/bfarm/icd-10-gm",
+               "label": "ICD-10-GM",
+               "match": "=",
+               "providerId": "hapi-terminology",
+               "bindingId": "http://fhir.de/ValueSet/bfarm/icd-10-gm",
+               "namespace": "http://fhir.de/CodeSystem/bfarm/icd-10-gm",
+               "validationPolicy": "best-effort"
+              }
+             ]
+            }
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "row",
+        "children": [
+         {
+          "type": "column",
+          "spanLarge": 6,
+          "spanMedium": 6,
+          "spanSmall": 12,
+          "children": [
+           {
+            "type": "input-select",
+            "id": "sicherheit",
+            "name": "sicherheit",
+            "label": "Diagnosesicherheit",
+            "options": [
+             {
+              "value": "at0074",
+              "text": "Vermutet",
+              "rmValue": "Suspected"
+             },
+             {
+              "value": "at0075",
+              "text": "Wahrscheinlich",
+              "rmValue": "Probable"
+             },
+             {
+              "value": "at0076",
+              "text": "Bestätigt",
+              "rmValue": "Confirmed"
+             }
+            ],
+            "binding": {
+             "path": "/content[openEHR-EHR-EVALUATION.problem_diagnosis.v1 and name/value='primary diagnosis']/data[at0001]/items[at0073]/value",
+             "flatPath": "vg_diagnosis.v1.1.1/primary_diagnosis/diagnostic_certainty",
+             "rmType": "DV_CODED_TEXT",
+             "templateAlias": "vg_diagnosis.v1.1.1"
+            },
+            "required": true,
+            "defaultValue": "at0074"
+           }
+          ]
+         },
+         {
+          "type": "column",
+          "spanLarge": 6,
+          "spanMedium": 6,
+          "spanSmall": 12,
+          "children": [
+           {
+            "type": "input-date-time",
+            "id": "festgestellt",
+            "name": "festgestellt",
+            "label": "Verdacht seit",
+            "binding": {
+             "path": "/content[openEHR-EHR-EVALUATION.problem_diagnosis.v1 and name/value='primary diagnosis']/data[at0001]/items[at0003]/value",
+             "flatPath": "vg_diagnosis.v1.1.1/primary_diagnosis/date_time_clinically_recognised",
+             "rmType": "DV_DATE_TIME",
+             "templateAlias": "vg_diagnosis.v1.1.1"
+            }
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "row",
+        "children": [
+         {
+          "type": "column",
+          "spanLarge": 12,
+          "spanMedium": 12,
+          "spanSmall": 12,
+          "children": [
+           {
+            "type": "input-textarea",
+            "id": "kommentar",
+            "name": "kommentar",
+            "label": "Begründung",
+            "binding": {
+             "path": "/content[openEHR-EHR-EVALUATION.problem_diagnosis.v1 and name/value='primary diagnosis']/data[at0001]/items[at0069]/value",
+             "flatPath": "vg_diagnosis.v1.1.1/primary_diagnosis/comment",
+             "rmType": "DV_TEXT",
+             "templateAlias": "vg_diagnosis.v1.1.1"
+            },
+            "uiElement": "TextArea"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     "id": "ba515d1a-0000-4000-8000-000000000009",
+     "formScript": {
+      "language": "typescript",
+      "source": "import { defineFormScript } from \"@formbuilder/runtime\";\n\nexport default defineFormScript(({ form, ui, events, logger }) => {\n  // Formularspezifische Logik\n});\n",
+      "compiled": "",
+      "generatedTypes": "declare module \"@formbuilder/runtime\" {\n  export type MaybePromise<T> = T | Promise<T>;\n  export type ChangeSource = \"user\" | \"script\" | \"load\" | \"api\" | \"computed\";\n  export type FieldId = \"diagnose\" | \"festgestellt\" | \"kommentar\" | \"sicherheit\";\n  export type GroupId = never;\n  export type RepeatableGroupId = never;\n  export type SectionId = never;\n  export type TabId = never;\n  export type ButtonId = never;\n  export type TextId = never;\n  export type AlertId = never;\n  export type ConnectorOperation = never;\n\n  export interface GroupItems {\n    [groupId: string]: never;\n  }\n\n  export interface FormValues {\n    \"diagnose\": string | { value: string; mappings?: Array<{ terminologyId: string; code: string; match?: '>' | '=' | '<' | '?'; version?: string; display?: string }> } | null;\n    \"sicherheit\": \"at0074\" | \"at0075\" | \"at0076\" | null;\n    \"festgestellt\": string | null;\n    \"kommentar\": string | null;\n\n  }\n\n  export interface ConnectorInputs {\n    [operation: string]: never;\n  }\n\n  export interface ConnectorOutputs {\n    [operation: string]: never;\n  }\n\n  export interface ConnectorCatalog {\n    [connector: string]: never;\n  }\n\n  export interface ChangeEvent<T> {\n    value: T;\n    previousValue: T;\n    source: ChangeSource;\n    initialLoad: boolean;\n    signal: AbortSignal;\n  }\n\n  export interface SetValueOptions { emitChange?: boolean; }\n  export interface ChangeHandlerOptions { debounce?: number; cancelPrevious?: boolean; }\n  export interface PrefillMeta {\n    /** Shown next to the field as this value's provenance - typically the\n     * imported AQL function's \"package.name\", but any short label works. */\n    source: string;\n    timestamp?: string;\n  }\n\n  /** A validator's return value. A plain string (or the old bare-string\n   * return every existing script already uses) is always treated as a\n   * blocking error, unchanged from before - only the object form is new,\n   * for a non-blocking warning (or an explicit error with a message). */\n  export type FieldValidatorResult = string | { message: string; severity?: 'error' | 'warning' } | null | undefined;\n\n  export interface FieldApi<T> {\n    readonly value: T | undefined;\n    setValue(value: T, options?: SetValueOptions): void;\n    clear(options?: SetValueOptions): void;\n    /** Applies an AQL-sourced value, or - if the field already holds a\n     * different, non-prefill value (a clinician's own entry) - asks the\n     * host via a conflict dialog first. Resolves once the value actually\n     * landed (or the clinician declined). See docs/features/aql-prefill.md. */\n    prefill(value: T, meta: PrefillMeta): Promise<{ applied: boolean }>;\n    onChange(handler: (event: ChangeEvent<T>) => MaybePromise<void>, options?: ChangeHandlerOptions): void;\n    /** Return a plain string (or throw) for a blocking error, exactly as\n     * before - or { message, severity: 'warning' } for a non-blocking\n     * warning shown at the field without preventing submit. */\n    validate(handler: (value: T | undefined, context: ValidationContext) => MaybePromise<FieldValidatorResult>): void;\n  }\n\n  export interface GroupChangeEvent<T> {\n    index: number;\n    field: keyof T & FieldId;\n    fieldId: keyof T & FieldId;\n    value: T[keyof T];\n    previousValue: T[keyof T];\n    source: ChangeSource;\n  }\n\n  export interface GroupApi<T extends Record<string, unknown>> {\n    readonly items: readonly Readonly<T>[];\n    addItem(initial?: Partial<T>): number;\n    removeItem(index: number): void;\n    replaceItems(items: readonly T[]): void;\n    onAddItem(handler: (event: { index: number; item: Readonly<T> }) => MaybePromise<void>): void;\n    onRemoveItem(handler: (event: { index: number; item: Readonly<T> }) => MaybePromise<void>): void;\n    onItemChange(handler: (event: GroupChangeEvent<T>) => MaybePromise<void>): void;\n  }\n\n  export interface ComputedConfig<K extends FieldId, D extends readonly FieldId[]> {\n    dependsOn: D;\n    persist?: boolean;\n    calculate(values: Pick<FormValues, D[number]>): MaybePromise<FormValues[K]>;\n  }\n\n  export interface ValidationContext {\n    readonly form: FormApi;\n  }\n\n  export interface FormApi {\n    readonly values: Partial<FormValues>;\n    readonly errors: Partial<Record<FieldId, string>>;\n    field<K extends FieldId>(id: K): FieldApi<FormValues[K]>;\n    group<K extends RepeatableGroupId>(id: K): GroupApi<GroupItems[K]>;\n    updateValues(values: Partial<FormValues>): void;\n    computed<K extends FieldId, D extends readonly FieldId[]>(id: K, config: ComputedConfig<K, D>): void;\n    setErrors(errors: Partial<Record<FieldId, string | null | undefined>>): void;\n    isValid(): boolean;\n  }\n\n  export interface UiState {\n    visible?: boolean;\n    enabled?: boolean;\n    readonly?: boolean;\n    required?: boolean;\n  }\n\n  export interface UiComponentApi {\n    show(): void;\n    hide(): void;\n    enable(): void;\n    disable(): void;\n    setVisible(value: boolean): void;\n    setEnabled(value: boolean): void;\n    setReadonly(value: boolean): void;\n    setRequired(value: boolean): void;\n    setState(state: UiState): void;\n  }\n\n  export interface UiFieldApi extends UiComponentApi {\n    setLabel(value: string): void;\n    setPlaceholder(value: string): void;\n    setHelpText(value: string): void;\n    setOptions(options: readonly { value: string; label: string }[]): void;\n    onFocus(handler: () => MaybePromise<void>): void;\n    onBlur(handler: () => MaybePromise<void>): void;\n  }\n\n  export interface UiButtonApi extends UiComponentApi {\n    onClick(handler: () => MaybePromise<void>): void;\n    setLoading(value: boolean): void;\n  }\n\n  export interface UiApi {\n    field<K extends FieldId>(id: K): UiFieldApi;\n    group(id: GroupId): UiComponentApi;\n    section(id: SectionId): UiComponentApi;\n    tab(id: TabId): UiComponentApi;\n    button(id: ButtonId): UiButtonApi;\n    toast: {\n      success(message: string): void;\n      error(message: string): void;\n      info(message: string): void;\n      warning(message: string): void;\n    };\n  }\n\n  export interface LifecycleEvent {\n    cancel(message?: string): void;\n  }\n\n  export interface EventApi {\n    beforeLoad(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterLoad(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    beforeSave(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterSave(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    beforeSubmit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterSubmit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onInit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onReset(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onValidation(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onDestroy(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n  }\n\n  export interface FormScriptContext {\n    formId: string;\n    formVersion: string;\n    templateId?: string;\n    patientId?: string;\n    ehrId?: string;\n    encounterId?: string;\n    sessionId?: string;\n    locale: string;\n    mode: \"create\" | \"edit\" | \"view\" | \"preview\";\n    user: { id?: string; displayName?: string; roles: string[] };\n    /** Latest Flat Composition for the form template. It is read-only context, never field values. */\n    composition?: {\n      ehrId: string;\n      templateId: string;\n      reference?: string;\n      flat: Record<string, unknown>;\n      loadedAt: string;\n    };\n    /** Results of enabled, autoloaded AQL functions, keyed as \"package.name\". */\n    aql: Record<string, unknown>;\n  }\n\n  export interface StateApi {\n    get<T = unknown>(key: string): T | undefined;\n    set<T = unknown>(key: string, value: T): void;\n    delete(key: string): void;\n  }\n\n  export interface LoggerApi {\n    debug(message: string, details?: unknown): void;\n    info(message: string, details?: unknown): void;\n    warn(message: string, details?: unknown): void;\n    error(message: string | unknown, error?: unknown): void;\n  }\n\n  export interface ApiCallOptions {\n    signal?: AbortSignal;\n    timeoutMs?: number;\n  }\n\n  export interface Api {\n    call<K extends ConnectorOperation>(\n      operation: K,\n      input: ConnectorInputs[K],\n      options?: ApiCallOptions,\n    ): Promise<ConnectorOutputs[K]>;\n    request<C extends keyof ConnectorCatalog & string, O extends keyof ConnectorCatalog[C] & string>(\n      request: {\n        connector: C;\n        operation: O;\n        input: ConnectorCatalog[C][O] extends { input: infer I } ? I : never;\n      },\n      options?: ApiCallOptions,\n    ): Promise<ConnectorCatalog[C][O] extends { output: infer R } ? R : never>;\n  }\n\n  /** Built-in helper for resolving a value out of an AQL result row - see\n   * context.aql above for where the row data itself comes from. Not a\n   * function package (functions.*) - always available, core runtime. */\n  export interface AqlApi {\n    resolvePath(result: unknown, path: string): unknown;\n  }\n\n  export interface FormScriptSdk {\n    form: FormApi;\n    ui: UiApi;\n    api: Api;\n    context: FormScriptContext;\n    /** Synchronous, browser-safe functions contributed by installed function packages. */\n    functions: Record<string, Record<string, (...args: unknown[]) => unknown>>;\n    aql: AqlApi;\n    state: StateApi;\n    events: EventApi;\n    logger: LoggerApi;\n  }\n\n  export function defineFormScript(\n    setup: (sdk: FormScriptSdk) => MaybePromise<void>,\n  ): (sdk: FormScriptSdk) => MaybePromise<void>;\n}\n",
+      "diagnostics": []
+     }
+    }
+   },
+   {
+    "key": "form:ba515d1a-0000-4000-8000-000000000008",
+    "id": "ba515d1a-0000-4000-8000-000000000008",
+    "lineageId": "ba515d1a-0000-4000-8000-000000000008",
+    "name": "Nebendiagnose",
+    "version": "1.1.0",
+    "status": "published",
+    "isComposition": false,
+    "definition": {
+     "name": "Nebendiagnose",
+     "version": "1.1.0",
+     "schemaVersion": "1.0",
+     "revision": 0,
+     "bindings": {},
+     "locales": {},
+     "settings": {
+      "description": "Eine Nebendiagnose eines Falls. Für mehrere den Abschnitt mehrfach hinzufügen."
+     },
+     "extensions": {},
+     "sourceTemplates": [
+      {
+       "alias": "vg_diagnosis.v1.1.1",
+       "id": "vg_Diagnosis.v1.1.1",
+       "version": "1.1.1",
+       "type": "openEhrWebTemplate"
+      }
+     ],
+     "layout": {
+      "type": "form",
+      "children": [
+       {
+        "type": "row",
+        "children": [
+         {
+          "type": "column",
+          "spanLarge": 12,
+          "spanMedium": 12,
+          "spanSmall": 12,
+          "children": [
+           {
+            "type": "input-text",
+            "id": "diagnose",
+            "name": "diagnose",
+            "label": "Diagnose",
+            "binding": {
+             "path": "/content[openEHR-EHR-EVALUATION.problem_diagnosis.v1 and name/value='primary diagnosis']/data[at0001]/items[at0002]/value",
+             "flatPath": "vg_diagnosis.v1.1.1/primary_diagnosis/problem_diagnosis_name",
+             "rmType": "DV_TEXT",
+             "templateAlias": "vg_diagnosis.v1.1.1"
+            },
+            "required": true,
+            "codeMappings": {
+             "enabled": true,
+             "allowMultiple": true,
+             "terminologies": [
+              {
+               "id": "http://fhir.de/CodeSystem/bfarm/icd-10-gm",
+               "label": "ICD-10-GM",
+               "match": "=",
+               "providerId": "hapi-terminology",
+               "bindingId": "http://fhir.de/ValueSet/bfarm/icd-10-gm",
+               "namespace": "http://fhir.de/CodeSystem/bfarm/icd-10-gm",
+               "validationPolicy": "best-effort"
+              }
+             ]
+            }
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "row",
+        "children": [
+         {
+          "type": "column",
+          "spanLarge": 6,
+          "spanMedium": 6,
+          "spanSmall": 12,
+          "children": [
+           {
+            "type": "input-select",
+            "id": "kategorie",
+            "name": "kategorie",
+            "label": "Diagnoseart",
+            "options": [
+             {
+              "value": "at0064",
+              "text": "Hauptdiagnose",
+              "rmValue": "Principal diagnosis"
+             },
+             {
+              "value": "at0066",
+              "text": "Nebendiagnose",
+              "rmValue": "Secondary diagnosis"
+             },
+             {
+              "value": "at0076",
+              "text": "Komplikation",
+              "rmValue": "Complication"
+             }
+            ],
+            "binding": {
+             "path": "/content[openEHR-EHR-EVALUATION.problem_diagnosis.v1 and name/value='primary diagnosis']/data[at0001]/items[openEHR-EHR-CLUSTER.problem_qualifier.v2]/items[at0063]/value",
+             "flatPath": "vg_diagnosis.v1.1.1/primary_diagnosis/problem_diagnosis_qualifier/diagnostic_category",
+             "rmType": "DV_CODED_TEXT",
+             "templateAlias": "vg_diagnosis.v1.1.1"
+            },
+            "required": true,
+            "defaultValue": "at0066"
+           }
+          ]
+         },
+         {
+          "type": "column",
+          "spanLarge": 6,
+          "spanMedium": 6,
+          "spanSmall": 12,
+          "children": [
+           {
+            "type": "input-select",
+            "id": "sicherheit",
+            "name": "sicherheit",
+            "label": "Diagnosesicherheit",
+            "options": [
+             {
+              "value": "at0074",
+              "text": "Vermutet",
+              "rmValue": "Suspected"
+             },
+             {
+              "value": "at0075",
+              "text": "Wahrscheinlich",
+              "rmValue": "Probable"
+             },
+             {
+              "value": "at0076",
+              "text": "Bestätigt",
+              "rmValue": "Confirmed"
+             }
+            ],
+            "binding": {
+             "path": "/content[openEHR-EHR-EVALUATION.problem_diagnosis.v1 and name/value='primary diagnosis']/data[at0001]/items[at0073]/value",
+             "flatPath": "vg_diagnosis.v1.1.1/primary_diagnosis/diagnostic_certainty",
+             "rmType": "DV_CODED_TEXT",
+             "templateAlias": "vg_diagnosis.v1.1.1"
+            }
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "row",
+        "children": [
+         {
+          "type": "column",
+          "spanLarge": 6,
+          "spanMedium": 6,
+          "spanSmall": 12,
+          "children": [
+           {
+            "type": "input-select",
+            "id": "schweregrad",
+            "name": "schweregrad",
+            "label": "Schweregrad",
+            "options": [
+             {
+              "value": "at0047",
+              "text": "Leicht",
+              "rmValue": "Mild"
+             },
+             {
+              "value": "at0048",
+              "text": "Mäßig",
+              "rmValue": "Moderate"
+             },
+             {
+              "value": "at0049",
+              "text": "Schwer",
+              "rmValue": "Severe"
+             }
+            ],
+            "binding": {
+             "path": "/content[openEHR-EHR-EVALUATION.problem_diagnosis.v1 and name/value='primary diagnosis']/data[at0001]/items[at0005]/value",
+             "flatPath": "vg_diagnosis.v1.1.1/primary_diagnosis/severity",
+             "rmType": "DV_CODED_TEXT",
+             "templateAlias": "vg_diagnosis.v1.1.1"
+            }
+           }
+          ]
+         },
+         {
+          "type": "column",
+          "spanLarge": 6,
+          "spanMedium": 6,
+          "spanSmall": 12,
+          "children": [
+           {
+            "type": "input-text",
+            "id": "lokalisation",
+            "name": "lokalisation",
+            "label": "Lokalisation",
+            "binding": {
+             "path": "/content[openEHR-EHR-EVALUATION.problem_diagnosis.v1 and name/value='primary diagnosis']/data[at0001]/items[at0012]/value",
+             "flatPath": "vg_diagnosis.v1.1.1/primary_diagnosis/body_site",
+             "rmType": "DV_TEXT",
+             "templateAlias": "vg_diagnosis.v1.1.1"
+            }
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "row",
+        "children": [
+         {
+          "type": "column",
+          "spanLarge": 6,
+          "spanMedium": 6,
+          "spanSmall": 12,
+          "children": [
+           {
+            "type": "input-date-time",
+            "id": "beginn",
+            "name": "beginn",
+            "label": "Beginn",
+            "binding": {
+             "path": "/content[openEHR-EHR-EVALUATION.problem_diagnosis.v1 and name/value='primary diagnosis']/data[at0001]/items[at0077]/value",
+             "flatPath": "vg_diagnosis.v1.1.1/primary_diagnosis/date_time_of_onset",
+             "rmType": "DV_DATE_TIME",
+             "templateAlias": "vg_diagnosis.v1.1.1"
+            }
+           }
+          ]
+         },
+         {
+          "type": "column",
+          "spanLarge": 6,
+          "spanMedium": 6,
+          "spanSmall": 12,
+          "children": [
+           {
+            "type": "input-text",
+            "id": "fallnummer",
+            "name": "fallnummer",
+            "label": "Fallnummer",
+            "binding": {
+             "path": "/context/other_context[at0001]/items[openEHR-EHR-CLUSTER.case_identification.v0]/items[at0001]/value",
+             "flatPath": "vg_diagnosis.v1.1.1/context/case_identification/case_identifier",
+             "rmType": "DV_TEXT",
+             "templateAlias": "vg_diagnosis.v1.1.1"
+            }
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "row",
+        "children": [
+         {
+          "type": "column",
+          "spanLarge": 12,
+          "spanMedium": 12,
+          "spanSmall": 12,
+          "children": [
+           {
+            "type": "input-textarea",
+            "id": "kommentar",
+            "name": "kommentar",
+            "label": "Kommentar",
+            "binding": {
+             "path": "/content[openEHR-EHR-EVALUATION.problem_diagnosis.v1 and name/value='primary diagnosis']/data[at0001]/items[at0069]/value",
+             "flatPath": "vg_diagnosis.v1.1.1/primary_diagnosis/comment",
+             "rmType": "DV_TEXT",
+             "templateAlias": "vg_diagnosis.v1.1.1"
+            },
+            "uiElement": "TextArea"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     "id": "ba515d1a-0000-4000-8000-000000000008",
+     "formScript": {
+      "language": "typescript",
+      "source": "import { defineFormScript } from \"@formbuilder/runtime\";\n\nexport default defineFormScript(({ form, ui, events, logger }) => {\n  // Formularspezifische Logik\n});\n",
+      "compiled": "",
+      "generatedTypes": "declare module \"@formbuilder/runtime\" {\n  export type MaybePromise<T> = T | Promise<T>;\n  export type ChangeSource = \"user\" | \"script\" | \"load\" | \"api\" | \"computed\";\n  export type FieldId = \"beginn\" | \"diagnose\" | \"fallnummer\" | \"kategorie\" | \"kommentar\" | \"lokalisation\" | \"schweregrad\" | \"sicherheit\";\n  export type GroupId = never;\n  export type RepeatableGroupId = never;\n  export type SectionId = never;\n  export type TabId = never;\n  export type ButtonId = never;\n  export type TextId = never;\n  export type AlertId = never;\n  export type ConnectorOperation = never;\n\n  export interface GroupItems {\n    [groupId: string]: never;\n  }\n\n  export interface FormValues {\n    \"diagnose\": string | { value: string; mappings?: Array<{ terminologyId: string; code: string; match?: '>' | '=' | '<' | '?'; version?: string; display?: string }> } | null;\n    \"kategorie\": \"at0064\" | \"at0066\" | \"at0076\" | null;\n    \"sicherheit\": \"at0074\" | \"at0075\" | \"at0076\" | null;\n    \"schweregrad\": \"at0047\" | \"at0048\" | \"at0049\" | null;\n    \"lokalisation\": string | null;\n    \"beginn\": string | null;\n    \"fallnummer\": string | null;\n    \"kommentar\": string | null;\n\n  }\n\n  export interface ConnectorInputs {\n    [operation: string]: never;\n  }\n\n  export interface ConnectorOutputs {\n    [operation: string]: never;\n  }\n\n  export interface ConnectorCatalog {\n    [connector: string]: never;\n  }\n\n  export interface ChangeEvent<T> {\n    value: T;\n    previousValue: T;\n    source: ChangeSource;\n    initialLoad: boolean;\n    signal: AbortSignal;\n  }\n\n  export interface SetValueOptions { emitChange?: boolean; }\n  export interface ChangeHandlerOptions { debounce?: number; cancelPrevious?: boolean; }\n  export interface PrefillMeta {\n    /** Shown next to the field as this value's provenance - typically the\n     * imported AQL function's \"package.name\", but any short label works. */\n    source: string;\n    timestamp?: string;\n  }\n\n  /** A validator's return value. A plain string (or the old bare-string\n   * return every existing script already uses) is always treated as a\n   * blocking error, unchanged from before - only the object form is new,\n   * for a non-blocking warning (or an explicit error with a message). */\n  export type FieldValidatorResult = string | { message: string; severity?: 'error' | 'warning' } | null | undefined;\n\n  export interface FieldApi<T> {\n    readonly value: T | undefined;\n    setValue(value: T, options?: SetValueOptions): void;\n    clear(options?: SetValueOptions): void;\n    /** Applies an AQL-sourced value, or - if the field already holds a\n     * different, non-prefill value (a clinician's own entry) - asks the\n     * host via a conflict dialog first. Resolves once the value actually\n     * landed (or the clinician declined). See docs/features/aql-prefill.md. */\n    prefill(value: T, meta: PrefillMeta): Promise<{ applied: boolean }>;\n    onChange(handler: (event: ChangeEvent<T>) => MaybePromise<void>, options?: ChangeHandlerOptions): void;\n    /** Return a plain string (or throw) for a blocking error, exactly as\n     * before - or { message, severity: 'warning' } for a non-blocking\n     * warning shown at the field without preventing submit. */\n    validate(handler: (value: T | undefined, context: ValidationContext) => MaybePromise<FieldValidatorResult>): void;\n  }\n\n  export interface GroupChangeEvent<T> {\n    index: number;\n    field: keyof T & FieldId;\n    fieldId: keyof T & FieldId;\n    value: T[keyof T];\n    previousValue: T[keyof T];\n    source: ChangeSource;\n  }\n\n  export interface GroupApi<T extends Record<string, unknown>> {\n    readonly items: readonly Readonly<T>[];\n    addItem(initial?: Partial<T>): number;\n    removeItem(index: number): void;\n    replaceItems(items: readonly T[]): void;\n    onAddItem(handler: (event: { index: number; item: Readonly<T> }) => MaybePromise<void>): void;\n    onRemoveItem(handler: (event: { index: number; item: Readonly<T> }) => MaybePromise<void>): void;\n    onItemChange(handler: (event: GroupChangeEvent<T>) => MaybePromise<void>): void;\n  }\n\n  export interface ComputedConfig<K extends FieldId, D extends readonly FieldId[]> {\n    dependsOn: D;\n    persist?: boolean;\n    calculate(values: Pick<FormValues, D[number]>): MaybePromise<FormValues[K]>;\n  }\n\n  export interface ValidationContext {\n    readonly form: FormApi;\n  }\n\n  export interface FormApi {\n    readonly values: Partial<FormValues>;\n    readonly errors: Partial<Record<FieldId, string>>;\n    field<K extends FieldId>(id: K): FieldApi<FormValues[K]>;\n    group<K extends RepeatableGroupId>(id: K): GroupApi<GroupItems[K]>;\n    updateValues(values: Partial<FormValues>): void;\n    computed<K extends FieldId, D extends readonly FieldId[]>(id: K, config: ComputedConfig<K, D>): void;\n    setErrors(errors: Partial<Record<FieldId, string | null | undefined>>): void;\n    isValid(): boolean;\n  }\n\n  export interface UiState {\n    visible?: boolean;\n    enabled?: boolean;\n    readonly?: boolean;\n    required?: boolean;\n  }\n\n  export interface UiComponentApi {\n    show(): void;\n    hide(): void;\n    enable(): void;\n    disable(): void;\n    setVisible(value: boolean): void;\n    setEnabled(value: boolean): void;\n    setReadonly(value: boolean): void;\n    setRequired(value: boolean): void;\n    setState(state: UiState): void;\n  }\n\n  export interface UiFieldApi extends UiComponentApi {\n    setLabel(value: string): void;\n    setPlaceholder(value: string): void;\n    setHelpText(value: string): void;\n    setOptions(options: readonly { value: string; label: string }[]): void;\n    onFocus(handler: () => MaybePromise<void>): void;\n    onBlur(handler: () => MaybePromise<void>): void;\n  }\n\n  export interface UiButtonApi extends UiComponentApi {\n    onClick(handler: () => MaybePromise<void>): void;\n    setLoading(value: boolean): void;\n  }\n\n  export interface UiApi {\n    field<K extends FieldId>(id: K): UiFieldApi;\n    group(id: GroupId): UiComponentApi;\n    section(id: SectionId): UiComponentApi;\n    tab(id: TabId): UiComponentApi;\n    button(id: ButtonId): UiButtonApi;\n    toast: {\n      success(message: string): void;\n      error(message: string): void;\n      info(message: string): void;\n      warning(message: string): void;\n    };\n  }\n\n  export interface LifecycleEvent {\n    cancel(message?: string): void;\n  }\n\n  export interface EventApi {\n    beforeLoad(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterLoad(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    beforeSave(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterSave(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    beforeSubmit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterSubmit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onInit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onReset(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onValidation(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onDestroy(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n  }\n\n  export interface FormScriptContext {\n    formId: string;\n    formVersion: string;\n    templateId?: string;\n    patientId?: string;\n    ehrId?: string;\n    encounterId?: string;\n    sessionId?: string;\n    locale: string;\n    mode: \"create\" | \"edit\" | \"view\" | \"preview\";\n    user: { id?: string; displayName?: string; roles: string[] };\n    /** Latest Flat Composition for the form template. It is read-only context, never field values. */\n    composition?: {\n      ehrId: string;\n      templateId: string;\n      reference?: string;\n      flat: Record<string, unknown>;\n      loadedAt: string;\n    };\n    /** Results of enabled, autoloaded AQL functions, keyed as \"package.name\". */\n    aql: Record<string, unknown>;\n  }\n\n  export interface StateApi {\n    get<T = unknown>(key: string): T | undefined;\n    set<T = unknown>(key: string, value: T): void;\n    delete(key: string): void;\n  }\n\n  export interface LoggerApi {\n    debug(message: string, details?: unknown): void;\n    info(message: string, details?: unknown): void;\n    warn(message: string, details?: unknown): void;\n    error(message: string | unknown, error?: unknown): void;\n  }\n\n  export interface ApiCallOptions {\n    signal?: AbortSignal;\n    timeoutMs?: number;\n  }\n\n  export interface Api {\n    call<K extends ConnectorOperation>(\n      operation: K,\n      input: ConnectorInputs[K],\n      options?: ApiCallOptions,\n    ): Promise<ConnectorOutputs[K]>;\n    request<C extends keyof ConnectorCatalog & string, O extends keyof ConnectorCatalog[C] & string>(\n      request: {\n        connector: C;\n        operation: O;\n        input: ConnectorCatalog[C][O] extends { input: infer I } ? I : never;\n      },\n      options?: ApiCallOptions,\n    ): Promise<ConnectorCatalog[C][O] extends { output: infer R } ? R : never>;\n  }\n\n  /** Built-in helper for resolving a value out of an AQL result row - see\n   * context.aql above for where the row data itself comes from. Not a\n   * function package (functions.*) - always available, core runtime. */\n  export interface AqlApi {\n    resolvePath(result: unknown, path: string): unknown;\n  }\n\n  export interface FormScriptSdk {\n    form: FormApi;\n    ui: UiApi;\n    api: Api;\n    context: FormScriptContext;\n    /** Synchronous, browser-safe functions contributed by installed function packages. */\n    functions: Record<string, Record<string, (...args: unknown[]) => unknown>>;\n    aql: AqlApi;\n    state: StateApi;\n    events: EventApi;\n    logger: LoggerApi;\n  }\n\n  export function defineFormScript(\n    setup: (sdk: FormScriptSdk) => MaybePromise<void>,\n  ): (sdk: FormScriptSdk) => MaybePromise<void>;\n}\n",
+      "diagnostics": []
+     }
+    }
+   },
+   {
+    "key": "form:ba515d1a-0000-4000-8000-000000000007",
+    "id": "ba515d1a-0000-4000-8000-000000000007",
+    "lineageId": "ba515d1a-0000-4000-8000-000000000007",
+    "name": "Hauptdiagnose",
+    "version": "1.1.0",
+    "status": "published",
+    "isComposition": false,
+    "definition": {
+     "name": "Hauptdiagnose",
+     "version": "1.1.0",
+     "schemaVersion": "1.0",
+     "revision": 0,
+     "bindings": {},
+     "locales": {},
+     "settings": {
+      "description": "Die Hauptdiagnose eines Falls."
+     },
+     "extensions": {},
+     "sourceTemplates": [
+      {
+       "alias": "vg_diagnosis.v1.1.1",
+       "id": "vg_Diagnosis.v1.1.1",
+       "version": "1.1.1",
+       "type": "openEhrWebTemplate"
+      }
+     ],
+     "layout": {
+      "type": "form",
+      "children": [
+       {
+        "type": "row",
+        "children": [
+         {
+          "type": "column",
+          "spanLarge": 12,
+          "spanMedium": 12,
+          "spanSmall": 12,
+          "children": [
+           {
+            "type": "input-text",
+            "id": "diagnose",
+            "name": "diagnose",
+            "label": "Diagnose",
+            "binding": {
+             "path": "/content[openEHR-EHR-EVALUATION.problem_diagnosis.v1 and name/value='primary diagnosis']/data[at0001]/items[at0002]/value",
+             "flatPath": "vg_diagnosis.v1.1.1/primary_diagnosis/problem_diagnosis_name",
+             "rmType": "DV_TEXT",
+             "templateAlias": "vg_diagnosis.v1.1.1"
+            },
+            "required": true,
+            "codeMappings": {
+             "enabled": true,
+             "allowMultiple": true,
+             "terminologies": [
+              {
+               "id": "http://fhir.de/CodeSystem/bfarm/icd-10-gm",
+               "label": "ICD-10-GM",
+               "match": "=",
+               "providerId": "hapi-terminology",
+               "bindingId": "http://fhir.de/ValueSet/bfarm/icd-10-gm",
+               "namespace": "http://fhir.de/CodeSystem/bfarm/icd-10-gm",
+               "validationPolicy": "best-effort"
+              }
+             ]
+            }
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "row",
+        "children": [
+         {
+          "type": "column",
+          "spanLarge": 6,
+          "spanMedium": 6,
+          "spanSmall": 12,
+          "children": [
+           {
+            "type": "input-select",
+            "id": "kategorie",
+            "name": "kategorie",
+            "label": "Diagnoseart",
+            "options": [
+             {
+              "value": "at0064",
+              "text": "Hauptdiagnose",
+              "rmValue": "Principal diagnosis"
+             },
+             {
+              "value": "at0066",
+              "text": "Nebendiagnose",
+              "rmValue": "Secondary diagnosis"
+             },
+             {
+              "value": "at0076",
+              "text": "Komplikation",
+              "rmValue": "Complication"
+             }
+            ],
+            "binding": {
+             "path": "/content[openEHR-EHR-EVALUATION.problem_diagnosis.v1 and name/value='primary diagnosis']/data[at0001]/items[openEHR-EHR-CLUSTER.problem_qualifier.v2]/items[at0063]/value",
+             "flatPath": "vg_diagnosis.v1.1.1/primary_diagnosis/problem_diagnosis_qualifier/diagnostic_category",
+             "rmType": "DV_CODED_TEXT",
+             "templateAlias": "vg_diagnosis.v1.1.1"
+            },
+            "required": true,
+            "defaultValue": "at0064"
+           }
+          ]
+         },
+         {
+          "type": "column",
+          "spanLarge": 6,
+          "spanMedium": 6,
+          "spanSmall": 12,
+          "children": [
+           {
+            "type": "input-select",
+            "id": "sicherheit",
+            "name": "sicherheit",
+            "label": "Diagnosesicherheit",
+            "options": [
+             {
+              "value": "at0074",
+              "text": "Vermutet",
+              "rmValue": "Suspected"
+             },
+             {
+              "value": "at0075",
+              "text": "Wahrscheinlich",
+              "rmValue": "Probable"
+             },
+             {
+              "value": "at0076",
+              "text": "Bestätigt",
+              "rmValue": "Confirmed"
+             }
+            ],
+            "binding": {
+             "path": "/content[openEHR-EHR-EVALUATION.problem_diagnosis.v1 and name/value='primary diagnosis']/data[at0001]/items[at0073]/value",
+             "flatPath": "vg_diagnosis.v1.1.1/primary_diagnosis/diagnostic_certainty",
+             "rmType": "DV_CODED_TEXT",
+             "templateAlias": "vg_diagnosis.v1.1.1"
+            }
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "row",
+        "children": [
+         {
+          "type": "column",
+          "spanLarge": 6,
+          "spanMedium": 6,
+          "spanSmall": 12,
+          "children": [
+           {
+            "type": "input-select",
+            "id": "schweregrad",
+            "name": "schweregrad",
+            "label": "Schweregrad",
+            "options": [
+             {
+              "value": "at0047",
+              "text": "Leicht",
+              "rmValue": "Mild"
+             },
+             {
+              "value": "at0048",
+              "text": "Mäßig",
+              "rmValue": "Moderate"
+             },
+             {
+              "value": "at0049",
+              "text": "Schwer",
+              "rmValue": "Severe"
+             }
+            ],
+            "binding": {
+             "path": "/content[openEHR-EHR-EVALUATION.problem_diagnosis.v1 and name/value='primary diagnosis']/data[at0001]/items[at0005]/value",
+             "flatPath": "vg_diagnosis.v1.1.1/primary_diagnosis/severity",
+             "rmType": "DV_CODED_TEXT",
+             "templateAlias": "vg_diagnosis.v1.1.1"
+            }
+           }
+          ]
+         },
+         {
+          "type": "column",
+          "spanLarge": 6,
+          "spanMedium": 6,
+          "spanSmall": 12,
+          "children": [
+           {
+            "type": "input-text",
+            "id": "lokalisation",
+            "name": "lokalisation",
+            "label": "Lokalisation",
+            "binding": {
+             "path": "/content[openEHR-EHR-EVALUATION.problem_diagnosis.v1 and name/value='primary diagnosis']/data[at0001]/items[at0012]/value",
+             "flatPath": "vg_diagnosis.v1.1.1/primary_diagnosis/body_site",
+             "rmType": "DV_TEXT",
+             "templateAlias": "vg_diagnosis.v1.1.1"
+            }
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "row",
+        "children": [
+         {
+          "type": "column",
+          "spanLarge": 6,
+          "spanMedium": 6,
+          "spanSmall": 12,
+          "children": [
+           {
+            "type": "input-date-time",
+            "id": "beginn",
+            "name": "beginn",
+            "label": "Beginn",
+            "binding": {
+             "path": "/content[openEHR-EHR-EVALUATION.problem_diagnosis.v1 and name/value='primary diagnosis']/data[at0001]/items[at0077]/value",
+             "flatPath": "vg_diagnosis.v1.1.1/primary_diagnosis/date_time_of_onset",
+             "rmType": "DV_DATE_TIME",
+             "templateAlias": "vg_diagnosis.v1.1.1"
+            }
+           }
+          ]
+         },
+         {
+          "type": "column",
+          "spanLarge": 6,
+          "spanMedium": 6,
+          "spanSmall": 12,
+          "children": [
+           {
+            "type": "input-text",
+            "id": "fallnummer",
+            "name": "fallnummer",
+            "label": "Fallnummer",
+            "binding": {
+             "path": "/context/other_context[at0001]/items[openEHR-EHR-CLUSTER.case_identification.v0]/items[at0001]/value",
+             "flatPath": "vg_diagnosis.v1.1.1/context/case_identification/case_identifier",
+             "rmType": "DV_TEXT",
+             "templateAlias": "vg_diagnosis.v1.1.1"
+            }
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "row",
+        "children": [
+         {
+          "type": "column",
+          "spanLarge": 12,
+          "spanMedium": 12,
+          "spanSmall": 12,
+          "children": [
+           {
+            "type": "input-textarea",
+            "id": "kommentar",
+            "name": "kommentar",
+            "label": "Kommentar",
+            "binding": {
+             "path": "/content[openEHR-EHR-EVALUATION.problem_diagnosis.v1 and name/value='primary diagnosis']/data[at0001]/items[at0069]/value",
+             "flatPath": "vg_diagnosis.v1.1.1/primary_diagnosis/comment",
+             "rmType": "DV_TEXT",
+             "templateAlias": "vg_diagnosis.v1.1.1"
+            },
+            "uiElement": "TextArea"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     "id": "ba515d1a-0000-4000-8000-000000000007",
+     "formScript": {
+      "language": "typescript",
+      "source": "import { defineFormScript } from \"@formbuilder/runtime\";\n\nexport default defineFormScript(({ form, ui, events, logger }) => {\n  // Formularspezifische Logik\n});\n",
+      "compiled": "",
+      "generatedTypes": "declare module \"@formbuilder/runtime\" {\n  export type MaybePromise<T> = T | Promise<T>;\n  export type ChangeSource = \"user\" | \"script\" | \"load\" | \"api\" | \"computed\";\n  export type FieldId = \"beginn\" | \"diagnose\" | \"fallnummer\" | \"kategorie\" | \"kommentar\" | \"lokalisation\" | \"schweregrad\" | \"sicherheit\";\n  export type GroupId = never;\n  export type RepeatableGroupId = never;\n  export type SectionId = never;\n  export type TabId = never;\n  export type ButtonId = never;\n  export type TextId = never;\n  export type AlertId = never;\n  export type ConnectorOperation = never;\n\n  export interface GroupItems {\n    [groupId: string]: never;\n  }\n\n  export interface FormValues {\n    \"diagnose\": string | { value: string; mappings?: Array<{ terminologyId: string; code: string; match?: '>' | '=' | '<' | '?'; version?: string; display?: string }> } | null;\n    \"kategorie\": \"at0064\" | \"at0066\" | \"at0076\" | null;\n    \"sicherheit\": \"at0074\" | \"at0075\" | \"at0076\" | null;\n    \"schweregrad\": \"at0047\" | \"at0048\" | \"at0049\" | null;\n    \"lokalisation\": string | null;\n    \"beginn\": string | null;\n    \"fallnummer\": string | null;\n    \"kommentar\": string | null;\n\n  }\n\n  export interface ConnectorInputs {\n    [operation: string]: never;\n  }\n\n  export interface ConnectorOutputs {\n    [operation: string]: never;\n  }\n\n  export interface ConnectorCatalog {\n    [connector: string]: never;\n  }\n\n  export interface ChangeEvent<T> {\n    value: T;\n    previousValue: T;\n    source: ChangeSource;\n    initialLoad: boolean;\n    signal: AbortSignal;\n  }\n\n  export interface SetValueOptions { emitChange?: boolean; }\n  export interface ChangeHandlerOptions { debounce?: number; cancelPrevious?: boolean; }\n  export interface PrefillMeta {\n    /** Shown next to the field as this value's provenance - typically the\n     * imported AQL function's \"package.name\", but any short label works. */\n    source: string;\n    timestamp?: string;\n  }\n\n  /** A validator's return value. A plain string (or the old bare-string\n   * return every existing script already uses) is always treated as a\n   * blocking error, unchanged from before - only the object form is new,\n   * for a non-blocking warning (or an explicit error with a message). */\n  export type FieldValidatorResult = string | { message: string; severity?: 'error' | 'warning' } | null | undefined;\n\n  export interface FieldApi<T> {\n    readonly value: T | undefined;\n    setValue(value: T, options?: SetValueOptions): void;\n    clear(options?: SetValueOptions): void;\n    /** Applies an AQL-sourced value, or - if the field already holds a\n     * different, non-prefill value (a clinician's own entry) - asks the\n     * host via a conflict dialog first. Resolves once the value actually\n     * landed (or the clinician declined). See docs/features/aql-prefill.md. */\n    prefill(value: T, meta: PrefillMeta): Promise<{ applied: boolean }>;\n    onChange(handler: (event: ChangeEvent<T>) => MaybePromise<void>, options?: ChangeHandlerOptions): void;\n    /** Return a plain string (or throw) for a blocking error, exactly as\n     * before - or { message, severity: 'warning' } for a non-blocking\n     * warning shown at the field without preventing submit. */\n    validate(handler: (value: T | undefined, context: ValidationContext) => MaybePromise<FieldValidatorResult>): void;\n  }\n\n  export interface GroupChangeEvent<T> {\n    index: number;\n    field: keyof T & FieldId;\n    fieldId: keyof T & FieldId;\n    value: T[keyof T];\n    previousValue: T[keyof T];\n    source: ChangeSource;\n  }\n\n  export interface GroupApi<T extends Record<string, unknown>> {\n    readonly items: readonly Readonly<T>[];\n    addItem(initial?: Partial<T>): number;\n    removeItem(index: number): void;\n    replaceItems(items: readonly T[]): void;\n    onAddItem(handler: (event: { index: number; item: Readonly<T> }) => MaybePromise<void>): void;\n    onRemoveItem(handler: (event: { index: number; item: Readonly<T> }) => MaybePromise<void>): void;\n    onItemChange(handler: (event: GroupChangeEvent<T>) => MaybePromise<void>): void;\n  }\n\n  export interface ComputedConfig<K extends FieldId, D extends readonly FieldId[]> {\n    dependsOn: D;\n    persist?: boolean;\n    calculate(values: Pick<FormValues, D[number]>): MaybePromise<FormValues[K]>;\n  }\n\n  export interface ValidationContext {\n    readonly form: FormApi;\n  }\n\n  export interface FormApi {\n    readonly values: Partial<FormValues>;\n    readonly errors: Partial<Record<FieldId, string>>;\n    field<K extends FieldId>(id: K): FieldApi<FormValues[K]>;\n    group<K extends RepeatableGroupId>(id: K): GroupApi<GroupItems[K]>;\n    updateValues(values: Partial<FormValues>): void;\n    computed<K extends FieldId, D extends readonly FieldId[]>(id: K, config: ComputedConfig<K, D>): void;\n    setErrors(errors: Partial<Record<FieldId, string | null | undefined>>): void;\n    isValid(): boolean;\n  }\n\n  export interface UiState {\n    visible?: boolean;\n    enabled?: boolean;\n    readonly?: boolean;\n    required?: boolean;\n  }\n\n  export interface UiComponentApi {\n    show(): void;\n    hide(): void;\n    enable(): void;\n    disable(): void;\n    setVisible(value: boolean): void;\n    setEnabled(value: boolean): void;\n    setReadonly(value: boolean): void;\n    setRequired(value: boolean): void;\n    setState(state: UiState): void;\n  }\n\n  export interface UiFieldApi extends UiComponentApi {\n    setLabel(value: string): void;\n    setPlaceholder(value: string): void;\n    setHelpText(value: string): void;\n    setOptions(options: readonly { value: string; label: string }[]): void;\n    onFocus(handler: () => MaybePromise<void>): void;\n    onBlur(handler: () => MaybePromise<void>): void;\n  }\n\n  export interface UiButtonApi extends UiComponentApi {\n    onClick(handler: () => MaybePromise<void>): void;\n    setLoading(value: boolean): void;\n  }\n\n  export interface UiApi {\n    field<K extends FieldId>(id: K): UiFieldApi;\n    group(id: GroupId): UiComponentApi;\n    section(id: SectionId): UiComponentApi;\n    tab(id: TabId): UiComponentApi;\n    button(id: ButtonId): UiButtonApi;\n    toast: {\n      success(message: string): void;\n      error(message: string): void;\n      info(message: string): void;\n      warning(message: string): void;\n    };\n  }\n\n  export interface LifecycleEvent {\n    cancel(message?: string): void;\n  }\n\n  export interface EventApi {\n    beforeLoad(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterLoad(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    beforeSave(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterSave(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    beforeSubmit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterSubmit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onInit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onReset(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onValidation(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onDestroy(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n  }\n\n  export interface FormScriptContext {\n    formId: string;\n    formVersion: string;\n    templateId?: string;\n    patientId?: string;\n    ehrId?: string;\n    encounterId?: string;\n    sessionId?: string;\n    locale: string;\n    mode: \"create\" | \"edit\" | \"view\" | \"preview\";\n    user: { id?: string; displayName?: string; roles: string[] };\n    /** Latest Flat Composition for the form template. It is read-only context, never field values. */\n    composition?: {\n      ehrId: string;\n      templateId: string;\n      reference?: string;\n      flat: Record<string, unknown>;\n      loadedAt: string;\n    };\n    /** Results of enabled, autoloaded AQL functions, keyed as \"package.name\". */\n    aql: Record<string, unknown>;\n  }\n\n  export interface StateApi {\n    get<T = unknown>(key: string): T | undefined;\n    set<T = unknown>(key: string, value: T): void;\n    delete(key: string): void;\n  }\n\n  export interface LoggerApi {\n    debug(message: string, details?: unknown): void;\n    info(message: string, details?: unknown): void;\n    warn(message: string, details?: unknown): void;\n    error(message: string | unknown, error?: unknown): void;\n  }\n\n  export interface ApiCallOptions {\n    signal?: AbortSignal;\n    timeoutMs?: number;\n  }\n\n  export interface Api {\n    call<K extends ConnectorOperation>(\n      operation: K,\n      input: ConnectorInputs[K],\n      options?: ApiCallOptions,\n    ): Promise<ConnectorOutputs[K]>;\n    request<C extends keyof ConnectorCatalog & string, O extends keyof ConnectorCatalog[C] & string>(\n      request: {\n        connector: C;\n        operation: O;\n        input: ConnectorCatalog[C][O] extends { input: infer I } ? I : never;\n      },\n      options?: ApiCallOptions,\n    ): Promise<ConnectorCatalog[C][O] extends { output: infer R } ? R : never>;\n  }\n\n  /** Built-in helper for resolving a value out of an AQL result row - see\n   * context.aql above for where the row data itself comes from. Not a\n   * function package (functions.*) - always available, core runtime. */\n  export interface AqlApi {\n    resolvePath(result: unknown, path: string): unknown;\n  }\n\n  export interface FormScriptSdk {\n    form: FormApi;\n    ui: UiApi;\n    api: Api;\n    context: FormScriptContext;\n    /** Synchronous, browser-safe functions contributed by installed function packages. */\n    functions: Record<string, Record<string, (...args: unknown[]) => unknown>>;\n    aql: AqlApi;\n    state: StateApi;\n    events: EventApi;\n    logger: LoggerApi;\n  }\n\n  export function defineFormScript(\n    setup: (sdk: FormScriptSdk) => MaybePromise<void>,\n  ): (sdk: FormScriptSdk) => MaybePromise<void>;\n}\n",
+      "diagnostics": []
+     }
+    }
+   },
+   {
     "key": "form:ba515d1a-0000-4000-8000-000000000002",
     "id": "ba515d1a-0000-4000-8000-000000000002",
     "lineageId": "ba515d1a-0000-4000-8000-000000000002",
     "name": "Aufnahmediagnose",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "status": "published",
     "isComposition": false,
     "definition": {
      "name": "Aufnahmediagnose",
-     "version": "1.0.0",
+     "version": "1.1.0",
      "schemaVersion": "1.0",
      "revision": 0,
      "bindings": {},
@@ -231,7 +1704,22 @@
              "rmType": "DV_TEXT",
              "templateAlias": "vg_diagnosis.v1.1.1"
             },
-            "required": true
+            "required": true,
+            "codeMappings": {
+             "enabled": true,
+             "allowMultiple": true,
+             "terminologies": [
+              {
+               "id": "http://fhir.de/CodeSystem/bfarm/icd-10-gm",
+               "label": "ICD-10-GM",
+               "match": "=",
+               "providerId": "hapi-terminology",
+               "bindingId": "http://fhir.de/ValueSet/bfarm/icd-10-gm",
+               "namespace": "http://fhir.de/CodeSystem/bfarm/icd-10-gm",
+               "validationPolicy": "best-effort"
+              }
+             ]
+            }
            }
           ]
          }
@@ -371,7 +1859,7 @@
       "language": "typescript",
       "source": "import { defineFormScript } from \"@formbuilder/runtime\";\n\nexport default defineFormScript(({ form, ui, events, logger }) => {\n  // Formularspezifische Logik\n});\n",
       "compiled": "",
-      "generatedTypes": "declare module \"@formbuilder/runtime\" {\n  export type MaybePromise<T> = T | Promise<T>;\n  export type ChangeSource = \"user\" | \"script\" | \"load\" | \"api\" | \"computed\";\n  export type FieldId = \"aufnahmediagnose\" | \"diagnose\" | \"fallnummer\" | \"kommentar\" | \"sicherheit\";\n  export type GroupId = never;\n  export type RepeatableGroupId = never;\n  export type SectionId = never;\n  export type TabId = never;\n  export type ButtonId = never;\n  export type TextId = never;\n  export type AlertId = never;\n  export type ConnectorOperation = never;\n\n  export interface GroupItems {\n    [groupId: string]: never;\n  }\n\n  export interface FormValues {\n    \"diagnose\": string | null;\n    \"aufnahmediagnose\": \"at0108\" | \"at0109\" | null;\n    \"sicherheit\": \"at0074\" | \"at0075\" | \"at0076\" | null;\n    \"fallnummer\": string | null;\n    \"kommentar\": string | null;\n\n  }\n\n  export interface ConnectorInputs {\n    [operation: string]: never;\n  }\n\n  export interface ConnectorOutputs {\n    [operation: string]: never;\n  }\n\n  export interface ConnectorCatalog {\n    [connector: string]: never;\n  }\n\n  export interface ChangeEvent<T> {\n    value: T;\n    previousValue: T;\n    source: ChangeSource;\n    initialLoad: boolean;\n    signal: AbortSignal;\n  }\n\n  export interface SetValueOptions { emitChange?: boolean; }\n  export interface ChangeHandlerOptions { debounce?: number; cancelPrevious?: boolean; }\n  export interface PrefillMeta {\n    /** Shown next to the field as this value's provenance - typically the\n     * imported AQL function's \"package.name\", but any short label works. */\n    source: string;\n    timestamp?: string;\n  }\n\n  /** A validator's return value. A plain string (or the old bare-string\n   * return every existing script already uses) is always treated as a\n   * blocking error, unchanged from before - only the object form is new,\n   * for a non-blocking warning (or an explicit error with a message). */\n  export type FieldValidatorResult = string | { message: string; severity?: 'error' | 'warning' } | null | undefined;\n\n  export interface FieldApi<T> {\n    readonly value: T | undefined;\n    setValue(value: T, options?: SetValueOptions): void;\n    clear(options?: SetValueOptions): void;\n    /** Applies an AQL-sourced value, or - if the field already holds a\n     * different, non-prefill value (a clinician's own entry) - asks the\n     * host via a conflict dialog first. Resolves once the value actually\n     * landed (or the clinician declined). See docs/features/aql-prefill.md. */\n    prefill(value: T, meta: PrefillMeta): Promise<{ applied: boolean }>;\n    onChange(handler: (event: ChangeEvent<T>) => MaybePromise<void>, options?: ChangeHandlerOptions): void;\n    /** Return a plain string (or throw) for a blocking error, exactly as\n     * before - or { message, severity: 'warning' } for a non-blocking\n     * warning shown at the field without preventing submit. */\n    validate(handler: (value: T | undefined, context: ValidationContext) => MaybePromise<FieldValidatorResult>): void;\n  }\n\n  export interface GroupChangeEvent<T> {\n    index: number;\n    field: keyof T & FieldId;\n    fieldId: keyof T & FieldId;\n    value: T[keyof T];\n    previousValue: T[keyof T];\n    source: ChangeSource;\n  }\n\n  export interface GroupApi<T extends Record<string, unknown>> {\n    readonly items: readonly Readonly<T>[];\n    addItem(initial?: Partial<T>): number;\n    removeItem(index: number): void;\n    replaceItems(items: readonly T[]): void;\n    onAddItem(handler: (event: { index: number; item: Readonly<T> }) => MaybePromise<void>): void;\n    onRemoveItem(handler: (event: { index: number; item: Readonly<T> }) => MaybePromise<void>): void;\n    onItemChange(handler: (event: GroupChangeEvent<T>) => MaybePromise<void>): void;\n  }\n\n  export interface ComputedConfig<K extends FieldId, D extends readonly FieldId[]> {\n    dependsOn: D;\n    persist?: boolean;\n    calculate(values: Pick<FormValues, D[number]>): MaybePromise<FormValues[K]>;\n  }\n\n  export interface ValidationContext {\n    readonly form: FormApi;\n  }\n\n  export interface FormApi {\n    readonly values: Partial<FormValues>;\n    readonly errors: Partial<Record<FieldId, string>>;\n    field<K extends FieldId>(id: K): FieldApi<FormValues[K]>;\n    group<K extends RepeatableGroupId>(id: K): GroupApi<GroupItems[K]>;\n    updateValues(values: Partial<FormValues>): void;\n    computed<K extends FieldId, D extends readonly FieldId[]>(id: K, config: ComputedConfig<K, D>): void;\n    setErrors(errors: Partial<Record<FieldId, string | null | undefined>>): void;\n    isValid(): boolean;\n  }\n\n  export interface UiState {\n    visible?: boolean;\n    enabled?: boolean;\n    readonly?: boolean;\n    required?: boolean;\n  }\n\n  export interface UiComponentApi {\n    show(): void;\n    hide(): void;\n    enable(): void;\n    disable(): void;\n    setVisible(value: boolean): void;\n    setEnabled(value: boolean): void;\n    setReadonly(value: boolean): void;\n    setRequired(value: boolean): void;\n    setState(state: UiState): void;\n  }\n\n  export interface UiFieldApi extends UiComponentApi {\n    setLabel(value: string): void;\n    setPlaceholder(value: string): void;\n    setHelpText(value: string): void;\n    setOptions(options: readonly { value: string; label: string }[]): void;\n    onFocus(handler: () => MaybePromise<void>): void;\n    onBlur(handler: () => MaybePromise<void>): void;\n  }\n\n  export interface UiButtonApi extends UiComponentApi {\n    onClick(handler: () => MaybePromise<void>): void;\n    setLoading(value: boolean): void;\n  }\n\n  export interface UiApi {\n    field<K extends FieldId>(id: K): UiFieldApi;\n    group(id: GroupId): UiComponentApi;\n    section(id: SectionId): UiComponentApi;\n    tab(id: TabId): UiComponentApi;\n    button(id: ButtonId): UiButtonApi;\n    toast: {\n      success(message: string): void;\n      error(message: string): void;\n      info(message: string): void;\n      warning(message: string): void;\n    };\n  }\n\n  export interface LifecycleEvent {\n    cancel(message?: string): void;\n  }\n\n  export interface EventApi {\n    beforeLoad(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterLoad(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    beforeSave(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterSave(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    beforeSubmit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterSubmit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onInit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onReset(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onValidation(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onDestroy(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n  }\n\n  export interface FormScriptContext {\n    formId: string;\n    formVersion: string;\n    templateId?: string;\n    patientId?: string;\n    ehrId?: string;\n    encounterId?: string;\n    sessionId?: string;\n    locale: string;\n    mode: \"create\" | \"edit\" | \"view\" | \"preview\";\n    user: { id?: string; displayName?: string; roles: string[] };\n    /** Latest Flat Composition for the form template. It is read-only context, never field values. */\n    composition?: {\n      ehrId: string;\n      templateId: string;\n      reference?: string;\n      flat: Record<string, unknown>;\n      loadedAt: string;\n    };\n    /** Results of enabled, autoloaded AQL functions, keyed as \"package.name\". */\n    aql: Record<string, unknown>;\n  }\n\n  export interface StateApi {\n    get<T = unknown>(key: string): T | undefined;\n    set<T = unknown>(key: string, value: T): void;\n    delete(key: string): void;\n  }\n\n  export interface LoggerApi {\n    debug(message: string, details?: unknown): void;\n    info(message: string, details?: unknown): void;\n    warn(message: string, details?: unknown): void;\n    error(message: string | unknown, error?: unknown): void;\n  }\n\n  export interface ApiCallOptions {\n    signal?: AbortSignal;\n    timeoutMs?: number;\n  }\n\n  export interface Api {\n    call<K extends ConnectorOperation>(\n      operation: K,\n      input: ConnectorInputs[K],\n      options?: ApiCallOptions,\n    ): Promise<ConnectorOutputs[K]>;\n    request<C extends keyof ConnectorCatalog & string, O extends keyof ConnectorCatalog[C] & string>(\n      request: {\n        connector: C;\n        operation: O;\n        input: ConnectorCatalog[C][O] extends { input: infer I } ? I : never;\n      },\n      options?: ApiCallOptions,\n    ): Promise<ConnectorCatalog[C][O] extends { output: infer R } ? R : never>;\n  }\n\n  /** Built-in helper for resolving a value out of an AQL result row - see\n   * context.aql above for where the row data itself comes from. Not a\n   * function package (functions.*) - always available, core runtime. */\n  export interface AqlApi {\n    resolvePath(result: unknown, path: string): unknown;\n  }\n\n  export interface FormScriptSdk {\n    form: FormApi;\n    ui: UiApi;\n    api: Api;\n    context: FormScriptContext;\n    /** Synchronous, browser-safe functions contributed by installed function packages. */\n    functions: Record<string, Record<string, (...args: unknown[]) => unknown>>;\n    aql: AqlApi;\n    state: StateApi;\n    events: EventApi;\n    logger: LoggerApi;\n  }\n\n  export function defineFormScript(\n    setup: (sdk: FormScriptSdk) => MaybePromise<void>,\n  ): (sdk: FormScriptSdk) => MaybePromise<void>;\n}\n",
+      "generatedTypes": "declare module \"@formbuilder/runtime\" {\n  export type MaybePromise<T> = T | Promise<T>;\n  export type ChangeSource = \"user\" | \"script\" | \"load\" | \"api\" | \"computed\";\n  export type FieldId = \"aufnahmediagnose\" | \"diagnose\" | \"fallnummer\" | \"kommentar\" | \"sicherheit\";\n  export type GroupId = never;\n  export type RepeatableGroupId = never;\n  export type SectionId = never;\n  export type TabId = never;\n  export type ButtonId = never;\n  export type TextId = never;\n  export type AlertId = never;\n  export type ConnectorOperation = never;\n\n  export interface GroupItems {\n    [groupId: string]: never;\n  }\n\n  export interface FormValues {\n    \"diagnose\": string | { value: string; mappings?: Array<{ terminologyId: string; code: string; match?: '>' | '=' | '<' | '?'; version?: string; display?: string }> } | null;\n    \"aufnahmediagnose\": \"at0108\" | \"at0109\" | null;\n    \"sicherheit\": \"at0074\" | \"at0075\" | \"at0076\" | null;\n    \"fallnummer\": string | null;\n    \"kommentar\": string | null;\n\n  }\n\n  export interface ConnectorInputs {\n    [operation: string]: never;\n  }\n\n  export interface ConnectorOutputs {\n    [operation: string]: never;\n  }\n\n  export interface ConnectorCatalog {\n    [connector: string]: never;\n  }\n\n  export interface ChangeEvent<T> {\n    value: T;\n    previousValue: T;\n    source: ChangeSource;\n    initialLoad: boolean;\n    signal: AbortSignal;\n  }\n\n  export interface SetValueOptions { emitChange?: boolean; }\n  export interface ChangeHandlerOptions { debounce?: number; cancelPrevious?: boolean; }\n  export interface PrefillMeta {\n    /** Shown next to the field as this value's provenance - typically the\n     * imported AQL function's \"package.name\", but any short label works. */\n    source: string;\n    timestamp?: string;\n  }\n\n  /** A validator's return value. A plain string (or the old bare-string\n   * return every existing script already uses) is always treated as a\n   * blocking error, unchanged from before - only the object form is new,\n   * for a non-blocking warning (or an explicit error with a message). */\n  export type FieldValidatorResult = string | { message: string; severity?: 'error' | 'warning' } | null | undefined;\n\n  export interface FieldApi<T> {\n    readonly value: T | undefined;\n    setValue(value: T, options?: SetValueOptions): void;\n    clear(options?: SetValueOptions): void;\n    /** Applies an AQL-sourced value, or - if the field already holds a\n     * different, non-prefill value (a clinician's own entry) - asks the\n     * host via a conflict dialog first. Resolves once the value actually\n     * landed (or the clinician declined). See docs/features/aql-prefill.md. */\n    prefill(value: T, meta: PrefillMeta): Promise<{ applied: boolean }>;\n    onChange(handler: (event: ChangeEvent<T>) => MaybePromise<void>, options?: ChangeHandlerOptions): void;\n    /** Return a plain string (or throw) for a blocking error, exactly as\n     * before - or { message, severity: 'warning' } for a non-blocking\n     * warning shown at the field without preventing submit. */\n    validate(handler: (value: T | undefined, context: ValidationContext) => MaybePromise<FieldValidatorResult>): void;\n  }\n\n  export interface GroupChangeEvent<T> {\n    index: number;\n    field: keyof T & FieldId;\n    fieldId: keyof T & FieldId;\n    value: T[keyof T];\n    previousValue: T[keyof T];\n    source: ChangeSource;\n  }\n\n  export interface GroupApi<T extends Record<string, unknown>> {\n    readonly items: readonly Readonly<T>[];\n    addItem(initial?: Partial<T>): number;\n    removeItem(index: number): void;\n    replaceItems(items: readonly T[]): void;\n    onAddItem(handler: (event: { index: number; item: Readonly<T> }) => MaybePromise<void>): void;\n    onRemoveItem(handler: (event: { index: number; item: Readonly<T> }) => MaybePromise<void>): void;\n    onItemChange(handler: (event: GroupChangeEvent<T>) => MaybePromise<void>): void;\n  }\n\n  export interface ComputedConfig<K extends FieldId, D extends readonly FieldId[]> {\n    dependsOn: D;\n    persist?: boolean;\n    calculate(values: Pick<FormValues, D[number]>): MaybePromise<FormValues[K]>;\n  }\n\n  export interface ValidationContext {\n    readonly form: FormApi;\n  }\n\n  export interface FormApi {\n    readonly values: Partial<FormValues>;\n    readonly errors: Partial<Record<FieldId, string>>;\n    field<K extends FieldId>(id: K): FieldApi<FormValues[K]>;\n    group<K extends RepeatableGroupId>(id: K): GroupApi<GroupItems[K]>;\n    updateValues(values: Partial<FormValues>): void;\n    computed<K extends FieldId, D extends readonly FieldId[]>(id: K, config: ComputedConfig<K, D>): void;\n    setErrors(errors: Partial<Record<FieldId, string | null | undefined>>): void;\n    isValid(): boolean;\n  }\n\n  export interface UiState {\n    visible?: boolean;\n    enabled?: boolean;\n    readonly?: boolean;\n    required?: boolean;\n  }\n\n  export interface UiComponentApi {\n    show(): void;\n    hide(): void;\n    enable(): void;\n    disable(): void;\n    setVisible(value: boolean): void;\n    setEnabled(value: boolean): void;\n    setReadonly(value: boolean): void;\n    setRequired(value: boolean): void;\n    setState(state: UiState): void;\n  }\n\n  export interface UiFieldApi extends UiComponentApi {\n    setLabel(value: string): void;\n    setPlaceholder(value: string): void;\n    setHelpText(value: string): void;\n    setOptions(options: readonly { value: string; label: string }[]): void;\n    onFocus(handler: () => MaybePromise<void>): void;\n    onBlur(handler: () => MaybePromise<void>): void;\n  }\n\n  export interface UiButtonApi extends UiComponentApi {\n    onClick(handler: () => MaybePromise<void>): void;\n    setLoading(value: boolean): void;\n  }\n\n  export interface UiApi {\n    field<K extends FieldId>(id: K): UiFieldApi;\n    group(id: GroupId): UiComponentApi;\n    section(id: SectionId): UiComponentApi;\n    tab(id: TabId): UiComponentApi;\n    button(id: ButtonId): UiButtonApi;\n    toast: {\n      success(message: string): void;\n      error(message: string): void;\n      info(message: string): void;\n      warning(message: string): void;\n    };\n  }\n\n  export interface LifecycleEvent {\n    cancel(message?: string): void;\n  }\n\n  export interface EventApi {\n    beforeLoad(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterLoad(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    beforeSave(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterSave(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    beforeSubmit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterSubmit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onInit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onReset(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onValidation(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onDestroy(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n  }\n\n  export interface FormScriptContext {\n    formId: string;\n    formVersion: string;\n    templateId?: string;\n    patientId?: string;\n    ehrId?: string;\n    encounterId?: string;\n    sessionId?: string;\n    locale: string;\n    mode: \"create\" | \"edit\" | \"view\" | \"preview\";\n    user: { id?: string; displayName?: string; roles: string[] };\n    /** Latest Flat Composition for the form template. It is read-only context, never field values. */\n    composition?: {\n      ehrId: string;\n      templateId: string;\n      reference?: string;\n      flat: Record<string, unknown>;\n      loadedAt: string;\n    };\n    /** Results of enabled, autoloaded AQL functions, keyed as \"package.name\". */\n    aql: Record<string, unknown>;\n  }\n\n  export interface StateApi {\n    get<T = unknown>(key: string): T | undefined;\n    set<T = unknown>(key: string, value: T): void;\n    delete(key: string): void;\n  }\n\n  export interface LoggerApi {\n    debug(message: string, details?: unknown): void;\n    info(message: string, details?: unknown): void;\n    warn(message: string, details?: unknown): void;\n    error(message: string | unknown, error?: unknown): void;\n  }\n\n  export interface ApiCallOptions {\n    signal?: AbortSignal;\n    timeoutMs?: number;\n  }\n\n  export interface Api {\n    call<K extends ConnectorOperation>(\n      operation: K,\n      input: ConnectorInputs[K],\n      options?: ApiCallOptions,\n    ): Promise<ConnectorOutputs[K]>;\n    request<C extends keyof ConnectorCatalog & string, O extends keyof ConnectorCatalog[C] & string>(\n      request: {\n        connector: C;\n        operation: O;\n        input: ConnectorCatalog[C][O] extends { input: infer I } ? I : never;\n      },\n      options?: ApiCallOptions,\n    ): Promise<ConnectorCatalog[C][O] extends { output: infer R } ? R : never>;\n  }\n\n  /** Built-in helper for resolving a value out of an AQL result row - see\n   * context.aql above for where the row data itself comes from. Not a\n   * function package (functions.*) - always available, core runtime. */\n  export interface AqlApi {\n    resolvePath(result: unknown, path: string): unknown;\n  }\n\n  export interface FormScriptSdk {\n    form: FormApi;\n    ui: UiApi;\n    api: Api;\n    context: FormScriptContext;\n    /** Synchronous, browser-safe functions contributed by installed function packages. */\n    functions: Record<string, Record<string, (...args: unknown[]) => unknown>>;\n    aql: AqlApi;\n    state: StateApi;\n    events: EventApi;\n    logger: LoggerApi;\n  }\n\n  export function defineFormScript(\n    setup: (sdk: FormScriptSdk) => MaybePromise<void>,\n  ): (sdk: FormScriptSdk) => MaybePromise<void>;\n}\n",
       "diagnostics": []
      }
     }
@@ -381,12 +1869,12 @@
     "id": "ba515d1a-0000-4000-8000-000000000001",
     "lineageId": "ba515d1a-0000-4000-8000-000000000001",
     "name": "Basisdiagnose",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "status": "published",
     "isComposition": false,
     "definition": {
      "name": "Basisdiagnose",
-     "version": "1.0.0",
+     "version": "1.1.0",
      "schemaVersion": "1.0",
      "revision": 0,
      "bindings": {},
@@ -426,7 +1914,22 @@
              "rmType": "DV_TEXT",
              "templateAlias": "vg_diagnosis.v1.1.1"
             },
-            "required": true
+            "required": true,
+            "codeMappings": {
+             "enabled": true,
+             "allowMultiple": true,
+             "terminologies": [
+              {
+               "id": "http://fhir.de/CodeSystem/bfarm/icd-10-gm",
+               "label": "ICD-10-GM",
+               "match": "=",
+               "providerId": "hapi-terminology",
+               "bindingId": "http://fhir.de/ValueSet/bfarm/icd-10-gm",
+               "namespace": "http://fhir.de/CodeSystem/bfarm/icd-10-gm",
+               "validationPolicy": "best-effort"
+              }
+             ]
+            }
            }
           ]
          }
@@ -511,8 +2014,70 @@
         "children": [
          {
           "type": "column",
-          "spanLarge": 12,
-          "spanMedium": 12,
+          "spanLarge": 6,
+          "spanMedium": 6,
+          "spanSmall": 12,
+          "children": [
+           {
+            "type": "input-select",
+            "id": "schweregrad",
+            "name": "schweregrad",
+            "label": "Schweregrad",
+            "options": [
+             {
+              "value": "at0047",
+              "text": "Leicht",
+              "rmValue": "Mild"
+             },
+             {
+              "value": "at0048",
+              "text": "Mäßig",
+              "rmValue": "Moderate"
+             },
+             {
+              "value": "at0049",
+              "text": "Schwer",
+              "rmValue": "Severe"
+             }
+            ],
+            "binding": {
+             "path": "/content[openEHR-EHR-EVALUATION.problem_diagnosis.v1 and name/value='primary diagnosis']/data[at0001]/items[at0005]/value",
+             "flatPath": "vg_diagnosis.v1.1.1/primary_diagnosis/severity",
+             "rmType": "DV_CODED_TEXT",
+             "templateAlias": "vg_diagnosis.v1.1.1"
+            }
+           }
+          ]
+         },
+         {
+          "type": "column",
+          "spanLarge": 6,
+          "spanMedium": 6,
+          "spanSmall": 12,
+          "children": [
+           {
+            "type": "input-text",
+            "id": "lokalisation",
+            "name": "lokalisation",
+            "label": "Lokalisation",
+            "binding": {
+             "path": "/content[openEHR-EHR-EVALUATION.problem_diagnosis.v1 and name/value='primary diagnosis']/data[at0001]/items[at0012]/value",
+             "flatPath": "vg_diagnosis.v1.1.1/primary_diagnosis/body_site",
+             "rmType": "DV_TEXT",
+             "templateAlias": "vg_diagnosis.v1.1.1"
+            }
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "row",
+        "children": [
+         {
+          "type": "column",
+          "spanLarge": 6,
+          "spanMedium": 6,
           "spanSmall": 12,
           "children": [
            {
@@ -523,6 +2088,26 @@
             "binding": {
              "path": "/content[openEHR-EHR-EVALUATION.problem_diagnosis.v1 and name/value='primary diagnosis']/data[at0001]/items[at0077]/value",
              "flatPath": "vg_diagnosis.v1.1.1/primary_diagnosis/date_time_of_onset",
+             "rmType": "DV_DATE_TIME",
+             "templateAlias": "vg_diagnosis.v1.1.1"
+            }
+           }
+          ]
+         },
+         {
+          "type": "column",
+          "spanLarge": 6,
+          "spanMedium": 6,
+          "spanSmall": 12,
+          "children": [
+           {
+            "type": "input-date-time",
+            "id": "ende",
+            "name": "ende",
+            "label": "Ende",
+            "binding": {
+             "path": "/content[openEHR-EHR-EVALUATION.problem_diagnosis.v1 and name/value='primary diagnosis']/data[at0001]/items[at0030]/value",
+             "flatPath": "vg_diagnosis.v1.1.1/primary_diagnosis/date_time_of_resolution",
              "rmType": "DV_DATE_TIME",
              "templateAlias": "vg_diagnosis.v1.1.1"
             }
@@ -564,7 +2149,7 @@
       "language": "typescript",
       "source": "import { defineFormScript } from \"@formbuilder/runtime\";\n\nexport default defineFormScript(({ form, ui, events, logger }) => {\n  // Formularspezifische Logik\n});\n",
       "compiled": "",
-      "generatedTypes": "declare module \"@formbuilder/runtime\" {\n  export type MaybePromise<T> = T | Promise<T>;\n  export type ChangeSource = \"user\" | \"script\" | \"load\" | \"api\" | \"computed\";\n  export type FieldId = \"beginn\" | \"diagnose\" | \"kommentar\" | \"sicherheit\" | \"status\";\n  export type GroupId = never;\n  export type RepeatableGroupId = never;\n  export type SectionId = never;\n  export type TabId = never;\n  export type ButtonId = never;\n  export type TextId = never;\n  export type AlertId = never;\n  export type ConnectorOperation = never;\n\n  export interface GroupItems {\n    [groupId: string]: never;\n  }\n\n  export interface FormValues {\n    \"diagnose\": string | null;\n    \"status\": \"at0026\" | \"at0027\" | null;\n    \"sicherheit\": \"at0074\" | \"at0075\" | \"at0076\" | null;\n    \"beginn\": string | null;\n    \"kommentar\": string | null;\n\n  }\n\n  export interface ConnectorInputs {\n    [operation: string]: never;\n  }\n\n  export interface ConnectorOutputs {\n    [operation: string]: never;\n  }\n\n  export interface ConnectorCatalog {\n    [connector: string]: never;\n  }\n\n  export interface ChangeEvent<T> {\n    value: T;\n    previousValue: T;\n    source: ChangeSource;\n    initialLoad: boolean;\n    signal: AbortSignal;\n  }\n\n  export interface SetValueOptions { emitChange?: boolean; }\n  export interface ChangeHandlerOptions { debounce?: number; cancelPrevious?: boolean; }\n  export interface PrefillMeta {\n    /** Shown next to the field as this value's provenance - typically the\n     * imported AQL function's \"package.name\", but any short label works. */\n    source: string;\n    timestamp?: string;\n  }\n\n  /** A validator's return value. A plain string (or the old bare-string\n   * return every existing script already uses) is always treated as a\n   * blocking error, unchanged from before - only the object form is new,\n   * for a non-blocking warning (or an explicit error with a message). */\n  export type FieldValidatorResult = string | { message: string; severity?: 'error' | 'warning' } | null | undefined;\n\n  export interface FieldApi<T> {\n    readonly value: T | undefined;\n    setValue(value: T, options?: SetValueOptions): void;\n    clear(options?: SetValueOptions): void;\n    /** Applies an AQL-sourced value, or - if the field already holds a\n     * different, non-prefill value (a clinician's own entry) - asks the\n     * host via a conflict dialog first. Resolves once the value actually\n     * landed (or the clinician declined). See docs/features/aql-prefill.md. */\n    prefill(value: T, meta: PrefillMeta): Promise<{ applied: boolean }>;\n    onChange(handler: (event: ChangeEvent<T>) => MaybePromise<void>, options?: ChangeHandlerOptions): void;\n    /** Return a plain string (or throw) for a blocking error, exactly as\n     * before - or { message, severity: 'warning' } for a non-blocking\n     * warning shown at the field without preventing submit. */\n    validate(handler: (value: T | undefined, context: ValidationContext) => MaybePromise<FieldValidatorResult>): void;\n  }\n\n  export interface GroupChangeEvent<T> {\n    index: number;\n    field: keyof T & FieldId;\n    fieldId: keyof T & FieldId;\n    value: T[keyof T];\n    previousValue: T[keyof T];\n    source: ChangeSource;\n  }\n\n  export interface GroupApi<T extends Record<string, unknown>> {\n    readonly items: readonly Readonly<T>[];\n    addItem(initial?: Partial<T>): number;\n    removeItem(index: number): void;\n    replaceItems(items: readonly T[]): void;\n    onAddItem(handler: (event: { index: number; item: Readonly<T> }) => MaybePromise<void>): void;\n    onRemoveItem(handler: (event: { index: number; item: Readonly<T> }) => MaybePromise<void>): void;\n    onItemChange(handler: (event: GroupChangeEvent<T>) => MaybePromise<void>): void;\n  }\n\n  export interface ComputedConfig<K extends FieldId, D extends readonly FieldId[]> {\n    dependsOn: D;\n    persist?: boolean;\n    calculate(values: Pick<FormValues, D[number]>): MaybePromise<FormValues[K]>;\n  }\n\n  export interface ValidationContext {\n    readonly form: FormApi;\n  }\n\n  export interface FormApi {\n    readonly values: Partial<FormValues>;\n    readonly errors: Partial<Record<FieldId, string>>;\n    field<K extends FieldId>(id: K): FieldApi<FormValues[K]>;\n    group<K extends RepeatableGroupId>(id: K): GroupApi<GroupItems[K]>;\n    updateValues(values: Partial<FormValues>): void;\n    computed<K extends FieldId, D extends readonly FieldId[]>(id: K, config: ComputedConfig<K, D>): void;\n    setErrors(errors: Partial<Record<FieldId, string | null | undefined>>): void;\n    isValid(): boolean;\n  }\n\n  export interface UiState {\n    visible?: boolean;\n    enabled?: boolean;\n    readonly?: boolean;\n    required?: boolean;\n  }\n\n  export interface UiComponentApi {\n    show(): void;\n    hide(): void;\n    enable(): void;\n    disable(): void;\n    setVisible(value: boolean): void;\n    setEnabled(value: boolean): void;\n    setReadonly(value: boolean): void;\n    setRequired(value: boolean): void;\n    setState(state: UiState): void;\n  }\n\n  export interface UiFieldApi extends UiComponentApi {\n    setLabel(value: string): void;\n    setPlaceholder(value: string): void;\n    setHelpText(value: string): void;\n    setOptions(options: readonly { value: string; label: string }[]): void;\n    onFocus(handler: () => MaybePromise<void>): void;\n    onBlur(handler: () => MaybePromise<void>): void;\n  }\n\n  export interface UiButtonApi extends UiComponentApi {\n    onClick(handler: () => MaybePromise<void>): void;\n    setLoading(value: boolean): void;\n  }\n\n  export interface UiApi {\n    field<K extends FieldId>(id: K): UiFieldApi;\n    group(id: GroupId): UiComponentApi;\n    section(id: SectionId): UiComponentApi;\n    tab(id: TabId): UiComponentApi;\n    button(id: ButtonId): UiButtonApi;\n    toast: {\n      success(message: string): void;\n      error(message: string): void;\n      info(message: string): void;\n      warning(message: string): void;\n    };\n  }\n\n  export interface LifecycleEvent {\n    cancel(message?: string): void;\n  }\n\n  export interface EventApi {\n    beforeLoad(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterLoad(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    beforeSave(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterSave(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    beforeSubmit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterSubmit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onInit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onReset(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onValidation(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onDestroy(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n  }\n\n  export interface FormScriptContext {\n    formId: string;\n    formVersion: string;\n    templateId?: string;\n    patientId?: string;\n    ehrId?: string;\n    encounterId?: string;\n    sessionId?: string;\n    locale: string;\n    mode: \"create\" | \"edit\" | \"view\" | \"preview\";\n    user: { id?: string; displayName?: string; roles: string[] };\n    /** Latest Flat Composition for the form template. It is read-only context, never field values. */\n    composition?: {\n      ehrId: string;\n      templateId: string;\n      reference?: string;\n      flat: Record<string, unknown>;\n      loadedAt: string;\n    };\n    /** Results of enabled, autoloaded AQL functions, keyed as \"package.name\". */\n    aql: Record<string, unknown>;\n  }\n\n  export interface StateApi {\n    get<T = unknown>(key: string): T | undefined;\n    set<T = unknown>(key: string, value: T): void;\n    delete(key: string): void;\n  }\n\n  export interface LoggerApi {\n    debug(message: string, details?: unknown): void;\n    info(message: string, details?: unknown): void;\n    warn(message: string, details?: unknown): void;\n    error(message: string | unknown, error?: unknown): void;\n  }\n\n  export interface ApiCallOptions {\n    signal?: AbortSignal;\n    timeoutMs?: number;\n  }\n\n  export interface Api {\n    call<K extends ConnectorOperation>(\n      operation: K,\n      input: ConnectorInputs[K],\n      options?: ApiCallOptions,\n    ): Promise<ConnectorOutputs[K]>;\n    request<C extends keyof ConnectorCatalog & string, O extends keyof ConnectorCatalog[C] & string>(\n      request: {\n        connector: C;\n        operation: O;\n        input: ConnectorCatalog[C][O] extends { input: infer I } ? I : never;\n      },\n      options?: ApiCallOptions,\n    ): Promise<ConnectorCatalog[C][O] extends { output: infer R } ? R : never>;\n  }\n\n  /** Built-in helper for resolving a value out of an AQL result row - see\n   * context.aql above for where the row data itself comes from. Not a\n   * function package (functions.*) - always available, core runtime. */\n  export interface AqlApi {\n    resolvePath(result: unknown, path: string): unknown;\n  }\n\n  export interface FormScriptSdk {\n    form: FormApi;\n    ui: UiApi;\n    api: Api;\n    context: FormScriptContext;\n    /** Synchronous, browser-safe functions contributed by installed function packages. */\n    functions: Record<string, Record<string, (...args: unknown[]) => unknown>>;\n    aql: AqlApi;\n    state: StateApi;\n    events: EventApi;\n    logger: LoggerApi;\n  }\n\n  export function defineFormScript(\n    setup: (sdk: FormScriptSdk) => MaybePromise<void>,\n  ): (sdk: FormScriptSdk) => MaybePromise<void>;\n}\n",
+      "generatedTypes": "declare module \"@formbuilder/runtime\" {\n  export type MaybePromise<T> = T | Promise<T>;\n  export type ChangeSource = \"user\" | \"script\" | \"load\" | \"api\" | \"computed\";\n  export type FieldId = \"beginn\" | \"diagnose\" | \"ende\" | \"kommentar\" | \"lokalisation\" | \"schweregrad\" | \"sicherheit\" | \"status\";\n  export type GroupId = never;\n  export type RepeatableGroupId = never;\n  export type SectionId = never;\n  export type TabId = never;\n  export type ButtonId = never;\n  export type TextId = never;\n  export type AlertId = never;\n  export type ConnectorOperation = never;\n\n  export interface GroupItems {\n    [groupId: string]: never;\n  }\n\n  export interface FormValues {\n    \"diagnose\": string | { value: string; mappings?: Array<{ terminologyId: string; code: string; match?: '>' | '=' | '<' | '?'; version?: string; display?: string }> } | null;\n    \"status\": \"at0026\" | \"at0027\" | null;\n    \"sicherheit\": \"at0074\" | \"at0075\" | \"at0076\" | null;\n    \"schweregrad\": \"at0047\" | \"at0048\" | \"at0049\" | null;\n    \"lokalisation\": string | null;\n    \"beginn\": string | null;\n    \"ende\": string | null;\n    \"kommentar\": string | null;\n\n  }\n\n  export interface ConnectorInputs {\n    [operation: string]: never;\n  }\n\n  export interface ConnectorOutputs {\n    [operation: string]: never;\n  }\n\n  export interface ConnectorCatalog {\n    [connector: string]: never;\n  }\n\n  export interface ChangeEvent<T> {\n    value: T;\n    previousValue: T;\n    source: ChangeSource;\n    initialLoad: boolean;\n    signal: AbortSignal;\n  }\n\n  export interface SetValueOptions { emitChange?: boolean; }\n  export interface ChangeHandlerOptions { debounce?: number; cancelPrevious?: boolean; }\n  export interface PrefillMeta {\n    /** Shown next to the field as this value's provenance - typically the\n     * imported AQL function's \"package.name\", but any short label works. */\n    source: string;\n    timestamp?: string;\n  }\n\n  /** A validator's return value. A plain string (or the old bare-string\n   * return every existing script already uses) is always treated as a\n   * blocking error, unchanged from before - only the object form is new,\n   * for a non-blocking warning (or an explicit error with a message). */\n  export type FieldValidatorResult = string | { message: string; severity?: 'error' | 'warning' } | null | undefined;\n\n  export interface FieldApi<T> {\n    readonly value: T | undefined;\n    setValue(value: T, options?: SetValueOptions): void;\n    clear(options?: SetValueOptions): void;\n    /** Applies an AQL-sourced value, or - if the field already holds a\n     * different, non-prefill value (a clinician's own entry) - asks the\n     * host via a conflict dialog first. Resolves once the value actually\n     * landed (or the clinician declined). See docs/features/aql-prefill.md. */\n    prefill(value: T, meta: PrefillMeta): Promise<{ applied: boolean }>;\n    onChange(handler: (event: ChangeEvent<T>) => MaybePromise<void>, options?: ChangeHandlerOptions): void;\n    /** Return a plain string (or throw) for a blocking error, exactly as\n     * before - or { message, severity: 'warning' } for a non-blocking\n     * warning shown at the field without preventing submit. */\n    validate(handler: (value: T | undefined, context: ValidationContext) => MaybePromise<FieldValidatorResult>): void;\n  }\n\n  export interface GroupChangeEvent<T> {\n    index: number;\n    field: keyof T & FieldId;\n    fieldId: keyof T & FieldId;\n    value: T[keyof T];\n    previousValue: T[keyof T];\n    source: ChangeSource;\n  }\n\n  export interface GroupApi<T extends Record<string, unknown>> {\n    readonly items: readonly Readonly<T>[];\n    addItem(initial?: Partial<T>): number;\n    removeItem(index: number): void;\n    replaceItems(items: readonly T[]): void;\n    onAddItem(handler: (event: { index: number; item: Readonly<T> }) => MaybePromise<void>): void;\n    onRemoveItem(handler: (event: { index: number; item: Readonly<T> }) => MaybePromise<void>): void;\n    onItemChange(handler: (event: GroupChangeEvent<T>) => MaybePromise<void>): void;\n  }\n\n  export interface ComputedConfig<K extends FieldId, D extends readonly FieldId[]> {\n    dependsOn: D;\n    persist?: boolean;\n    calculate(values: Pick<FormValues, D[number]>): MaybePromise<FormValues[K]>;\n  }\n\n  export interface ValidationContext {\n    readonly form: FormApi;\n  }\n\n  export interface FormApi {\n    readonly values: Partial<FormValues>;\n    readonly errors: Partial<Record<FieldId, string>>;\n    field<K extends FieldId>(id: K): FieldApi<FormValues[K]>;\n    group<K extends RepeatableGroupId>(id: K): GroupApi<GroupItems[K]>;\n    updateValues(values: Partial<FormValues>): void;\n    computed<K extends FieldId, D extends readonly FieldId[]>(id: K, config: ComputedConfig<K, D>): void;\n    setErrors(errors: Partial<Record<FieldId, string | null | undefined>>): void;\n    isValid(): boolean;\n  }\n\n  export interface UiState {\n    visible?: boolean;\n    enabled?: boolean;\n    readonly?: boolean;\n    required?: boolean;\n  }\n\n  export interface UiComponentApi {\n    show(): void;\n    hide(): void;\n    enable(): void;\n    disable(): void;\n    setVisible(value: boolean): void;\n    setEnabled(value: boolean): void;\n    setReadonly(value: boolean): void;\n    setRequired(value: boolean): void;\n    setState(state: UiState): void;\n  }\n\n  export interface UiFieldApi extends UiComponentApi {\n    setLabel(value: string): void;\n    setPlaceholder(value: string): void;\n    setHelpText(value: string): void;\n    setOptions(options: readonly { value: string; label: string }[]): void;\n    onFocus(handler: () => MaybePromise<void>): void;\n    onBlur(handler: () => MaybePromise<void>): void;\n  }\n\n  export interface UiButtonApi extends UiComponentApi {\n    onClick(handler: () => MaybePromise<void>): void;\n    setLoading(value: boolean): void;\n  }\n\n  export interface UiApi {\n    field<K extends FieldId>(id: K): UiFieldApi;\n    group(id: GroupId): UiComponentApi;\n    section(id: SectionId): UiComponentApi;\n    tab(id: TabId): UiComponentApi;\n    button(id: ButtonId): UiButtonApi;\n    toast: {\n      success(message: string): void;\n      error(message: string): void;\n      info(message: string): void;\n      warning(message: string): void;\n    };\n  }\n\n  export interface LifecycleEvent {\n    cancel(message?: string): void;\n  }\n\n  export interface EventApi {\n    beforeLoad(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterLoad(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    beforeSave(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterSave(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    beforeSubmit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterSubmit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onInit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onReset(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onValidation(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onDestroy(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n  }\n\n  export interface FormScriptContext {\n    formId: string;\n    formVersion: string;\n    templateId?: string;\n    patientId?: string;\n    ehrId?: string;\n    encounterId?: string;\n    sessionId?: string;\n    locale: string;\n    mode: \"create\" | \"edit\" | \"view\" | \"preview\";\n    user: { id?: string; displayName?: string; roles: string[] };\n    /** Latest Flat Composition for the form template. It is read-only context, never field values. */\n    composition?: {\n      ehrId: string;\n      templateId: string;\n      reference?: string;\n      flat: Record<string, unknown>;\n      loadedAt: string;\n    };\n    /** Results of enabled, autoloaded AQL functions, keyed as \"package.name\". */\n    aql: Record<string, unknown>;\n  }\n\n  export interface StateApi {\n    get<T = unknown>(key: string): T | undefined;\n    set<T = unknown>(key: string, value: T): void;\n    delete(key: string): void;\n  }\n\n  export interface LoggerApi {\n    debug(message: string, details?: unknown): void;\n    info(message: string, details?: unknown): void;\n    warn(message: string, details?: unknown): void;\n    error(message: string | unknown, error?: unknown): void;\n  }\n\n  export interface ApiCallOptions {\n    signal?: AbortSignal;\n    timeoutMs?: number;\n  }\n\n  export interface Api {\n    call<K extends ConnectorOperation>(\n      operation: K,\n      input: ConnectorInputs[K],\n      options?: ApiCallOptions,\n    ): Promise<ConnectorOutputs[K]>;\n    request<C extends keyof ConnectorCatalog & string, O extends keyof ConnectorCatalog[C] & string>(\n      request: {\n        connector: C;\n        operation: O;\n        input: ConnectorCatalog[C][O] extends { input: infer I } ? I : never;\n      },\n      options?: ApiCallOptions,\n    ): Promise<ConnectorCatalog[C][O] extends { output: infer R } ? R : never>;\n  }\n\n  /** Built-in helper for resolving a value out of an AQL result row - see\n   * context.aql above for where the row data itself comes from. Not a\n   * function package (functions.*) - always available, core runtime. */\n  export interface AqlApi {\n    resolvePath(result: unknown, path: string): unknown;\n  }\n\n  export interface FormScriptSdk {\n    form: FormApi;\n    ui: UiApi;\n    api: Api;\n    context: FormScriptContext;\n    /** Synchronous, browser-safe functions contributed by installed function packages. */\n    functions: Record<string, Record<string, (...args: unknown[]) => unknown>>;\n    aql: AqlApi;\n    state: StateApi;\n    events: EventApi;\n    logger: LoggerApi;\n  }\n\n  export function defineFormScript(\n    setup: (sdk: FormScriptSdk) => MaybePromise<void>,\n  ): (sdk: FormScriptSdk) => MaybePromise<void>;\n}\n",
       "diagnostics": []
      }
     }
@@ -4893,7 +6478,16 @@
   ],
   "codeFunctions": [],
   "terminologies": [],
-  "terminologyReferences": [],
+  "terminologyReferences": [
+   {
+    "key": "terminology-reference:hapi-terminology|http://fhir.de/ValueSet/bfarm/icd-10-gm|",
+    "providerId": "hapi-terminology",
+    "label": "ICD-10-GM",
+    "bindingId": "http://fhir.de/ValueSet/bfarm/icd-10-gm",
+    "namespace": "http://fhir.de/CodeSystem/bfarm/icd-10-gm",
+    "optional": true
+   }
+  ],
   "scriptConnectors": []
  },
  "warnings": []

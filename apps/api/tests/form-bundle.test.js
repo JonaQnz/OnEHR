@@ -636,8 +636,10 @@ test('a second import never falls back to deleted or archived versions and prefe
 });
 
 test('the shipped bundle "Basisdiagnosen" is valid and matches its definition', async () => {
-  const { buildBasisdiagnosenBundle, target } = require('../scripts/basisdiagnosen-bundle');
-  const shipped = JSON.parse(require('node:fs').readFileSync(target, 'utf8'));
+  const { buildBasisdiagnosenBundle, cardOf, target, cardTarget } = require('../scripts/basisdiagnosen-bundle');
+  const raw = require('node:fs').readFileSync(target, 'utf8');
+  const shipped = JSON.parse(raw);
+  assert.deepEqual(require(cardTarget), cardOf(shipped, raw));
   assert.deepEqual(validateFormBundle(shipped).errors, []);
   assert.deepEqual(shipped.warnings, []);
   assert.deepEqual(shipped, JSON.parse(JSON.stringify(await buildBasisdiagnosenBundle())), 'run: npm run bundle:basisdiagnosen --workspace=api');
@@ -647,6 +649,28 @@ test('the shipped bundle "Basisdiagnosen" is valid and matches its definition', 
   assert.deepEqual(normalizeWidgetActions(configuration.actions), configuration.actions);
   const form = (id) => shipped.content.forms.find((entry) => entry.id === id).definition;
   assert.deepEqual(widgetTakeProblems(form(configuration.actions.formId), form(configuration.actions.take.formId), configuration.actions.take), []);
+});
+
+test('the diagnosis package can be installed without ICD-10-GM and says so', async () => {
+  const shipped = require('../../../examples/bundles/basisdiagnosen.json');
+  const names = shipped.content.forms.filter((form) => !form.isComposition).map((form) => form.name).sort();
+  assert.deepEqual(names, ['Aufnahmediagnose', 'Basisdiagnose', 'Dauerdiagnose', 'Frühere Erkrankung', 'Hauptdiagnose', 'Nebendiagnose', 'Verdachtsdiagnose']);
+  const { deps } = makeInstance({ name: 'ohne ICD', canonicalBase: 'urn:ohne' });
+  const reference = async (dependencies, bundle = shipped) => (await planFormBundleImport(bundle, dependencies)).entries.find((entry) => entry.type === 'terminology-reference');
+  const provider = { ...deps.getTerminologyProvider('hapi-terminology'), discover: { getBinding: async () => undefined } };
+  const missing = await reference({ ...deps, getTerminologyProvider: () => provider });
+  assert.equal(missing.action, 'reference');
+  assert.match(missing.message, /Optional.*Terminologien.*hochladen/);
+  const without = await reference({ ...deps, getTerminologyProvider: () => undefined });
+  assert.equal(without.action, 'reference');
+  assert.match(without.message, /Optional.*nicht installiert/);
+
+  // As soon as one field insists on a valid code, the package needs it.
+  const strict = JSON.parse(JSON.stringify(shipped));
+  const { checksumOf } = require('../dist/services/formBundleService');
+  delete strict.content.terminologyReferences[0].optional;
+  strict.manifest.items.find((item) => item.type === 'terminology-reference').checksum = checksumOf(strict.content.terminologyReferences[0]);
+  assert.equal((await reference({ ...deps, getTerminologyProvider: () => undefined }, strict)).action, 'conflict');
 });
 
 test('the Hub mobility starter is reproducible and self-contained', async () => {

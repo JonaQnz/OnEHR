@@ -177,6 +177,9 @@ export interface BundleTerminologyReference {
   /** Code system URL. */
   namespace?: string;
   namespaceVersion?: string;
+  /** Every field using it also works without it: codes are typed and stored
+   * unchecked until the content is supplied. */
+  optional?: boolean;
 }
 
 export interface BundleScriptConnector {
@@ -320,7 +323,7 @@ function compositionBlocks(definition: Record<string, any>): any[] {
 }
 
 /** Every codeMappings terminology option anywhere in the layout tree. */
-function terminologyOptions(definition: Record<string, any>): any[] {
+export function terminologyOptions(definition: Record<string, any>): any[] {
   const found: any[] = [];
   const visit = (node: unknown) => {
     if (Array.isArray(node)) { node.forEach(visit); return; }
@@ -352,7 +355,7 @@ const withWidgetForms = (configuration: Record<string, unknown>, forms: Map<stri
 };
 const codeKey = (packageName: string, name: string) => `code-function:${packageName}.${name}`;
 const terminologyKey = (providerId: string, terminologyId: string) => `terminology:${providerId}:${terminologyId}`;
-const terminologyRefKey = (option: { providerId: string; bindingId?: string; namespace?: string; bindingVersion?: string; namespaceVersion?: string }) =>
+export const terminologyRefKey = (option: { providerId: string; bindingId?: string; namespace?: string; bindingVersion?: string; namespaceVersion?: string }) =>
   `terminology-reference:${option.providerId}|${option.bindingId || option.namespace || ''}|${option.bindingVersion || option.namespaceVersion || ''}`;
 const connectorKey = (id: string) => `script-connector:${id}`;
 
@@ -533,11 +536,14 @@ export async function exportFormBundle(formId: string, deps: BundleDeps = defaul
       continue;
     }
     const key = terminologyRefKey(option);
+    const mandatory = !option.validationPolicy || option.validationPolicy === 'required';
+    if (mandatory) delete terminologyRefs.get(key)?.optional;
     if (!terminologyRefs.has(key)) {
       terminologyRefs.set(key, {
         key, providerId: option.providerId, label: typeof option.label === 'string' ? option.label : option.id || option.providerId,
         ...(option.bindingId ? { bindingId: option.bindingId } : {}), ...(option.bindingVersion ? { bindingVersion: option.bindingVersion } : {}),
         ...(option.namespace ? { namespace: option.namespace } : {}), ...(option.namespaceVersion ? { namespaceVersion: option.namespaceVersion } : {}),
+        ...(mandatory ? {} : { optional: true }),
       });
     }
     addDependency(from, key);
@@ -758,6 +764,11 @@ export async function planFormBundleImport(input: unknown, deps: BundleDeps = de
   for (const ref of content.terminologyReferences) {
     const provider = deps.getTerminologyProvider(ref.providerId);
     const version = ref.bindingVersion || ref.namespaceVersion || '';
+    const later = 'Die Formulare funktionieren auch ohne. Codes werden dann von Hand eingegeben und nicht geprüft.';
+    if (!provider && ref.optional) {
+      put(ref.key, 'terminology-reference', ref.label, version, 'reference', `Optional. Der Anbieter "${ref.providerId}" ist hier nicht installiert. ${later}`);
+      continue;
+    }
     if (!provider) {
       put(ref.key, 'terminology-reference', ref.label, version, 'conflict', `Referenz-Terminologie benötigt den Anbieter "${ref.providerId}", der hier nicht installiert ist.`);
       continue;
@@ -766,7 +777,8 @@ export async function planFormBundleImport(input: unknown, deps: BundleDeps = de
     if (provider.discover && ref.bindingId) {
       try { found = Boolean(await provider.discover.getBinding(ref.bindingId, ref.bindingVersion)); } catch { found = undefined; }
     }
-    if (found === false) put(ref.key, 'terminology-reference', ref.label, version, 'conflict', `Value Set ${ref.bindingId}${version ? ` (${version})` : ''} ist auf dem Terminologieserver nicht vorhanden.`);
+    if (found === false && ref.optional) put(ref.key, 'terminology-reference', ref.label, version, 'reference', `Optional, hier noch nicht vorhanden. ${later} Unter „Terminologien“ lässt sie sich jederzeit hochladen.`);
+    else if (found === false) put(ref.key, 'terminology-reference', ref.label, version, 'conflict', `Value Set ${ref.bindingId}${version ? ` (${version})` : ''} ist auf dem Terminologieserver nicht vorhanden. Codes werden erst angenommen, wenn es unter „Terminologien“ hochgeladen ist.`);
     else put(ref.key, 'terminology-reference', ref.label, version, 'reference', found ? 'Auf dem Terminologieserver vorhanden.' : 'Referenz - wird nicht importiert, muss vom Terminologieserver bereitgestellt werden.');
   }
 

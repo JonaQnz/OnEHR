@@ -50,19 +50,100 @@ function encode(value: string): string {
   return encodeURIComponent(value);
 }
 
+type StoredValueSet = FhirResource & { compose?: { include?: Array<Record<string, unknown> & { system?: string; version?: string }>; exclude?: unknown[] } };
+interface StoredConcept { code: string; display?: string; property?: Array<{ code: string; valueBoolean?: boolean }>; concept?: StoredConcept[] }
+type StoredCodeSystem = FhirResource & { concept?: StoredConcept[] };
+
+/** Value sets the server derives itself; they exist without being stored. */
+const isImplicit = (bindingId: string) => /\?fhir_vs|^http:\/\/loinc\.org\/vs/.test(bindingId);
+
+/**
+ * The stored version of a ValueSet or CodeSystem: the given one, else the
+ * newest published one. HAPI remembers for minutes that a URL was unknown and
+ * which version it stood for. Every operation therefore names a version that
+ * was looked up before, so that an uploaded terminology works at once.
+ */
+export async function findStored<T extends FhirResource>(client: FhirClient, type: 'ValueSet' | 'CodeSystem', url: string, version?: string): Promise<T | undefined> {
+  const params = new URLSearchParams({ url, ...(version ? { version } : {}), _count: '100' });
+  if (type === 'CodeSystem') params.set('_elements', 'url,version,status');
+  const response = await client.get<FhirBundle<T>>(`/${type}?${params.toString()}`);
+  if (response.status >= 400) throw new HapiResponseError(`${type} lookup failed with status ${response.status}`, response.status, response.body);
+  const all = (response.body.entry || []).map((entry) => entry.resource);
+  const active = all.filter((resource) => resource.status === 'active');
+  return (active.length ? active : all).sort((a, b) => (b.version || '').localeCompare(a.version || '', undefined, { numeric: true }))[0];
+}
+
+export class TerminologyMissingError extends Error {
+  readonly code = 'terminology-missing';
+  readonly status = 404;
+  constructor() { super('Diese Terminologie ist auf dem Terminologieserver noch nicht vorhanden.'); this.name = 'TerminologyMissingError'; }
+}
+
+const loadedCodeSystems = new Map<string, TerminologyConcept[]>();
+
+/** The codes of a code system stored with its concepts. A SNOMED CT loaded
+ * with HAPI's own tool has none; it is searched by the server. */
+async function conceptsOf(client: FhirClient, namespace: string, version?: string): Promise<TerminologyConcept[]> {
+  const stored = await findStored<StoredCodeSystem>(client, 'CodeSystem', namespace, version);
+  if (!stored?.id) return [];
+  const key = `${client.baseUrl}|${stored.id}|${stored.meta?.versionId}`;
+  let concepts = loadedCodeSystems.get(key);
+  if (!concepts || !stored.meta?.versionId) {
+    const response = await client.get<StoredCodeSystem>(`/CodeSystem/${encode(stored.id)}`);
+    if (response.status >= 400) throw new HapiResponseError(`CodeSystem read failed with status ${response.status}`, response.status, response.body);
+    concepts = [];
+    const visit = (list: StoredConcept[]) => {
+      for (const { code, display, property, concept } of list) {
+        const inactive = property?.some((entry) => entry.code === 'inactive' && entry.valueBoolean === true);
+        concepts!.push({ namespace, namespaceVersion: stored.version, code, display, active: inactive ? false : undefined });
+        if (concept) visit(concept);
+      }
+    };
+    visit(response.body.concept || []);
+    if (loadedCodeSystems.size >= 5) loadedCodeSystems.delete(loadedCodeSystems.keys().next().value!);
+    loadedCodeSystems.set(key, concepts);
+  }
+  return concepts;
+}
+
+/** Codes starting with the query first, then texts containing all its words.
+ * HAPI's own filter finds neither codes nor words in another order. */
+export function matchConcepts(concepts: TerminologyConcept[], query: string, limit: number, activeOnly: boolean): TerminologyConcept[] {
+  const plain = (value: string) => value.toLocaleLowerCase('de');
+  const words = plain(query).split(/\s+/).filter(Boolean);
+  const offered = activeOnly ? concepts.filter((concept) => concept.active !== false) : concepts;
+  if (!words.length) return offered.slice(0, limit);
+  const byCode = words.length === 1 ? offered.filter((concept) => plain(concept.code).startsWith(words[0]!)) : [];
+  const byText = offered.filter((concept) => !byCode.includes(concept) && words.every((word) => plain(concept.display || '').includes(word)));
+  return [...byCode, ...byText].slice(0, limit);
+}
+
 export async function search(client: FhirClient, input: TerminologySearchInput): Promise<TerminologyConcept[]> {
   const count = input.limit && input.limit > 0 ? Math.min(input.limit, 100) : 20;
   const activeOnly = input.activeOnly !== false;
   let response;
   if (input.bindingId) {
     const params = new URLSearchParams();
-    params.set('url', input.bindingId);
-    if (input.bindingVersion) params.set('valueSetVersion', input.bindingVersion);
+    let path = '/ValueSet/$expand';
+    if (isImplicit(input.bindingId)) {
+      params.set('url', input.bindingId);
+      if (input.bindingVersion) params.set('valueSetVersion', input.bindingVersion);
+    } else {
+      const stored = await findStored<StoredValueSet>(client, 'ValueSet', input.bindingId, input.bindingVersion);
+      if (!stored) throw new TerminologyMissingError();
+      const [include, ...others] = stored.compose?.include || [];
+      const wholeSystem = include?.system && !others.length && !stored.compose?.exclude?.length && Object.keys(include).every((key) => key === 'system' || key === 'version');
+      const concepts = wholeSystem ? await conceptsOf(client, include.system!, include.version) : [];
+      if (concepts.length) return matchConcepts(concepts, input.query, count, activeOnly);
+      path = `/ValueSet/${encode(stored.id!)}/$expand`;
+    }
     if (input.query) params.set('filter', input.query);
     params.set('count', String(count));
     params.set('activeOnly', String(activeOnly));
-    response = await client.get<ValueSetExpansionResource>(`/ValueSet/$expand?${params.toString()}`);
+    response = await client.get<ValueSetExpansionResource>(`${path}?${params.toString()}`);
   } else if (input.namespace) {
+    const concepts = await conceptsOf(client, input.namespace, input.namespaceVersion);
+    if (concepts.length) return matchConcepts(concepts, input.query, count, activeOnly);
     // No curated binding known - build an ad-hoc ValueSet inline (this is
     // the one case FHIR genuinely requires a POST body for: there is no
     // GET-only way to expand "everything in this CodeSystem").
@@ -107,7 +188,7 @@ export async function lookup(client: FhirClient, input: TerminologyLookupInput):
  */
 export function classifyFailureMessage(message: string | undefined): TerminologyValidationOutcome {
   const text = (message || '').toLowerCase();
-  if (/unknown code ?system|unrecognized code ?system|no code ?system/.test(text)) return { status: 'unknown-namespace' };
+  if (/unknown code ?system|code ?system is unknown|unrecognized code ?system|no code ?system/.test(text)) return { status: 'unknown-namespace' };
   if (/unable to find value ?set|unknown value ?set|no value ?set/.test(text)) return { status: 'unknown-binding' };
   if (/unknown version|no such version|version .* not found/.test(text)) return { status: 'unknown-version' };
   return { status: 'invalid-code' };
@@ -118,15 +199,24 @@ export async function validate(client: FhirClient, input: TerminologyValidateInp
     let response;
     if (input.bindingId) {
       const params = new URLSearchParams();
+      let version = input.bindingVersion;
+      if (!isImplicit(input.bindingId)) {
+        const stored = await findStored(client, 'ValueSet', input.bindingId, input.bindingVersion);
+        if (!stored) return { status: 'unknown-binding' };
+        version = stored.version;
+      }
       params.set('url', input.bindingId);
-      if (input.bindingVersion) params.set('valueSetVersion', input.bindingVersion);
+      if (version) params.set('valueSetVersion', version);
       params.set('code', input.code);
       if (input.namespace) params.set('system', input.namespace);
       response = await client.get<FhirParameters>(`/ValueSet/$validate-code?${params.toString()}`);
     } else if (input.namespace) {
       const params = new URLSearchParams();
+      const version = (await findStored(client, 'CodeSystem', input.namespace, input.namespaceVersion))?.version;
+      // Without a version the server may still know the system by itself (UCUM, HL7).
+      if (!version && input.namespaceVersion) return { status: 'unknown-version' };
       params.set('url', input.namespace);
-      if (input.namespaceVersion) params.set('version', input.namespaceVersion);
+      if (version) params.set('version', version);
       params.set('code', input.code);
       response = await client.get<FhirParameters>(`/CodeSystem/$validate-code?${params.toString()}`);
     } else {
@@ -176,13 +266,7 @@ export async function searchBindings(client: FhirClient, query: string): Promise
 }
 
 export async function getBinding(client: FhirClient, bindingId: string, bindingVersion?: string): Promise<TerminologyBindingSummary | undefined> {
-  const params = new URLSearchParams();
-  params.set('url', bindingId);
-  if (bindingVersion) params.set('version', bindingVersion);
-  params.set('_count', '1');
-  const response = await client.get<FhirBundle>(`/ValueSet?${params.toString()}`);
-  if (response.status >= 400) throw new HapiResponseError(`ValueSet lookup failed with status ${response.status}`, response.status, response.body);
-  const resource = response.body.entry?.[0]?.resource;
+  const resource = await findStored(client, 'ValueSet', bindingId, bindingVersion);
   return resource ? bindingSummaryFromValueSet(resource) : undefined;
 }
 

@@ -97,7 +97,7 @@ function FormExports({ id }: { id: string }) {
               <h2>Komplett-Paket</h2>
               <small>
                 Formular mit allen Unterformularen, Scripts, openEHR-Templates, Widgets samt AQL Stored Queries und eigenen Terminologien.
-                Große Referenz-Terminologien (ICD-10-GM, SNOMED CT, LOINC …) werden nur referenziert.
+                Externe Terminologien (ICD-10-GM, SNOMED CT, LOINC …) werden nur referenziert und lassen sich im Zielsystem unter „Terminologien“ nachreichen.
               </small>
             </div>
             <div className="studio-actions">

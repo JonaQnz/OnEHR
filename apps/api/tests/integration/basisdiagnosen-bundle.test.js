@@ -9,6 +9,14 @@ const skip = databaseUrl ? false : 'FORMS_TEST_DATABASE_URL is not set';
 if (databaseUrl) process.env.DATABASE_URL = databaseUrl;
 const baseUrl = (process.env.EHRBASE_TEST_URL || 'http://localhost:8082/ehrbase/rest/openehr/v1').replace(/\/$/, '');
 const auth = { username: process.env.EHRBASE_TEST_USER || 'ehrbase-user', password: process.env.EHRBASE_TEST_PASSWORD || 'SuperSecretPassword' };
+// The sections beyond the two behind the widget, and what each one presets.
+const FURTHER = {
+  Hauptdiagnose: ['hauptdiagnose', { kategorie: 'at0064' }], Nebendiagnose: ['nebendiagnose', { kategorie: 'at0066' }],
+  Verdachtsdiagnose: ['verdachtsdiagnose', { sicherheit: 'at0074' }], Dauerdiagnose: ['dauerdiagnose', { verlauf: 'at0079', status: 'at0026' }],
+  'Frühere Erkrankung': ['fruehere-erkrankung', { zeitbezug: 'at0061' }],
+};
+const all = (action) => Object.fromEntries(['Basisdiagnose', 'Aufnahmediagnose', ...Object.keys(FURTHER), 'Basisdiagnosen', 'Diagnosen'].map((name) => [name, action]));
+const ICD = 'http://fhir.de/CodeSystem/bfarm/icd-10-gm';
 const actor = { userId: 'bundle-test', authMode: 'local' };
 const CASE = 'F-2026-17';
 let services;
@@ -50,15 +58,15 @@ test('the shipped bundle works from import to the stored documents', { skip }, a
 
   await t.test('imports and publishes the sections before the form around them', async () => {
     result = await bundles.importFormBundle(bundle);
-    assert.deepEqual(actions(result.plan), { Basisdiagnose: 'create', Aufnahmediagnose: 'create', Basisdiagnosen: 'create', 'Aufnahme mit Basisdiagnosen': 'create' });
+    assert.deepEqual(actions(result.plan), all('create'));
     const publication = await bundles.publishImportedForms(result);
     assert.equal(publication.failed, undefined, JSON.stringify(publication.failed));
-    assert.equal(publication.published.length, 3);
-    assert.equal(publication.published.at(-1).name, 'Aufnahme mit Basisdiagnosen');
+    assert.equal(publication.published.length, 8);
+    assert.equal(publication.published.at(-1).name, 'Diagnosen');
   });
 
   await t.test('importing it again changes nothing, even after a section got a new version', async () => {
-    const reuse = { Basisdiagnose: 'reuse', Aufnahmediagnose: 'reuse', Basisdiagnosen: 'reuse', 'Aufnahme mit Basisdiagnosen': 'reuse' };
+    const reuse = all('reuse');
     assert.deepEqual(actions(await bundles.planFormBundleImport(bundle)), reuse);
     const draft = await lifecycle.createDraftFromVersion(idOf('Basisdiagnose'));
     assert.equal((await bundles.planFormBundleImport(bundle)).entries.find((entry) => entry.name === 'Basisdiagnose').targetId, idOf('Basisdiagnose'));
@@ -71,7 +79,7 @@ test('the shipped bundle works from import to the stored documents', { skip }, a
   await prisma.patient.create({ data: { patientId, patientNamespace: 'default', ehrId, firstName: 'Test', lastName: 'Test' } });
   const list = (encounterId) => widgets.executeDataWidget(idOf('Basisdiagnosen'), { patientId, patientNamespace: 'default', ehrId, ...(encounterId ? { encounterId } : {}) });
   const open = async () => {
-    const { id } = await compositions.startCompositionSession({ compositionFormId: idOf('Aufnahme mit Basisdiagnosen'), patientId, patientNamespace: 'default', mode: 'create' }, actor);
+    const { id } = await compositions.startCompositionSession({ compositionFormId: idOf('Diagnosen'), patientId, patientNamespace: 'default', mode: 'create' }, actor);
     const start = async (blockId, request, values) => {
       const { session } = await launch({ patient: { id: patientId, namespace: 'default' }, load: 'never', forceNew: true, compositionContext: { compositionSessionId: id, blockId }, ...request }, actor);
       await compositions.attachCompositionChild(id, blockId, session.id, actor, { asNewInstance: true });
@@ -85,8 +93,8 @@ test('the shipped bundle works from import to the stored documents', { skip }, a
 
   await t.test('two known diagnoses are entered from the widget', async () => {
     const form = await open();
-    await form.start('basisdiagnosen', { formId: await formOf('create'), mode: 'create' }, { diagnose: 'Diabetes mellitus Typ 2', status: 'at0026', sicherheit: 'at0076', beginn: '2015-04-01T00:00' });
-    await form.start('basisdiagnosen', { formId: await formOf('create'), mode: 'create' }, { diagnose: 'Asthma bronchiale', status: 'at0027' });
+    await form.start('basisdiagnosen', { formId: await formOf('create'), mode: 'create' }, { diagnose: { value: 'Diabetes mellitus Typ 2', mappings: [{ terminologyId: ICD, code: 'E11.90', match: '=' }] }, status: 'at0026', sicherheit: 'at0076', beginn: '2015-04-01T00:00' });
+    await form.start('basisdiagnosen', { formId: await formOf('create'), mode: 'create' }, { diagnose: { value: 'Asthma bronchiale' }, status: 'at0027' });
     assert.deepEqual((await form.save()).operations.map((op) => op.type), ['create', 'create']);
     const { rows } = await list();
     assert.deepEqual(rows.map((row) => [row.Diagnose, row.Status, row.Sicherheit, row.Aufnahmediagnose, row.Fall]), [
@@ -106,8 +114,8 @@ test('the shipped bundle works from import to the stored documents', { skip }, a
     const form = await open();
     await form.start('basisdiagnosen', { formId: await formOf('edit'), mode: 'edit', load: 'provider', providerReference: asthma.uid }, { status: 'at0026' });
     const taken = await form.start('basisdiagnosen', { formId: await formOf('take'), mode: 'create', takeFrom: diabetes.uid, encounterId: CASE });
-    assert.deepEqual(taken.values, { diagnose: 'Diabetes mellitus Typ 2', sicherheit: 'at0076', aufnahmediagnose: 'at0108', fallnummer: CASE });
-    await form.start('aufnahmediagnose', { formId: await formOf('take'), mode: 'create' }, { diagnose: 'Pneumonie', aufnahmediagnose: 'at0108', fallnummer: CASE });
+    assert.deepEqual(taken.values, { diagnose: { value: 'Diabetes mellitus Typ 2', mappings: [{ terminologyId: ICD, code: 'E11.90', match: '=' }] }, sicherheit: 'at0076', aufnahmediagnose: 'at0108', fallnummer: CASE });
+    await form.start('aufnahmediagnose', { formId: await formOf('take'), mode: 'create' }, { diagnose: { value: 'Pneumonie' }, aufnahmediagnose: 'at0108', fallnummer: CASE });
     const saved = await form.save();
     assert.equal(saved.status, 'committed');
     assert.deepEqual(saved.operations.map((op) => op.type).sort(), ['create', 'create', 'modification']);
@@ -121,17 +129,35 @@ test('the shipped bundle works from import to the stored documents', { skip }, a
     ].sort());
   });
 
+  await t.test('every further section stores its own document with its preset and the typed ICD code', async () => {
+    const form = await open();
+    for (const [name, [block, preset]] of Object.entries(FURTHER)) {
+      const session = await form.start(block, { formId: idOf(name), mode: 'create' }, { ...preset, diagnose: { value: name, mappings: [{ terminologyId: ICD, code: 'I10.90', match: '=' }] } });
+      assert.ok(session.id);
+    }
+    const saved = await form.save();
+    assert.equal(saved.status, 'committed');
+    assert.equal(saved.operations.length, 5);
+    const { rows } = await list();
+    for (const name of Object.keys(FURTHER)) {
+      const row = rows.find((entry) => entry.Diagnose === name);
+      const document = JSON.stringify(await cdr('GET', `/ehr/${ehrId}/composition/${row.uid}`));
+      assert.match(document, /"code_string":"I10\.90"/, name);
+      for (const code of Object.values(FURTHER[name][1])) assert.ok(document.includes(`"code_string":"${code}"`), `${name} ${code}`);
+    }
+  });
+
   await t.test('a newer package updates the section in place and the widget opens it', async () => {
     const { id, lineageId } = bundle.content.forms.find((form) => form.name === 'Basisdiagnose');
     // On the source, a new version is a row of its own in the same lineage.
     const newer = JSON.parse(JSON.stringify(bundle).replaceAll(id, `${id}-2`));
-    Object.assign(newer.content.forms.find((form) => form.name === 'Basisdiagnose'), { lineageId, version: '1.1.0' });
+    Object.assign(newer.content.forms.find((form) => form.name === 'Basisdiagnose'), { lineageId, version: '1.2.0' });
     const entries = new Map(Object.values(newer.content).flat().map((entry) => [entry.key, entry]));
     for (const item of newer.manifest.items) item.checksum = bundles.checksumOf(entries.get(item.key));
 
     const before = await prisma.form.findUnique({ where: { id: idOf('Basisdiagnose') } });
     const update = await bundles.importFormBundle(newer);
-    assert.deepEqual(actions(update.plan), { Basisdiagnose: 'create', Aufnahmediagnose: 'reuse', Basisdiagnosen: 'reuse', 'Aufnahme mit Basisdiagnosen': 'reuse' });
+    assert.deepEqual(actions(update.plan), { ...all('reuse'), Basisdiagnose: 'create' });
     assert.equal((await bundles.publishImportedForms(update)).failed, undefined);
     const [created] = update.created;
     assert.equal((await prisma.form.findUnique({ where: { id: created.targetId } })).parent_id, before.parent_id);

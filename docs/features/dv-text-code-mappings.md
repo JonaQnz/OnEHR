@@ -91,7 +91,10 @@ a script. It is stored as DV_TEXT, never as a code.
 
 The validation policy (`required`, `best-effort`, `none`) is applied in the
 browser. The server checks that a required code is there, not that the
-terminology server knows it.
+terminology server knows it. With `best-effort` a typed code is accepted with
+a hint while the terminology is missing or the server is down, and an invalid
+one is rejected once it is there. How to supply a terminology later:
+[form-bundles.md](../form-bundles.md#terminologien-nachreichen).
 
 Both are additive and backward compatible: a `codeMappings`-disabled DV_TEXT
 field takes neither branch, unchanged from before this feature existed.
@@ -142,9 +145,9 @@ edits `match` directly.
   **Update**: a related-but-distinct follow-up (AQL-driven field
   prefilling, not a terminology lookup service for the code itself) has
   since shipped as core, Form-Script-integrated functionality - see
-  `docs/features/aql-prefill.md`. A live terminology-search/autocomplete
-  service specifically for the code input above remains unimplemented.
-- No validation of the code's format/existence against the configured
-  terminology - any non-empty string is accepted.
+  `docs/features/aql-prefill.md`. Search for the code input itself exists for
+  terminologies with a `providerId`.
+- Without a `providerId` the code is not validated - any non-empty string is
+  accepted.
 - `DV_TEXT.language`/`.encoding`/`.hyperlink` (deprecated) remain
   unimplemented - out of scope for this change.

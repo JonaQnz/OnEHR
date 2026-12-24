@@ -23,7 +23,10 @@ Folgeschritte und CONTRIBUTION.
 
 `basisdiagnosen-bundle.test.js` importiert und veröffentlicht das mitgelieferte Paket
 `examples/bundles/basisdiagnosen.json`, importiert es erneut und speichert damit Diagnosen: neu, geändert und
-übernommen in einer CONTRIBUTION.
+übernommen in einer CONTRIBUTION, dazu jeden weiteren Formularteil mit ICD-Code.
+
+`packages/formbuilder-plugin-hapi-terminology/tests/import.integration.test.js` lädt mit `HAPI_TEST_URL=http://…/fhir`
+(Wegwerf-HAPI-Server) eine Terminologie hoch, nach der vorher schon gesucht wurde, und danach eine neuere Version.
 
 `test-forms.test.js` füllt die Testformulare aus `tests/fixtures/test-forms` aus (Aufnahme und Diagnose, mit
 Scripts, ICD-Codes und eigener Codeliste) und vergleicht die in EHRbase gespeicherte Composition Wert für Wert:

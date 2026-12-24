@@ -278,7 +278,7 @@ function TerminologyBindingEditor({
             <span style={{ fontSize: '0.72rem', color: '#64748b' }}>Bei Server-Validierung</span>
             <select className="inspector-input" value={terminology.validationPolicy || 'required'} onChange={(e) => onChange({ validationPolicy: e.target.value as 'required' | 'best-effort' | 'none' })}>
               <option value="required">Erforderlich (Code muss gültig sein, blockiert bei Fehler/Ausfall)</option>
-              <option value="best-effort">Bestmöglich (blockiert nur bei ungültigem Code, nicht bei Serverausfall)</option>
+              <option value="best-effort">Optional (blockiert nur bei ungültigem Code, nicht wenn Server oder Terminologie fehlen)</option>
               <option value="none">Keine (nur Suche/Autocomplete, keine Validierung)</option>
             </select>
           </label>

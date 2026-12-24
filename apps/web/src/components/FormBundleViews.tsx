@@ -41,7 +41,7 @@ export function BundleContentsList({ items }: { items: BundleManifestItem[] }) {
               </div>
               {item.embedded
                 ? <span className="studio-status is-live">enthalten</span>
-                : <span className="studio-status is-muted">nur Referenz</span>}
+                : <span className="studio-status is-muted">{item.type === 'terminology-reference' ? 'später ladbar' : 'nur Referenz'}</span>}
             </div>
           ))}
         </Group>

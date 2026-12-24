@@ -379,6 +379,8 @@ function AutocompleteInput({
  * TerminologyBindingEditor (FormBuilder.tsx) for the Designer-side sibling
  * that configures `terminology.providerId`/`bindingId`/etc. in the first
  * place. */
+const TERMINOLOGY_MISSING = 'Hier noch nicht hinterlegt. Bitte den Code von Hand eingeben.';
+
 async function fetchTerminologySearch(terminology: CodeMappingTerminologyOption, query: string, signal: AbortSignal): Promise<TerminologyConcept[]> {
   const params = new URLSearchParams({ provider: terminology.providerId || '', query });
   if (terminology.bindingId) params.set('bindingId', terminology.bindingId);
@@ -387,7 +389,8 @@ async function fetchTerminologySearch(terminology: CodeMappingTerminologyOption,
   if (terminology.namespaceVersion) params.set('namespaceVersion', terminology.namespaceVersion);
   params.set('limit', '20');
   const response = await fetch(`${API_BASE_URL}/terminology/search?${params.toString()}`, { signal });
-  if (!response.ok) throw new Error(`search failed (${response.status})`);
+  if (response.status === 404) throw new Error(TERMINOLOGY_MISSING);
+  if (!response.ok) throw new Error('Terminologie-Suche fehlgeschlagen.');
   return response.json();
 }
 
@@ -424,6 +427,9 @@ function issueForValidationOutcome(outcome: TerminologyValidationOutcome, policy
   if (outcome.status === 'unreachable' || outcome.status === 'provider-error') {
     const message = 'Terminologie-Server aktuell nicht erreichbar - Code konnte nicht geprüft werden.';
     return policy === 'best-effort' ? { message, severity: 'warning' } : { message, severity: 'error' };
+  }
+  if (outcome.status !== 'invalid-code' && policy === 'best-effort') {
+    return { message: 'Die Terminologie ist hier noch nicht hinterlegt. Der Code wird ungeprüft gespeichert.', severity: 'warning' };
   }
   const reason = outcome.status === 'unknown-namespace' ? 'Terminologie unbekannt'
     : outcome.status === 'unknown-binding' ? 'Auswahlliste unbekannt'
@@ -514,7 +520,8 @@ function TerminologyCodeInput({
     // gotcha, not specific to this component's own width.
     <div ref={containerRef} style={{ position: 'relative', flex: 1, minWidth: 0 }}>
       <input
-        style={{ ...style, padding: '0.4rem 0.6rem' }}
+        // border-box: otherwise the padding covers the remove button beside it.
+        style={{ ...style, padding: '0.4rem 0.6rem', boxSizing: 'border-box' }}
         type="text"
         role="combobox"
         aria-expanded={open}
@@ -547,7 +554,7 @@ function TerminologyCodeInput({
           style={{ position: 'absolute', zIndex: 20, top: '100%', left: 0, right: 0, margin: '0.25rem 0 0', padding: '0.25rem', listStyle: 'none', background: 'white', border: '1px solid #cbd5e1', borderRadius: '6px', maxHeight: '14rem', overflowY: 'auto', boxShadow: '0 4px 12px rgba(15, 23, 42, 0.12)' }}
         >
           {loading && <li style={{ padding: '0.4rem 0.6rem', color: '#64748b', fontSize: '0.85rem' }}>Suche …</li>}
-          {!loading && searchError && <li style={{ padding: '0.4rem 0.6rem', color: '#b91c1c', fontSize: '0.85rem' }}>Terminologie-Suche fehlgeschlagen: {searchError}</li>}
+          {!loading && searchError && <li style={{ padding: '0.4rem 0.6rem', color: searchError === TERMINOLOGY_MISSING ? '#64748b' : '#b91c1c', fontSize: '0.85rem' }}>{searchError}</li>}
           {!loading && !searchError && mapping.code.trim().length >= 2 && results.length === 0 && <li style={{ padding: '0.4rem 0.6rem', color: '#64748b', fontSize: '0.85rem' }}>Keine Treffer</li>}
           {!loading && !searchError && results.map((concept, index) => (
             <li
@@ -1221,7 +1228,8 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
                     terminology={terminology}
                     mapping={mapping}
                     disabled={disabled}
-                    onChange={(next) => commitMappings(mappings.map((item, i) => i === index ? next : item))}
+                    // A code picked first also names the entry; typed text is never replaced.
+                    onChange={(next) => onChange({ value: text || next.display || text, mappings: mappings.map((item, i) => i === index ? next : item) })}
                     onValidation={(issue) => setMappingIssue(`${issuePath}[${index}]`, issue)}
                   />
                 ) : (

@@ -138,3 +138,17 @@ it('uses saved sources, respects an empty override and falls back to hub.json on
   expect(await hubConfig()).toEqual(values);
   expect(fetchMock.mock.calls.map(call => call[0].endsWith('/hub.json'))).toEqual([false,false,false,true]);
 });
+
+it('offers the diagnosis sections and marks ICD-10-GM as something to supply later', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url.endsWith('/config/hub')) return Response.json(null);
+    if (url === '/hub.json') return Response.json({ sources: [] });
+    return Response.json([]);
+  }));
+  render(<MemoryRouter><Hub/></MemoryRouter>);
+  fireEvent.change(screen.getByLabelText('Pakete suchen'), {target:{value:'Diagnosen'}});
+  fireEvent.click(await screen.findByText('Details'));
+  expect(screen.getByText('Formularteile in eigene Formulare einbinden')).toBeInTheDocument();
+  for (const name of ['Hauptdiagnose','Nebendiagnose','Verdachtsdiagnose','Dauerdiagnose','ICD-10-GM','später ladbar'])
+    expect(await screen.findByText(name)).toBeInTheDocument();
+});
