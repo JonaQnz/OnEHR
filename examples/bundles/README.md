@@ -27,18 +27,25 @@ auch Paketversion und Metadaten in `apps/web/src/integration/hub.ts` aktualisier
 
 ## Diagnosen (`basisdiagnosen.json`)
 
-Sieben Formularteile, die sich einzeln in eigene Formulare einbinden lassen. Im Hub unter „Diagnosen“ oder als Datei
+Acht Formularteile, die sich einzeln in eigene Formulare einbinden lassen. Im Hub unter „Diagnosen“ oder als Datei
 importieren, veröffentlichen, dann im eigenen Formular „Ganzes Formular“ hinzufügen und den Teil auswählen.
 
-| Formularteil | Vorbelegt | Felder außer Diagnose und Kommentar |
+| Formularteil | Vorbelegt | Sofort sichtbare Zusatzfelder |
 |---|---|---|
 | „Basisdiagnose“ | nichts | Status, Sicherheit, Schweregrad, Lokalisation, Beginn, Ende |
 | „Aufnahmediagnose“ | Aufnahmediagnose: Ja | Sicherheit, Fallnummer |
 | „Hauptdiagnose“ | Diagnoseart: Hauptdiagnose | Sicherheit, Schweregrad, Lokalisation, Beginn, Fallnummer |
 | „Nebendiagnose“ | Diagnoseart: Nebendiagnose | wie Hauptdiagnose |
+| „Komplikation“ | Diagnoseart: Komplikation | wie Hauptdiagnose |
 | „Verdachtsdiagnose“ | Sicherheit: Vermutet | Verdacht seit, Begründung statt Kommentar |
 | „Dauerdiagnose“ | Verlauf: Chronisch, Status: Aktiv | Einstellung, Schweregrad, bekannt seit |
 | „Frühere Erkrankung“ | Zeitbezug: Vergangen | Lokalisation, Beginn, Ende |
+
+Ab Version 1.2.0 enthält jeder Baustein 25 Felder. Zusätzliche Angaben sind in „Befund und Abklärung“,
+„Zeit und Verlauf“ sowie „Fall und Einordnung“ eingeklappt. Dazu gehören klinische Beschreibung,
+Ursache, Abklärungsstand, Erstauftreten oder Rezidiv, Remission und Fallnummer. Bereits im Hauptteil
+angezeigte Felder erscheinen nur einmal. Die bisherigen Formular-IDs und das Template bleiben erhalten.
+Beim Import einer neuen Version die Vorschau prüfen und die gewünschten Versionen veröffentlichen.
 
 **ICD-10-GM ist optional und nicht enthalten.** Jede Diagnose hat neben dem Freitext „Code hinzufügen“. Solange die
 ICD-10-GM fehlt, wird der Code von Hand eingetragen und mit einem Hinweis ungeprüft gespeichert. Unter „Terminologien“ →
@@ -75,6 +82,41 @@ Die Datei und ihre Hub-Karte `basisdiagnosen.card.json` werden erzeugt, nicht vo
 ```bash
 npm run build --workspace=api && npm run bundle:basisdiagnosen --workspace=api
 ```
+
+## Vier eigenständige Anamnesepakete
+
+| Paket | Umfang | Mitgelieferte Codeliste |
+|---|---|---|
+| [Allergien und Unverträglichkeiten](allergien/allergien.json) | 17 Felder für Auslöser, Reaktion, Exposition, Abklärung und Maßnahmen | Auslösergruppen |
+| [Medikationsanamnese](medikation/medikation.json) | 18 Felder für berichtete Einnahme, Stärke, Schema, Quelle und Abgleich | Anwendungswege |
+| [Operationen und Eingriffe](eingriffe/eingriffe.json) | 17 Felder für Zeitraum, Region, Seite, Ergebnis, Implantate und Nachsorge | Eingriffsgruppen |
+| [Familienanamnese](familie/familie.json) | 13 Felder für Erkrankung, Verwandtschaft, Familienzweig, Erkrankungsalter und Verlauf | Verwandtschaftsgrade |
+
+Jedes Paket hat ein eigenes deutschsprachiges OPT mit lokalem EVALUATION-Archetyp, ein WebTemplate,
+einen wiederverwendbaren Formularteil und ein Gesamtformular. Die AQL-Abfrage liefert höchstens 100
+Einträge für das aktuelle EHR und das jeweilige Template, nach Erfassungszeit absteigend. Das Widget
+öffnet vorhandene Dokumente zur Ansicht oder Bearbeitung. Für weitere Einträge den Baustein erneut hinzufügen.
+
+1. Im Hub das Paket öffnen und „Import prüfen“ wählen. EHRbase muss Templates und Stored Queries
+   annehmen. Die lokalen Codelisten benötigen das konfigurierte HAPI-Terminologie-Plugin und Rechte
+   für die Verwaltung und Veröffentlichung von Terminologien. Familienanamnese unterstützt zusätzlich
+   eine separat bereitgestellte ICD-10-GM. Die lokalen Listen sind projektspezifisch.
+2. Den Formularteil vor dem Gesamtformular veröffentlichen. Mit einer Testperson einen Eintrag
+   speichern, erneut öffnen und die codierte Angabe kontrollieren.
+3. Im Formulareditor den eingebundenen Formularteil auswählen. Unter „Optionale Bereiche“ ganze
+   Gruppen abschalten oder unter „Felder in dieser Form“ einzelne Felder auswählen. Die Auswahl gilt
+   für diese Einbindung. Das Zuklappen in der Live-Ansicht verändert keine Werte und keine Konfiguration.
+
+Das gemeinsame Skript der Anamnese- und Diagnosebausteine prüft bei zwei Zeitangaben, ob das Ende
+vor dem Beginn liegt. Unbekannte Zeiten dürfen leer bleiben. Es gibt keine automatische Diagnose,
+Verordnung, Dosisprüfung oder Allergiewarnung. Eine leere Liste belegt keine negative Anamnese.
+Alle fünf Pakete sind Beispiele ohne klinische Freigabe. Vor dem Einsatz sind Modelle, Terminologien
+und Arbeitsabläufe vor Ort fachlich zu prüfen.
+
+Die Quellen liegen in [scripts/basis](../../apps/api/scripts/basis). Nach Änderungen an den Feldmodellen
+mit `python3 apps/api/scripts/basis/templates.py` die OPTs erzeugen und aus einer Test-EHRbase die
+passenden WebTemplates übernehmen. Bei veröffentlichten Modellen vorher die Versionen anheben.
+Mit `npm run build -w api && npm run bundle:basis -w api` alle fünf Pakete samt Hub-Karten neu erzeugen.
 
 ## Weitere Starter mit Skripten und lokalen Terminologien
 

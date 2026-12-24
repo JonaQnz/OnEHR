@@ -1,3 +1,7 @@
+import allergien from '../../../../examples/bundles/allergien/card.json';
+import medikation from '../../../../examples/bundles/medikation/card.json';
+import eingriffe from '../../../../examples/bundles/eingriffe/card.json';
+import familie from '../../../../examples/bundles/familie/card.json';
 import drink from '../../../../examples/bundles/trinken/card.json';
 import sleep from '../../../../examples/bundles/schlaf/card.json';
 import diagnoses from '../../../../examples/bundles/basisdiagnosen.card.json';
@@ -7,7 +11,7 @@ import { isFormBundle, type FormBundle } from './formBundle';
 export interface HubEntry {
   packageId: string; name: string; version: string; description: string; author: string;
   category: string; language: string; license: string; lineage: string; rootHash: string;
-  source: string; file: string; sha256: string; screenshot?: string;
+  source: string; file: string; sha256: string; screenshot?: string; example?: string;
 }
 export interface HubSource { name: string; url: string }
 export interface Installed { bundleOrigin?: { lineage: string; version: string; checksum: string } }
@@ -21,7 +25,8 @@ export const example: HubEntry = {
   sha256: 'c5ed48bc3cc7b9c7e8d19dcc7b9103fbdb76fd54c9ef9f7254dd57a443c74e43',
 };
 
-export const starters: HubEntry[] = [example, drink, sleep, diagnoses];
+export const histories: HubEntry[] = [allergien, medikation, eingriffe, familie];
+export const starters: HubEntry[] = [example, drink, sleep, diagnoses, ...histories];
 export type LocalEntry = HubEntry & {
   id:string; mine:boolean; reason?:string; status:'pending'|'approved'|'rejected'; submittedAt:string;
 };
@@ -110,6 +115,10 @@ export async function loadPackage(entry: HubEntry): Promise<FormBundle> {
   else if (entry === drink) raw = (await import('../../../../examples/bundles/trinken/trinken.json?raw')).default;
   else if (entry === sleep) raw = (await import('../../../../examples/bundles/schlaf/schlaf.json?raw')).default;
   else if (entry === diagnoses) raw = (await import('../../../../examples/bundles/basisdiagnosen.json?raw')).default;
+  else if (entry === allergien) raw = (await import('../../../../examples/bundles/allergien/allergien.json?raw')).default;
+  else if (entry === medikation) raw = (await import('../../../../examples/bundles/medikation/medikation.json?raw')).default;
+  else if (entry === eingriffe) raw = (await import('../../../../examples/bundles/eingriffe/eingriffe.json?raw')).default;
+  else if (entry === familie) raw = (await import('../../../../examples/bundles/familie/familie.json?raw')).default;
   else throw Error('Unbekanntes Starterpaket.');
   if (entry.file) await verifyChecksum(raw, entry.sha256);
   const b = JSON.parse(raw);

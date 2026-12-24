@@ -1,0 +1,16 @@
+{
+  "source": "Mitgeliefert",
+  "packageId": "org.onehr.allergien",
+  "name": "Allergien und Unverträglichkeiten",
+  "description": "Auslöser, beobachtete Reaktion und Abklärungsstand getrennt erfassen. Ergänzbar um Exposition, zeitlichen Verlauf, Befunde und Maßnahmen.",
+  "category": "Anamnese",
+  "language": "DE",
+  "license": "Projektbeispiel · siehe Repository",
+  "author": "onEHR",
+  "version": "1.0.0",
+  "lineage": "0180e31a-ff3e-4779-a899-731e4697b13a",
+  "rootHash": "sha256:379ce5d63e7a18e878583fc163c809db533dfa55323320ac099ea9a5d5f4cc35",
+  "sha256": "7ba34bec7e28ffaa9a204007c6b9e0afd2be01afde0cfc24d156b2019a092f2f",
+  "file": "",
+  "example": "Latex als Auslöser und Hautrötung als Reaktion eintragen. Im Verlauf Beginn und Abklingen ergänzen."
+}

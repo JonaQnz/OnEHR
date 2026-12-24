@@ -654,7 +654,7 @@ test('the shipped bundle "Basisdiagnosen" is valid and matches its definition', 
 test('the diagnosis package can be installed without ICD-10-GM and says so', async () => {
   const shipped = require('../../../examples/bundles/basisdiagnosen.json');
   const names = shipped.content.forms.filter((form) => !form.isComposition).map((form) => form.name).sort();
-  assert.deepEqual(names, ['Aufnahmediagnose', 'Basisdiagnose', 'Dauerdiagnose', 'Frühere Erkrankung', 'Hauptdiagnose', 'Nebendiagnose', 'Verdachtsdiagnose']);
+  assert.deepEqual(names, ['Aufnahmediagnose', 'Basisdiagnose', 'Dauerdiagnose', 'Frühere Erkrankung', 'Hauptdiagnose', 'Komplikation', 'Nebendiagnose', 'Verdachtsdiagnose']);
   const { deps } = makeInstance({ name: 'ohne ICD', canonicalBase: 'urn:ohne' });
   const reference = async (dependencies, bundle = shipped) => (await planFormBundleImport(bundle, dependencies)).entries.find((entry) => entry.type === 'terminology-reference');
   const provider = { ...deps.getTerminologyProvider('hapi-terminology'), discover: { getBinding: async () => undefined } };
@@ -704,5 +704,39 @@ test('both scripted diary packages are reproducible and carry their own codes, q
     const nodeId = templates[0].webTemplate.tree.children.find(c=>c.rmType==='EVALUATION').nodeId;
     for (const q of storedQueries) assert.ok(q.query.includes(nodeId) && q.query.includes('$ehr_id'));
     assert.deepEqual(forms.find(f=>!f.isComposition).definition.formScript.diagnostics,[]);
+  }
+});
+
+test('all diagnosis sections have the same optional detail bindings without duplicate fields', () => {
+  const bundle = require('../../../examples/bundles/basisdiagnosen.json');
+  for (const form of bundle.content.forms.filter(f => !f.isComposition)) {
+    const groups = form.definition.layout.children.filter(n => n.type === 'container');
+    assert.deepEqual(groups.map(g => g.id), ['befund', 'entwicklung', 'fallbezug']);
+    assert.ok(groups.every(g => g.collapsible && g.initiallyCollapsed));
+    const fields = n => n.binding ? [n] : n.children.flatMap(fields);
+    assert.ok(groups.flatMap(fields).every(f => !f.required && !f.defaultValue));
+    const entries = fields(form.definition.layout);
+    assert.equal(entries.length, 25);
+    assert.equal(new Set(entries.map(f => f.id)).size, entries.length);
+    assert.equal(new Set(entries.map(f => f.binding.flatPath)).size, entries.length);
+    assert.ok(form.definition.formScript.compiled);
+  }
+});
+
+test('each history bundle ships its own template, terminology, script and matching Hub card', async () => {
+  const { build, catalogue, card } = require('../scripts/basis');
+  for (const slug of Object.keys(catalogue)) {
+    const dir = require('node:path').resolve(__dirname, '../../../examples/bundles', slug);
+    const raw = require('node:fs').readFileSync(dir + '/' + slug + '.json', 'utf8');
+    const bundle = JSON.parse(raw);
+    assert.deepEqual(bundle, JSON.parse(JSON.stringify(await build(slug))), slug);
+    assert.deepEqual(require(dir + '/card.json'), card(slug, bundle, raw));
+    assert.deepEqual(validateFormBundle(bundle).errors, []);
+    assert.deepEqual(bundle.warnings, []);
+    const entry = bundle.content.forms.find(f => !f.isComposition).definition;
+    assert.equal(entry.sourceTemplates[0].id, 'onehr_' + slug + '.v1');
+    assert.ok(entry.formScript.compiled);
+    assert.equal(entry.layout.children.filter(n => n.collapsible && n.initiallyCollapsed).length, 2);
+    assert.deepEqual(bundle.content.terminologies[0].concepts.map(c => c.code).sort(), Object.keys(catalogue[slug].codes).sort());
   }
 });

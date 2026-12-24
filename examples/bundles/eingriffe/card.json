@@ -1,0 +1,16 @@
+{
+  "source": "Mitgeliefert",
+  "packageId": "org.onehr.eingriffe",
+  "name": "Operationen und Eingriffe",
+  "description": "Frühere Eingriffe mit Körperregion, Seite und Ergebnis festhalten. Optionale Bereiche für Implantate, Komplikationen, Nachsorge und Berichte.",
+  "category": "Anamnese",
+  "language": "DE",
+  "license": "Projektbeispiel · siehe Repository",
+  "author": "onEHR",
+  "version": "1.0.0",
+  "lineage": "5d69e161-85be-49d2-a1ca-30aabbf27172",
+  "rootHash": "sha256:8d7cc25ce52e7bbbd9eef9abb9b35c00bd993d8690c588e3ff0931854e786e2f",
+  "sha256": "26b44e0b9f6572dea12c63ea96c858dcf9205b888493ad411afec478e431d70a",
+  "file": "",
+  "example": "Einen zurückliegenden Eingriff erfassen. Ist nur das Jahr bekannt, den ungefähren Zeitraum statt eines künstlichen Tagesdatums nutzen."
+}

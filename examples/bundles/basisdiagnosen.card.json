@@ -2,14 +2,14 @@
   "source": "Mitgeliefert",
   "packageId": "org.onehr.diagnosen",
   "name": "Diagnosen",
-  "description": "Sieben Formularteile für Diagnosen, einzeln in eigene Formulare einbindbar: Basis-, Aufnahme-, Haupt-, Neben-, Verdachts- und Dauerdiagnose sowie frühere Erkrankung. Mit Diagnoseliste und Codesuche für ICD-10-GM, deren Inhalt sich später hochladen lässt.",
+  "description": "Acht Bausteine für Basis-, Aufnahme-, Haupt-, Neben-, Verdachts- und Dauerdiagnosen, Komplikationen und frühere Erkrankungen. Mit Diagnoseliste, optionaler ICD-10-GM-Suche und aufklappbaren Details zu Befund, Verlauf und Fall.",
   "category": "Diagnosen",
   "language": "DE",
   "license": "Projektbeispiel · siehe Repository",
   "author": "onEHR",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "lineage": "ba515d1a-0000-4000-8000-000000000003",
-  "rootHash": "sha256:1bd85e6a75551def911d431cf679de452c100708e4b03deca4529d3ecb3dc47f",
-  "sha256": "1995c1bcec996b3478605581c5e75df6512c1e1065ebb0f2ff66946b6b2cc21b",
+  "rootHash": "sha256:41477d60e9cf900870678b43bcbc23fad9bcb148b91a6f0b3a9ccd25d2a696b4",
+  "sha256": "1a1566f4b5a334c16678530cceea3adc30dbec385c41429c560466959eaac8fc",
   "file": ""
 }

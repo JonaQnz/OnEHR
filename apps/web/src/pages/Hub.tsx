@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, ArrowRight, Boxes, GlassWater, Moon, PackageOpen, RefreshCw, Search, Stethoscope } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Boxes, GlassWater, Moon, PackageOpen, RefreshCw, Search, Stethoscope, ShieldAlert, Pill, Scissors, UsersRound } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { API_BASE_URL } from '../integration/apiBaseUrl';
-import { catalogue, example, starters, localHub, type LocalHub, type LocalEntry, hubConfig, installState, loadPackage, type HubEntry, type Installed } from '../integration/hub';
+import { catalogue, example, histories, starters, localHub, type LocalHub, type LocalEntry, hubConfig, installState, loadPackage, type HubEntry, type Installed } from '../integration/hub';
 import type { BundlePlan, FormBundle } from '../integration/formBundle';
 import { HubSubmission } from '../components/HubSubmission';
 import { PackageRequirements } from '../components/PackageRequirements';
@@ -12,11 +12,19 @@ import './studio.css';
 import './hub.css';
 
 const [, drink, sleep, diagnoses] = starters;
+const icons = new Map([
+  [drink, GlassWater], [sleep, Moon], [diagnoses, Stethoscope],
+  [histories[0], ShieldAlert], [histories[1], Pill], [histories[2], Scissors], [histories[3], UsersRound],
+]);
+function PackageIcon({ entry }: { entry: HubEntry }) {
+  const Icon = icons.get(entry) ?? Boxes;
+  return <Icon size={30}/>;
+}
 const DEMO = 'Demo ohne klinische Freigabe.';
 const STARTER_HINTS = new Map([
   [drink, { title: 'Trinkmenge berechnen', text: 'Wasser auswählen und zweimal 150 mL eintragen. Das Formular berechnet 300 mL. „Besonderheit“ macht die Notiz zum Pflichtfeld.', note: DEMO }],
   [sleep, { title: 'Schlaf über Mitternacht testen', text: '22 Uhr bis 6 Uhr am Folgetag erfassen. Mit 30 Minuten Wachzeit ergeben sich 450 Minuten Schlaf.', note: DEMO }],
-  [diagnoses, { title: 'Formularteile in eigene Formulare einbinden', text: 'Nach dem Import im eigenen Formular „Ganzes Formular“ hinzufügen und z. B. „Hauptdiagnose“ auswählen.', note: 'Was das Paket voraussetzt, steht unter „Abhängigkeiten“.' }],
+  [diagnoses, { title: 'Formularteile in eigene Formulare einbinden', text: 'Nach dem Import im eigenen Formular „Ganzes Formular“ hinzufügen und z. B. „Hauptdiagnose“ auswählen.', note: 'Weitere Angaben zu Befund, Verlauf und Fall lassen sich aufklappen. Demo ohne klinische Freigabe.' }],
 ]);
 
 export default function Hub() {
@@ -87,7 +95,9 @@ export default function Hub() {
     return () => { active = false; };
   }, [revision]);
 
-  const hint = selected && STARTER_HINTS.get(selected);
+  const hint = selected && (STARTER_HINTS.get(selected) ?? (histories.includes(selected) ? {
+    title: 'Beispieleintrag ausprobieren', text: selected.example, note: 'Weitere Angaben lassen sich aufklappen. ' + DEMO,
+  } : undefined));
   const submission = local.items.find(item => item === selected);
   useEffect(() => {
     if (!selected) return;
@@ -149,7 +159,7 @@ export default function Hub() {
       <button className="btn btn-secondary" disabled={loading} onClick={() => refresh(n => n+1)}><RefreshCw size={15}/> Aktualisieren</button>}
     </header>
     {issues.map((message,i) => <div key={i} role="alert">{message}</div>)}
-    {success && <div role="status" className="studio-panel">{success} <Link to="/forms">Zu den Formularen</Link></div>}
+    {success && <div role="status" className="studio-note">{success} <Link to="/forms">Zu den Formularen</Link></div>}
     {!selected && <div className="studio-actions">
       <button aria-pressed={!queue && !choosing} disabled={busy} className={queue||choosing?'btn btn-secondary':'btn'} onClick={()=>{setQueue(false);setChoosing(false);setError('');}}>Katalog</button>
       <button aria-pressed={queue && !choosing} disabled={busy} className={queue&&!choosing?'btn':'btn btn-secondary'} onClick={()=>{setQueue(true);setChoosing(false);setError('');}}>Einreichungen ({pending})</button>
@@ -190,7 +200,7 @@ export default function Hub() {
           {[...new Set(entries.map(p=>p.source))].map(v=><option key={v}>{v}</option>)}</select>
       </div>
       <div className="hub-grid">{matches.map(p => <article className="studio-panel hub-card" key={p.source+p.packageId}>
-        <div className="hub-art">{p===drink?<GlassWater size={30}/>:p===sleep?<Moon size={30}/>:p===diagnoses?<Stethoscope size={30}/>:<Boxes size={30}/>}<span>{p.category}</span><small>{p.language} · v{p.version}</small></div>
+        <div className="hub-art"><PackageIcon entry={p}/><span>{p.category}</span><small>{p.language} · v{p.version}</small></div>
         <h2>{p.name}</h2><small>{p.author} · {p.source}</small><p>{p.description}</p>
         <footer><strong>{forms && installState(p, forms)}</strong><button className="btn" onClick={()=>{ setSuccess(''); setSelected(p); }}>Details <ArrowRight size={15}/></button></footer>
       </article>)}</div>

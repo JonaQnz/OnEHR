@@ -1,0 +1,16 @@
+{
+  "source": "Mitgeliefert",
+  "packageId": "org.onehr.familie",
+  "name": "Familienanamnese",
+  "description": "Erkrankungen nach Verwandtschaft und Familienzweig erfassen. Optional mit Erkrankungsalter, Verlauf, Informationsquelle und ICD-10-GM.",
+  "category": "Anamnese",
+  "language": "DE",
+  "license": "Projektbeispiel · siehe Repository",
+  "author": "onEHR",
+  "version": "1.0.0",
+  "lineage": "2b2eaaf6-fa5f-4d4f-a96e-6ac977379ace",
+  "rootHash": "sha256:8445322d3bdb7a50099680ef0d8bdc811414508adcfb7b089a946ba75a71a365",
+  "sha256": "c1e5ec4bc46bd7e2f23a4593eb267d22a4c6d40a72e505f29d09ee694932a596",
+  "file": "",
+  "example": "Eine Erkrankung und den Verwandtschaftsgrad ohne Namen dokumentieren. Bei unsicherem Erkrankungsalter eine ungefähre Angabe verwenden."
+}

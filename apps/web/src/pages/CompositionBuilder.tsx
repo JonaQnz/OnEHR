@@ -1,3 +1,4 @@
+import { OptionalGroups, optionalGroups } from '../components/OptionalGroups';
 import { SectionBehaviorFields } from '../components/SectionBehaviorFields';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -76,6 +77,7 @@ export default function CompositionBuilder() {
   const [forms, setForms] = useState<FormRow[]>([]);
   const [aqlFunctions, setAqlFunctions] = useState<AqlFunction[]>([]);
   const [widgetPackages, setWidgetPackages] = useState<WidgetPackage[]>([]);
+  const [groups, setGroups] = useState<Record<string, ReturnType<typeof optionalGroups>>>({});
   const [fields, setFields] = useState<Record<string, ChildField[]>>({});
   const [activePage, setActivePage] = useState(0);
   const [selectedBlockId, setSelectedBlockId] = useState<string | null>(null);
@@ -116,6 +118,8 @@ export default function CompositionBuilder() {
     if (!formId || fields[formId]) return;
     try {
       const form = await request<CompositionResponse>(`/forms/${encodeURIComponent(formId)}`);
+      const optional = optionalGroups(form.canonical_json);
+      setGroups(current => ({ ...current, [formId]: optional }));
       setFields((current) => ({ ...current, [formId]: collectRuntimeFields(form.canonical_json).map((field) => ({ id: field.id, label: field.label, required: field.required })) }));
     } catch { setFields((current) => ({ ...current, [formId]: [] })); }
   };
@@ -305,6 +309,8 @@ export default function CompositionBuilder() {
             </label>}
           </div>}
           <div style={{ marginTop: '.85rem' }}>
+            <OptionalGroups groups={groups[selectedBlock.formId] || []} hidden={selectedBlock.hiddenFieldIds}
+              onChange={hiddenFieldIds => updateBlock(selectedBlock.id, { hiddenFieldIds })} />
             <span className="form-label">Felder in dieser Form</span>
             <p style={{ color: '#64748b', fontSize: '.76rem', lineHeight: 1.4, margin: '0 0 .5rem' }}>Ein-/ausblenden und optional pro Feld ein abweichendes Label für diese Form. Der Baustein selbst (Bindings, Pflichtfelder, Original-Label) bleibt unverändert und damit anderswo wiederverwendbar.</p>
             {(fields[selectedBlock.formId] || []).length === 0 ? <div style={{ fontSize: '.8rem', color: '#64748b' }}>Wähle ein veröffentlichtes Formular, um dessen Felder zu konfigurieren.</div> : <div style={{ display: 'grid', gap: '.5rem', maxHeight: 360, overflowY: 'auto', paddingRight: '.2rem' }}>

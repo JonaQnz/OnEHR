@@ -16,13 +16,15 @@ const root = join(__dirname, '../../..');
 const target = join(root, 'examples/bundles/basisdiagnosen.json');
 const templates = join(root, 'packages/openehr-engine/tests/fixtures');
 const cardTarget = join(root, 'examples/bundles/basisdiagnosen.card.json');
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const TEMPLATE = 'vg_Diagnosis.v1.1.1';
 const ALIAS = 'vg_diagnosis.v1.1.1';
 const id = (part) => `ba515d1a-0000-4000-8000-00000000000${part}`;
 const [BASE, ADMISSION, HOST, WIDGET, QUERY, BUNDLE, PRINCIPAL, SECONDARY, SUSPECTED, CHRONIC, PAST] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 'a', 'b'].map(id);
 
-const DESCRIPTION = 'Sieben Formularteile für Diagnosen, einzeln in eigene Formulare einbindbar: Basis-, Aufnahme-, Haupt-, Neben-, Verdachts- und Dauerdiagnose sowie frühere Erkrankung. Mit Diagnoseliste und Codesuche für ICD-10-GM, deren Inhalt sich später hochladen lässt.';
+const COMPLICATION = id('c');
+const { withChronology } = require('./basis');
+const DESCRIPTION = 'Acht Bausteine für Basis-, Aufnahme-, Haupt-, Neben-, Verdachts- und Dauerdiagnosen, Komplikationen und frühere Erkrankungen. Mit Diagnoseliste, optionaler ICD-10-GM-Suche und aufklappbaren Details zu Befund, Verlauf und Fall.';
 const section = (blockId, formId, title) => ({ id: blockId, type: 'form', formId, title, mode: 'create', manualAdd: true });
 const page = (pageId, title, blocks) => ({ id: pageId, title, blocks, layout: blocks.map(({ id: blockId }) => ({ id: `layout-${blockId}`, element: 'block', blockId })) });
 
@@ -79,7 +81,7 @@ function definitions(webTemplate) {
       layout: { type: 'form', children: layout },
     },
   });
-  return [
+  const forms = [
     form(BASE, 'Basisdiagnose', 'Eine Diagnose der Problemliste. Jede Diagnose ist ein eigenes Dokument.', [
       row(name()),
       row(status(), certainty()),
@@ -95,6 +97,7 @@ function definitions(webTemplate) {
     ]),
     form(PRINCIPAL, 'Hauptdiagnose', 'Die Hauptdiagnose eines Falls.', ofCase('at0064')),
     form(SECONDARY, 'Nebendiagnose', 'Eine Nebendiagnose eines Falls. Für mehrere den Abschnitt mehrfach hinzufügen.', ofCase('at0066')),
+    form(COMPLICATION, 'Komplikation', 'Eine als Komplikation eingeordnete Diagnose.', ofCase('at0076')),
     form(SUSPECTED, 'Verdachtsdiagnose', 'Eine vermutete, noch nicht bestätigte Diagnose.', [
       row(name()),
       row(certainty({ required: true, defaultValue: 'at0074' }), date('festgestellt', 'date_time_clinically_recognised', 'Verdacht seit')),
@@ -124,6 +127,7 @@ function definitions(webTemplate) {
           page('weitere', 'Weitere Diagnosen', [
             section('hauptdiagnose', PRINCIPAL, 'Hauptdiagnose'),
             section('nebendiagnose', SECONDARY, 'Nebendiagnose'),
+            section('komplikation', COMPLICATION, 'Komplikation'),
             section('verdachtsdiagnose', SUSPECTED, 'Verdachtsdiagnose'),
             section('dauerdiagnose', CHRONIC, 'Dauerdiagnose'),
             section('fruehere-erkrankung', PAST, 'Frühere Erkrankung'),
@@ -132,6 +136,35 @@ function definitions(webTemplate) {
       },
     }),
   ];
+
+  for (const { id, canonical_json: definition } of forms) {
+    if (id === HOST) continue;
+    const layout = definition.layout.children;
+    const visible = new Set(layout.flatMap(r => r.children.flatMap(c => c.children.map(f => f.id))));
+    const group = (key, label, ...fields) => {
+      const remaining = fields.filter(f => !visible.has(f.id));
+      const children = [];
+      while (remaining.length) children.push(row(...remaining.splice(0, 2)));
+      if (children.length) layout.push({ type: 'container', id: key, label, collapsible: true, initiallyCollapsed: true, children });
+    };
+    const qualifierChoice = (key, path, label) => choice(key, `${qualifier}/${path}`, label);
+    const text = (key, path, label) => field(key, `${primary}/${path}`, 'input-textarea', label, { uiElement: 'TextArea' });
+    group('befund', 'Befund und Abklärung', severity(), site(), certainty(),
+      date('festgestellt', 'date_time_clinically_recognised', 'Klinisch erkannt am'),
+      qualifierChoice('abklaerung', 'diagnostic_status', 'Abklärungsstand'),
+      text('beschreibung', 'clinical_description', 'Klinische Beschreibung'), text('ursache', 'cause', 'Ursache'));
+    group('entwicklung', 'Zeit und Verlauf', onset(), end(), status(),
+      qualifierChoice('zeitbezug', 'current_past', 'Zeitbezug'), qualifierChoice('verlauf', 'course_label', 'Verlauf'),
+      qualifierChoice('kontrolle', 'level_of_control', 'Einstellung'), qualifierChoice('progression', 'progression', 'Entwicklung'),
+      qualifierChoice('genesung', 'resolution_phase', 'Genesungsphase'), qualifierChoice('remission', 'remission_status', 'Remission'),
+      qualifierChoice('episode', 'episodicity', 'Episodenstatus'), qualifierChoice('auftreten', 'occurrence', 'Auftreten'),
+      text('verlaufstext', 'course_description', 'Verlaufsbeschreibung'));
+    group('fallbezug', 'Fall und Einordnung', caseNumber(), qualifierChoice('kategorie', 'diagnostic_category', 'Diagnoseart'),
+      qualifierChoice('aufnahmediagnose', 'admission_diagnosis/coded_text_value', 'Aufnahmediagnose'),
+      text('einordnung', 'problem_diagnosis_qualifier/comment', 'Kommentar zur Einordnung'));
+    withChronology(definition);
+  }
+  return forms;
 }
 
 // Admission diagnoses are listed as well, with their role and case: EHRbase

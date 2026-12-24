@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { catalogue, example, hubConfig, installState, loadPackage } from '../integration/hub';
+import { catalogue, example, histories, hubConfig, installState, loadPackage } from '../integration/hub';
 import { HubSubmission } from '../components/HubSubmission';
 import Hub from './Hub';
 
@@ -151,8 +151,15 @@ it('offers the diagnosis sections and marks ICD-10-GM as something to supply lat
   fireEvent.change(screen.getByLabelText('Pakete suchen'), {target:{value:'Diagnosen'}});
   fireEvent.click(await screen.findByText('Details'));
   expect(screen.getByText('Formularteile in eigene Formulare einbinden')).toBeInTheDocument();
-  for (const name of ['Hauptdiagnose','Nebendiagnose','Verdachtsdiagnose','Dauerdiagnose','später ladbar','EHRbase','HAPI-Terminologie-Plugin'])
+  for (const name of ['Hauptdiagnose','Komplikation','Nebendiagnose','Verdachtsdiagnose','Dauerdiagnose','später ladbar','EHRbase','HAPI-Terminologie-Plugin'])
     expect(await screen.findByText(name)).toBeInTheDocument();
   expect(await screen.findByText('Vorhanden')).toBeInTheDocument();
   expect(await screen.findByText('Nach dem Import hochladen')).toHaveAttribute('href', '/terminology');
+});
+
+it.each(histories)('opens the bundled history $name with its own template', async entry => {
+  const bundle = await loadPackage(entry);
+  expect(bundle.manifest.items.map(i => i.name)).toContain('onehr_' + entry.packageId.split('.').pop() + '.v1');
+  expect(bundle.warnings).toEqual([]);
+  expect(entry.example).toBeTruthy();
 });

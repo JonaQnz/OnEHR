@@ -1,0 +1,16 @@
+{
+  "source": "Mitgeliefert",
+  "packageId": "org.onehr.medikation",
+  "name": "Medikationsanamnese",
+  "description": "Tatsächliche Einnahme mit Präparat, Wirkstoff, Schema und Informationsquelle dokumentieren. Mit Einnahmeweg, Bedarfsangaben und Abgleich. Keine Verordnung.",
+  "category": "Medikation",
+  "language": "DE",
+  "license": "Projektbeispiel · siehe Repository",
+  "author": "onEHR",
+  "version": "1.0.0",
+  "lineage": "95130b37-3ebb-43f9-a900-c24e76a999b5",
+  "rootHash": "sha256:2d0726368c6f1a8a5a16b6a612f46d318ba98571055c51570738e2f2a1bdbce4",
+  "sha256": "f192c28aad8d0298a19c1c623d4dd4c8c4396a28158b92acc3116f0cda92fc18",
+  "file": "",
+  "example": "Ein Testpräparat mit dokumentiertem Einnahmeschema und Quelle anlegen. Den Zeitraum und das Ergebnis des Abgleichs ergänzen."
+}

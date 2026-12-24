@@ -1,5 +1,7 @@
 # Formular-Pakete ("Komplett-Paket", bundleVersion 2.0)
 
+[Diagnosen und Anamnesepakete](../examples/bundles/README.md) mit Anleitung für Import, Terminologien, optionale Bereiche und Wiederverwendung.
+
 Ein Formular-Paket ist eine einzelne JSON-Datei, mit der ein Formular samt
 allem, was es braucht, auf eine andere onEHR-Instanz übertragen wird. Der
 Manifest-Teil ist bewusst stabil gehalten, damit ein späterer "App Store für

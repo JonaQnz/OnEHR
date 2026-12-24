@@ -11,6 +11,7 @@ const baseUrl = (process.env.EHRBASE_TEST_URL || 'http://localhost:8082/ehrbase/
 const auth = { username: process.env.EHRBASE_TEST_USER || 'ehrbase-user', password: process.env.EHRBASE_TEST_PASSWORD || 'SuperSecretPassword' };
 // The sections beyond the two behind the widget, and what each one presets.
 const FURTHER = {
+  Komplikation: ['komplikation', { kategorie: 'at0076' }],
   Hauptdiagnose: ['hauptdiagnose', { kategorie: 'at0064' }], Nebendiagnose: ['nebendiagnose', { kategorie: 'at0066' }],
   Verdachtsdiagnose: ['verdachtsdiagnose', { sicherheit: 'at0074' }], Dauerdiagnose: ['dauerdiagnose', { verlauf: 'at0079', status: 'at0026' }],
   'Frühere Erkrankung': ['fruehere-erkrankung', { zeitbezug: 'at0061' }],
@@ -61,7 +62,7 @@ test('the shipped bundle works from import to the stored documents', { skip }, a
     assert.deepEqual(actions(result.plan), all('create'));
     const publication = await bundles.publishImportedForms(result);
     assert.equal(publication.failed, undefined, JSON.stringify(publication.failed));
-    assert.equal(publication.published.length, 8);
+    assert.equal(publication.published.length, 9);
     assert.equal(publication.published.at(-1).name, 'Diagnosen');
   });
 
@@ -93,13 +94,15 @@ test('the shipped bundle works from import to the stored documents', { skip }, a
 
   await t.test('two known diagnoses are entered from the widget', async () => {
     const form = await open();
-    await form.start('basisdiagnosen', { formId: await formOf('create'), mode: 'create' }, { diagnose: { value: 'Diabetes mellitus Typ 2', mappings: [{ terminologyId: ICD, code: 'E11.90', match: '=' }] }, status: 'at0026', sicherheit: 'at0076', beginn: '2015-04-01T00:00' });
+    await form.start('basisdiagnosen', { formId: await formOf('create'), mode: 'create' }, { diagnose: { value: 'Diabetes mellitus Typ 2', mappings: [{ terminologyId: ICD, code: 'E11.90', match: '=' }] }, status: 'at0026', sicherheit: 'at0076', beschreibung: 'Testbefund', verlaufstext: 'Testverlauf', einordnung: 'Testbezug', beginn: '2015-04-01T00:00' });
     await form.start('basisdiagnosen', { formId: await formOf('create'), mode: 'create' }, { diagnose: { value: 'Asthma bronchiale' }, status: 'at0027' });
     assert.deepEqual((await form.save()).operations.map((op) => op.type), ['create', 'create']);
     const { rows } = await list();
     assert.deepEqual(rows.map((row) => [row.Diagnose, row.Status, row.Sicherheit, row.Aufnahmediagnose, row.Fall]), [
       ['Asthma bronchiale', 'Inactive', null, null, null], ['Diabetes mellitus Typ 2', 'Active', 'Confirmed', null, null],
     ]);
+    const document = JSON.stringify(await cdr('GET', `/ehr/${ehrId}/composition/${rows[1].uid}`));
+    for (const detail of ['Testbefund', 'Testverlauf', 'Testbezug']) assert.ok(document.includes(detail));
     assert.match(rows[1].Beginn, /^2015-04-01T00:00/);
   });
 
@@ -137,7 +140,7 @@ test('the shipped bundle works from import to the stored documents', { skip }, a
     }
     const saved = await form.save();
     assert.equal(saved.status, 'committed');
-    assert.equal(saved.operations.length, 5);
+    assert.equal(saved.operations.length, Object.keys(FURTHER).length);
     const { rows } = await list();
     for (const name of Object.keys(FURTHER)) {
       const row = rows.find((entry) => entry.Diagnose === name);
@@ -151,7 +154,7 @@ test('the shipped bundle works from import to the stored documents', { skip }, a
     const { id, lineageId } = bundle.content.forms.find((form) => form.name === 'Basisdiagnose');
     // On the source, a new version is a row of its own in the same lineage.
     const newer = JSON.parse(JSON.stringify(bundle).replaceAll(id, `${id}-2`));
-    Object.assign(newer.content.forms.find((form) => form.name === 'Basisdiagnose'), { lineageId, version: '1.2.0' });
+    Object.assign(newer.content.forms.find((form) => form.name === 'Basisdiagnose'), { lineageId, version: '1.3.0' });
     const entries = new Map(Object.values(newer.content).flat().map((entry) => [entry.key, entry]));
     for (const item of newer.manifest.items) item.checksum = bundles.checksumOf(entries.get(item.key));
 

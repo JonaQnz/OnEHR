@@ -23,6 +23,7 @@ data
 # Runtime config, env files and keys anywhere in the tree
 # (data/.data above only match at the build-context root)
 **/data/config.json
+**/data/config.json.*
 **/.data
 **/.env
 **/.env.*
@@ -30,13 +31,7 @@ data
 **/*.pem
 **/*.key
 
-# Bundled example for the offline Hub
+# Packages the offline Hub builds in (apps/web/src/integration/hub.ts); a new one needs no entry here.
 !examples/
 examples/*
 !examples/bundles/
-examples/bundles/*
-!examples/bundles/mobilitaet/
-examples/bundles/mobilitaet/*
-!examples/bundles/mobilitaet/mobilitaet.json
-!examples/bundles/trinken/
-!examples/bundles/schlaf/
