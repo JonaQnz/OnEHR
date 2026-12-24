@@ -3,6 +3,20 @@
   "version": "1.0.0",
   "displayName": "ICD-10-GM-Import (BfArM)",
   "description": "Lädt die ICD-10-GM vom BfArM (ClaML/XML), prüft sie gegen das mitgelieferte Schema und spielt sie in den Terminologieserver ein.",
+  "onehr": {
+    "category": "Terminologie",
+    "permissions": [
+      "network:request"
+    ],
+    "requires": [
+      {
+        "type": "terminologyProvider",
+        "capability": "import",
+        "plugin": "formbuilder-plugin-hapi-terminology"
+      }
+    ],
+    "openAt": "/terminology"
+  },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {

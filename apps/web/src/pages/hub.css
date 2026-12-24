@@ -37,3 +37,5 @@
 .hub-code { white-space:pre-wrap; max-height:24rem; overflow:auto; background:#f4f9fa; padding:1rem; }
 .hub-grid article:nth-child(2) .hub-art { background:linear-gradient(115deg,#ddf4ff,#e0f1f5); color:#075985; }
 .hub-grid article:nth-child(3) .hub-art { background:linear-gradient(115deg,#eeeafe,#e4efff); color:#53469b; }
+.hub-link { background:none; border:0; padding:0; font:inherit; color:#056c80; text-decoration:underline; cursor:pointer; }
+.hub-detail ul { margin:0; padding-left:1.2rem; line-height:1.6; }

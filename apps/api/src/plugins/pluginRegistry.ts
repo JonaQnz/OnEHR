@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { FormBuilderPlugin, PluginLogger, PluginManifest, PluginRegistry } from 'plugin-api';
+import { FormBuilderPlugin, PLUGIN_PERMISSIONS, PluginLogger, PluginManifest, PluginRegistry } from 'plugin-api';
 import { getConfig, getPluginSettings } from '../services/configService';
 
 const logger: PluginLogger = {
@@ -10,15 +10,33 @@ const logger: PluginLogger = {
   error: () => console.error('[PLUGIN] Event'),
 };
 
-export interface PluginPackageStatus {
-  packageName: string;
-  enabled: boolean;
-  manifest?: PluginManifest;
-  error?: string;
-  /** From package.json, for packages that are installed but switched off. */
+/** Something else that has to run here before the plugin is of any use. */
+export interface PluginRequirement { type: string; capability?: string; plugin?: string }
+
+/** Read from package.json, because a manifest is only known after running the plugin's code. */
+export interface PluginPackageInfo {
   label?: string;
   description?: string;
   version?: string;
+  category?: string;
+  /** Undefined if the package does not say. */
+  permissions?: string[];
+  requires?: PluginRequirement[];
+  /** Services outside onEHR, in words. */
+  services?: string[];
+  /** Where to go in onEHR once it is switched on. */
+  openAt?: string;
+  /** Part of the web app; there is nothing to switch. */
+  builtIn?: boolean;
+}
+
+export interface PluginPackageStatus extends PluginPackageInfo {
+  packageName: string;
+  enabled: boolean;
+  /** Listed in FORM_BUILDER_PLUGINS, so it is on again after a restart. */
+  fromEnvironment: boolean;
+  manifest?: PluginManifest;
+  error?: string;
 }
 
 // Wires each plugin's `context.getSettings()` to this app's own persisted
@@ -81,6 +99,9 @@ export async function loadPluginPackage(packageName: string): Promise<PluginMani
 
   try {
     const plugin = resolvePlugin(loaded, normalizedName);
+    const announced = installedPluginPackages().get(normalizedName)?.info.permissions;
+    const hidden = announced && (plugin.manifest?.permissions || []).filter((permission) => !announced.includes(permission));
+    if (hidden?.length) throw new Error(`package.json does not announce the permissions ${hidden.join(', ')}`);
     await pluginRegistry.register(plugin);
     loadedPackages.set(normalizedName, plugin.manifest.id);
     failedPackages.delete(normalizedName);
@@ -124,30 +145,60 @@ export function unloadPluginPackage(packageName: string): boolean {
   return pluginRegistry.unregister(pluginId);
 }
 
+const text = (value: unknown) => typeof value === 'string' && value.trim() ? value.trim() : undefined;
+const texts = (value: unknown) => Array.isArray(value) ? value.filter((entry): entry is string => Boolean(text(entry))) : undefined;
+
+function packageInfo(source: any): PluginPackageInfo {
+  const store = source.onehr && typeof source.onehr === 'object' ? source.onehr : {};
+  return {
+    label: text(source.displayName), description: text(source.description), version: text(source.version),
+    category: text(store.category), services: texts(store.services),
+    permissions: texts(store.permissions)?.filter((entry) => (PLUGIN_PERMISSIONS as readonly string[]).includes(entry)),
+    requires: Array.isArray(store.requires) ? store.requires.filter((entry: any) => text(entry?.type))
+      .map((entry: any) => ({ type: entry.type, capability: text(entry.capability), plugin: text(entry.plugin) })) : undefined,
+    openAt: /^\/[a-z]/.test(store.openAt) ? store.openAt : undefined,
+    ...(store.builtIn === true ? { builtIn: true } : {}),
+  };
+}
+
 /** Packages next to this app that are built for the plugin API, switched on or not. */
-function installedPluginPackages(): Map<string, Pick<PluginPackageStatus, 'label' | 'description' | 'version'>> {
-  const found = new Map<string, Pick<PluginPackageStatus, 'label' | 'description' | 'version'>>();
-  for (const folder of require.resolve.paths('plugin-api') || []) {
+function installedPluginPackages(): Map<string, { folder: string; info: PluginPackageInfo }> {
+  const found = new Map<string, { folder: string; info: PluginPackageInfo }>();
+  for (const root of require.resolve.paths('plugin-api') || []) {
     let names: string[];
-    try { names = fs.readdirSync(folder); } catch { continue; }
+    try { names = fs.readdirSync(root); } catch { continue; }
     for (const name of names) {
       if (!name.startsWith('formbuilder-') || found.has(name)) continue;
       try {
-        const info = JSON.parse(fs.readFileSync(path.join(folder, name, 'package.json'), 'utf8'));
-        if (info.name === name && (info.dependencies?.['plugin-api'] || info.peerDependencies?.['plugin-api'])) found.set(name, { label: info.displayName, description: info.description, version: info.version });
+        const folder = fs.realpathSync(path.join(root, name));
+        const source = JSON.parse(fs.readFileSync(path.join(folder, 'package.json'), 'utf8'));
+        if (source.name === name && (source.dependencies?.['plugin-api'] || source.peerDependencies?.['plugin-api'])) found.set(name, { folder, info: packageInfo(source) });
       } catch { /* not a package */ }
     }
   }
   return found;
 }
 
+/** Loading runs the package's code, so only plugins found here or named by the operator qualify. */
+export function canSwitchOnPluginPackage(packageName: string): boolean {
+  const installed = installedPluginPackages().get(packageName);
+  return installed ? !installed.info.builtIn : getConfiguredPluginPackages().includes(packageName);
+}
+
+/** The folder a listed plugin was installed from. */
+export const pluginPackageFolder = (packageName: string): string | undefined => installedPluginPackages().get(packageName)?.folder;
+
 export function getPluginPackageStatuses(): PluginPackageStatus[] {
   const manifests = pluginRegistry.getManifests();
   const installed = installedPluginPackages();
+  const fromEnvironment = parsePackageNames(process.env.FORM_BUILDER_PLUGINS);
   return Array.from(new Set([...getConfiguredPluginPackages(), ...[...installed.keys()].sort()])).map((packageName) => {
     const pluginId = loadedPackages.get(packageName);
     const manifest = manifests.find((entry) => entry.id === pluginId);
-    return { ...installed.get(packageName), packageName, enabled: Boolean(manifest), manifest, error: manifest ? undefined : failedPackages.get(packageName) };
+    return {
+      ...installed.get(packageName)?.info, packageName, enabled: Boolean(manifest), fromEnvironment: fromEnvironment.includes(packageName),
+      manifest, error: manifest ? undefined : failedPackages.get(packageName),
+    };
   });
 }
 

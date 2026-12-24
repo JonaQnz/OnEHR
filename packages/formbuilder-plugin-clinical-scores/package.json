@@ -1,6 +1,13 @@
 {
   "name": "formbuilder-plugin-clinical-scores",
   "version": "1.0.0",
+  "displayName": "Klinische Scores",
+  "description": "Rechenfunktionen für Formular-Scripts, z. B. BMI und NEWS2.",
+  "onehr": {
+    "category": "Berechnung",
+    "builtIn": true,
+    "permissions": []
+  },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {

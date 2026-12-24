@@ -1,173 +1,199 @@
-import { useEffect, useMemo, useState } from 'react';
-import { AlertCircle, CheckCircle2, Package, Power, RefreshCw } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ArrowLeft, Boxes, Calculator, FormInput, Power, Puzzle, RefreshCw, Search, Tags } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { API_BASE_URL } from '../integration/apiBaseUrl';
-
-interface PluginManifest {
-  id: string;
-  version: string;
-  name: string;
-  description?: string;
-  extensionPoints: string[];
-  permissions?: string[];
-}
-
-interface PluginPackageStatus {
-  packageName: string;
-  enabled: boolean;
-  manifest?: PluginManifest;
-  error?: string;
-  label?: string;
-  description?: string;
-  version?: string;
-}
-
-interface PluginContribution {
-  pluginId: string;
-  extensionPoint: string;
-  key: string;
-  label?: string;
-}
-
-interface PluginResponse {
-  packages: PluginPackageStatus[];
-  contributions: PluginContribution[];
-  host?: {
-    apiVersion: string;
-    extensionPoints: string[];
-    permissions: string[];
-  };
-}
+import { hubConfig } from '../integration/hub';
+import { isMet, loadPluginFile, newer, PERMISSIONS, pluginCatalogue, requirementName, saveFile, type HubPlugin, type PluginPackage, type PluginResponse } from '../integration/plugins';
+import { PluginSubmission } from '../components/PluginSubmission';
+import './studio.css';
+import './hub.css';
 
 const API = `${API_BASE_URL}/plugins`;
+const ICONS: Record<string, typeof Puzzle> = { Terminologie: Tags, Berechnung: Calculator, Formularfeld: FormInput, Beispiel: Boxes };
+
+/** One card: a plugin on this server, one offered in a hub, or both. */
+interface Entry { id: string; name: string; description: string; version?: string; category: string; source: string; local?: PluginPackage; hub?: HubPlugin }
+
+function entriesOf(packages: PluginPackage[], offers: HubPlugin[]): Entry[] {
+  const best = new Map<string, HubPlugin>();
+  for (const offer of offers) {
+    const known = best.get(offer.packageName);
+    if (!known || newer(offer.version, known.version)) best.set(offer.packageName, offer);
+  }
+  const local = packages.map((item): Entry => ({
+    id: item.packageName, name: item.label || item.manifest?.name || item.packageName, description: item.description || item.manifest?.description || '',
+    version: item.version || item.manifest?.version, category: item.category || 'Ohne Kategorie', source: 'Auf diesem Server', local: item, hub: best.get(item.packageName),
+  }));
+  const known = new Set(packages.map((item) => item.packageName));
+  return [...local, ...[...best.values()].filter((offer) => !known.has(offer.packageName))
+    .map((offer): Entry => ({ id: offer.packageName, name: offer.name, description: offer.description, version: offer.version, category: offer.category, source: offer.source, hub: offer }))];
+}
+
+const update = ({ version, hub }: Entry) => hub && version && newer(hub.version, version) ? hub : undefined;
+
+function state({ local }: Entry): [string, string] {
+  if (!local) return ['is-info', 'Im Hub'];
+  if (local.builtIn) return ['is-muted', 'Fest eingebaut'];
+  if (local.enabled) return ['is-live', 'Aktiv'];
+  return local.error ? ['is-danger', 'Fehler'] : ['is-muted', 'Aus'];
+}
+
+function Offer({ offer, replaces, onError }: { offer: HubPlugin; replaces: boolean; onError: (message: string) => void }) {
+  const [busy, setBusy] = useState(false);
+  const file = `${offer.packageName}-${offer.version}.json`;
+  async function save() {
+    setBusy(true); onError('');
+    try { saveFile(await loadPluginFile(offer), file); }
+    catch (reason) { onError(reason instanceof Error ? reason.message : 'Download fehlgeschlagen.'); }
+    finally { setBusy(false); }
+  }
+  return <>
+    <h3>{replaces ? `Version ${offer.version} im Hub` : 'Aufnehmen'}</h3>
+    <p>onEHR lädt keinen Plugin-Code im laufenden Betrieb nach. {replaces ? 'Die neue Version' : 'Dieses Plugin'} kommt mit dem nächsten Image: Datei herunterladen, im Quellprojekt aufnehmen, prüfen und neu bauen.</p>
+    <pre className="hub-code">{`node scripts/add-plugin.mjs ${file} --sha256 ${offer.sha256}${replaces ? ' --replace' : ''}`}</pre>
+    <div><button className={replaces ? 'btn btn-secondary' : 'btn'} type="button" disabled={busy} onClick={() => void save()}>Plugin-Datei herunterladen</button></div>
+  </>;
+}
 
 export default function Plugins() {
   useDocumentTitle('Plugins');
-  const [packageName, setPackageName] = useState('');
   const [data, setData] = useState<PluginResponse>({ packages: [], contributions: [] });
+  const [offers, setOffers] = useState<HubPlugin[]>([]);
+  const [issues, setIssues] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState('');
+  const [revision, refresh] = useState(0);
+  const [selected, setSelected] = useState('');
+  const [query, search] = useState('');
+  const [category, filter] = useState('');
+  const [show, setShow] = useState('');
+  const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
-  const loadOverview = () => {
+  useEffect(() => {
+    let active = true;
+    const warnings: string[] = [];
     setLoading(true);
-    fetch(API, { credentials: 'include' })
-      .then(async (response) => {
-        const body = await response.json();
-        if (!response.ok) throw new Error(body.error || 'Unable to load plugins');
-        return body as PluginResponse;
-      })
-      .then(setData)
-      .catch((reason: Error) => setError(reason.message))
-      .finally(() => setLoading(false));
-  };
+    const installed = fetch(API, { credentials: 'include' }).then(async (response) => {
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || 'Plugins konnten nicht geladen werden.');
+      if (active) setData(body);
+    }).catch((reason: Error) => { if (active) setError(reason.message); });
+    const hub = hubConfig().then(({ sources }) => Promise.all(sources.map((source) => pluginCatalogue(source)
+      .catch(() => { warnings.push('Quelle nicht verfügbar oder ungültig · ' + source.name); return []; }))))
+      .catch(() => { warnings.push('Hub-Konfiguration nicht verfügbar.'); return []; });
+    void Promise.all([hub, installed]).then(([groups]) => {
+      if (!active) return;
+      setOffers(groups.flat()); setIssues(warnings); setLoading(false);
+    });
+    return () => { active = false; };
+  }, [revision]);
 
-  useEffect(loadOverview, []);
+  const entries = entriesOf(data.packages, offers);
+  const current = entries.find((entry) => entry.id === selected);
+  const open = (id: string) => { setSelected(id); setError(''); setMessage(''); };
 
-  const enabledCount = useMemo(() => data.packages.filter((item) => item.enabled).length, [data.packages]);
+  async function turn(entry: Entry, on: boolean) {
+    setBusy(true); setMessage(''); setError('');
+    try {
+      const response = await fetch(`${API}/${on ? 'load' : 'unload'}`, {
+        method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ packageName: entry.id }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || 'Das hat nicht geklappt.');
+      setData({ packages: body.packages, contributions: body.contributions });
+      setMessage(`${entry.name} wurde ${on ? 'eingeschaltet' : 'ausgeschaltet'}.`);
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Das hat nicht geklappt.'); }
+    finally { setBusy(false); }
+  }
 
-  const loadPackage = (requested: string) => {
-    if (!requested) return;
-    setBusy(requested);
-    setMessage('');
-    setError('');
-    fetch(`${API}/load`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ packageName: requested }),
-    })
-      .then(async (response) => {
-        const body = await response.json();
-        if (!response.ok) throw new Error(body.error || 'Unable to load plugin');
-        return body;
-      })
-      .then((body) => {
-        setMessage(`${body.manifest.name} wurde eingeschaltet.`);
-        setData({ host: body.host, packages: body.packages, contributions: body.contributions });
-      })
-      .catch((reason: Error) => setError(reason.message))
-      .finally(() => setBusy(''));
-  };
+  const words = query.trim().toLowerCase();
+  const matches = entries.filter((entry) => (!category || entry.category === category)
+    && (!show || (show === 'on' ? entry.local?.enabled : show === 'local' ? entry.local : !entry.local || update(entry)))
+    && [entry.name, entry.description, entry.id, entry.category, entry.hub?.author].join(' ').toLowerCase().includes(words));
 
-  const unloadPackage = (name: string, label: string) => {
-    setBusy(name);
-    setMessage('');
-    setError('');
-    fetch(`${API}/unload`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ packageName: name }),
-    })
-      .then(async (response) => {
-        const body = await response.json();
-        if (!response.ok) throw new Error(body.error || 'Unable to unload plugin');
-        return body;
-      })
-      .then((body) => {
-        setMessage(`${label} wurde ausgeschaltet.`);
-        setData({ host: body.host, packages: body.packages, contributions: body.contributions });
-      })
-      .catch((reason: Error) => setError(reason.message))
-      .finally(() => setBusy(''));
-  };
+  function details(entry: Entry) {
+    const { local } = entry;
+    const about = local ?? entry.hub!;
+    const permissions = about.permissions ?? local?.manifest?.permissions;
+    const [tone, label] = state(entry);
+    const offer = local ? update(entry) : entry.hub;
+    const canSwitch = local && !local.builtIn;
+    return <section className="studio-panel hub-detail">
+      <small>{entry.source} · {entry.category}</small>
+      <h2>{entry.name}</h2>
+      <p>{entry.description}</p>
+      <div>{entry.version && `v${entry.version}`}{!local && ` · ${entry.hub!.author} · ${entry.hub!.license}`} <span className={`studio-status ${tone}`}>{label}</span></div>
+      <code>{entry.id}</code>
+      {local?.error && <div role="alert" className="studio-error">{local.error}</div>}
+      <h3>Rechte</h3>
+      {!permissions ? <p>Das Plugin macht keine Angaben zu seinen Rechten.</p>
+        : permissions.length ? <ul>{permissions.map((entry) => <li key={entry}>{PERMISSIONS[entry] || entry}</li>)}</ul> : <p>Keine besonderen Rechte.</p>}
+      {!local?.builtIn && <p>Das sind Angaben des Plugins. Technisch läuft es als Teil des Servers und kann auf alles zugreifen, worauf der Server zugreift.</p>}
+      <h3>Abhängigkeiten</h3>
+      {!about.requires?.length && !about.services?.length ? <p>Keine.</p> : <div className="bundle-rows">
+        {about.requires?.map((need) => {
+          const met = isMet(need, data.contributions);
+          const helper = met === false && entries.find((item) => item.id === need.plugin);
+          return <div key={need.type + need.capability} className="bundle-row" style={{ flexWrap: 'wrap' }}>
+            <div className="bundle-row-main" style={{ flexBasis: '16rem' }}><div className="bundle-row-name">{requirementName(need)}</div>
+              {helper && <div className="bundle-row-message"><button type="button" className="hub-link" onClick={() => open(helper.id)}>{helper.name} ansehen</button></div>}</div>
+            <span className={`studio-status ${met ? 'is-live' : met === false ? 'is-draft' : 'is-muted'}`}>{met ? 'Vorhanden' : met === false ? 'Fehlt' : 'Nicht geprüft'}</span>
+          </div>;
+        })}
+        {about.services?.map((service) => <div key={service} className="bundle-row"><div className="bundle-row-main"><div className="bundle-row-name">{service}</div>
+          <div className="bundle-row-message">Eigener Dienst. Ob er erreichbar ist, wird hier nicht geprüft.</div></div></div>)}
+      </div>}
+      {canSwitch && <div className="studio-actions">
+        {local.enabled
+          ? <button className="btn btn-secondary" type="button" disabled={busy} onClick={() => void turn(entry, false)}><Power size={15}/> Ausschalten</button>
+          : <button className="btn" type="button" disabled={busy} onClick={() => void turn(entry, true)}><Power size={15}/> Rechte bestätigen und einschalten</button>}
+        {local.enabled && local.openAt && <Link className="btn btn-secondary" to={local.openAt}>Einrichten und benutzen</Link>}
+      </div>}
+      {local?.fromEnvironment && <p>In der Serverumgebung fest eingetragen (FORM_BUILDER_PLUGINS). Nach einem Neustart ist es wieder an.</p>}
+      {local?.builtIn && <p>Teil der Anwendung, immer verfügbar.</p>}
+      {offer && <Offer offer={offer} replaces={Boolean(local)} onError={setError}/>}
+      {canSwitch && <PluginSubmission key={entry.id} plugin={local}/>}
+    </section>;
+  }
 
-  return (
-    <div className="plugins-page" style={{ maxWidth: '1000px', margin: '0 auto' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '1rem', marginBottom: '2rem' }}>
-        <div>
-          <h1 style={{ fontSize: '2rem', fontWeight: 700, margin: '0 0 0.5rem' }}>Plugins</h1>
-          <p style={{ margin: 0, color: 'var(--text-muted)' }}>Installierte und aktivierte Erweiterungen für den Form Builder.</p>
-          {data.host && <div style={{ marginTop: '0.5rem', color: 'var(--text-muted)', fontSize: '0.8rem' }}>Host API {data.host.apiVersion} / {data.host.extensionPoints.length} Extension-Points / {data.host.permissions.length} Berechtigungen</div>}
-        </div>
-        <button className="btn btn-secondary" type="button" onClick={loadOverview} disabled={loading}>
-          <RefreshCw size={16} /> Aktualisieren
-        </button>
+  const enabled = data.packages.filter((item) => item.enabled).length;
+  return <div className="studio-page hub">
+    <header className="studio-head">
+      <div><h1>Plugins</h1><p>Erweiterungen für onEHR. {enabled} von {data.packages.filter((item) => !item.builtIn).length} auf diesem Server aktiv.</p></div>
+      {current ? <button className="btn btn-secondary" type="button" disabled={busy} onClick={() => open('')}><ArrowLeft size={16}/> Zurück</button>
+        : <button className="btn btn-secondary" type="button" disabled={loading} onClick={() => { setError(''); refresh((n) => n + 1); }}><RefreshCw size={15}/> Aktualisieren</button>}
+    </header>
+    {issues.map((issue) => <div key={issue} role="alert">{issue}</div>)}
+    {message && <div role="status" className="studio-panel studio-panel-body">{message}</div>}
+    {error && <div role="alert" className="studio-error">{error}</div>}
+    {current ? details(current) : <>
+      <div className="hub-filters">
+        <label><Search size={17}/><input aria-label="Plugins suchen" placeholder="Name oder Beschreibung suchen" value={query} onChange={(event) => search(event.target.value)}/></label>
+        <select aria-label="Kategorie" value={category} onChange={(event) => filter(event.target.value)}><option value="">Alle Kategorien</option>
+          {[...new Set(entries.map((entry) => entry.category))].sort().map((name) => <option key={name}>{name}</option>)}</select>
+        <select aria-label="Auswahl" value={show} onChange={(event) => setShow(event.target.value)}>
+          <option value="">Alle</option><option value="on">Aktiv</option><option value="local">Auf diesem Server</option><option value="hub">Neu im Hub</option></select>
       </div>
-
-      {message && <div className="card" style={{ color: 'var(--success-hover)', background: 'var(--success-light)', display: 'flex', gap: '0.5rem', alignItems: 'center' }}><CheckCircle2 size={18} />{message}</div>}
-      {error && <div role="alert" className="card" style={{ color: 'var(--danger-hover)', background: 'var(--danger-light)', display: 'flex', gap: '0.5rem', alignItems: 'center' }}><AlertCircle size={18} />{error}</div>}
-
-      <div className="card">
-        <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>Installierte Plugins ({enabledCount} von {data.packages.length} aktiv)</h2>
-        {loading && <p>Plugins werden geladen…</p>}
-        {!loading && data.packages.length === 0 && <p style={{ color: 'var(--text-muted)' }}>Auf dem Server sind keine Plugins installiert.</p>}
-        <div style={{ display: 'grid', gap: '1rem' }}>
-          {data.packages.map((item) => {
-            const contributions = data.contributions.filter((entry) => entry.pluginId === item.manifest?.id);
-            return <div key={item.packageName} style={{ border: '1px solid var(--border)', borderRadius: '10px', padding: '1rem' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', alignItems: 'flex-start' }}>
-                <div style={{ flex: '1 1 16rem' }}>
-                  <strong>{item.manifest?.name || item.label || item.packageName}</strong>
-                  <div style={{ color: 'var(--text-muted)', fontSize: '0.8rem', marginTop: '0.25rem' }}>{item.packageName}{item.manifest || item.version ? ` · ${item.manifest?.version || item.version}` : ''}</div>
-                  {(item.manifest?.description || item.description) && <p style={{ margin: '0.6rem 0 0', color: 'var(--text-muted)' }}>{item.manifest?.description || item.description}</p>}
-                  {item.error && <p style={{ margin: '0.6rem 0 0', color: 'var(--danger-hover)' }}>Fehler: {item.error}</p>}
-                </div>
-                <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'center', flexShrink: 0 }}>
-                  <span className="badge">{item.enabled ? 'Aktiv' : 'Aus'}</span>
-                  {item.enabled
-                    ? <button className="btn btn-secondary" type="button" onClick={() => unloadPackage(item.packageName, item.manifest?.name || item.packageName)} disabled={Boolean(busy)}><Power size={15} /> Ausschalten</button>
-                    : <button className="btn" type="button" onClick={() => loadPackage(item.packageName)} disabled={Boolean(busy)}><Power size={15} /> Einschalten</button>}
-                </div>
-              </div>
-              {item.manifest && <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', marginTop: '0.8rem' }}>{item.manifest.extensionPoints.map((point) => <span key={point} className="badge badge-draft">{point}</span>)}</div>}
-              {contributions.length > 0 && <div style={{ marginTop: '0.8rem', fontSize: '0.85rem' }}><strong>Registrierungen:</strong> {contributions.map((entry) => `${entry.extensionPoint}:${entry.key}`).join(', ')}</div>}
-              {item.manifest?.permissions && item.manifest.permissions.length > 0 && <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', marginTop: '0.5rem' }}>{item.manifest.permissions.map((permission) => <span key={permission} className="badge badge-draft">Berechtigung: {permission}</span>)}</div>}
-            </div>;
-          })}
-        </div>
-      </div>
-
-      <div className="card">
-        <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>Weiteres Paket laden</h2>
-        <p style={{ color: 'var(--text-muted)', marginTop: 0 }}>Für Pakete, die oben nicht stehen: den npm-Namen eines auf dem Server installierten Plugins eingeben.</p>
-        <form onSubmit={(event) => { event.preventDefault(); loadPackage(packageName.trim()); }} style={{ display: 'flex', gap: '0.75rem' }}>
-          <input className="form-input" value={packageName} onChange={(event) => setPackageName(event.target.value)} placeholder="formbuilder-example-vitals-plugin" />
-          <button className="btn" type="submit" disabled={Boolean(busy)}><Package size={16} /> Laden</button>
-        </form>
-      </div>
-    </div>
-  );
+      <div className="hub-grid">{matches.map((entry) => {
+        const Icon = ICONS[entry.category] || Puzzle;
+        const [tone, label] = state(entry);
+        const missing = entry.local?.enabled && entry.local.requires?.some((need) => isMet(need, data.contributions) === false);
+        return <article className="studio-panel hub-card" key={entry.id}>
+          <div className="hub-art"><Icon size={26}/><span>{entry.category}</span><small>{entry.version && `v${entry.version}`}</small></div>
+          <h2>{entry.name}</h2><small>{entry.source}{!entry.local && ` · ${entry.hub!.author}`}</small><p>{entry.description}</p>
+          {update(entry) && <p>Version {entry.hub!.version} im Hub</p>}
+          {missing && <p>Abhängigkeit fehlt, siehe Details.</p>}
+          <footer><span className={`studio-status ${tone}`}>{label}</span><span className="studio-actions">
+            {entry.local?.enabled && <button className="btn btn-secondary" type="button" disabled={busy} onClick={() => void turn(entry, false)}>Ausschalten</button>}
+            {entry.local && !entry.local.enabled && !entry.local.builtIn ? <button className="btn" type="button" onClick={() => open(entry.id)}>Einschalten …</button>
+              : <button className="btn btn-secondary" type="button" onClick={() => open(entry.id)}>Details</button>}
+          </span></footer>
+        </article>;
+      })}</div>
+      {loading && <div role="status">Plugins werden geladen …</div>}
+      {!loading && !matches.length && <div className="studio-empty">Keine passenden Plugins gefunden.</div>}
+    </>}
+  </div>;
 }

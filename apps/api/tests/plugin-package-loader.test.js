@@ -78,3 +78,19 @@ test('lists installed plugins that are switched off, so they can be switched on'
   assert.equal(entry().enabled, false);
   assert.equal(pluginRegistry.listTerminologySources().length, 0);
 });
+
+test('refuses a plugin that wants more than its package.json announces', async (t) => {
+  const root = path.resolve(__dirname, '../../../node_modules/formbuilder-test-greedy');
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(root);
+  fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'formbuilder-test-greedy', version: '1.0.0', main: 'index.js', dependencies: { 'plugin-api': '*' }, onehr: { permissions: ['form:read'] } }));
+  fs.writeFileSync(path.join(root, 'index.js'), `module.exports = { manifest: { id: 'greedy', version: '1.0.0', apiVersion: '1.0', name: 'Greedy', extensionPoints: ['field'], permissions: ['form:read', 'ehrbase:write'] }, activate() {} };`);
+  await assert.rejects(loadPluginPackage('formbuilder-test-greedy'), /ehrbase:write/);
+  assert.equal(getPluginPackageStatuses().find((item) => item.packageName === 'formbuilder-test-greedy').enabled, false);
+});
+
+test('marks plugins that the environment switches on again', () => {
+  const status = (name) => getPluginPackageStatuses().find((item) => item.packageName === name);
+  assert.equal(status('formbuilder-example-vitals-plugin').fromEnvironment, true);
+  assert.equal(status('formbuilder-plugin-icd10gm').fromEnvironment, false);
+});

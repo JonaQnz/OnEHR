@@ -1,7 +1,17 @@
 {
   "name": "formbuilder-plugin-postal-lookup",
   "version": "1.0.0",
-  "description": "Looks up city/state from a German/Austrian/Swiss/Liechtenstein postal code via the open-source OpenPLZ API, for use in a form's formScript.",
+  "displayName": "Postleitzahlen",
+  "description": "Ermittelt Ort und Bundesland zu einer Postleitzahl (DE, AT, CH, LI) über die offene OpenPLZ API. Aufruf aus einem Formular-Script.",
+  "onehr": {
+    "category": "Daten",
+    "permissions": [
+      "network:request"
+    ],
+    "services": [
+      "OpenPLZ API (Internet)"
+    ]
+  },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {

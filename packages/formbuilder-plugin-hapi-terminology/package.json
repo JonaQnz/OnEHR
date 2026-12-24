@@ -1,7 +1,18 @@
 {
   "name": "formbuilder-plugin-hapi-terminology",
   "version": "1.0.0",
-  "description": "Terminology plugin backing packages/core's TerminologyProvider contract with a self-hosted HAPI FHIR JPA terminology server - search/lookup/validate against external terminologies (SNOMED CT, LOINC, ICD-10-GM/OPS) and full CRUD+lifecycle management of self-authored custom terminologies, all in the same server.",
+  "displayName": "Terminologieserver (HAPI FHIR)",
+  "description": "Verbindet onEHR mit einem HAPI-FHIR-Server: Codes suchen und prüfen (ICD-10-GM, OPS, SNOMED CT, LOINC) und eigene Codelisten pflegen.",
+  "onehr": {
+    "category": "Terminologie",
+    "permissions": [
+      "network:request"
+    ],
+    "services": [
+      "HAPI-FHIR-Server"
+    ],
+    "openAt": "/config"
+  },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {

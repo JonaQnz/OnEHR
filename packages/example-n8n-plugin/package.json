@@ -1,7 +1,20 @@
 {
   "name": "formbuilder-example-n8n-plugin",
   "version": "1.0.0",
-  "description": "Example Form Builder plugin that provisions an n8n webhook-to-EHRbase workflow from form settings",
+  "displayName": "n8n-Workflow",
+  "description": "Legt je Formular einen Webhook-Workflow in n8n an und übergibt Eingaben dorthin.",
+  "onehr": {
+    "category": "Beispiel",
+    "permissions": [
+      "form:read",
+      "form:write",
+      "network:request"
+    ],
+    "services": [
+      "n8n"
+    ],
+    "openAt": "/config"
+  },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {

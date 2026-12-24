@@ -1,11 +1,21 @@
 {
   "name": "formbuilder-plugin-iframe",
   "version": "1.0.0",
-  "description": "Form Builder Plugin: Iframe Field",
+  "displayName": "Iframe-Feld",
+  "description": "Bettet eine Webseite als Feld in ein Formular ein.",
+  "onehr": {
+    "category": "Formularfeld",
+    "permissions": [
+      "form:read"
+    ]
+  },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "exports": {
-    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
     "./frontend": {
       "types": "./dist/frontend.d.ts",
       "import": "./src/frontend.tsx",

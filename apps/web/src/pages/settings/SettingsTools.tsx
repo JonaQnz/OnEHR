@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Search, Plus, Trash2 } from 'lucide-react';
 import { API_BASE_URL } from '../../integration/apiBaseUrl';
 import { catalogue, type HubConfig, type HubSource } from '../../integration/hub';
+import { pluginCatalogue } from '../../integration/plugins';
 import HipFhirPatientSettings, { type HipConnectionDraft } from '../../components/HipFhirPatientSettings';
 
 export interface Connection extends HipConnectionDraft {
@@ -69,13 +70,13 @@ export function HubSettings({ value, defaults, change }: {
     const report = (message: string) => setResults(previous => ({ ...previous, [source.url]: message }));
     report('Prüfung läuft …');
     try {
-      const count = (await catalogue(source)).length;
-      report(`${count} ${count === 1 ? 'Paket' : 'Pakete'} im Katalog`);
+      const count = (await catalogue(source)).length, plugins = (await pluginCatalogue(source)).length;
+      report(`${count} ${count === 1 ? 'Paket' : 'Pakete'}${plugins ? ` und ${plugins} ${plugins === 1 ? 'Plugin' : 'Plugins'}` : ''} im Katalog`);
     }
     catch { report('Katalog nicht erreichbar oder ungültig.'); }
   };
   return <>
-    <p>Mitgelieferte Beispiele und lokale Einreichungen bleiben verfügbar. Externe Kataloge werden im Browser geladen.</p>
+    <p>Gilt für Formulare und Plugins. Mitgelieferte Beispiele und lokale Einreichungen bleiben verfügbar. Externe Kataloge werden im Browser geladen.</p>
     <div className="cfg-line"><strong>{value ? 'Eigene Konfiguration' : defaults ? 'Vorgaben aus hub.json' : 'Dateivorgaben nicht verfügbar'}</strong>
       {value ? <button className="btn btn-secondary" type="button" onClick={() => change(null)}>Dateivorgaben verwenden</button>
         : <button type="button" className="btn btn-secondary" onClick={() => change(defaults ?? { sources: [], submissionRepository: '' })}>Eigene Konfiguration</button>}</div>

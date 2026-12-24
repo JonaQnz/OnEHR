@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, writeFileSync, lstatSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { join } from 'node:path';
+import { validatePlugin } from './plugin.mjs';
 
 const hash = data => createHash('sha256').update(data).digest('hex');
 const stable = data => JSON.stringify(data, (_, v) => v && typeof v === 'object' && !Array.isArray(v)
@@ -43,11 +44,20 @@ export function validate({ metadata: m, bundle }) {
 
 export function build(input, output) {
   mkdirSync(output, { recursive: true });
-  const latest = new Map(), versions = new Set(), owners = new Map();
+  const latest = new Map(), versions = new Set(), owners = new Map(), plugins = new Map();
   for (const file of readdirSync(input).filter(f => f.endsWith('.json'))) {
     const path = join(input, file);
     check(lstatSync(path).isFile(), 'Nur reguläre Dateien erlaubt');
     const submission = JSON.parse(readFileSync(path, 'utf8'));
+    if (submission.plugin) {
+      const entry = validatePlugin(submission), key = 'plugin:' + entry.packageName + '@' + entry.version;
+      check(!versions.has(key), 'Doppelte Plugin-Version');
+      versions.add(key);
+      writeFileSync(join(output, entry.file), JSON.stringify(submission.plugin));
+      const previous = plugins.get(entry.packageName);
+      if (!previous || entry.version.localeCompare(previous.version, 'en', { numeric: true }) > 0) plugins.set(entry.packageName, entry);
+      continue;
+    }
     const entry = validate(submission);
     const id = entry.packageId, key = id + '@' + entry.version;
     check(!versions.has(key), 'Doppelte Paketversion');
@@ -66,6 +76,6 @@ export function build(input, output) {
     }
     if (!previous || entry.version.localeCompare(previous.version, 'en', { numeric: true }) > 0) latest.set(id, entry);
   }
-  writeFileSync(join(output,'registry.json'), JSON.stringify({ schema: 1, packages: [...latest.values()] }, null, 2));
+  writeFileSync(join(output,'registry.json'), JSON.stringify({ schema: 1, packages: [...latest.values()], plugins: [...plugins.values()] }, null, 2));
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) build('submissions','dist');

@@ -42,7 +42,7 @@ export function installState(entry: HubEntry, forms: Installed[]) {
   return entry.version.localeCompare(latest, 'en', { numeric: true }) > 0 ? 'Update verfügbar' : 'Andere Version';
 }
 
-async function download(url: string, limit: number) {
+export async function download(url: string, limit: number) {
   const response = await fetch(url, { credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer',
     signal: AbortSignal.timeout(20000), cache: 'no-cache' });
   if (!response.ok || !response.body) throw new Error('Download fehlgeschlagen');
@@ -73,11 +73,17 @@ export async function fileHubConfig(): Promise<HubConfig> {
   return config;
 }
 
-export async function catalogue(source: HubSource): Promise<HubEntry[]> {
+/** The catalogue file of a source. Forms and plugins share it. */
+export async function readCatalogue(source: HubSource) {
   const url = new URL(source.url, location.origin);
   if ((url.protocol !== 'https:' && url.origin !== location.origin) || url.username || url.password) throw new Error('Unsichere Quelle');
   const data = JSON.parse(await download(url.href, 2 * 1024 ** 2));
   if (data.schema !== 1 || !Array.isArray(data.packages)) throw new Error('Unbekannter Katalog');
+  return { url, data };
+}
+
+export async function catalogue(source: HubSource): Promise<HubEntry[]> {
+  const { url, data } = await readCatalogue(source);
   const ids = new Set<string>();
   return data.packages.map((p: HubEntry) => {
     if (!['packageId','name','version','description','author','category','language','license','lineage','rootHash','sha256','file']
@@ -90,6 +96,13 @@ export async function catalogue(source: HubSource): Promise<HubEntry[]> {
   });
 }
 
+export async function verifyChecksum(raw: string, sha256: string) {
+  if (!crypto.subtle) throw new Error('Für externe Pakete ist HTTPS erforderlich.');
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw));
+  if (Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('') !== sha256)
+    throw new Error('Paket stimmt nicht mit der Prüfsumme im Katalog überein.');
+}
+
 export async function loadPackage(entry: HubEntry): Promise<FormBundle> {
   let raw: string;
   if (entry.file) raw = await download(entry.file, 50 * 1024 ** 2);
@@ -98,12 +111,7 @@ export async function loadPackage(entry: HubEntry): Promise<FormBundle> {
   else if (entry === sleep) raw = (await import('../../../../examples/bundles/schlaf/schlaf.json?raw')).default;
   else if (entry === diagnoses) raw = (await import('../../../../examples/bundles/basisdiagnosen.json?raw')).default;
   else throw Error('Unbekanntes Starterpaket.');
-  if (entry.file) {
-    if (!crypto.subtle) throw new Error('Für externe Pakete ist HTTPS erforderlich.');
-    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw));
-    if (Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('') !== entry.sha256)
-      throw new Error('Paket stimmt nicht mit der Prüfsumme im Katalog überein.');
-  }
+  if (entry.file) await verifyChecksum(raw, entry.sha256);
   const b = JSON.parse(raw);
   if (!isFormBundle(b) || !Array.isArray(b.manifest?.items) ||
     !b.manifest.items.every(i => i && typeof i.name === 'string' && typeof i.key === 'string' && typeof i.version === 'string') ||

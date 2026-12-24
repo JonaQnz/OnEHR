@@ -21,6 +21,12 @@ Dieser Ordner ist die Vorlage für ein separates Repository. Die Anwendung funkt
 
 Eindeutige Quellennamen vergeben. Nur selbst kontrollierte bzw. vertrauenswürdige Quellen eintragen. Downloads verwenden keine Cookies oder Tokens. Für geschützte Kataloge ist ein eigener, kontrollierter Zugang nötig. Die Paketprüfsumme schützt vor Abweichungen vom Katalog. Sie belegt keine Identität des Herausgebers.
 
+## Plugins
+
+Derselbe Ordner `submissions/` nimmt auch Plugins auf. Die Datei bereitet onEHR unter **Plugins → Details → Für den Hub vorbereiten** vor. Der Katalog führt sie getrennt unter `plugins`.
+
+Plugins sind Servercode mit vollem Zugriff. Der Test führt sie nicht aus und erkennt keinen schädlichen Code. Vor der Freigabe den ganzen Quelltext und die Abhängigkeiten lesen und bei neuen Versionen mit der alten vergleichen. onEHR installiert Plugins nicht selbst aus dem Katalog.
+
 ## GitHub optional einrichten
 
 Den Inhalt der Vorlage einschließlich `.github` in ein separates Repository mit Standardbranch `main` übernehmen. Vor dem ersten Upload die Sichtbarkeit von Repository und Pages prüfen. Bei öffentlichen Pull Requests ist die Datei bereits vor der Freigabe öffentlich!

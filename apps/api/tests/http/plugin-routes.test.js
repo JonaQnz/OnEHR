@@ -1,0 +1,94 @@
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { startTestServer } = require('../support/httpServer');
+const { installTestAuth } = require('../support/testAuth');
+const prisma = require('../../dist/db/prisma').default;
+const configService = require('../../dist/services/configService');
+const { getPluginPackageStatuses, loadPluginPackage, unloadPluginPackage } = require('../../dist/plugins/pluginRegistry');
+
+const ICD = 'formbuilder-plugin-icd10gm';
+
+test('Plugin store: metadata, guarded loading, audit and source export', async t => {
+  const server = await startTestServer();
+  const auth = installTestAuth();
+  const original = { create: prisma.auditEvent.create, save: configService.saveConfig };
+  const events = [];
+  prisma.auditEvent.create = async ({ data }) => { events.push(data); return data; };
+  configService.saveConfig = () => {};
+  t.after(async () => {
+    unloadPluginPackage(ICD);
+    prisma.auditEvent.create = original.create; configService.saveConfig = original.save;
+    auth.restore(); await server.close();
+  });
+  const call = (path = '', body) => fetch(server.baseUrl + '/api/plugins' + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
+
+  auth.asUser(['form.execute']);
+  assert.deepEqual((await (await call()).json()).packages, [], 'the store is for administrators');
+  assert.equal((await call('/load', { packageName: ICD })).status, 403);
+  assert.equal((await call(`/packages/${ICD}/source`)).status, 403);
+
+  auth.asAdmin();
+  const packages = (await (await call()).json()).packages;
+  const icd = packages.find((item) => item.packageName === ICD);
+  assert.deepEqual([icd.enabled, icd.category, icd.permissions, icd.requires[0].capability], [false, 'Terminologie', ['network:request'], 'import']);
+  assert.equal(packages.find((item) => item.packageName === 'formbuilder-plugin-clinical-scores').builtIn, true);
+
+  // Installed npm packages that are no plugins must not run, nor what is part of the web app.
+  for (const packageName of ['express', 'formbuilder-mcp-server', 'formbuilder-plugin-clinical-scores', '../x']) {
+    assert.equal((await call('/load', { packageName })).status, 404, packageName);
+  }
+  assert.equal(events.length, 0);
+
+  assert.equal((await call('/load', { packageName: ICD })).status, 201);
+  assert.equal((await call('/unload', { packageName: ICD })).status, 200);
+  assert.deepEqual(events.map((event) => [event.action, event.resourceId, event.actorUserId]), [['plugin.enabled', ICD, 'test-admin'], ['plugin.disabled', ICD, 'test-admin']]);
+  assert.deepEqual(events[0].metadata.permissions, ['network:request']);
+
+  // Without a log entry nothing is switched on, but switching off still works.
+  const enabled = async () => (await (await call()).json()).packages.find((item) => item.packageName === ICD).enabled;
+  const working = prisma.auditEvent.create;
+  prisma.auditEvent.create = async () => { throw new Error('database down'); };
+  assert.equal((await call('/load', { packageName: ICD })).status, 503);
+  assert.equal(await enabled(), false);
+  await loadPluginPackage(ICD);
+  assert.equal((await call('/unload', { packageName: ICD })).status, 200);
+  assert.equal(await enabled(), false);
+  prisma.auditEvent.create = working;
+
+  assert.equal((await call('/packages/express/source')).status, 404);
+  const source = await (await call(`/packages/${ICD}/source`)).json();
+  const paths = source.files.map((file) => file.path);
+  assert.ok(paths.includes('package.json') && paths.includes('src/index.ts'));
+  assert.ok(!paths.some((path) => /^(dist|node_modules)\//.test(path)));
+});
+
+test('every bundled plugin announces its real permissions and passes the check of the hub', async () => {
+  const { validatePluginSource } = await import('../../../../registry-kit/plugin.mjs');
+  const { exportPluginSource } = require('../../dist/services/pluginSourceService');
+  const { pluginPackageFolder } = require('../../dist/plugins/pluginRegistry');
+  const names = getPluginPackageStatuses().filter((item) => !item.builtIn && !item.error).map((item) => item.packageName);
+  assert.ok(names.length >= 6);
+  for (const name of names) {
+    const manifest = await loadPluginPackage(name);
+    unloadPluginPackage(name);
+    const entry = validatePluginSource(exportPluginSource(pluginPackageFolder(name)));
+    assert.deepEqual([...entry.permissions].sort(), [...(manifest.permissions || [])].sort(), name);
+  }
+});
+
+test('source export refuses credentials and unreadable files, and leaves hidden files and links out', () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const { exportPluginSource } = require('../../dist/services/pluginSourceService');
+  const root = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'plugin-source-'));
+  try {
+    fs.mkdirSync(path.join(root, 'src'));
+    fs.writeFileSync(path.join(root, 'src/index.ts'), 'export {};');
+    fs.writeFileSync(path.join(root, '.env'), 'KEY=1');
+    fs.symlinkSync('/etc/hosts', path.join(root, 'src/link.ts'));
+    assert.deepEqual(exportPluginSource(root).files.map((file) => file.path), ['src/index.ts']);
+    fs.writeFileSync(path.join(root, 'src/a.ts'), "const password = 'x1';");
+    assert.throws(() => exportPluginSource(root), /Zugangsdaten in src\/a.ts/);
+    fs.writeFileSync(path.join(root, 'src/a.ts'), Buffer.from([0xff, 0x00]));
+    assert.throws(() => exportPluginSource(root), /keine Textdatei/);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});

@@ -1,12 +1,15 @@
 import { validSettingsUrl } from '../services/settingsValidation';
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import type { PluginActionContext } from 'plugin-api';
 import { pluginRegistry } from '../plugins/pluginRegistry';
 import { getConfig, getPluginSettings, getSafePluginSettings, saveConfig, savePluginSettings } from '../services/configService';
-import { getPluginPackageStatuses, loadPluginPackage, unloadPluginPackage } from '../plugins/pluginRegistry';
+import { canSwitchOnPluginPackage, getPluginPackageStatuses, loadPluginPackage, pluginPackageFolder, unloadPluginPackage } from '../plugins/pluginRegistry';
+import { exportPluginSource } from '../services/pluginSourceService';
+import { writeAuditEvent } from '../services/auditService';
+import { hasPermission } from '../services/authorizationService';
 import { requirePermission } from '../middleware/auth';
 import prisma from '../db/prisma';
-import { asyncHandler } from '../middleware/errorHandler';
+import { asyncHandler, HttpError } from '../middleware/errorHandler';
 
 const router = Router();
 
@@ -22,8 +25,15 @@ function declaredSettingsKeys(contribution: any): string[] | undefined {
 
 // Runtime clients need the catalog to render declared form contributions, but
 // changing plugin packages remains an administrative operation.
-router.get('/', requirePermission('form.execute'), (_req, res) => {
-  res.json({ ...pluginRegistry.snapshot(), packages: getPluginPackageStatuses() });
+router.get('/', requirePermission('form.execute'), (req, res) => {
+  res.json({ ...pluginRegistry.snapshot(), packages: hasPermission(req.principal!, 'plugin.configure') ? getPluginPackageStatuses() : [] });
+});
+
+/** What a plugin consists of, as the file the hub on GitHub takes. Reads the package, never runs it. */
+router.get('/packages/:packageName/source', requirePermission('plugin.configure'), (req, res) => {
+  const folder = pluginPackageFolder(String(req.params.packageName));
+  if (!folder) throw new HttpError(404, 'Dieses Plugin ist hier nicht installiert.');
+  res.set('Cache-Control', 'no-store').json(exportPluginSource(folder));
 });
 
 /** The Composition designer only exposes explicit widget package contributions. */
@@ -203,22 +213,36 @@ router.post('/actions/:pluginId/:actionId', requirePermission('form.execute'), a
   }
 }));
 
+/** The development user has no row the event could point to (see middleware/auth.ts). */
+const audit = (req: Request, action: string, packageName: string, metadata: Record<string, unknown> = {}) => writeAuditEvent({
+  ...(req.principal?.issuer === 'forms:development' ? {} : { actorUserId: req.principal?.userId }), action, resourceType: 'plugin', resourceId: packageName, metadata,
+});
+
 router.post('/load', requirePermission('plugin.configure'), asyncHandler(async (req, res) => {
   const packageName = typeof req.body?.packageName === 'string' ? req.body.packageName.trim() : '';
   if (!packageName) return res.status(400).json({ error: 'packageName is required' });
+  if (!canSwitchOnPluginPackage(packageName)) return res.status(404).json({ error: 'Dieses Plugin ist auf dem Server nicht installiert.' });
 
+  let manifest;
   try {
-    const manifest = await loadPluginPackage(packageName);
+    const wasOn = getPluginPackageStatuses().some((item) => item.packageName === packageName && item.enabled);
+    manifest = await loadPluginPackage(packageName);
+    // No plugin code without a trace of who switched it on.
+    try { await audit(req, 'plugin.enabled', packageName, { pluginId: manifest.id, version: manifest.version, permissions: [...(manifest.permissions || [])] }); }
+    catch {
+      if (!wasOn) unloadPluginPackage(packageName);
+      return res.status(503).json({ error: 'Das Plugin wurde nicht eingeschaltet, weil sich der Vorgang nicht protokollieren ließ.' });
+    }
     const configured = getConfig().pluginPackages || [];
     if (!configured.includes(packageName)) saveConfig({ pluginPackages: [...configured, packageName] });
-    return res.status(201).json({ ...pluginRegistry.snapshot(), packageName, manifest, packages: getPluginPackageStatuses() });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unable to load plugin';
     return res.status(400).json({ error: message });
   }
+  return res.status(201).json({ ...pluginRegistry.snapshot(), packageName, manifest, packages: getPluginPackageStatuses() });
 }));
 
-router.post('/unload', requirePermission('plugin.configure'), (req, res) => {
+router.post('/unload', requirePermission('plugin.configure'), asyncHandler(async (req, res) => {
   const packageName = typeof req.body?.packageName === 'string' ? req.body.packageName.trim() : '';
   if (!packageName) return res.status(400).json({ error: 'packageName is required' });
 
@@ -227,11 +251,13 @@ router.post('/unload', requirePermission('plugin.configure'), (req, res) => {
     if (!removed) return res.status(404).json({ error: 'Plugin package is not loaded' });
     const configured = (getConfig().pluginPackages || []).filter((name) => name !== packageName);
     saveConfig({ pluginPackages: configured });
-    return res.json({ ...pluginRegistry.snapshot(), packageName, enabled: false, packages: getPluginPackageStatuses() });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unable to unload plugin';
     return res.status(400).json({ error: message });
   }
-});
+  // Switching off has to work even when the log does not.
+  await audit(req, 'plugin.disabled', packageName).catch(() => console.error('[PluginRoutes] Audit event could not be written'));
+  return res.json({ ...pluginRegistry.snapshot(), packageName, enabled: false, packages: getPluginPackageStatuses() });
+}));
 
 export default router;

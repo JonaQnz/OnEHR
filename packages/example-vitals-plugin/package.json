@@ -1,7 +1,16 @@
 {
   "name": "formbuilder-example-vitals-plugin",
   "version": "1.0.0",
-  "description": "Small example plugin for testing the Form Builder plugin system",
+  "displayName": "Beispiel Vitalwerte",
+  "description": "Kleines Beispiel zum Testen des Plugin-Systems. Ohne Nutzen im Betrieb.",
+  "onehr": {
+    "category": "Beispiel",
+    "permissions": [
+      "form:read",
+      "form:write",
+      "ehrbase:read"
+    ]
+  },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {
