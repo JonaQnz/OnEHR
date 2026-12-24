@@ -163,9 +163,10 @@ async function requestHipToken(connection: EhrbaseConnection, credentials?: { us
   if (!baseUrl || !connection.keycloakRealm || !connection.keycloakClientId) {
     throw new Error(`HIP / Keycloak configuration for EHRbase connection '${connection.name}' is incomplete`);
   }
-  const grantType = connection.keycloakGrantType || 'password';
-  const username = credentials?.username || connection.username;
-  const password = credentials?.password || connection.password;
+  // Somebody signing in is checked with exactly what they typed. The stored account must
+  // never stand in for a missing name or password: that would sign in anybody as this account.
+  const grantType = credentials ? 'password' : connection.keycloakGrantType || 'password';
+  const { username, password } = credentials ?? connection;
   if (grantType === 'password' && (!username || !password)) {
     throw new Error(`Credentials for EHRbase connection '${connection.name}' are not configured`);
   }
