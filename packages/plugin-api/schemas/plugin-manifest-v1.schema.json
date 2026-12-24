@@ -19,14 +19,14 @@
       "minItems": 1,
       "uniqueItems": true,
       "items": {
-        "enum": ["settings", "field", "form", "renderer", "designer", "runtime", "dataProvider", "workflow", "lifecycle"]
+        "enum": ["settings", "field", "form", "renderer", "designer", "runtime", "scripting", "dataProvider", "terminology", "workflow", "lifecycle", "ui", "widget", "connection", "guestAccess", "login"]
       }
     },
     "permissions": {
       "type": "array",
       "uniqueItems": true,
       "items": {
-        "enum": ["form:read", "form:write", "patient:read", "ehrbase:read", "ehrbase:write", "network:request"]
+        "enum": ["form:read", "form:write", "patient:read", "patient:write", "records:read", "ehrbase:read", "ehrbase:write", "network:request"]
       }
     }
   }

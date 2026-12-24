@@ -75,3 +75,17 @@ it('a broken view does not take the page down', async () => {
   expect(await screen.findByText(/fehlerhaft/)).toBeInTheDocument();
   expect(screen.getByText('Formular')).toBeInTheDocument();
 });
+
+it('puts proposed values into the open form, but not into a closed one', async () => {
+  server({ blocks: [{ type: 'buttons', buttons: [{ actionId: 'demo.print', label: 'Übernehmen' }] }] }, { 'demo.print': { formValues: { puls: 74 }, message: 'Übernommen.' } });
+  const take = vi.fn();
+  const { rerender } = render(<PluginViews slot="session" context={context} onFormValues={take} />);
+  fireEvent.click(await screen.findByText('Übernehmen'));
+  expect(await screen.findByText('Übernommen.')).toBeInTheDocument();
+  expect(take.mock.calls).toEqual([[{ puls: 74 }]]);
+  await waitFor(() => expect(screen.getByText('Übernehmen')).toBeEnabled());
+  rerender(<PluginViews slot="session" context={context} onFormValues={take} locked />);
+  fireEvent.click(screen.getByText('Übernehmen'));
+  await waitFor(() => expect(screen.getByText('Übernehmen')).toBeEnabled());
+  expect(take).toHaveBeenCalledTimes(1);
+});

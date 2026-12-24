@@ -1,0 +1,34 @@
+{
+  "name": "formbuilder-plugin-auswertung",
+  "version": "1.0.0",
+  "displayName": "Auswertung (Excel und CSV)",
+  "description": "Wertet abgesendete Formulare über alle Patienten hinweg aus: Überblick je Feld auf dem Bildschirm, alle Werte als Excel- oder CSV-Datei. Patienten erscheinen als Pseudonym.",
+  "author": "onEHR",
+  "license": "ISC",
+  "onehr": {
+    "category": "Daten",
+    "permissions": ["records:read"],
+    "provides": [
+      "Überblick je Formular und Zeitraum: wie oft ein Feld ausgefüllt ist, Mittelwert, Median und Spanne bei Zahlen, Häufigkeiten bei Auswahlfeldern.",
+      "Excel-Datei mit echten Zahlen und Datumswerten; jede wiederholbare Gruppe bekommt ein eigenes Tabellenblatt.",
+      "CSV-Datei, die sich in deutschem Excel direkt öffnen lässt; bei wiederholbaren Gruppen eine ZIP-Datei mit einer CSV je Tabelle.",
+      "Alle Versionen eines Formulars zusammen in einer Tabelle.",
+      "Je Dokument nur die letzte Version, zurückgezogene Dokumente gar nicht.",
+      "Pseudonym statt Patientennummer: bei derselben Person immer gleich, ohne den Schlüssel dieses Servers nicht zurückzurechnen.",
+      "Jede Auswertung steht mit Person, Formular und Anzahl im Protokoll."
+    ],
+    "steps": [
+      "Plugin einschalten.",
+      "Auf dieser Seite unter „Auswertung“ Formular und Zeitraum wählen und „Anzeigen“ klicken.",
+      "Mit „Als Excel laden“ oder „Als CSV laden“ die Werte herunterladen. Freitextfelder können Namen enthalten: vor einer Weitergabe prüfen oder in den Einstellungen weglassen."
+    ]
+  },
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "test": "npm run build --workspace=core && npm run build --workspace=plugin-api && npm run build && node --test tests/*.test.js"
+  },
+  "dependencies": { "core": "*", "plugin-api": "*" },
+  "devDependencies": { "typescript": "^5.7.3" }
+}

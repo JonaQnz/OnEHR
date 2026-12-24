@@ -19,6 +19,10 @@ COPY packages/formbuilder-plugin-icd10gm/package.json ./packages/formbuilder-plu
 COPY packages/formbuilder-plugin-hip/package.json ./packages/formbuilder-plugin-hip/
 COPY packages/formbuilder-plugin-patientenlink/package.json ./packages/formbuilder-plugin-patientenlink/
 COPY packages/formbuilder-plugin-outbox/package.json ./packages/formbuilder-plugin-outbox/
+COPY packages/formbuilder-plugin-auswertung/package.json ./packages/formbuilder-plugin-auswertung/
+COPY packages/formbuilder-plugin-kis/package.json ./packages/formbuilder-plugin-kis/
+COPY packages/formbuilder-plugin-sso/package.json ./packages/formbuilder-plugin-sso/
+COPY packages/formbuilder-plugin-ki/package.json ./packages/formbuilder-plugin-ki/
 COPY packages/formbuilder-plugin-pdf/package.json ./packages/formbuilder-plugin-pdf/
 COPY packages/formbuilder-plugin-kataloge/package.json ./packages/formbuilder-plugin-kataloge/
 COPY apps/api/package.json ./apps/api/
@@ -61,6 +65,10 @@ COPY --from=build /app/packages/formbuilder-plugin-icd10gm ./packages/formbuilde
 COPY --from=build /app/packages/formbuilder-plugin-hip ./packages/formbuilder-plugin-hip
 COPY --from=build /app/packages/formbuilder-plugin-patientenlink ./packages/formbuilder-plugin-patientenlink
 COPY --from=build /app/packages/formbuilder-plugin-outbox ./packages/formbuilder-plugin-outbox
+COPY --from=build /app/packages/formbuilder-plugin-auswertung ./packages/formbuilder-plugin-auswertung
+COPY --from=build /app/packages/formbuilder-plugin-kis ./packages/formbuilder-plugin-kis
+COPY --from=build /app/packages/formbuilder-plugin-sso ./packages/formbuilder-plugin-sso
+COPY --from=build /app/packages/formbuilder-plugin-ki ./packages/formbuilder-plugin-ki
 COPY --from=build /app/packages/formbuilder-plugin-pdf ./packages/formbuilder-plugin-pdf
 COPY --from=build /app/packages/formbuilder-plugin-kataloge ./packages/formbuilder-plugin-kataloge
 COPY --from=build /app/registry-kit ./registry-kit

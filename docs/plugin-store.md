@@ -107,6 +107,24 @@ Beide Grenzen prüft der Server. Der Rahmen schützt die Oberfläche, nicht den 
 Einstellungen brauchen keine eigene Oberfläche: onEHR zeichnet sie aus dem `propertySchema`. `group: 'SMTP-Server'` an einem Feld fasst
 zusammengehörige Felder unter einer Überschrift zusammen. `format` (`uri`, `email`) und `enum` prüft auch der Server.
 
+**Werte ins offene Formular:** Eine Aktion einer `session`-Ansicht kann `formValues` zurückgeben, `{ feldId: wert }`. Die Werte erscheinen im
+Formular; prüfen und speichern muss sie der Mensch davor. In ein abgeschlossenes Formular schreibt onEHR nichts.
+
+**Mehr Zeit:** Aktionen und Ansichten dürfen zehn Sekunden brauchen. Mit `timeoutMs` geht mehr, höchstens zwei Minuten.
+
+## Daten von onEHR
+
+Neben Einstellungen und Ablage (`context.storage`) bekommt ein Plugin je nach Recht:
+
+| Aufruf | Recht | |
+| --- | --- | --- |
+| `context.patients.find(nummer)` | `patient:read` | Patient aus der Liste |
+| `context.patients.save({ … })` | `patient:write` | anlegen (mit Akte in EHRbase) oder Stammdaten aktualisieren |
+| `context.records.forms()`, `.definition(id)`, `.list({ … }, { userId, purpose })` | `records:read` | abgesendete Dokumente über alle Patienten; je Dokument die letzte Version, ohne zurückgezogene |
+
+Änderungen und jedes Lesen über `records` stehen im Protokoll. `records:read` ist weitreichend: Solche Daten nur in Ansichten mit
+`slot: 'plugin'` zeigen, die Administratoren vorbehalten sind.
+
 Eine Anmeldeart (`registerConnectionAuthProvider`) nennt ihre Angaben zur Verbindung unter `fields`. onEHR speichert sie mit; Felder mit
 `type: 'secret'` zeigt es nie wieder an und verlangt sie neu, wenn sich die Adresse ändert.
 

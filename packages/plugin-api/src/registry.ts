@@ -4,6 +4,7 @@ import type {
   FormDataProvider,
   GuestAccessProvider,
   JsonValue,
+  LoginProvider,
   PluginAction,
   PluginActionContext,
   PluginActionResult,
@@ -13,6 +14,7 @@ import type {
   PluginHookContext,
   PluginHookName,
   PluginHookResult,
+  PluginHostServices,
   PluginLogger,
   PluginNotice,
   PluginSnapshot,
@@ -23,7 +25,7 @@ import type {
   TerminologySource,
 } from './contracts';
 import { PLUGIN_API_VERSION, PLUGIN_EXTENSION_POINTS, PLUGIN_HOST_INFO, PLUGIN_PERMISSIONS } from './manifest';
-import type { PluginManifest } from './manifest';
+import type { PluginManifest, PluginPermission } from './manifest';
 
 const HOOK_NAMES: readonly PluginHookName[] = [
   'beforeFormLoad',
@@ -115,6 +117,7 @@ export function withTimeout<T>(promise: Promise<T>, timeoutMs: number, describe:
   });
 }
 
+const MAX_ACTION_TIMEOUT_MS = 120_000;
 const STORAGE_KEY = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 
 function storageFor(pluginId: string, storageFn?: (pluginId: string) => PluginStorage): PluginStorage {
@@ -131,12 +134,13 @@ export class PluginRegistry {
   private readonly plugins = new Map<string, FormBuilderPlugin>();
   private readonly contributions = new Map<string, RegisteredContribution>();
   private readonly hooks = new Map<PluginHookName, Array<{ pluginId: string; handler: PluginHook }>>();
-  private readonly actions = new Map<string, { pluginId: string; handler: PluginAction }>();
+  private readonly actions = new Map<string, { pluginId: string; handler: PluginAction; timeoutMs?: number }>();
   private readonly dataProviders = new Map<string, { pluginId: string; provider: FormDataProvider }>();
   private readonly terminologyProviders = new Map<string, { pluginId: string; provider: TerminologyProvider }>();
   private readonly terminologySources = new Map<string, { pluginId: string; source: TerminologySource }>();
   private readonly connectionAuthProviders = new Map<string, { pluginId: string; provider: ConnectionAuthProvider }>();
   private readonly guestAccessProviders = new Map<string, { pluginId: string; provider: GuestAccessProvider }>();
+  private readonly loginProviders = new Map<string, { pluginId: string; provider: LoginProvider }>();
 
   public constructor(
     private readonly logger: PluginLogger = console,
@@ -148,6 +152,8 @@ export class PluginRegistry {
     private readonly getPluginSettingsFn?: (pluginId: string) => Record<string, unknown>,
     /** Backs `PluginActivationContext.storage`; without it each plugin keeps its documents in memory. */
     private readonly storageFn?: (pluginId: string) => PluginStorage,
+    /** Backs `context.patients` and `context.records`; the registry checks the permission before every call. */
+    private readonly servicesFn?: (pluginId: string) => PluginHostServices,
   ) {}
 
   public async register(plugin: FormBuilderPlugin): Promise<void> {
@@ -157,12 +163,19 @@ export class PluginRegistry {
 
     const pendingContributions: PluginContribution[] = [];
     const pendingHooks: Array<{ name: PluginHookName; handler: PluginHook }> = [];
-    const pendingActions: Array<{ actionId: string; handler: PluginAction }> = [];
+    const pendingActions: Array<{ actionId: string; handler: PluginAction; timeoutMs?: number }> = [];
     const pendingDataProviders: FormDataProvider[] = [];
     const pendingTerminologyProviders: TerminologyProvider[] = [];
     const pendingTerminologySources: TerminologySource[] = [];
     const pendingConnectionAuthProviders: ConnectionAuthProvider[] = [];
     const pendingGuestAccessProviders: GuestAccessProvider[] = [];
+    const pendingLoginProviders: LoginProvider[] = [];
+    const services = this.servicesFn?.(plugin.manifest.id) || {};
+    const allowed = <T>(permission: PluginPermission, service: T | undefined): T => {
+      if (!(plugin.manifest.permissions || []).includes(permission)) throw new Error(`Plugin ${plugin.manifest.id} requires permission ${permission}`);
+      if (!service) throw new Error('This host does not offer that service');
+      return service;
+    };
     const context: PluginActivationContext = {
       manifest: plugin.manifest,
       host: PLUGIN_HOST_INFO,
@@ -174,6 +187,15 @@ export class PluginRegistry {
       },
       getSettings: () => (this.getPluginSettingsFn ? this.getPluginSettingsFn(plugin.manifest.id) : {}),
       storage: storageFor(plugin.manifest.id, this.storageFn),
+      patients: {
+        find: async (...args) => allowed('patient:read', services.patients).find(...args),
+        save: async (...args) => allowed('patient:write', services.patients).save(...args),
+      },
+      records: {
+        forms: async () => allowed('records:read', services.records).forms(),
+        definition: async (...args) => allowed('records:read', services.records).definition(...args),
+        list: async (...args) => allowed('records:read', services.records).list(...args),
+      },
       registerContribution: (contribution) => {
         validateContribution(contribution);
         if (!plugin.manifest.extensionPoints.includes(contribution.extensionPoint)) {
@@ -272,18 +294,25 @@ export class PluginRegistry {
         context.registerContribution({ extensionPoint: 'guestAccess', key: provider.id, providerId: provider.id, label: provider.displayName });
         pendingGuestAccessProviders.push(provider);
       },
+      registerLoginProvider: (provider) => {
+        if (!provider || typeof provider.id !== 'string' || !/^[a-z0-9]+(?:[._-][a-z0-9]+)*$/.test(provider.id)) throw new Error(`Plugin ${plugin.manifest.id} registered a login provider without a valid id`);
+        if (['config', 'begin', 'complete'].some((name) => typeof provider[name as 'config'] !== 'function')) throw new Error(`Login provider ${provider.id} must implement config(), begin() and complete()`);
+        if (this.loginProviders.has(provider.id) || pendingLoginProviders.some((existing) => existing.id === provider.id)) throw new Error(`Login provider ${provider.id} is already registered`);
+        context.registerContribution({ extensionPoint: 'login', key: provider.id, providerId: provider.id, label: provider.displayName });
+        pendingLoginProviders.push(provider);
+      },
       registerWorkflow: (contribution) => context.registerContribution({ ...contribution, extensionPoint: 'workflow' }),
       registerUIExtension: (contribution) => context.registerContribution({ ...contribution, extensionPoint: 'ui' }),
       registerView: (view) => {
         if (!view || !['plugin', 'session'].includes(view.slot)) throw new Error(`Plugin ${plugin.manifest.id} registered a view for an unknown place`);
         if (!view.label?.trim() || typeof view.render !== 'function') throw new Error(`Plugin view ${view.viewId} needs a label and render()`);
-        const actions = Object.entries(view.actions || {}).map(([actionId, entry]) => (typeof entry === 'function' ? { actionId, run: entry, readsOnly: false } : { actionId, run: entry.run, readsOnly: entry.readsOnly === true }));
+        const actions = Object.entries(view.actions || {}).map(([actionId, entry]) => (typeof entry === 'function' ? { actionId, run: entry, readsOnly: false, timeoutMs: undefined } : { actionId, run: entry.run, readsOnly: entry.readsOnly === true, timeoutMs: entry.timeoutMs }));
         context.registerContribution({
           extensionPoint: 'ui', key: view.key, slot: view.slot, label: view.label, actionId: view.viewId,
           actions: actions.map(({ actionId, readsOnly }) => ({ actionId, readsOnly })),
         });
-        context.registerAction(view.viewId, async (action) => ({ view: await view.render(action) }));
-        for (const { actionId, run } of actions) context.registerAction(actionId, run);
+        context.registerAction(view.viewId, async (action) => ({ view: await view.render(action) }), { timeoutMs: view.timeoutMs });
+        for (const { actionId, run, timeoutMs } of actions) context.registerAction(actionId, run, { timeoutMs });
       },
       registerHook: (name, handler) => {
         if (!hookNameSet.has(name)) throw new Error(`Unsupported plugin hook: ${name}`);
@@ -293,10 +322,10 @@ export class PluginRegistry {
         if (typeof handler !== 'function') throw new Error(`Plugin hook ${name} must be a function`);
         pendingHooks.push({ name, handler });
       },
-      registerAction: (actionId, handler) => {
+      registerAction: (actionId, handler, options) => {
         if (!actionId || !/^[a-z0-9]+(?:[._-][a-z0-9]+)*$/.test(actionId)) throw new Error('Plugin action id must be a lowercase namespace identifier');
         if (typeof handler !== 'function') throw new Error(`Plugin action ${actionId} must be a function`);
-        pendingActions.push({ actionId, handler });
+        pendingActions.push({ actionId, handler, ...(options?.timeoutMs ? { timeoutMs: Math.min(options.timeoutMs, MAX_ACTION_TIMEOUT_MS) } : {}) });
       },
     };
 
@@ -328,8 +357,9 @@ export class PluginRegistry {
       this.hooks.set(hook.name, handlers);
     }
     for (const action of pendingActions) {
-      this.actions.set(`${plugin.manifest.id}:${action.actionId}`, { pluginId: plugin.manifest.id, handler: action.handler });
+      this.actions.set(`${plugin.manifest.id}:${action.actionId}`, { pluginId: plugin.manifest.id, handler: action.handler, ...(action.timeoutMs ? { timeoutMs: action.timeoutMs } : {}) });
     }
+    for (const provider of pendingLoginProviders) this.loginProviders.set(provider.id, { pluginId: plugin.manifest.id, provider });
     for (const provider of pendingDataProviders) {
       this.dataProviders.set(provider.id, { pluginId: plugin.manifest.id, provider });
     }
@@ -355,6 +385,10 @@ export class PluginRegistry {
 
   public listGuestAccessProviders(): GuestAccessProvider[] {
     return Array.from(this.guestAccessProviders.values(), (entry) => entry.provider);
+  }
+
+  public listLoginProviders(): LoginProvider[] {
+    return Array.from(this.loginProviders.values(), (entry) => entry.provider);
   }
 
   public listConnectionAuthProviders(): ConnectionAuthProvider[] {
@@ -397,6 +431,9 @@ export class PluginRegistry {
     }
     for (const [id, entry] of this.guestAccessProviders.entries()) {
       if (entry.pluginId === pluginId) this.guestAccessProviders.delete(id);
+    }
+    for (const [id, entry] of this.loginProviders.entries()) {
+      if (entry.pluginId === pluginId) this.loginProviders.delete(id);
     }
     for (const [key, contribution] of this.contributions.entries()) {
       if (contribution.pluginId === pluginId) this.contributions.delete(key);
@@ -462,7 +499,7 @@ export class PluginRegistry {
     try {
       return (await withTimeout(
         Promise.resolve(action.handler(context)),
-        this.pluginTimeoutMs,
+        action.timeoutMs || this.pluginTimeoutMs,
         () => `Plugin ${pluginId} action ${actionId}`,
       )) || {};
     } catch (error) {

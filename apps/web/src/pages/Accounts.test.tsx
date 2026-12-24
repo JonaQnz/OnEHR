@@ -14,6 +14,7 @@ it('says why a sign-in failed: wrong password, blocked, service down, no server'
   const done = vi.fn();
   const fetchMock = vi.fn();
   vi.stubGlobal('fetch', fetchMock);
+  fetchMock.mockResolvedValueOnce(reply(200, { providers: [] })); // which other ways to sign in there are
   render(<Login mode="hip" onAuthenticated={done} />);
   type('Benutzername', 'anna'); type('Passwort', 'x');
   for (const [answer, text] of [

@@ -4,7 +4,7 @@ const { createHash } = require('node:crypto');
 
 const check = (ok, message) => { if (!ok) throw new Error(message); };
 const filled = (value, max) => typeof value === 'string' && value.trim() && value.length <= max;
-const PERMISSIONS = ['form:read', 'form:write', 'patient:read', 'ehrbase:read', 'ehrbase:write', 'network:request'];
+const PERMISSIONS = ['form:read', 'form:write', 'patient:read', 'patient:write', 'records:read', 'ehrbase:read', 'ehrbase:write', 'network:request'];
 // npm runs these on its own, before anybody switched the plugin on.
 const INSTALL_SCRIPTS = ['preinstall', 'install', 'postinstall', 'prepublish', 'preprepare', 'prepare', 'postprepare'];
 // Short values in tests/ are made up ('test-key'); real keys are long.

@@ -1,11 +1,12 @@
-import { Router } from 'express';
+import { Router, type Response } from 'express';
 import { AttemptLimiter } from '../middleware/attemptLimiter';
 import { asyncHandler } from '../middleware/errorHandler';
 import { getConfig } from '../services/configService';
+import { finishSso, listSsoProviders, startSso, type SsoStep } from '../services/ssoLoginService';
 import { clearSession, frontendSafePrincipal, getUserAuthMode, isUserAuthConfigured, loginHip, loginLocal, UserAuthError, usesHttps } from '../services/userAuthService';
 
 const router = Router();
-router.get('/config', (_req, res) => { const config = getConfig(); res.json({ mode: getUserAuthMode(config), authRequired: isUserAuthConfigured(config) }); });
+router.get('/config', (_req, res) => { const config = getConfig(); res.json({ mode: getUserAuthMode(config), authRequired: isUserAuthConfigured(config), providers: listSsoProviders() }); });
 router.get('/me', (req, res) => { const config = getConfig(); const principal = req.principal; const safe = frontendSafePrincipal(req.auth || null) || (principal ? { user: { id: principal.userId, displayName: principal.displayName || principal.subject, authSource: principal.authSource, ...(principal.email ? { email: principal.email } : {}) }, roles: principal.roles, permissions: principal.permissions } : { user: null, roles: [], permissions: [] }); res.json({ authenticated: Boolean(req.auth || principal), authRequired: isUserAuthConfigured(config), mode: getUserAuthMode(config), ...safe }); });
 // Brakes password guessing. The tight limit counts one user name from one address, so nobody can lock
 // out someone else from afar. The wide one counts an address alone: a whole practice may share it
@@ -40,5 +41,21 @@ router.post('/login', asyncHandler(async (req, res) => {
     res.status(status).json({ error: status === 401 ? 'Benutzername oder Passwort ist falsch.' : known?.message ?? 'Die Anmeldung ist gerade nicht möglich. Bitte später erneut versuchen.' });
   }
 }));
+// Signing in at another service. Both are pages the browser opens itself, so they answer with a redirect.
+const ssoStarts = new AttemptLimiter(300, 15 * 60 * 1000);
+const redirect = (res: Response, step: SsoStep) => {
+  res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+  if (step.cookies.length) res.setHeader('Set-Cookie', step.cookies);
+  res.redirect(302, step.location);
+};
+router.get('/sso/:provider/start', asyncHandler(async (req, res) => {
+  const from = req.ip || 'unknown';
+  if (ssoStarts.blocked(from)) { res.set('Retry-After', String(ssoStarts.retryAfter(from))); return res.status(429).json({ error: 'Zu viele Anmeldeversuche. Bitte in einigen Minuten erneut versuchen.' }); }
+  ssoStarts.fail(from);
+  const step = await startSso(String(req.params.provider), req.query.returnTo);
+  if (!step) return res.status(404).json({ error: 'Diese Anmeldung gibt es hier nicht.' });
+  redirect(res, step);
+}));
+router.get('/sso/:provider/callback', asyncHandler(async (req, res) => { redirect(res, await finishSso(String(req.params.provider), req.query, req.headers.cookie)); }));
 router.post('/logout', asyncHandler(async (req, res) => { res.setHeader('Set-Cookie', await clearSession(req)); res.json({ authenticated: false }); }));
 export default router;

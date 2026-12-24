@@ -53,3 +53,16 @@ Set `SESSION_LIFETIME_MINUTES` to change the server-side session lifetime (defau
 - In the built app a Content Security Policy only allows scripts from onEHR's own address. HTML that arrives with a form or a value cannot run code, and form scripts run in a worker without network access. The policy comes from the API, so it applies when the API serves the web app (`WEB_DIST_DIR`), not to the Vite development server.
 - `config.json` is written with mode 0600 and replaced atomically.
 - Audit events cover authentication and user administration. Target-system authentication remains inside the relevant system connection plugin.
+
+## Single sign-on (OpenID Connect)
+
+`formbuilder-plugin-sso` adds a button to the sign-in page that leads to the identity service of the organisation (Microsoft Entra ID, Keycloak, Authentik, Okta, …). Name and password keep working next to it; keep at least one local administrator for the day the service is away.
+
+1. Register onEHR as a web application at the service.
+2. Switch the plugin on and enter issuer, client ID, client secret and the address people open onEHR at. *Verbindung prüfen* names the redirect address to register: `https://<onEHR>/api/auth/sso/oidc/callback`.
+3. Choose who may come in. By default only the listed groups can; letting in every account of the service is a separate choice and refused for services where anyone can register.
+4. Optionally name administrator groups or people. These rules then decide at every sign-in. Without them, roles are given in onEHR. An e-mail address only counts if the service marks it as verified.
+
+How it works: authorization code flow with PKCE (S256), `state` bound to an `HttpOnly` cookie of the browser that began, `nonce`, and an ID token whose signature, issuer, audience and expiry are checked against the published keys. The access token is not kept. An account is identified by issuer and subject only: a matching e-mail address never takes over an existing account. Signing out ends the onEHR session, not the one at the service. Removing someone at the service stops their next sign-in; to end a running session at once, deactivate the user in onEHR.
+
+Other sign-in services are plugins through the `login` extension point (`registerLoginProvider`). The host creates and checks `state`, `nonce` and the PKCE verifier, builds the redirect address from the configured one (never from the request) and creates the session; the plugin only talks to the service.

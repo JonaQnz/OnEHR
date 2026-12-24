@@ -229,8 +229,10 @@ export interface PluginViewRegistration {
   label: string;
   slot: PluginViewSlot;
   render(context: PluginActionContext): MaybePromise<PluginView>;
+  /** For `render`, if it needs longer than the usual ten seconds. */
+  timeoutMs?: number;
   /** What the view's buttons (or `onehr.run`) may call. `readsOnly` ones also work once the form is sent. */
-  actions?: Record<string, PluginAction | { run: PluginAction; readsOnly?: boolean }>;
+  actions?: Record<string, PluginAction | ({ run: PluginAction; readsOnly?: boolean } & PluginActionOptions)>;
 }
 
 /** A plugin may publish several reusable clinical widgets as one package. */
@@ -349,8 +351,99 @@ export interface GuestAccessProvider {
   complete(token: string): Promise<void>;
 }
 
+/** Signing in to onEHR through another service, e.g. OpenID Connect. */
+export interface LoginContribution {
+  extensionPoint: 'login';
+  key: string;
+  providerId: string;
+  label: string;
+}
+
+/**
+ * Sends people to another service to sign in and reads who came back. The host
+ * makes and checks everything that ties the way back to the same browser
+ * (state, nonce, PKCE), creates the session and keeps the account.
+ */
+export interface LoginProvider {
+  id: string;
+  displayName: string;
+  /** Text of the button and the address people open onEHR at. Nothing while it is not set up: no button then. */
+  config(): { label: string; publicUrl: string } | undefined;
+  /** Where the browser goes to sign in. */
+  begin(request: { redirectUri: string; state: string; nonce: string; codeChallenge: string }): Promise<string>;
+  /**
+   * Checks what came back and says who it is. `issuer` is the address of the
+   * service. Leave `roles` out to keep the roles given in onEHR. Errors may carry
+   * `code: 'LOGIN_UNAVAILABLE'` (service not reachable) or `'LOGIN_NOT_ALLOWED'`
+   * (known, but not meant to use onEHR); any other error is a failed sign-in.
+   */
+  complete(request: { redirectUri: string; params: Record<string, string>; nonce: string; codeVerifier: string }): Promise<ConnectionLoginIdentity>;
+}
+
+/** Someone in the patient list. */
+export interface PluginPatient {
+  id: string;
+  patientId: string;
+  namespace: string;
+  firstName: string;
+  lastName: string;
+  birthDate?: string;
+  gender?: string;
+}
+export interface PluginPatientInput {
+  /** The number other systems know the patient by; unique within `namespace`. */
+  patientId: string;
+  /** Left out: the one of the active EHRbase connection. */
+  namespace?: string;
+  firstName: string;
+  lastName: string;
+  /** YYYY-MM-DD */
+  birthDate?: string;
+  gender?: 'male' | 'female' | 'other' | 'unknown';
+}
+/** The patient list. Reading needs `patient:read`, saving `patient:write`. */
+export interface PluginPatients {
+  find(patientId: string, namespace?: string): Promise<PluginPatient | undefined>;
+  /** Creates the patient (with an EHR in EHRbase) or updates name, birth date and gender. */
+  save(input: PluginPatientInput): Promise<{ patient: PluginPatient; result: 'created' | 'updated' | 'unchanged' }>;
+}
+
+export interface PluginRecordForm {
+  id: string;
+  /** Versions of the same form share it. */
+  familyId: string;
+  name: string;
+  version: string;
+  /** How many documents were sent with this version. */
+  count: number;
+}
+/** A document as it was sent: the latest version, nothing that was withdrawn. */
+export interface PluginRecord {
+  id: string;
+  formId: string;
+  formVersion: string;
+  patientId: string;
+  patientNamespace?: string;
+  values: JsonObject;
+  createdAt: string;
+  submittedAt: string;
+}
+/** Documents sent from onEHR, across patients. Needs `records:read`; every reading is written to the audit log. */
+export interface PluginRecords {
+  forms(): Promise<PluginRecordForm[]>;
+  definition(formId: string): Promise<JsonObject | undefined>;
+  list(query: { formIds: readonly string[]; from?: string; to?: string; limit?: number }, reader: { userId?: string; purpose: string }): Promise<{ records: PluginRecord[]; more: boolean }>;
+}
+
+/** What the host offers beyond the plugin's own settings and storage. */
+export interface PluginHostServices {
+  patients?: PluginPatients;
+  records?: PluginRecords;
+}
+
 export type PluginContribution =
   | GuestAccessContribution
+  | LoginContribution
   | FieldContribution
   | SettingsContribution
   | FormContribution
@@ -458,6 +551,8 @@ export interface PluginActionShare {
 export interface PluginActionResult {
   data?: JsonObject;
   message?: string;
+  /** Values for fields of the open form. They appear in the form, where the person checks and saves them. */
+  formValues?: JsonObject;
   download?: PluginActionDownload;
   share?: PluginActionShare;
   /** Set by the host for `registerView`. */
@@ -467,6 +562,10 @@ export interface PluginActionResult {
   notices?: readonly PluginNotice[];
   stop?: boolean;
   stopMessage?: string;
+}
+export interface PluginActionOptions {
+  /** How long onEHR waits for it, at most two minutes. Without it the usual ten seconds apply. */
+  timeoutMs?: number;
 }
 export type PluginAction = (context: PluginActionContext) => MaybePromise<PluginActionResult | void>;
 
@@ -490,6 +589,8 @@ export interface PluginActivationContext {
   getSettings(): Record<string, unknown>;
   /** Small JSON documents only this plugin reads and writes, kept across restarts (e.g. a queue). */
   storage: PluginStorage;
+  patients: PluginPatients;
+  records: PluginRecords;
   registerContribution(contribution: PluginContribution): void;
   registerFieldType(contribution: Omit<FieldContribution, 'extensionPoint'>): void;
   registerSettingsPanel(contribution: Omit<SettingsContribution, 'extensionPoint'>): void;
@@ -531,12 +632,14 @@ export interface PluginActivationContext {
   /** Registers how onEHR signs in to EHRbase for connections that name this provider, e.g. HIP with Keycloak. */
   registerConnectionAuthProvider(provider: ConnectionAuthProvider): void;
   registerGuestAccessProvider(provider: GuestAccessProvider): void;
+  /** Offers another way to sign in to onEHR, next to name and password. Needs extension point 'login'. */
+  registerLoginProvider(provider: LoginProvider): void;
   registerWorkflow(contribution: Omit<WorkflowContribution, 'extensionPoint'>): void;
   registerUIExtension(contribution: Omit<UIExtensionContribution, 'extensionPoint'>): void;
   /** Adds a view of the plugin's own, e.g. a status page or a panel next to the form. Needs extension point 'ui'. */
   registerView(view: PluginViewRegistration): void;
   registerHook(name: PluginHookName, handler: PluginHook): void;
-  registerAction(actionId: string, handler: PluginAction): void;
+  registerAction(actionId: string, handler: PluginAction, options?: PluginActionOptions): void;
 }
 
 /** Keys are short names like "outbox"; values must be JSON. */

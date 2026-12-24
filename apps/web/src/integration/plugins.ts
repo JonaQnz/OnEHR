@@ -63,6 +63,8 @@ export const PERMISSIONS: Record<string, string> = {
   'form:read': 'Formulare lesen',
   'form:write': 'Formulare ändern',
   'patient:read': 'Patientendaten lesen',
+  'patient:write': 'Patienten anlegen und Stammdaten ändern',
+  'records:read': 'Alle abgesendeten Formulare lesen, über alle Patienten hinweg',
   'ehrbase:read': 'Daten aus EHRbase lesen',
   'ehrbase:write': 'Daten in EHRbase schreiben',
   'network:request': 'Andere Server im Netzwerk oder Internet aufrufen',

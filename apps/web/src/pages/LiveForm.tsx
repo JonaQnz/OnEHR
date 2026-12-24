@@ -1149,6 +1149,7 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
           <PluginViews
             slot="session"
             locked={isWithdrawn || submitted || session.mode === 'view'}
+            onFormValues={(values) => runtimeRef.current?.applyValues(values as RuntimeValues, 'script', true)}
             context={{
               formId: form.id,
               patientId: session.patientId,

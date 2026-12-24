@@ -157,7 +157,7 @@ export function computeRoleSync(currentRoles: ApplicationRole[], inputRoles: App
   return { desiredRoles, changed };
 }
 
-export async function resolveExternalIdentity(input: { issuer: string; subject: string; displayName?: string; email?: string; roles?: string[] }): Promise<Principal> {
+export async function resolveExternalIdentity(input: { issuer: string; subject: string; displayName?: string; email?: string; roles?: string[]; /** For the audit log. */ source?: string }): Promise<Principal> {
   const existing = await prisma.identityLink.findUnique({ where: { issuer_externalSubject: { issuer: input.issuer, externalSubject: input.subject } }, include: { user: { include: { roles: true } } } });
   if (existing) {
     const user = existing.user as UserWithRoles;
@@ -170,7 +170,7 @@ export async function resolveExternalIdentity(input: { issuer: string; subject: 
     const updated = await prisma.$transaction(async (tx) => {
       await tx.identityLink.update({ where: { id: existing.id }, data: { lastSeenAt: new Date() } });
       const result = await tx.applicationUser.update({ where: { id: user.id }, data: { displayName: input.displayName || user.displayName, email: input.email || user.email, lastLoginAt: new Date(), ...(rolesChanged ? { roles: { deleteMany: {}, create: desiredRoles!.map((role) => ({ role })) } } : {}) }, include: { roles: true } });
-      if (rolesChanged) await tx.auditEvent.create({ data: { actorUserId: user.id, action: 'user.role-changed', resourceType: 'user', resourceId: user.id, metadata: { roles: desiredRoles, source: 'hip-keycloak-login' } } });
+      if (rolesChanged) await tx.auditEvent.create({ data: { actorUserId: user.id, action: 'user.role-changed', resourceType: 'user', resourceId: user.id, metadata: { roles: desiredRoles, source: input.source || 'hip-keycloak-login' } } });
       return result;
     });
     return toPrincipal(updated as unknown as UserWithRoles, 'oidc', input.subject, input.issuer);

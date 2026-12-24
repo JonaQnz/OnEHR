@@ -7,16 +7,48 @@ interface LoginProps {
   onAuthenticated: () => void;
 }
 
+const SSO_ERRORS: Record<string, string> = {
+  expired: 'Die Anmeldung hat zu lange gedauert oder wurde in einem anderen Browser begonnen. Bitte erneut versuchen.',
+  denied: 'Die Anmeldung wurde abgebrochen.',
+  'not-allowed': 'Dieses Konto ist für onEHR nicht freigeschaltet. Bitte an die Administration wenden.',
+  locked: 'Dieses Benutzerkonto ist gesperrt. Bitte an die Administration wenden.',
+  unavailable: 'Der Anmeldedienst antwortet nicht. Bitte später erneut versuchen.',
+  failed: 'Die Anmeldung ist fehlgeschlagen. Bitte erneut versuchen oder an die Administration wenden.',
+};
+interface SsoProvider { id: string; label: string; url: string }
+
+/** Why signing in elsewhere did not work, once: the address is tidied up right away. */
+function takeSsoError(): string {
+  const url = new URL(window.location.href);
+  const reason = url.searchParams.get('sso');
+  if (reason === null) return '';
+  url.searchParams.delete('sso');
+  window.history.replaceState(window.history.state, '', url);
+  return SSO_ERRORS[reason] || SSO_ERRORS.failed;
+}
+
 export default function Login({ mode, onAuthenticated }: LoginProps) {
   useDocumentTitle('Anmelden');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
+  const [ssoError] = useState(takeSsoError);
+  const [error, setError] = useState(ssoError);
+  const [providers, setProviders] = useState<SsoProvider[]>([]);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    setError('');
-  }, [mode]);
+    setError(ssoError);
+  }, [mode, ssoError]);
+
+  useEffect(() => {
+    let active = true;
+    fetch(`${API_BASE_URL}/auth/config`, { credentials: 'include' })
+      .then((response) => (response.ok ? response.json() : undefined))
+      .then((config?: { providers?: SsoProvider[] }) => { if (active) setProviders(config?.providers || []); })
+      .catch(() => undefined); // name and password still work
+    return () => { active = false; };
+  }, []);
+  const returnTo = encodeURIComponent(`${window.location.pathname}${window.location.search}`);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -54,6 +86,10 @@ export default function Login({ mode, onAuthenticated }: LoginProps) {
         <label className="form-label" htmlFor="login-password" style={{ marginTop: '1rem' }}>Passwort</label>
         <input id="login-password" className="form-input" type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" required />
         <button className="btn" type="submit" disabled={busy} style={{ width: '100%', justifyContent: 'center', marginTop: '1.5rem' }}>{busy ? 'Anmeldung läuft …' : 'Anmelden'}</button>
+        {providers.length > 0 && <p style={{ textAlign: 'center', color: 'var(--text-muted)', margin: '1rem 0' }}>oder</p>}
+        {providers.map((provider) => (
+          <a key={provider.id} className="btn btn-secondary" href={`${provider.url}?returnTo=${returnTo}`} style={{ width: '100%', boxSizing: 'border-box', justifyContent: 'center', marginTop: '0.5rem' }}>{provider.label}</a>
+        ))}
       </form>
     </main>
   );

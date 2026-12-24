@@ -1,0 +1,34 @@
+{
+  "name": "formbuilder-plugin-sso",
+  "version": "1.0.0",
+  "displayName": "Single Sign-on (OpenID Connect)",
+  "description": "Anmeldung an onEHR mit dem Konto der Einrichtung, z. B. über Microsoft Entra ID, Keycloak, Authentik oder Okta. Name und Passwort bleiben daneben möglich.",
+  "author": "onEHR",
+  "license": "ISC",
+  "onehr": {
+    "category": "Integration",
+    "permissions": ["network:request"],
+    "services": ["Ein Anmeldedienst mit OpenID Connect, z. B. Microsoft Entra ID oder Keycloak"],
+    "provides": [
+      "Ein Knopf auf der Anmeldeseite, der zum Anmeldedienst der Einrichtung führt; das Passwort sieht onEHR nie.",
+      "Zugang nur für festgelegte Gruppen. Alle Konten eines Anbieters zuzulassen ist eine bewusste Einstellung.",
+      "Administrator wird, wer in einer festgelegten Gruppe ist oder namentlich eingetragen wurde.",
+      "Der heute übliche sichere Ablauf: Authorization Code mit PKCE, geprüfte Signatur, gebunden an den Browser, der die Anmeldung begonnen hat.",
+      "Vorhandene onEHR-Konten werden nie anhand einer E-Mail-Adresse übernommen."
+    ],
+    "steps": [
+      "Beim Anmeldedienst eine Web-Anwendung für onEHR anlegen.",
+      "Plugin einschalten und Aussteller, Client-ID, Client-Geheimnis und die Adresse von onEHR eintragen, speichern und „Verbindung prüfen“ klicken.",
+      "Die dort genannte Weiterleitungsadresse beim Anmeldedienst eintragen.",
+      "Festlegen, welche Gruppen hinein dürfen und welche Administrator sind. Ein Konto mit Name und Passwort als Reserve behalten."
+    ]
+  },
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "test": "npm run build --workspace=core && npm run build --workspace=plugin-api && npm run build && node --test tests/*.test.js"
+  },
+  "dependencies": { "plugin-api": "*", "jose": "^4.15.9" },
+  "devDependencies": { "typescript": "^5.7.3" }
+}

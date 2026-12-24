@@ -1,0 +1,34 @@
+{
+  "name": "formbuilder-plugin-kis",
+  "version": "1.0.0",
+  "displayName": "KIS-Anbindung (HL7 ADT)",
+  "description": "Nimmt Aufnahmen und Stammdaten aus dem KIS oder Praxissystem als HL7-v2-Nachrichten (ADT) an und pflegt damit die Patientenliste. Niemand tippt Patienten doppelt ein.",
+  "author": "onEHR",
+  "license": "ISC",
+  "onehr": {
+    "category": "Integration",
+    "permissions": ["patient:read", "patient:write"],
+    "provides": [
+      "Empfang von HL7 v2 über MLLP, dem üblichen Weg von KIS und Kommunikationsserver, mit Quittung je Nachricht.",
+      "Aufnahme und Stammdaten (A01, A04, A05, A08, A28, A31) legen Patienten samt Akte in EHRbase an oder aktualisieren Name, Geburtsdatum und Geschlecht.",
+      "Ist EHRbase gerade nicht erreichbar, wird die Nachricht aufbewahrt und später nachgeholt; das KIS staut sich nicht.",
+      "Zusammenführungen und Löschungen führt onEHR nie selbst aus, sondern listet sie zur Prüfung auf.",
+      "Nur eingetragene Absender kommen durch.",
+      "Nachricht einfügen und prüfen, bevor das KIS angeschlossen ist."
+    ],
+    "steps": [
+      "Plugin einschalten und unter „Einstellungen“ die Adressen der Absender eintragen, dann den Empfang einschalten.",
+      "In Docker den Port nach außen geben, z. B. „2575:2575“ beim API-Dienst. MLLP ist unverschlüsselt: nur im Kliniknetz oder über VPN.",
+      "Im KIS oder Kommunikationsserver onEHR als Empfänger für ADT eintragen: Adresse dieses Servers und Port.",
+      "Auf dieser Seite unter „Eingang“ prüfen, ob Nachrichten ankommen."
+    ]
+  },
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "test": "npm run build --workspace=core && npm run build --workspace=plugin-api && npm run build && node --test tests/*.test.js"
+  },
+  "dependencies": { "plugin-api": "*" },
+  "devDependencies": { "typescript": "^5.7.3" }
+}

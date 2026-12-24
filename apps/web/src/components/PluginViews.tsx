@@ -25,7 +25,7 @@ type Block =
   | { type: 'buttons'; buttons: Button[] };
 interface View { blocks?: Block[]; html?: string }
 interface Contribution { pluginId: string; extensionPoint: string; key: string; slot?: string; label?: string; actionId?: string; actions?: { actionId: string; readsOnly?: boolean }[] }
-interface Result { view?: View; message?: string; error?: string; errors?: { message: string }[]; data?: Json; download?: { fileName: string; mediaType: string; base64: string }; share?: unknown }
+interface Result { view?: View; message?: string; error?: string; errors?: { message: string }[]; data?: Json; formValues?: Json; download?: { fileName: string; mediaType: string; base64: string }; share?: unknown }
 
 const API = `${API_BASE_URL}/plugins`;
 const list = <T,>(value: T[] | undefined): T[] => (Array.isArray(value) ? value : []);
@@ -114,7 +114,7 @@ function BlockView({ block, allowed, busy, press }: { block: Block; allowed: (ac
   }
 }
 
-function PluginViewPanel({ contribution, context, locked }: { contribution: Contribution; context: PluginActionContext; locked: boolean }) {
+function PluginViewPanel({ contribution, context, locked, onFormValues }: { contribution: Contribution; context: PluginActionContext; locked: boolean; onFormValues?: (values: Json) => void }) {
   const { pluginId, actionId: viewId, label } = contribution;
   const [view, setView] = useState<View>();
   const [drawn, setDrawn] = useState(0);
@@ -139,11 +139,15 @@ function PluginViewPanel({ contribution, context, locked }: { contribution: Cont
   const allowed = (actionId: string) => { const action = contribution.actions?.find((item) => item.actionId === actionId); return Boolean(action) && (!locked || action!.readsOnly === true); };
   const gate = useRef(allowed);
   gate.current = allowed;
+  const write = useRef(onFormValues);
+  // A form that can no longer change takes nothing, whatever a view sends.
+  write.current = locked ? undefined : onFormValues;
   const run = useCallback(async (actionId: string, input?: Json) => {
     if (!gate.current(actionId)) throw new Error('Diese Aktion steht hier nicht zur Verfügung.');
     const result = await call(pluginId, actionId, { ...bodyOf(latest.current), input });
     if (result.download && typeof result.download.base64 === 'string') setFile(offerDownload(result.download));
     setShare(shareLink(result.share));
+    if (result.formValues && typeof result.formValues === 'object' && !Array.isArray(result.formValues)) write.current?.(result.formValues);
     return result;
   }, [pluginId]);
   const press = async (button: Button, input = button.input) => {
@@ -174,7 +178,7 @@ class Fence extends Component<{ children: ReactNode }, { broken: boolean }> {
   render() { return this.state.broken ? <div role="alert" className="studio-error">Diese Plugin-Ansicht ist fehlerhaft und wird nicht angezeigt.</div> : this.props.children; }
 }
 
-export default function PluginViews({ slot, pluginId, context = {}, locked = false }: { slot: 'plugin' | 'session'; pluginId?: string; context?: PluginActionContext; locked?: boolean }) {
+export default function PluginViews({ slot, pluginId, context = {}, locked = false, onFormValues }: { slot: 'plugin' | 'session'; pluginId?: string; context?: PluginActionContext; locked?: boolean; /** Puts values a view proposes into the open form. */ onFormValues?: (values: Json) => void }) {
   const [views, setViews] = useState<Contribution[]>([]);
   useEffect(() => {
     let active = true;
@@ -184,5 +188,5 @@ export default function PluginViews({ slot, pluginId, context = {}, locked = fal
     }).catch(() => undefined); // the page works without them
     return () => { active = false; };
   }, [slot, pluginId]);
-  return <>{views.map((item) => <Fence key={`${item.pluginId}:${item.key}`}><PluginViewPanel contribution={item} context={context} locked={locked} /></Fence>)}</>;
+  return <>{views.map((item) => <Fence key={`${item.pluginId}:${item.key}`}><PluginViewPanel contribution={item} context={context} locked={locked} onFormValues={onFormValues} /></Fence>)}</>;
 }

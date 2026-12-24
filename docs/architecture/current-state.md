@@ -38,7 +38,7 @@ npm workspaces (`apps/*`, `packages/*`):
 - **`packages/openehr-engine`** - WebTemplate parsing and openEHR RM data
   type handling.
 - **`packages/plugin-api`** + plugin packages (`formbuilder-plugin-hip`,
-  `formbuilder-plugin-hapi-terminology`, `formbuilder-plugin-icd10gm`, `formbuilder-plugin-patientenlink`, `formbuilder-plugin-outbox`, `formbuilder-plugin-pdf`, `formbuilder-plugin-kataloge`,
+  `formbuilder-plugin-hapi-terminology`, `formbuilder-plugin-icd10gm`, `formbuilder-plugin-patientenlink`, `formbuilder-plugin-outbox`, `formbuilder-plugin-auswertung`, `formbuilder-plugin-kis`, `formbuilder-plugin-sso`, `formbuilder-plugin-ki`, `formbuilder-plugin-pdf`, `formbuilder-plugin-kataloge`,
   `formbuilder-plugin-iframe`, `postal-lookup-plugin`,
   `formbuilder-plugin-clinical-scores`) - backend/frontend plugin
   extension points. EHRbase sign-in methods beyond none/Basic (HIP with
@@ -46,6 +46,10 @@ npm workspaces (`apps/*`, `packages/*`):
   `guestAccess` extension point: the plugin keeps hashed, expiring codes, the
   public `/api/guest/:token` route serves only the one session a code opens
   (load, save, send for review) and the web app shows it at `/p/:token`.
+  Signing in through another service goes through the `login` extension
+  point; `/api/auth/sso/:provider/start` and `/callback` do the protocol's
+  browser part. `context.patients` and `context.records` give plugins the
+  patient list and sent documents, each behind its own permission.
   Plugins also get `context.storage` (JSON files under data/plugins/<id>/),
   an optional `deactivate()`, and actions may hand back a file (`download`)
   or a link (`share`). AQL prefill is no longer one of these - it's core,

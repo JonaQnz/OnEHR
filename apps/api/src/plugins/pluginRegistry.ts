@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { FormBuilderPlugin, PLUGIN_PERMISSIONS, PluginLogger, PluginManifest, PluginRegistry, type PluginStorage } from 'plugin-api';
+import { FormBuilderPlugin, PLUGIN_PERMISSIONS, PluginLogger, PluginManifest, PluginRegistry, type PluginHostServices, type PluginStorage } from 'plugin-api';
 import { dataDirectory, getConfig, getPluginSettings } from '../services/configService';
 import { newerVersion } from './pluginVersions';
 
@@ -78,7 +78,16 @@ function pluginStorage(pluginId: string): PluginStorage {
   };
 }
 
-export const pluginRegistry = new PluginRegistry(logger, undefined, getPluginSettings, pluginStorage);
+/** Loaded on first use: the patient service itself needs this registry (connection plugins). */
+const pluginServices = (pluginId: string): PluginHostServices => {
+  const load = () => (require('../services/pluginHostServices') as typeof import('../services/pluginHostServices')).pluginHostServices(pluginId);
+  return {
+    patients: { find: (...args) => load().patients!.find(...args), save: (...args) => load().patients!.save(...args) },
+    records: { forms: () => load().records!.forms(), definition: (...args) => load().records!.definition(...args), list: (...args) => load().records!.list(...args) },
+  };
+};
+
+export const pluginRegistry = new PluginRegistry(logger, undefined, getPluginSettings, pluginStorage, pluginServices);
 const loadedPackages = new Map<string, string>();
 const failedPackages = new Map<string, string>();
 const packageNamePattern = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/;

@@ -16,6 +16,7 @@ export const PLUGIN_EXTENSION_POINTS = [
   'widget',
   'connection',
   'guestAccess',
+  'login',
 ] as const;
 
 export type PluginExtensionPoint = (typeof PLUGIN_EXTENSION_POINTS)[number];
@@ -24,6 +25,8 @@ export const PLUGIN_PERMISSIONS = [
   'form:read',
   'form:write',
   'patient:read',
+  'patient:write',
+  'records:read',
   'ehrbase:read',
   'ehrbase:write',
   'network:request',

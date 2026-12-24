@@ -40,7 +40,7 @@ export function getUserAuthMode(config: AppConfig = getConfig()): UserAuthMode {
 export function isUserAuthConfigured(config: AppConfig = getConfig()): boolean { if (getUserAuthMode(config) === 'disabled-development-only') return process.env.NODE_ENV !== 'production'; return getUserAuthMode(config) !== 'hip' || isHipConfigured(config); }
 export function frontendSafePrincipal(context: AuthContext | null) { if (!context) return null; const { principal } = context; return { user: { id: principal.userId, displayName: principal.displayName || principal.subject, authSource: principal.authSource, ...(principal.email ? { email: principal.email } : {}) }, roles: principal.roles, permissions: principal.permissions }; }
 
-async function createSession(principal: Principal, https: boolean, config = getConfig()): Promise<{ context: AuthContext; cookie: string }> {
+export async function createSession(principal: Principal, https: boolean, config = getConfig()): Promise<{ context: AuthContext; cookie: string }> {
   const token = newSessionToken();
   const sessionId = sessionIdOf(token);
   await prisma.applicationSession.create({ data: { id: sessionId, userId: principal.userId, expiresAt: new Date(Date.now() + sessionLifetimeMs(config)) } });

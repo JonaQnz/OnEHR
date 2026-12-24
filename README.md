@@ -109,6 +109,10 @@ Plugins are ordinary TypeScript/JavaScript npm packages using the shared `plugin
 - **`formbuilder-plugin-pdf`** — Turns a filled-in form into a PDF (form layout or a DIN 5008 doctor's letter) with letterhead, patient box and signature field; the buttons stay usable after submission.
 - **`formbuilder-plugin-outbox`** — Passes events such as "document submitted" on through a signed webhook or a notification e-mail (own SMTP), with a durable outbox and retries. Replaces the former n8n integration.
 - **`formbuilder-plugin-patientenlink`** — Lets a patient fill in one form by link (PROMs, questionnaires before an appointment): expiring, revocable codes stored as hashes, no account and no other data for the patient; the result waits as "ready" for the team to send.
+- **`formbuilder-plugin-auswertung`** — Evaluates sent documents across all patients: an overview per field on screen, all values as XLSX or CSV with a sheet per repeating group. Patients appear under a pseudonym; every reading is written to the audit log.
+- **`formbuilder-plugin-kis`** — Keeps the patient list in step with the hospital or practice system: receives HL7 v2 ADT messages over MLLP from listed senders, creates and updates patients, keeps what EHRbase cannot take yet, and lists merges for people to check. See [docs/kis-hl7.md](docs/kis-hl7.md).
+- **`formbuilder-plugin-sso`** — Single sign-on through OpenID Connect (Microsoft Entra ID, Keycloak, Authentik, …) next to name and password, limited to chosen groups. See [docs/authentication.md](docs/authentication.md#single-sign-on-openid-connect).
+- **`formbuilder-plugin-ki`** — Reads a free text such as a dictation and proposes values for the open form, each with the words it comes from. Works with any OpenAI-compatible service, also in the own network; name, birth date and number of the patient are replaced before sending.
 
 ### Extending the SDK (Frontend Custom Fields)
 
@@ -176,6 +180,10 @@ onehr/
 │   ├── formbuilder-plugin-kataloge/     # OPS, Alpha-ID-SE (BfArM) and LOINC import
 │   ├── formbuilder-plugin-pdf/          # Form PDF and doctor's letter with letterhead and signature
 │   ├── formbuilder-plugin-outbox/       # Webhook and e-mail outbox for events
+│   ├── formbuilder-plugin-auswertung/  # Overview, Excel and CSV of sent forms
+│   ├── formbuilder-plugin-kis/         # Patients from HL7 v2 ADT messages
+│   ├── formbuilder-plugin-sso/         # Sign-in through OpenID Connect
+│   ├── formbuilder-plugin-ki/          # Proposes form values from free text
 │   └── formbuilder-plugin-patientenlink/ # Patient fills in a form by link (PROMs)
 └── data/                        # Local configuration and exports (git-ignored secrets)
 ```
