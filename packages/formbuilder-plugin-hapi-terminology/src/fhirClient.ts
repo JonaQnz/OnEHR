@@ -41,8 +41,11 @@ export interface FhirBundle<T = FhirResource> {
 /** Distinguishes a genuinely unreachable server (network/timeout/refused)
  * from an HTTP-level error the server itself returned (4xx/5xx with a
  * body) - see TerminologyValidationOutcome's own doc comment for why this
- * distinction matters end to end. */
+ * distinction matters end to end. `code`/`status` let the API pass the
+ * message on (isTerminologyManageError) instead of an anonymous 500. */
 export class HapiUnreachableError extends Error {
+  readonly code = 'terminology-unavailable';
+  readonly status = 503;
   constructor(message: string) { super(message); this.name = 'HapiUnreachableError'; }
 }
 
@@ -105,7 +108,7 @@ export class FhirClient {
   private handleTransportError(error: unknown, method: 'GET' | 'POST' | 'PUT'): never {
     if (isAxiosError(error) && !error.response) {
       this.logger.warn('[hapi-terminology] Server unreachable', { method });
-      throw new HapiUnreachableError('Terminologieserver nicht erreichbar.');
+      throw new HapiUnreachableError('Der Terminologieserver ist gerade nicht erreichbar.');
     }
     throw error;
   }

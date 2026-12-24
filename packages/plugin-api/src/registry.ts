@@ -1,6 +1,9 @@
 import type {
+  ConnectionAuthProvider,
   FormBuilderPlugin,
   FormDataProvider,
+  GuestAccessProvider,
+  JsonValue,
   PluginAction,
   PluginActionContext,
   PluginActionResult,
@@ -13,6 +16,7 @@ import type {
   PluginLogger,
   PluginNotice,
   PluginSnapshot,
+  PluginStorage,
   PluginValidationError,
   RegisteredContribution,
   TerminologyProvider,
@@ -111,6 +115,18 @@ export function withTimeout<T>(promise: Promise<T>, timeoutMs: number, describe:
   });
 }
 
+const STORAGE_KEY = /^[a-z0-9][a-z0-9._-]{0,63}$/;
+
+function storageFor(pluginId: string, storageFn?: (pluginId: string) => PluginStorage): PluginStorage {
+  const memory = new Map<string, JsonValue>();
+  const backing = storageFn?.(pluginId);
+  const check = (key: string) => { if (!STORAGE_KEY.test(key)) throw new Error(`Plugin storage key "${key}" must be a short lowercase name`); };
+  return {
+    read: async (key) => { check(key); return backing ? backing.read(key) : structuredClone(memory.get(key)); },
+    write: async (key, value) => { check(key); if (backing) await backing.write(key, value); else memory.set(key, structuredClone(value)); },
+  };
+}
+
 export class PluginRegistry {
   private readonly plugins = new Map<string, FormBuilderPlugin>();
   private readonly contributions = new Map<string, RegisteredContribution>();
@@ -119,6 +135,8 @@ export class PluginRegistry {
   private readonly dataProviders = new Map<string, { pluginId: string; provider: FormDataProvider }>();
   private readonly terminologyProviders = new Map<string, { pluginId: string; provider: TerminologyProvider }>();
   private readonly terminologySources = new Map<string, { pluginId: string; source: TerminologySource }>();
+  private readonly connectionAuthProviders = new Map<string, { pluginId: string; provider: ConnectionAuthProvider }>();
+  private readonly guestAccessProviders = new Map<string, { pluginId: string; provider: GuestAccessProvider }>();
 
   public constructor(
     private readonly logger: PluginLogger = console,
@@ -128,6 +146,8 @@ export class PluginRegistry {
      * no persisted-settings concept at all (e.g. a test harness) can still
      * construct a registry; `getSettings()` then just returns `{}`. */
     private readonly getPluginSettingsFn?: (pluginId: string) => Record<string, unknown>,
+    /** Backs `PluginActivationContext.storage`; without it each plugin keeps its documents in memory. */
+    private readonly storageFn?: (pluginId: string) => PluginStorage,
   ) {}
 
   public async register(plugin: FormBuilderPlugin): Promise<void> {
@@ -141,6 +161,8 @@ export class PluginRegistry {
     const pendingDataProviders: FormDataProvider[] = [];
     const pendingTerminologyProviders: TerminologyProvider[] = [];
     const pendingTerminologySources: TerminologySource[] = [];
+    const pendingConnectionAuthProviders: ConnectionAuthProvider[] = [];
+    const pendingGuestAccessProviders: GuestAccessProvider[] = [];
     const context: PluginActivationContext = {
       manifest: plugin.manifest,
       host: PLUGIN_HOST_INFO,
@@ -151,6 +173,7 @@ export class PluginRegistry {
         if (!(plugin.manifest.permissions || []).includes(permission)) throw new Error(`Plugin ${plugin.manifest.id} requires permission ${permission}`);
       },
       getSettings: () => (this.getPluginSettingsFn ? this.getPluginSettingsFn(plugin.manifest.id) : {}),
+      storage: storageFor(plugin.manifest.id, this.storageFn),
       registerContribution: (contribution) => {
         validateContribution(contribution);
         if (!plugin.manifest.extensionPoints.includes(contribution.extensionPoint)) {
@@ -231,8 +254,37 @@ export class PluginRegistry {
         pendingTerminologySources.push(source);
       },
       registerWidgetPackage: (contribution) => context.registerContribution({ ...contribution, extensionPoint: 'widget' }),
+      registerConnectionAuthProvider: (provider) => {
+        if (!provider || typeof provider.id !== 'string' || !/^[a-z0-9]+(?:[._-][a-z0-9]+)*$/.test(provider.id)) throw new Error(`Plugin ${plugin.manifest.id} registered a connection provider without a valid id`);
+        if (provider.id === 'none' || provider.id === 'basic') throw new Error(`Connection provider ${provider.id} is built in`);
+        if (typeof provider.createRequestConfig !== 'function') throw new Error(`Plugin ${plugin.manifest.id} connection provider ${provider.id} must implement createRequestConfig()`);
+        if (this.connectionAuthProviders.has(provider.id) || pendingConnectionAuthProviders.some((existing) => existing.id === provider.id)) throw new Error(`Connection provider ${provider.id} is already registered`);
+        const capabilities: ('login' | 'fhirPatient')[] = [];
+        if (typeof provider.authenticateLogin === 'function') capabilities.push('login');
+        if (typeof provider.createFhirPatient === 'function') capabilities.push('fhirPatient');
+        context.registerContribution({ extensionPoint: 'connection', key: provider.id, providerId: provider.id, label: provider.displayName, capabilities });
+        pendingConnectionAuthProviders.push(provider);
+      },
+      registerGuestAccessProvider: (provider) => {
+        if (!provider || typeof provider.id !== 'string' || !/^[a-z0-9]+(?:[._-][a-z0-9]+)*$/.test(provider.id)) throw new Error(`Plugin ${plugin.manifest.id} registered a guest access provider without a valid id`);
+        if (typeof provider.resolve !== 'function' || typeof provider.complete !== 'function') throw new Error(`Guest access provider ${provider.id} must implement resolve() and complete()`);
+        if (this.guestAccessProviders.has(provider.id) || pendingGuestAccessProviders.some((existing) => existing.id === provider.id)) throw new Error(`Guest access provider ${provider.id} is already registered`);
+        context.registerContribution({ extensionPoint: 'guestAccess', key: provider.id, providerId: provider.id, label: provider.displayName });
+        pendingGuestAccessProviders.push(provider);
+      },
       registerWorkflow: (contribution) => context.registerContribution({ ...contribution, extensionPoint: 'workflow' }),
       registerUIExtension: (contribution) => context.registerContribution({ ...contribution, extensionPoint: 'ui' }),
+      registerView: (view) => {
+        if (!view || !['plugin', 'session'].includes(view.slot)) throw new Error(`Plugin ${plugin.manifest.id} registered a view for an unknown place`);
+        if (!view.label?.trim() || typeof view.render !== 'function') throw new Error(`Plugin view ${view.viewId} needs a label and render()`);
+        const actions = Object.entries(view.actions || {}).map(([actionId, entry]) => (typeof entry === 'function' ? { actionId, run: entry, readsOnly: false } : { actionId, run: entry.run, readsOnly: entry.readsOnly === true }));
+        context.registerContribution({
+          extensionPoint: 'ui', key: view.key, slot: view.slot, label: view.label, actionId: view.viewId,
+          actions: actions.map(({ actionId, readsOnly }) => ({ actionId, readsOnly })),
+        });
+        context.registerAction(view.viewId, async (action) => ({ view: await view.render(action) }));
+        for (const { actionId, run } of actions) context.registerAction(actionId, run);
+      },
       registerHook: (name, handler) => {
         if (!hookNameSet.has(name)) throw new Error(`Unsupported plugin hook: ${name}`);
         if (!plugin.manifest.extensionPoints.includes('lifecycle')) {
@@ -285,6 +337,8 @@ export class PluginRegistry {
       this.terminologyProviders.set(provider.id, { pluginId: plugin.manifest.id, provider });
     }
     for (const source of pendingTerminologySources) this.terminologySources.set(source.id, { pluginId: plugin.manifest.id, source });
+    for (const provider of pendingConnectionAuthProviders) this.connectionAuthProviders.set(provider.id, { pluginId: plugin.manifest.id, provider });
+    for (const provider of pendingGuestAccessProviders) this.guestAccessProviders.set(provider.id, { pluginId: plugin.manifest.id, provider });
   }
 
   public getDataProvider(id: string): FormDataProvider | undefined {
@@ -293,6 +347,18 @@ export class PluginRegistry {
 
   public listDataProviders(): FormDataProvider[] {
     return Array.from(this.dataProviders.values(), (entry) => entry.provider);
+  }
+
+  public getConnectionAuthProvider(id: string): ConnectionAuthProvider | undefined {
+    return this.connectionAuthProviders.get(id)?.provider;
+  }
+
+  public listGuestAccessProviders(): GuestAccessProvider[] {
+    return Array.from(this.guestAccessProviders.values(), (entry) => entry.provider);
+  }
+
+  public listConnectionAuthProviders(): ConnectionAuthProvider[] {
+    return Array.from(this.connectionAuthProviders.values(), (entry) => entry.provider);
   }
 
   public getTerminologyProvider(id: string): TerminologyProvider | undefined {
@@ -312,7 +378,11 @@ export class PluginRegistry {
   }
 
   public unregister(pluginId: string): boolean {
+    const plugin = this.plugins.get(pluginId);
     if (!this.plugins.delete(pluginId)) return false;
+    if (plugin?.deactivate) {
+      Promise.resolve().then(() => plugin.deactivate!()).catch((error) => this.logger.warn('Plugin deactivate failed', { pluginId, error: error instanceof Error ? error.message : String(error) }));
+    }
     for (const [id, entry] of this.dataProviders.entries()) {
       if (entry.pluginId === pluginId) this.dataProviders.delete(id);
     }
@@ -321,6 +391,12 @@ export class PluginRegistry {
     }
     for (const [id, entry] of this.terminologySources.entries()) {
       if (entry.pluginId === pluginId) this.terminologySources.delete(id);
+    }
+    for (const [id, entry] of this.connectionAuthProviders.entries()) {
+      if (entry.pluginId === pluginId) this.connectionAuthProviders.delete(id);
+    }
+    for (const [id, entry] of this.guestAccessProviders.entries()) {
+      if (entry.pluginId === pluginId) this.guestAccessProviders.delete(id);
     }
     for (const [key, contribution] of this.contributions.entries()) {
       if (contribution.pluginId === pluginId) this.contributions.delete(key);

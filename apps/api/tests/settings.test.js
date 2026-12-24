@@ -21,9 +21,15 @@ test('only editable keys and meaningful ranges are accepted', () => {
   assert.equal(validateSettings({ sessionLifetimeMinutes: 5, patientSyncIntervalSeconds: 30, autosaveDebounceMsDefault: 500 }, current), undefined);
 });
 
-test('HIP mapping and injected profiles are independent of the two editable slots', () => {
+test('HIP mapping and injected profiles are independent of the two editable slots', async (t) => {
   const hip = { ...c, authPlugin: 'hip-keycloak', keycloakBaseUrl: c.url, keycloakRealm: 'test', keycloakClientId: 'app',
     fhirBaseUrl: 'https://fhir.invalid', fhirPatientFormId: 'person', fhirPatientMapping: { firstName: 'first', lastName: 'last' } };
+  // Without the HIP plugin a HIP connection cannot be saved.
+  assert.match(validateSettings({ ehrbaseConnections: [hip] }, current), /HIP-Integration/);
+  const plugins = require('../dist/plugins/pluginRegistry');
+  await plugins.loadPluginPackage('formbuilder-plugin-hip');
+  t.after(() => plugins.unloadPluginPackage('formbuilder-plugin-hip'));
+  assert.match(validateSettings({ ehrbaseConnections: [{ ...hip, keycloakRealm: '' }] }, current), /Realm/);
   const runtime = { ...current, ehrbaseConnections: [hip, { ...c, id: 'test-ehrbase' }] };
   assert.equal(validateSettings({ userAuthMode: 'hip' }, runtime), undefined);
   const forced = { ...runtime, activeEhrbaseConnectionId: 'test-ehrbase' };

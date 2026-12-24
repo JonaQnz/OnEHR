@@ -8,6 +8,8 @@ import formRoutes from './routes/formRoutes';
 import templateRoutes from './routes/templateRoutes';
 import configRoutes from './routes/configRoutes';
 import { errorHandler } from './middleware/errorHandler';
+import guestRoutes from './routes/guestRoutes';
+import { securityHeaders } from './middleware/securityHeaders';
 import pluginRoutes from './routes/pluginRoutes';
 import authRoutes from './routes/authRoutes';
 import { attachAuth } from './middleware/auth';
@@ -40,6 +42,11 @@ import prisma from './db/prisma';
  */
 export function createApp(): Express {
   const app = express();
+  app.disable('x-powered-by');
+  // How many reverse proxies stand in front, so req.ip (login brake) is the visitor and not the proxy.
+  const proxies = Number(process.env.TRUST_PROXY);
+  if (Number.isInteger(proxies) && proxies > 0) app.set('trust proxy', proxies);
+  app.use(securityHeaders);
   app.use(requestDiagnostics);
   app.use('/api', attachAuth);
 
@@ -51,6 +58,8 @@ export function createApp(): Express {
   app.use(express.json());
 
   app.use('/api/auth', authRoutes);
+  // Without an account: a code from a guest access plugin opens one form (see guestRoutes).
+  app.use('/api/guest', guestRoutes);
   app.get('/api/health', (req, res) => {
     res.json({ status: 'ok', timestamp: new Date().toISOString(), version: process.env.APP_VERSION || 'dev' });
   });

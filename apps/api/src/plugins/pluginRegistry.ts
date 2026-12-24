@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
-import { FormBuilderPlugin, PLUGIN_PERMISSIONS, PluginLogger, PluginManifest, PluginRegistry } from 'plugin-api';
-import { getConfig, getPluginSettings } from '../services/configService';
+import { FormBuilderPlugin, PLUGIN_PERMISSIONS, PluginLogger, PluginManifest, PluginRegistry, type PluginStorage } from 'plugin-api';
+import { dataDirectory, getConfig, getPluginSettings } from '../services/configService';
 
 const logger: PluginLogger = {
   debug: () => console.debug('[PLUGIN] Event'),
@@ -24,6 +24,12 @@ export interface PluginPackageInfo {
   requires?: PluginRequirement[];
   /** Services outside onEHR, in words. */
   services?: string[];
+  /** What it does, one sentence each. */
+  features?: string[];
+  /** How to set it up once it is switched on, in order. */
+  setup?: string[];
+  author?: string;
+  license?: string;
   /** Where to go in onEHR once it is switched on. */
   openAt?: string;
   /** Part of the web app; there is nothing to switch. */
@@ -35,6 +41,8 @@ export interface PluginPackageStatus extends PluginPackageInfo {
   enabled: boolean;
   /** Listed in FORM_BUILDER_PLUGINS, so it is on again after a restart. */
   fromEnvironment: boolean;
+  /** Name of a system connection that signs in through this plugin; it cannot be switched off meanwhile. */
+  requiredByConnection?: string;
   manifest?: PluginManifest;
   error?: string;
 }
@@ -45,7 +53,27 @@ export interface PluginPackageStatus extends PluginPackageInfo {
 // `[[hardcoded-example-plugin-settings-fix]]` memory for the bug this
 // replaced: a shared hook dispatcher used to hardcode one specific plugin's
 // id instead of using this exact mechanism).
-export const pluginRegistry = new PluginRegistry(logger, undefined, getPluginSettings);
+/** `context.storage`: one JSON file per key under data/plugins/<plugin id>/, replaced atomically. */
+function pluginStorage(pluginId: string): PluginStorage {
+  const folder = () => path.join(dataDirectory(), 'plugins', pluginId.replace(/[^a-zA-Z0-9._-]/g, '_'));
+  return {
+    async read(key) {
+      try { return JSON.parse(await fs.promises.readFile(path.join(folder(), `${key}.json`), 'utf8')); } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+        throw error;
+      }
+    },
+    async write(key, value) {
+      await fs.promises.mkdir(folder(), { recursive: true });
+      const target = path.join(folder(), `${key}.json`);
+      const temporary = `${target}.${process.pid}.tmp`;
+      await fs.promises.writeFile(temporary, JSON.stringify(value), { mode: 0o600 });
+      await fs.promises.rename(temporary, target);
+    },
+  };
+}
+
+export const pluginRegistry = new PluginRegistry(logger, undefined, getPluginSettings, pluginStorage);
 const loadedPackages = new Map<string, string>();
 const failedPackages = new Map<string, string>();
 const packageNamePattern = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/;
@@ -62,10 +90,28 @@ function parsePackageNames(configured?: string): string[] {
   return Array.from(new Set((configured || '').split(',').map((name) => name.trim()).filter(Boolean).map(normalizePackageName)));
 }
 
+/** Sign-in methods for system connections that come from a plugin, by method id. */
+const CONNECTION_AUTH_PLUGINS: Record<string, string> = { 'hip-keycloak': 'formbuilder-plugin-hip' };
+
+/**
+ * Plugins that a stored system connection signs in with, and the name of
+ * the first such connection. They load at start and cannot be switched off
+ * while a connection uses them: without them onEHR could not reach EHRbase
+ * and, with HIP login, nobody could sign in.
+ */
+export function pluginsRequiredBySettings(): Map<string, string> {
+  const required = new Map<string, string>();
+  for (const connection of getConfig().ehrbaseConnections || []) {
+    const packageName = CONNECTION_AUTH_PLUGINS[connection.authPlugin];
+    if (packageName && !required.has(packageName)) required.set(packageName, connection.name);
+  }
+  return required;
+}
+
 export function getConfiguredPluginPackages(): string[] {
   const persisted = (getConfig().pluginPackages || []).map(normalizePackageName);
   const fromEnvironment = parsePackageNames(process.env.FORM_BUILDER_PLUGINS);
-  return Array.from(new Set([...persisted, ...fromEnvironment]));
+  return Array.from(new Set([...persisted, ...fromEnvironment, ...pluginsRequiredBySettings().keys()]));
 }
 
 function resolvePlugin(moduleValue: unknown, packageName: string): FormBuilderPlugin {
@@ -152,7 +198,8 @@ function packageInfo(source: any): PluginPackageInfo {
   const store = source.onehr && typeof source.onehr === 'object' ? source.onehr : {};
   return {
     label: text(source.displayName), description: text(source.description), version: text(source.version),
-    category: text(store.category), services: texts(store.services),
+    category: text(store.category), services: texts(store.services), features: texts(store.features), setup: texts(store.setup),
+    author: text(typeof source.author === 'object' ? source.author?.name : source.author), license: text(source.license),
     permissions: texts(store.permissions)?.filter((entry) => (PLUGIN_PERMISSIONS as readonly string[]).includes(entry)),
     requires: Array.isArray(store.requires) ? store.requires.filter((entry: any) => text(entry?.type))
       .map((entry: any) => ({ type: entry.type, capability: text(entry.capability), plugin: text(entry.plugin) })) : undefined,
@@ -192,11 +239,13 @@ export function getPluginPackageStatuses(): PluginPackageStatus[] {
   const manifests = pluginRegistry.getManifests();
   const installed = installedPluginPackages();
   const fromEnvironment = parsePackageNames(process.env.FORM_BUILDER_PLUGINS);
+  const required = pluginsRequiredBySettings();
   return Array.from(new Set([...getConfiguredPluginPackages(), ...[...installed.keys()].sort()])).map((packageName) => {
     const pluginId = loadedPackages.get(packageName);
     const manifest = manifests.find((entry) => entry.id === pluginId);
     return {
       ...installed.get(packageName)?.info, packageName, enabled: Boolean(manifest), fromEnvironment: fromEnvironment.includes(packageName),
+      ...(required.has(packageName) ? { requiredByConnection: required.get(packageName) } : {}),
       manifest, error: manifest ? undefined : failedPackages.get(packageName),
     };
   });

@@ -3,7 +3,9 @@ import { ArrowLeft, CheckCircle2, Download, Save, Send, UserRound } from 'lucide
 import { useNavigate, useParams } from 'react-router-dom';
 import type { FormDefinitionV1, RuntimeValues, FormSessionRuntimeContext } from 'core';
 import FormRuntime, { type FormRuntimeHandle } from '../components/FormRuntime';
+import { openIssuesText } from '../utils/openIssuesText';
 import PluginHost from '../components/PluginHost';
+import PluginViews from '../components/PluginViews';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { API_BASE_URL } from '../integration/apiBaseUrl';
 
@@ -137,11 +139,13 @@ export default function SessionRuntime() {
   };
 
   const submission = form?.canonical_json.settings?.submission;
-  const n8nSubmitEnabled = submission?.mode === 'workflow'
-    && submission.providerId === 'n8n'
+  // A workflow provider comes from a plugin; without an enabled submit route the runtime sends to EHRbase.
+  const workflowSubmitEnabled = submission?.mode === 'workflow'
+    && typeof submission.providerId === 'string' && submission.providerId !== 'ehrbase'
     && submission.workflow?.enabledHooks?.submit === true;
 
-  const submissionProviderId = n8nSubmitEnabled ? 'n8n' : 'ehrbase';
+  const submissionProviderId: string = workflowSubmitEnabled ? submission!.providerId! : 'ehrbase';
+  const targetName = submissionProviderId === 'ehrbase' ? 'EHRbase' : submissionProviderId;
   const saveDraft = async (values = draftValues, showNotice = true): Promise<SessionRecord | null> => {
     if (!session) return null;
     const beforeSave = await runtimeRef.current?.runLifecycle('beforeSave');
@@ -201,8 +205,8 @@ export default function SessionRuntime() {
       setDraftValues(result.session.values || draftValues);
       runtimeRef.current?.applyValues(result.session.values || draftValues, 'script', true);
       await runtimeRef.current?.runLifecycle('afterSubmit');
-      setNotice(submissionProviderId === 'n8n'
-        ? 'Session erfolgreich an n8n gesendet.'
+      setNotice(submissionProviderId !== 'ehrbase'
+        ? `Session erfolgreich an ${targetName} gesendet.`
         : `Session erfolgreich an EHRbase gesendet${result.provider.metadata?.ehrId ? ` · EHR ${result.provider.metadata.ehrId}` : ''}${result.provider.reference ? ` · ${result.provider.reference}` : ''}.`);
     } catch (reason: any) {
       reportError(reason, 'Session konnte nicht an EHRbase gesendet werden.');
@@ -221,14 +225,14 @@ export default function SessionRuntime() {
       const validation = await request<{ valid: boolean; issues: SessionRecord['validation']; session: SessionRecord }>(`/form-sessions/${saved.id}/validate`, { method: 'POST' });
       setSession(validation.session);
       if (!validation.valid) {
-        setError(`${validation.issues.length} Validierungsfehler müssen korrigiert werden.`);
+        setError(openIssuesText(validation.issues.length));
         return false as const;
       }
       const submitted = await request<{ session: SessionRecord; provider: ProviderResult }>(`/form-sessions/${saved.id}/provider/submit`, { method: 'POST', body: JSON.stringify({ providerId: submissionProviderId, validatedRevision: validation.session.revision }) });
       setSession(submitted.session);
       setDraftValues(submitted.session.values || values);
-      setNotice(submissionProviderId === 'n8n'
-        ? 'Session erfolgreich an n8n gesendet.'
+      setNotice(submissionProviderId !== 'ehrbase'
+        ? `Session erfolgreich an ${targetName} gesendet.`
         : `Session erfolgreich an EHRbase gesendet${submitted.provider.metadata?.ehrId ? ` · EHR ${submitted.provider.metadata.ehrId}` : ''}${submitted.provider.reference ? ` · ${submitted.provider.reference}` : ''}.`);
     } catch (reason: any) {
       reportError(reason, 'Session konnte nicht abgesendet werden.');
@@ -260,12 +264,13 @@ export default function SessionRuntime() {
       <div style={{ maxWidth: '960px', margin: '0 auto 1rem', display: 'flex', justifyContent: 'space-between', gap: '0.75rem', flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
           <button className="btn btn-secondary" type="button" disabled={busy || submitted} onClick={() => void loadFromEhrbase()}><Download size={16} /> Aus EHRbase laden</button>
-          <button className="btn btn-secondary" type="button" disabled={busy || submitted} onClick={() => void submitToEhrbase()}><Send size={16} /> {submissionProviderId === 'n8n' ? 'An n8n senden' : 'An EHRbase senden'}</button>
+          <button className="btn btn-secondary" type="button" disabled={busy || submitted} onClick={() => void submitToEhrbase()}><Send size={16} /> {`An ${targetName} senden`}</button>
         </div>
         <button className="btn btn-secondary" type="button" disabled={busy || submitted} onClick={() => void saveOnly()}><Save size={16} /> Entwurf speichern</button>
       </div>
       <FormRuntime ref={runtimeRef} definition={form.canonical_json} initialValues={session.values} patientId={session.patientId} ehrId={session.ehrId} sessionId={session.id} runtimeContext={session.runtimeContext} readOnly={submitted || busy} busy={busy} submitLabel={submitted ? 'Abgesendet' : 'Speichern und absenden'} onValuesChange={setDraftValues} onSubmit={validateAndSubmit} mode="edit" />
-      <PluginHost slot="runtime" title="Runtime-Erweiterungen" disabled={busy || submitted} context={{ formId: id, patientId: session.patientId, sessionId: session.id, form: form.canonical_json as unknown as Record<string, unknown>, data: draftValues as unknown as Record<string, unknown>, metadata: { status: session.status } }} onResult={(result) => { if (result.data) setDraftValues(result.data as RuntimeValues); if (result.message) setNotice(result.message); if (result.messages?.length) { setSession((current) => current ? { ...current, messages: [...(current.messages || []), ...result.messages!] } : current); const firstError = result.messages.find((item) => item.severity === 'error'); if (firstError) setError(firstError.message); } }} />
+      <PluginHost slot="runtime" title="Runtime-Erweiterungen" disabled={busy} locked={submitted} context={{ formId: id, patientId: session.patientId, sessionId: session.id, form: form.canonical_json as unknown as Record<string, unknown>, data: draftValues as unknown as Record<string, unknown>, metadata: { status: session.status } }} onResult={(result) => { if (result.data) setDraftValues(result.data as RuntimeValues); if (result.message) setNotice(result.message); if (result.messages?.length) { setSession((current) => current ? { ...current, messages: [...(current.messages || []), ...result.messages!] } : current); const firstError = result.messages.find((item) => item.severity === 'error'); if (firstError) setError(firstError.message); } }} />
+      <PluginViews slot="session" locked={submitted} context={{ formId: id, patientId: session.patientId, sessionId: session.id, form: form.canonical_json as unknown as Record<string, unknown>, data: draftValues as unknown as Record<string, unknown>, metadata: { status: session.status } }} />
       {submitted && <div className="card" style={{ maxWidth: '960px', margin: '1rem auto 0', borderColor: '#86efac', color: '#15803d' }}>Diese Session wurde abgesendet und ist schreibgeschützt.</div>}
     </>}
   </div>;

@@ -3,11 +3,13 @@ import { Router, type Request } from 'express';
 import type { PluginActionContext } from 'plugin-api';
 import { pluginRegistry } from '../plugins/pluginRegistry';
 import { getConfig, getPluginSettings, getSafePluginSettings, saveConfig, savePluginSettings } from '../services/configService';
-import { canSwitchOnPluginPackage, getPluginPackageStatuses, loadPluginPackage, pluginPackageFolder, unloadPluginPackage } from '../plugins/pluginRegistry';
+import { canSwitchOnPluginPackage, getPluginPackageStatuses, loadPluginPackage, pluginPackageFolder, pluginsRequiredBySettings, unloadPluginPackage } from '../plugins/pluginRegistry';
 import { exportPluginSource } from '../services/pluginSourceService';
 import { writeAuditEvent } from '../services/auditService';
 import { hasPermission } from '../services/authorizationService';
-import { requirePermission } from '../middleware/auth';
+import { deriveAuthMode, requirePermission } from '../middleware/auth';
+import { assertOwner } from '../services/formSessionLifecycle';
+import { resolvePatientReference } from '../services/patientService';
 import prisma from '../db/prisma';
 import { asyncHandler, HttpError } from '../middleware/errorHandler';
 
@@ -15,6 +17,50 @@ const router = Router();
 
 function globalSettingsContribution(pluginId: string): any {
   return pluginRegistry.getContributions().find((item) => item.pluginId === pluginId && item.extensionPoint === 'settings' && (item as any).scope === 'global');
+}
+
+const EMAIL = /^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/;
+
+/** The first value that does not match its declared kind, as a message; nested objects included. */
+export function invalidSettingValue(properties: unknown, values: Record<string, unknown>, prefix = ''): string | undefined {
+  if (!properties || typeof properties !== 'object') return undefined;
+  for (const [key, schema] of Object.entries(properties as Record<string, any>)) {
+    const value = values?.[key];
+    if (value === undefined || value === '' || value === '***') continue;
+    const title = schema?.title || prefix + key;
+    if (schema?.type === 'object') {
+      if (typeof value !== 'object' || value === null || Array.isArray(value)) return `„${title}“ ist ungültig.`;
+      const nested = invalidSettingValue(schema.properties, value as Record<string, unknown>, `${prefix}${key}.`);
+      if (nested) return nested;
+      continue;
+    }
+    if (schema?.type === 'boolean' && typeof value !== 'boolean') return `„${title}“ muss ein Ja/Nein-Wert sein.`;
+    if (schema?.type === 'string' && typeof value !== 'string') return `„${title}“ muss ein Text sein.`;
+    if (typeof value === 'string' && value.length > 10_000) return `„${title}“ ist zu lang.`;
+    if (schema?.format === 'uri' && (typeof value !== 'string' || !validSettingsUrl(value))) return `„${title}“: Bitte eine HTTP- oder HTTPS-Adresse ohne Zugangsdaten angeben.`;
+    if (schema?.format === 'email' && (typeof value !== 'string' || !EMAIL.test(value.trim()))) return `„${title}“ ist keine gültige E-Mail-Adresse.`;
+    if (Array.isArray(schema?.enum) && !schema.enum.includes(value)) return `„${title}“ hat einen unbekannten Wert.`;
+  }
+  return undefined;
+}
+
+/** Only what a plugin declared can be called, under the rules of the place it was declared for. */
+function declaredAction(pluginId: string, actionId: string) {
+  for (const item of pluginRegistry.getContributions()) {
+    if (item.pluginId !== pluginId) continue;
+    if (item.extensionPoint === 'ui') {
+      const draws = item.actionId === actionId;
+      const action = item.actions?.find((entry) => entry.actionId === actionId);
+      if (draws || action) return { contribution: item, readsOnly: draws || action!.readsOnly === true, forAdministrators: item.slot !== 'session', needsSession: item.slot === 'session' };
+    } else if ((item.extensionPoint === 'settings' || item.extensionPoint === 'runtime' || item.extensionPoint === 'form') && item.actionId === actionId) {
+      return {
+        contribution: item, needsSession: false,
+        readsOnly: item.extensionPoint === 'settings' || (item.extensionPoint === 'runtime' && item.readsOnly === true),
+        forAdministrators: item.extensionPoint === 'settings' && item.scope === 'global',
+      };
+    }
+  }
+  return undefined;
 }
 
 function declaredSettingsKeys(contribution: any): string[] | undefined {
@@ -147,14 +193,9 @@ router.post('/settings/:pluginId', requirePermission('plugin.configure'), (req, 
   const allowedKeys = declaredSettingsKeys(contribution);
   const updates = req.body as Record<string, unknown>;
   if (allowedKeys && Object.keys(updates).some((key) => !allowedKeys.includes(key))) return res.status(400).json({ error: 'Unknown plugin setting' });
-  if (pluginId === 'hapi-terminology') {
-    for (const key of ['baseUrl', 'customTerminologyCanonicalBase']) {
-      const value = updates[key];
-      if (value !== undefined && value !== '' && (typeof value !== 'string' || !validSettingsUrl(value))) {
-        return res.status(400).json({ error: 'Bitte eine HTTP- oder HTTPS-Adresse ohne Zugangsdaten angeben.' });
-      }
-    }
-  }
+  // Every setting the plugin declares as an address or e-mail is checked, whichever plugin it is.
+  const problem = invalidSettingValue(contribution?.propertySchema?.properties, updates);
+  if (problem) return res.status(400).json({ error: problem });
   savePluginSettings(pluginId, updates);
   return res.json({
     pluginId,
@@ -168,13 +209,18 @@ router.post('/actions/:pluginId/:actionId', requirePermission('form.execute'), a
   const actionId = typeof req.params.actionId === 'string' ? req.params.actionId : '';
   console.log('[PluginRoutes] Action received');
 
-  const contribution = pluginRegistry.getContributions().find((item) => item.pluginId === pluginId && ['settings', 'runtime', 'form'].includes(item.extensionPoint) && (item as any).actionId === actionId);
-  if (!contribution) {
+  const declared = declaredAction(pluginId, actionId);
+  if (!declared) {
     console.warn('[PluginRoutes] Undeclared action');
     return res.status(404).json({ error: 'Plugin action is not declared' });
   }
+  const { contribution, readsOnly, forAdministrators, needsSession } = declared;
+  if (forAdministrators && !hasPermission(req.principal!, 'plugin.configure')) return res.status(403).json({ error: 'Dafür ist das Recht nötig, Plugins einzurichten.' });
+  if (needsSession && typeof req.body?.sessionId !== 'string') return res.status(400).json({ error: 'Diese Ansicht gehört zu einem geöffneten Formular.' });
 
   const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body as Record<string, any> : {};
+  // Who the form is about and its state come from the server, never from the caller.
+  const { patient: _ignoredPatient, status: _ignoredStatus, ...clientMetadata } = body.metadata && typeof body.metadata === 'object' && !Array.isArray(body.metadata) ? body.metadata : {} as Record<string, any>;
   const context: PluginActionContext = {
     formId: typeof body.formId === 'string' ? body.formId : undefined,
     patientId: typeof body.patientId === 'string' ? body.patientId : undefined,
@@ -183,13 +229,45 @@ router.post('/actions/:pluginId/:actionId', requirePermission('form.execute'), a
     principal: req.principal,
     form: body.form && typeof body.form === 'object' && !Array.isArray(body.form) ? body.form : {},
     data: body.data && typeof body.data === 'object' && !Array.isArray(body.data) ? body.data : {},
+    input: body.input && typeof body.input === 'object' && !Array.isArray(body.input) ? body.input : {},
     metadata: {
-      ...(body.metadata && typeof body.metadata === 'object' && !Array.isArray(body.metadata) ? body.metadata : {}),
+      ...clientMetadata,
       authSource: req.principal?.authSource || 'local',
       pluginSettings: getPluginSettings(contribution.pluginId),
     },
   };
+  let patientNamespace: string | undefined;
+  if (context.sessionId) {
+    // An action on a session (print it, hand it to the patient) is only for whoever may open that session.
+    const session = await prisma.formSession.findUnique({ where: { id: context.sessionId } });
+    if (!session) return res.status(404).json({ error: 'Form session not found' });
+    try { assertOwner(session, { userId: req.principal?.userId || '', authMode: deriveAuthMode(req.principal?.authSource) }); } catch {
+      return res.status(403).json({ error: 'You do not have access to this form session' });
+    }
+    // The browser greys these out, but the rule holds here: a sent or view-only form no longer changes.
+    if (!readsOnly && (session.mode === 'view' || ['submitted', 'cancelled'].includes(session.status))) {
+      return res.status(409).json({ error: 'Das Formular ist abgeschlossen und lässt sich nicht mehr ändern.' });
+    }
+    context.formId = session.formId;
+    context.patientId = session.patientId;
+    patientNamespace = session.patientNamespace || undefined;
+    context.metadata = { ...context.metadata, status: session.status };
+    // The stored form, not a copy from the browser: forms can exceed the size of a request, and a copy could be altered.
+    const form = await prisma.form.findUnique({ where: { id: session.formId } });
+    if (form) context.form = { ...(form.canonical_json as Record<string, any>), id: form.id, version: form.version, name: form.name };
+  }
   try {
+    // A plugin that declares patient:read (e.g. to print a letter) gets who the form is about, if the user may see that.
+    const mayReadPatient = pluginRegistry.getManifests().find((item) => item.id === contribution.pluginId)?.permissions?.includes('patient:read');
+    if (context.patientId && mayReadPatient && req.principal && hasPermission(req.principal, 'patient.read')) {
+      const patient = await resolvePatientReference(context.patientId, patientNamespace);
+      if (patient) {
+        context.metadata = {
+          ...context.metadata,
+          patient: { firstName: patient.firstName, lastName: patient.lastName, identifier: patient.patientId, ...(patient.birthDate ? { birthDate: patient.birthDate } : {}), ...(patient.gender ? { gender: patient.gender } : {}) },
+        };
+      }
+    }
     if (contribution.extensionPoint === 'settings' && context.formId) {
       const storedForm = await prisma.form.findUnique({ where: { id: context.formId } });
       if (!storedForm) return res.status(404).json({ error: 'Form not found' });
@@ -245,6 +323,8 @@ router.post('/load', requirePermission('plugin.configure'), asyncHandler(async (
 router.post('/unload', requirePermission('plugin.configure'), asyncHandler(async (req, res) => {
   const packageName = typeof req.body?.packageName === 'string' ? req.body.packageName.trim() : '';
   if (!packageName) return res.status(400).json({ error: 'packageName is required' });
+  const usedBy = pluginsRequiredBySettings().get(packageName);
+  if (usedBy) return res.status(409).json({ error: `Die Systemverbindung „${usedBy}“ meldet sich über dieses Plugin an. Stelle sie zuerst unter „Einstellungen“ um.` });
 
   try {
     const removed = unloadPluginPackage(packageName);

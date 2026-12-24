@@ -6,7 +6,7 @@ import { useDraftGuard } from '../hooks/useDraftGuard';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { API_BASE_URL } from '../integration/apiBaseUrl';
 import { fileHubConfig, type HubConfig } from '../integration/hub';
-import { Connections, HubSettings, TerminologySearch, injected, type Connection } from './settings/SettingsTools';
+import { Connections, HubSettings, TerminologySearch, injected, type AuthMethod, type Connection } from './settings/SettingsTools';
 import './settings/settings.css';
 
 const sections = {
@@ -16,7 +16,7 @@ const sections = {
 } as const;
 type Section = keyof typeof sections;
 type Settings = {
-  ehrbaseConnections: Connection[]; activeEhrbaseConnectionId: string; userAuthMode: string;
+  ehrbaseConnections: Connection[]; activeEhrbaseConnectionId: string; userAuthMode: string; connectionAuthMethods?: AuthMethod[];
   sessionLifetimeMinutes: number; sessionCookieSecure: boolean; patientRegistryPersonTemplateId: string;
   patientRegistryAql: string; patientCockpitFormParentId: string; patientSyncIntervalSeconds: number;
   autosaveDebounceMsDefault: number; autosaveEnabledByDefault: boolean; pushDraftsToProviderByDefault: boolean;
@@ -140,7 +140,7 @@ export default function Config() {
           }}>
             <fieldset disabled={busy} className="cfg-fields">
               <div data-section="connections" hidden={section !== 'connections'}>
-                <Connections connections={config.ehrbaseConnections} activeId={config.activeEhrbaseConnectionId} update={fn => {
+                <Connections connections={config.ehrbaseConnections} activeId={config.activeEhrbaseConnectionId} methods={saved.connectionAuthMethods} update={fn => {
                   setDraft(old => {
                     if (!old) return old;
                     const [ehrbaseConnections, activeEhrbaseConnectionId] = fn(old.ehrbaseConnections, old.activeEhrbaseConnectionId);
@@ -177,7 +177,8 @@ export default function Config() {
               </div>
               <div data-section="security" hidden={section !== 'security'}>
                 <label>Anmeldemethode<select className="form-input" value={config.userAuthMode} onChange={e => change('userAuthMode', e.target.value)}>
-                  <option value="local">Lokale Benutzerkonten</option><option value="hip">HIP / Keycloak</option>
+                  <option value="local">Lokale Benutzerkonten</option>
+                  {(saved.userAuthMode === 'hip' || saved.connectionAuthMethods?.some(m => m.login)) && <option value="hip">HIP / Keycloak</option>}
                   {saved.userAuthMode === 'disabled-development-only' && <option disabled value={saved.userAuthMode}>Entwicklungsmodus</option>}
                 </select></label>
                 {number('sessionLifetimeMinutes', 'Gültigkeit neuer Sitzungen (Minuten)', 5, 10080)}

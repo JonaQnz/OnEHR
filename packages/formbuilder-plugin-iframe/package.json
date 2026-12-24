@@ -1,12 +1,24 @@
 {
   "name": "formbuilder-plugin-iframe",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "displayName": "Iframe-Feld",
-  "description": "Bettet eine Webseite als Feld in ein Formular ein.",
+  "description": "Neues Formularfeld „Iframe“: zeigt eine Webseite, z. B. ein Merkblatt oder ein externes Werkzeug, direkt im Formular.",
+  "author": "onEHR",
+  "license": "ISC",
   "onehr": {
     "category": "Formularfeld",
     "permissions": [
       "form:read"
+    ],
+    "features": [
+      "Feld „Iframe“ in der Werkzeugleiste des Formular-Designers.",
+      "Adresse, Höhe und Rahmen pro Feld einstellbar.",
+      "Die Webseite läuft abgeschottet: Sie kann das Formular nicht durch eine andere Seite ersetzen und bekommt keine Patientendaten."
+    ],
+    "setup": [
+      "Plugin einschalten.",
+      "Im Formular-Designer das Feld „Iframe“ einfügen und die Adresse eintragen.",
+      "Die Zielseite muss das Einbetten erlauben (kein X-Frame-Options: DENY)."
     ]
   },
   "main": "dist/index.js",

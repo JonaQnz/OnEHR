@@ -7,34 +7,32 @@ const path = require('node:path');
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'formbuilder-data-provider-test-'));
 process.env.DATA_DIR = dataDir;
 
+const { installSamplePlugin, SAMPLE_PLUGIN } = require('./support/samplePlugin');
+const removeSamplePlugin = installSamplePlugin();
 const { loadPluginPackage, unloadPluginPackage } = require('../dist/plugins/pluginRegistry');
 const { dataProviderRegistry, getDataProvider } = require('../dist/services/dataProviderRegistry');
 
 test.after(() => {
+  removeSamplePlugin();
   fs.rmSync(dataDir, { recursive: true, force: true });
 });
 
-// This is the exact regression this refactor fixes: n8n submission support
-// used to be a core, always-registered provider (`n8nDataProvider.ts`) that
-// only worked when this "example" plugin happened to be loaded - which it
-// isn't by default. Now the provider is only reachable when the plugin
-// providing it is actually installed, exactly like any other plugin
-// capability. See the `[[n8n-provider-moved-into-plugin]]` memory.
+// A provider a plugin registers exists only while that plugin is loaded,
+// like any other plugin capability.
 test('a data provider registered by a plugin is not reachable before the plugin loads, and is reachable (and gone again) around its lifecycle', async () => {
-  assert.throws(() => getDataProvider('n8n'), /Unknown data provider: n8n/);
-  assert.equal(dataProviderRegistry.list().some((provider) => provider.id === 'n8n'), false);
+  assert.throws(() => getDataProvider('sample-workflow'), /Unknown data provider: sample-workflow/);
+  assert.equal(dataProviderRegistry.list().some((provider) => provider.id === 'sample-workflow'), false);
 
-  await loadPluginPackage('formbuilder-example-n8n-plugin');
+  await loadPluginPackage(SAMPLE_PLUGIN);
   try {
-    const provider = getDataProvider('n8n');
-    assert.equal(provider.id, 'n8n');
-    assert.equal(provider.displayName, 'n8n Workflow');
-    assert.deepEqual(dataProviderRegistry.list().find((entry) => entry.id === 'n8n'), { id: 'n8n', displayName: 'n8n Workflow', capabilities: ['submit'] });
+    const provider = getDataProvider('sample-workflow');
+    assert.equal(provider.id, 'sample-workflow');
+    assert.deepEqual(dataProviderRegistry.list().find((entry) => entry.id === 'sample-workflow'), { id: 'sample-workflow', displayName: 'Sample Workflow', capabilities: ['submit'] });
     // The always-on built-in provider is unaffected either way.
     assert.equal(getDataProvider('ehrbase').id, 'ehrbase');
   } finally {
-    unloadPluginPackage('formbuilder-example-n8n-plugin');
+    unloadPluginPackage(SAMPLE_PLUGIN);
   }
 
-  assert.throws(() => getDataProvider('n8n'), /Unknown data provider: n8n/);
+  assert.throws(() => getDataProvider('sample-workflow'), /Unknown data provider: sample-workflow/);
 });

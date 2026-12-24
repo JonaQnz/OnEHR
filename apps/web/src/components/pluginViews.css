@@ -1,0 +1,30 @@
+.plugin-view { display: flex; flex-direction: column; gap: .85rem; margin: .75rem 0; padding: 1rem 1.1rem; background: var(--bg-card); border: 1px solid var(--border); border-radius: 11px; }
+.plugin-view header { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.plugin-view h3, .plugin-view h4, .plugin-view p { margin: 0; }
+.plugin-view h3 { font-size: .95rem; font-weight: 680; }
+.plugin-view h4 { font-size: .8rem; font-weight: 650; margin-bottom: .4rem; }
+.plugin-view-refresh { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 7px; background: none; color: var(--text-muted); cursor: pointer; }
+.plugin-view-refresh:hover { background: #edf0f5; }
+.plugin-view-text { font-size: .84rem; line-height: 1.55; white-space: pre-line; }
+.plugin-view-text:not(.is-neutral) { padding: .6rem .8rem; border-radius: 8px; }
+.plugin-view-text.is-good { background: #eaf7ed; color: #10774c; }
+.plugin-view-text.is-warning { background: #fff4e2; color: #8a5210; }
+.plugin-view-text.is-bad { background: var(--danger-light); color: #991b1b; }
+.plugin-view-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: .6rem; }
+.plugin-view-stats > div { padding: .65rem .8rem; border: 1px solid var(--border); border-radius: 9px; }
+.plugin-view-stats strong { display: block; font-size: 1.2rem; font-weight: 720; font-variant-numeric: tabular-nums; }
+.plugin-view-stats span { font-size: .74rem; color: var(--text-muted); }
+.plugin-view-stats .is-good strong { color: #10774c; }
+.plugin-view-stats .is-warning strong { color: #a36111; }
+.plugin-view-stats .is-bad strong { color: #b91c1c; }
+.plugin-view-scroll { overflow-x: auto; border: 1px solid var(--border); border-radius: 9px; }
+.plugin-view-scroll .studio-table th, .plugin-view-scroll .studio-table td { padding: .5rem .75rem; }
+.plugin-view-scroll .studio-table td { min-width: 4.75rem; overflow-wrap: break-word; }
+.plugin-view .btn { white-space: nowrap; }
+.plugin-view-form { display: grid; gap: .75rem; justify-items: start; }
+.plugin-view-form .form-label { width: 100%; }
+.plugin-view-form .form-label.is-short { max-width: 11rem; }
+.plugin-view-check { display: flex; gap: .5rem; align-items: center; font-size: .84rem; }
+.plugin-view-message { font-size: .8rem; color: #15803d; }
+.plugin-view-frame { width: 100%; border: 0; display: block; }
+.plugin-view .studio-status.is-danger { background: var(--danger-light); color: #991b1b; }

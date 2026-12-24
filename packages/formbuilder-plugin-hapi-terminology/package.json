@@ -3,6 +3,8 @@
   "version": "1.0.0",
   "displayName": "Terminologieserver (HAPI FHIR)",
   "description": "Verbindet onEHR mit einem HAPI-FHIR-Server: Codes suchen und prüfen (ICD-10-GM, OPS, SNOMED CT, LOINC) und eigene Codelisten pflegen.",
+  "author": "onEHR",
+  "license": "ISC",
   "onehr": {
     "category": "Terminologie",
     "permissions": [
@@ -11,7 +13,20 @@
     "services": [
       "HAPI-FHIR-Server"
     ],
-    "openAt": "/config"
+    "openAt": "/config",
+    "features": [
+      "Codesuche und Prüfung in Formularfeldern gegen ICD-10-GM, OPS, SNOMED CT, LOINC und eigene Kataloge.",
+      "Eigene Codelisten anlegen, versionieren und veröffentlichen, unter „Terminologien“.",
+      "Ganze Kataloge einspielen, z. B. die ICD-10-GM über das ICD-Plugin.",
+      "Formularfelder lassen sich an ValueSets binden. Beim Speichern prüft onEHR den Code.",
+      "Die Seite des Plugins zeigt, ob der Server antwortet und wie viele Kataloge er enthält."
+    ],
+    "setup": [
+      "Einen HAPI-FHIR-Server bereitstellen (im Docker-Compose als Dienst „terminology“ enthalten).",
+      "Plugin einschalten.",
+      "Auf dieser Seite unter „Einstellungen“ die Basis-URL eintragen, falls sie nicht http://terminology:8080/fhir ist.",
+      "Unter „Verbindung“ prüfen, ob der Server antwortet, dann unter „Terminologien“ Kataloge anlegen oder importieren."
+    ]
   },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -19,7 +34,6 @@
     "build": "tsc",
     "test": "npm run build --workspace=core && npm run build --workspace=plugin-api && npm run build && node --test tests/*.test.js"
   },
-  "license": "ISC",
   "dependencies": {
     "plugin-api": "*",
     "core": "*",

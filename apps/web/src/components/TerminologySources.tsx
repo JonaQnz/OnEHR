@@ -7,6 +7,8 @@ interface Source {
   id: string; label: string; description?: string;
   terms: { label: string; url: string };
   manual: { url: string; hint: string };
+  /** No download without sign-in at the publisher; the file is uploaded. */
+  uploadOnly?: boolean;
 }
 interface Provider { id: string; displayName: string }
 interface Version { version: string; label: string; detail?: string; stored: boolean }
@@ -61,39 +63,49 @@ function SourceRow({ source, provider, canImport, onImported }: { source: Source
           {!provider && <div className="bundle-row-message">Zum Einspielen fehlt ein Terminologieserver. Bitte unter „Plugins“ das Terminologie-Plugin einschalten.</div>}
         </div>
         {canImport && provider && !open && (
-          <button type="button" className="btn btn-secondary" onClick={() => { setOpen(true); setResult(undefined); void loadVersions(); }}><Download size={15} /> Einspielen</button>
+          <button type="button" className="btn btn-secondary" onClick={() => { setOpen(true); setResult(undefined); if (!source.uploadOnly) void loadVersions(); }}><Download size={15} /> Einspielen</button>
         )}
       </div>
       {result && <div role="status" className="studio-panel-body" style={{ color: '#10774c' }}>{result.text}{result.notes.map((note) => <div key={note} className="studio-muted">Hinweis: {note}</div>)}</div>}
       {open && provider && (
         <div className="studio-panel-body" style={{ display: 'grid', gap: '.75rem', borderTop: '1px solid var(--border)' }}>
-          {busy === 'versions' && <div className="studio-muted">Verfügbare Versionen werden abgefragt …</div>}
-          {versions && <>
-            <label>Version<br />
-              <select className="form-input" value={version} disabled={Boolean(busy)} onChange={(event) => setVersion(event.target.value)} style={{ maxWidth: '22rem' }}>
-                {versions.map((entry) => <option key={entry.version} value={entry.version}>{entry.label}{entry.stored ? ' – schon vorhanden' : entry.detail ? ` (${entry.detail})` : ''}</option>)}
-              </select>
-            </label>
-            <label style={{ display: 'flex', gap: '.5rem', alignItems: 'baseline' }}>
-              <input type="checkbox" checked={accepted} disabled={Boolean(busy)} onChange={(event) => setAccepted(event.target.checked)} />
-              <span>Ich habe die <a href={source.terms.url} {...external}>{source.terms.label}</a> gelesen und stimme ihnen zu.</span>
-            </label>
-          </>}
-          {error && <div role="alert" className="studio-error">{error}</div>}
-          <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}>
-            {versions
-              ? <button type="button" className="btn" disabled={!selected || selected.stored || !accepted || Boolean(busy)} onClick={() => void run({ headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ version, acceptTerms: true }) })}>{busy === 'import' && !file ? 'Wird geladen und eingespielt …' : 'Herunterladen und einspielen'}</button>
-              : busy !== 'versions' && <button type="button" className="btn" disabled={Boolean(busy)} onClick={() => void loadVersions()}>Erneut abfragen</button>}
-            <button type="button" className="btn btn-secondary" disabled={busy === 'import'} onClick={() => { setOpen(false); setError(''); setFile(undefined); }}>Abbrechen</button>
-          </div>
-          <details>
-            <summary>Datei selbst herunterladen und hier auswählen</summary>
-            <div style={{ display: 'grid', gap: '.5rem', marginTop: '.5rem' }}>
-              <small className="studio-muted">Gebraucht wird „{source.manual.hint}“ von der <a href={source.manual.url} {...external}>Downloadseite</a>. Die ZIP-Datei muss nicht entpackt werden.</small>
-              <input type="file" aria-label="Katalogdatei" accept=".zip,.xml" disabled={Boolean(busy)} onChange={(event) => setFile(event.target.files?.[0])} />
-              <div><button type="button" className="btn btn-secondary" disabled={!file || Boolean(busy)} onClick={() => void run({ headers: { 'Content-Type': 'application/octet-stream' }, body: file })}>{busy === 'import' && file ? 'Wird eingespielt …' : 'Datei einspielen'}</button></div>
+          {source.uploadOnly ? <>
+            <small className="studio-muted">Gebraucht wird „{source.manual.hint}“ von der <a href={source.manual.url} {...external}>Downloadseite</a>. Dort ist eine kostenlose Anmeldung nötig, und die <a href={source.terms.url} {...external}>{source.terms.label}</a> wird beim Herunterladen angenommen. Die ZIP-Datei muss nicht entpackt werden.</small>
+            <input type="file" aria-label="Katalogdatei" accept=".zip" disabled={Boolean(busy)} onChange={(event) => setFile(event.target.files?.[0])} />
+            {error && <div role="alert" className="studio-error">{error}</div>}
+            <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}>
+              <button type="button" className="btn" disabled={!file || Boolean(busy)} onClick={() => void run({ headers: { 'Content-Type': 'application/octet-stream' }, body: file })}>{busy === 'import' ? 'Wird eingespielt …' : 'Datei einspielen'}</button>
+              <button type="button" className="btn btn-secondary" disabled={busy === 'import'} onClick={() => { setOpen(false); setError(''); setFile(undefined); }}>Abbrechen</button>
             </div>
-          </details>
+          </> : <>
+            {busy === 'versions' && <div className="studio-muted">Verfügbare Versionen werden abgefragt …</div>}
+            {versions && <>
+              <label>Version<br />
+                <select className="form-input" value={version} disabled={Boolean(busy)} onChange={(event) => setVersion(event.target.value)} style={{ maxWidth: '22rem' }}>
+                  {versions.map((entry) => <option key={entry.version} value={entry.version}>{entry.label}{entry.stored ? ' – schon vorhanden' : entry.detail ? ` (${entry.detail})` : ''}</option>)}
+                </select>
+              </label>
+              <label style={{ display: 'flex', gap: '.5rem', alignItems: 'baseline' }}>
+                <input type="checkbox" checked={accepted} disabled={Boolean(busy)} onChange={(event) => setAccepted(event.target.checked)} />
+                <span>Ich habe die <a href={source.terms.url} {...external}>{source.terms.label}</a> gelesen und stimme ihnen zu.</span>
+              </label>
+            </>}
+            {error && <div role="alert" className="studio-error">{error}</div>}
+            <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}>
+              {versions
+                ? <button type="button" className="btn" disabled={!selected || selected.stored || !accepted || Boolean(busy)} onClick={() => void run({ headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ version, acceptTerms: true }) })}>{busy === 'import' && !file ? 'Wird geladen und eingespielt …' : 'Herunterladen und einspielen'}</button>
+                : busy !== 'versions' && <button type="button" className="btn" disabled={Boolean(busy)} onClick={() => void loadVersions()}>Erneut abfragen</button>}
+              <button type="button" className="btn btn-secondary" disabled={busy === 'import'} onClick={() => { setOpen(false); setError(''); setFile(undefined); }}>Abbrechen</button>
+            </div>
+            <details>
+              <summary>Datei selbst herunterladen und hier auswählen</summary>
+              <div style={{ display: 'grid', gap: '.5rem', marginTop: '.5rem' }}>
+                <small className="studio-muted">Gebraucht wird „{source.manual.hint}“ von der <a href={source.manual.url} {...external}>Downloadseite</a>. Die ZIP-Datei muss nicht entpackt werden.</small>
+                <input type="file" aria-label="Katalogdatei" accept=".zip,.xml" disabled={Boolean(busy)} onChange={(event) => setFile(event.target.files?.[0])} />
+                <div><button type="button" className="btn btn-secondary" disabled={!file || Boolean(busy)} onClick={() => void run({ headers: { 'Content-Type': 'application/octet-stream' }, body: file })}>{busy === 'import' && file ? 'Wird eingespielt …' : 'Datei einspielen'}</button></div>
+              </div>
+            </details>
+          </>}
         </div>
       )}
     </div>

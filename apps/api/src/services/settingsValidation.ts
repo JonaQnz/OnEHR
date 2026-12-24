@@ -1,4 +1,5 @@
 import type { AppConfig } from './configService';
+import { ConnectionAuthUnavailableError, findConnectionAuthProvider } from './ehrbaseConnectionPlugins';
 
 const ranges = {
   sessionLifetimeMinutes: [5, 10080, 'Sitzungsdauer in Minuten'],
@@ -57,27 +58,36 @@ export function validateSettings(input: unknown, current: AppConfig): string | u
     for (const c of connections) {
       if (!c || typeof c.id !== 'string' || !c.id.trim() || c.id !== c.id.trim() || ids.has(c.id) ||
           managed(c.id) || typeof c.name !== 'string' || !c.name.trim() ||
-          typeof c.url !== 'string' || !validSettingsUrl(c.url) || !['none','basic','hip-keycloak'].includes(c.authPlugin))
+          typeof c.url !== 'string' || !validSettingsUrl(c.url) || typeof c.authPlugin !== 'string' || !c.authPlugin)
         return 'Verbindungen benötigen eindeutige IDs, Namen, gültige URLs und eine Anmeldemethode.';
+      const provider = findConnectionAuthProvider(c.authPlugin);
+      if (!provider) return new ConnectionAuthUnavailableError(c.authPlugin, c.name).message;
+      const fields = provider.fields || [];
+      const urlFields = [...new Set([...fields.filter(f => f.type === 'url').map(f => f.key), 'fhirBaseUrl', 'fhirPatientProfile'])];
       ids.add(c.id);
       if (Object.entries(c).some(([key,value]) => key !== 'fhirPatientMapping' && value !== undefined && typeof value !== 'string'))
         return 'Ungültiger Verbindungswert.';
-      if ([c.keycloakBaseUrl,c.fhirBaseUrl,c.fhirPatientProfile].some(url => url && !validSettingsUrl(url)))
-        return 'Bitte HIP- und FHIR-Adressen prüfen.';
+      const invalidUrl = fields.find(f => urlFields.includes(f.key) && (c as any)[f.key] && !validSettingsUrl((c as any)[f.key]));
+      if (invalidUrl || ['fhirBaseUrl','fhirPatientProfile'].some(key => (c as any)[key] && !validSettingsUrl((c as any)[key])))
+        return `Bitte die Adresse „${invalidUrl?.label || 'FHIR'}“ prüfen.`;
       if (c.fhirPatientMapping !== undefined && (!c.fhirPatientMapping || typeof c.fhirPatientMapping !== 'object' ||
           Array.isArray(c.fhirPatientMapping) || Object.values(c.fhirPatientMapping).some(value => typeof value !== 'string')))
         return 'Ungültige FHIR-Feldzuordnung.';
-      if (c.authPlugin === 'hip-keycloak' && (!c.keycloakBaseUrl || !c.keycloakRealm?.trim() || !c.keycloakClientId?.trim()))
-        return 'Für HIP werden Keycloak-URL, Realm und Client-ID benötigt.';
+      const missing = fields.filter(f => f.required && !String((c as any)[f.key] ?? '').trim()).map(f => f.label);
+      if (missing.length) return `Für „${provider.displayName}“ fehlt: ${missing.join(', ')}.`;
       const previous = current.ehrbaseConnections?.find(item => item.id === c.id);
-      if (c.password === '***' && (!previous?.password || c.url !== previous.url || c.keycloakBaseUrl !== previous.keycloakBaseUrl))
+      const targetChanged = !previous || c.url !== previous.url || urlFields.some(key => (c as any)[key] !== (previous as any)[key]);
+      if (c.password === '***' && (!previous?.password || targetChanged))
         return 'Bei geändertem Verbindungsziel das Passwort neu eingeben.';
+      const secret = fields.find(f => f.type === 'secret' && (c as any)[f.key] === '***' && (!(previous as any)?.[f.key] || targetChanged));
+      if (secret) return `Bei geändertem Verbindungsziel „${secret.label}“ neu eingeben.`;
     }
     const forced = current.ehrbaseConnections?.find(c => managed(c.id) && c.id === current.activeEhrbaseConnectionId);
     if (forced && patch.activeEhrbaseConnectionId !== undefined) return 'Das aktive System ist durch die Umgebung vorgegeben.';
     const active = forced ?? connections.find(c => c.id === (patch.activeEhrbaseConnectionId ?? current.activeEhrbaseConnectionId));
     if (!active) return 'Bitte ein aktives System auswählen.';
-    if ((!forced || patch.userAuthMode !== undefined) && (patch.userAuthMode ?? current.userAuthMode) === 'hip' && active.authPlugin !== 'hip-keycloak')
-      return 'Die HIP-Anmeldung erfordert eine aktive HIP-Verbindung.';
+    if ((!forced || patch.userAuthMode !== undefined) && (patch.userAuthMode ?? current.userAuthMode) === 'hip'
+        && typeof findConnectionAuthProvider(active.authPlugin)?.authenticateLogin !== 'function')
+      return 'Die HIP-Anmeldung braucht eine aktive Verbindung mit HIP / Keycloak (Plugin „HIP-Integration“).';
   }
 }

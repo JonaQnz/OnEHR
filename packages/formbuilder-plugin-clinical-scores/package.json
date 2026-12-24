@@ -1,17 +1,29 @@
 {
   "name": "formbuilder-plugin-clinical-scores",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "displayName": "Klinische Scores",
-  "description": "Rechenfunktionen für Formular-Scripts, z. B. BMI und NEWS2.",
+  "description": "Fertige Rechenfunktionen für Formular-Scripts: BMI, NEWS2, qSOFA, SOFA, CRB-65, Barthel-Index, GCS, CHA₂DS₂-VASc und CHA₂DS₂-VA, HAS-BLED, Kreatinin-Clearance nach Cockcroft-Gault und eGFR.",
+  "author": "onEHR",
+  "license": "ISC",
   "onehr": {
     "category": "Berechnung",
     "builtIn": true,
-    "permissions": []
+    "permissions": [],
+    "features": [
+      "Dreizehn klinische Scores und Formeln als Funktionen unter clinical.*, z. B. clinical.calculateNews2(...).",
+      "Fehlt ein Messwert, kommt null statt eines zu niedrigen Scores.",
+      "Läuft im Browser im Formular-Script. Es gehen keine Daten an andere Dienste."
+    ],
+    "setup": [
+      "Nichts einzuschalten: Die Funktionen stehen in jedem Formular-Script bereit.",
+      "Im Script eines Formulars aufrufen, z. B. clinical.calculateBmi({ weightKg, heightCm })."
+    ]
   },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {
-    "build": "tsc"
+    "build": "tsc",
+    "test": "npm run build && node --test tests/*.test.js"
   },
   "dependencies": {
     "plugin-api": "*"

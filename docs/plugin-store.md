@@ -36,7 +36,43 @@ Sie stehen dort und nicht nur im Manifest, damit der Store sie zeigen kann, ohne
 ```
 
 `permissions` muss dem Manifest entsprechen. `requires` nennt eine Fähigkeit, `plugin` ist nur ein Vorschlag, wer sie liefert.
-`openAt` ist die Seite für „Einrichten und benutzen“.
+`openAt` ist die Seite für „Einrichten und benutzen“, falls das Plugin woanders benutzt wird. Einstellungen und eigene Bereiche stehen
+ohnehin in den Details.
+
+## Eigene Oberfläche
+
+Ein Plugin mit dem Erweiterungspunkt `ui` bringt mit `registerView` eigene Bereiche mit:
+
+- `slot: 'plugin'`: in den Details des Plugins, direkt über seinen Einstellungen. Nötig ist `plugin.configure`.
+- `slot: 'session'`: neben dem geöffneten Formular, nur für Personen, denen die Sitzung gehört.
+
+```ts
+context.registerView({
+  key: 'labor-status', viewId: 'labor.status', label: 'Laborstatus', slot: 'plugin',
+  render: async () => ({ blocks: [
+    { type: 'stats', items: [{ label: 'Offen', value: 3, tone: 'warning' }] },
+    { type: 'buttons', buttons: [{ actionId: 'labor.sync', label: 'Jetzt abgleichen' }] },
+  ] }),
+  actions: { 'labor.sync': async () => ({ message: 'Abgeglichen.' }) },
+});
+```
+
+**Bausteine** (`blocks`) zeichnet onEHR im eigenen Stil: `text`, `stats`, `table`, `form`, `buttons`. Das ist der Normalfall. Nach jedem
+Knopf wird die Ansicht neu geladen. Eingaben stehen in `action.input`; sie kommen aus dem Browser und müssen geprüft werden.
+
+**Eigene Seite** (`{ html }`) für alles andere, mit eigenem CSS und Skript. Sie läuft in einem abgeschotteten Rahmen: kein Zugriff auf
+onEHR, die Anmeldung oder das Netzwerk, Bilder nur als `data:`. Das Skript erreicht das Plugin mit `await onehr.run('labor.sync', { … })`
+und bekommt `{ data, message }` zurück. Das Skript läuft, sobald der Inhalt steht; auf `load` muss es nicht warten. Werte aus Formularen
+vor dem Einsetzen in HTML maskieren.
+
+Aufrufbar ist nur, was unter `actions` steht. Mit `{ run, readsOnly: true }` geht eine Aktion auch noch nach dem Absenden des Formulars.
+Beide Grenzen prüft der Server. Der Rahmen schützt die Oberfläche, nicht den Server: Dort läuft das Plugin weiter mit allen Rechten.
+
+Einstellungen brauchen keine eigene Oberfläche: onEHR zeichnet sie aus dem `propertySchema`. `group: 'SMTP-Server'` an einem Feld fasst
+zusammengehörige Felder unter einer Überschrift zusammen. `format` (`uri`, `email`) und `enum` prüft auch der Server.
+
+Eine Anmeldeart (`registerConnectionAuthProvider`) nennt ihre Angaben zur Verbindung unter `fields`. onEHR speichert sie mit; Felder mit
+`type: 'secret'` zeigt es nie wieder an und verlangt sie neu, wenn sich die Adresse ändert.
 
 ## Einreichen
 

@@ -1,15 +1,35 @@
 import React from 'react';
 import type { FrontendPluginRegistrar } from 'plugin-api';
 
+/** The address to show, completed with https:// if the scheme is missing; undefined for anything but a web address. */
+export function webAddress(value: unknown): string | undefined {
+  const text = typeof value === 'string' ? value.trim() : '';
+  if (!text) return undefined;
+  try {
+    const url = new URL(/^[a-z][a-z0-9+.-]*:(?!\d)/i.test(text) ? text : `https://${text}`);
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.toString() : undefined;
+  } catch { return undefined; }
+}
+
+/**
+ * What the page in the frame may do. It works as usual, but cannot replace the
+ * form around it. A page from onEHR's own address gets no origin: otherwise its
+ * scripts would act with the rights of whoever is filling in the form.
+ */
+export function sandboxFor(address: string, own: string): string {
+  const foreign = new URL(address).origin !== own;
+  return ['allow-scripts', 'allow-forms', 'allow-popups', 'allow-popups-to-escape-sandbox', 'allow-downloads', ...(foreign ? ['allow-same-origin'] : [])].join(' ');
+}
+
+const cssLength = (value: unknown) => (typeof value === 'number' || /^\d+$/.test(String(value ?? '')) ? `${value}px` : String(value || '400px'));
+
 const IframeDesignerPreview = React.forwardRef((props: any, ref: any) => {
-  console.log('[IframeDesignerPreview] Rendering with props:', props);
-  const height = props.height || '400px';
-  const border = props.border !== false;
+  const address = webAddress(props.url);
   return (
     <div ref={ref} style={{
       width: '100%',
-      height,
-      border: border ? '1px solid #ccc' : 'none',
+      height: cssLength(props.height),
+      border: props.border !== false ? '1px solid #ccc' : 'none',
       background: '#f8f9fa',
       display: 'flex',
       alignItems: 'center',
@@ -17,7 +37,7 @@ const IframeDesignerPreview = React.forwardRef((props: any, ref: any) => {
       color: '#6c757d',
       minHeight: '100px'
     }}>
-      {props.url ? `Iframe: ${props.url}` : 'Iframe Placeholder (Configure URL)'}
+      {address ? `Webseite: ${address}` : props.url ? 'Diese Adresse lässt sich nicht einbetten. Sie muss mit https:// beginnen.' : 'Webseite: noch keine Adresse eingetragen'}
     </div>
   );
 });
@@ -25,44 +45,41 @@ const IframeDesignerPreview = React.forwardRef((props: any, ref: any) => {
 const IframeRuntimeRenderer = (props: any) => {
   const { node } = props;
   const iframeProps = node.props || {};
-  let rawUrl = iframeProps.url || node.url;
-  if (rawUrl && !rawUrl.startsWith('http://') && !rawUrl.startsWith('https://')) {
-    rawUrl = `https://${rawUrl}`;
-  }
-  
-  const [url, setUrl] = React.useState(rawUrl);
+  const wanted = webAddress(iframeProps.url || node.url);
+  const [address, setAddress] = React.useState(wanted);
 
   React.useEffect(() => {
-    const timer = setTimeout(() => {
-      setUrl(rawUrl);
-    }, 800); // Wait 800ms after last keystroke before updating iframe
+    const timer = setTimeout(() => setAddress(wanted), 800); // not on every key stroke while it is edited in the designer
     return () => clearTimeout(timer);
-  }, [rawUrl]);
+  }, [wanted]);
 
-  const height = iframeProps.height || node.height || '400px';
-  const border = (iframeProps.border !== undefined ? iframeProps.border : node.border) !== false;
-  
-  if (!url) {
+  if (!address) {
     return (
-      <div style={{ width: '100%', padding: '1rem', background: '#ffebee', color: '#c62828' }}>
-        Iframe error: No URL configured.
+      <div role="note" style={{ width: '100%', padding: '1rem', background: '#fff7ed', color: '#9a3412', borderRadius: 8 }}>
+        Für dieses Feld ist keine gültige Webadresse eingetragen.
       </div>
     );
   }
 
+  const title = node.label || 'Eingebettete Webseite';
   return (
-    <iframe
-      src={url}
-      style={{
-        width: '100%',
-        height,
-        border: border ? '1px solid #ccc' : 'none',
-        marginBottom: '1rem',
-        marginTop: '1rem'
-      }}
-      title="Embedded Content"
-      allow="fullscreen"
-    />
+    <div style={{ margin: '1rem 0' }}>
+      <iframe
+        src={address}
+        sandbox={sandboxFor(address, window.location.origin)}
+        referrerPolicy="no-referrer"
+        loading="lazy"
+        style={{
+          display: 'block',
+          width: '100%',
+          height: cssLength(iframeProps.height || node.height),
+          border: (iframeProps.border !== undefined ? iframeProps.border : node.border) !== false ? '1px solid #ccc' : 'none'
+        }}
+        title={title}
+        allow="fullscreen"
+      />
+      <small><a href={address} target="_blank" rel="noopener noreferrer">In eigenem Fenster öffnen</a></small>
+    </div>
   );
 };
 

@@ -3,6 +3,8 @@
   "version": "1.0.0",
   "displayName": "ICD-10-GM-Import (BfArM)",
   "description": "Lädt die ICD-10-GM vom BfArM (ClaML/XML), prüft sie gegen das mitgelieferte Schema und spielt sie in den Terminologieserver ein.",
+  "author": "onEHR",
+  "license": "ISC",
   "onehr": {
     "category": "Terminologie",
     "permissions": [
@@ -15,7 +17,17 @@
         "plugin": "formbuilder-plugin-hapi-terminology"
       }
     ],
-    "openAt": "/terminology"
+    "openAt": "/terminology",
+    "features": [
+      "Zeigt die beim BfArM verfügbaren Jahrgänge der ICD-10-GM an.",
+      "Lädt die ClaML-Datei, prüft sie gegen das mitgelieferte Schema und spielt sie als CodeSystem ein.",
+      "Vor dem Download müssen die Bedingungen des BfArM bestätigt werden."
+    ],
+    "setup": [
+      "Erst das Plugin „Terminologieserver (HAPI FHIR)“ einschalten und einrichten.",
+      "Dieses Plugin einschalten.",
+      "Unter „Terminologien“ → „Kataloge“ den Jahrgang wählen, die BfArM-Bedingungen bestätigen und importieren."
+    ]
   },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -23,7 +35,6 @@
     "build": "tsc",
     "test": "npm run build --workspace=core && npm run build --workspace=plugin-api && npm run build && node --test tests/*.test.js"
   },
-  "license": "ISC",
   "dependencies": {
     "plugin-api": "*",
     "saxes": "^6.0.0"

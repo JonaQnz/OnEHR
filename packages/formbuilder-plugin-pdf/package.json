@@ -1,0 +1,40 @@
+{
+  "name": "formbuilder-plugin-pdf",
+  "version": "1.0.0",
+  "displayName": "PDF und Druck",
+  "description": "Macht aus einem ausgefüllten Formular ein PDF zum Drucken oder Versenden: als Formular-PDF oder als Arztbrief, jeweils mit Briefkopf und Unterschriftsfeld.",
+  "author": "onEHR",
+  "license": "ISC",
+  "onehr": {
+    "category": "Dokumente",
+    "permissions": [
+      "patient:read"
+    ],
+    "features": [
+      "„Formular als PDF“: Titel, Patientenkasten (Name, Geburtsdatum, Geschlecht, ID), alle ausgefüllten Felder nach Abschnitten, wiederholte Gruppen nummeriert.",
+      "„Arztbrief als PDF“: Briefkopf, Absenderzeile und Anschriftenfeld nach DIN 5008, Datum, Betreff, Anrede, Inhalt und Grußformel. Ein Feld „Empfänger“ im Formular füllt das Anschriftenfeld.",
+      "Unterschriftsfeld mit Ort, Datum, Name und Funktion; Fußzeile mit Seitenzahl auf jeder Seite.",
+      "Ein noch nicht abgesendetes Formular wird sichtbar als „ENTWURF“ gedruckt.",
+      "Die Knöpfe bleiben nach dem Absenden nutzbar. Das PDF entsteht auf dem Server und verlässt ihn nur zum eigenen Browser."
+    ],
+    "setup": [
+      "Plugin einschalten.",
+      "Auf dieser Seite unter „Einstellungen“ Briefkopf, Unterschrift und Fußzeile eintragen und speichern. „Beispiel-Arztbrief“ in der Vorschau zeigt das Ergebnis.",
+      "In einem geöffneten Formular unter „Aktionen“ auf „Formular als PDF“ oder „Arztbrief als PDF“ klicken."
+    ]
+  },
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "test": "npm run build --workspace=core && npm run build --workspace=plugin-api && npm run build && node --test tests/*.test.js"
+  },
+  "dependencies": {
+    "core": "*",
+    "pdf-lib": "^1.17.1",
+    "plugin-api": "*"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.3"
+  }
+}

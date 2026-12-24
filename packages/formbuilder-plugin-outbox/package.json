@@ -1,0 +1,43 @@
+{
+  "name": "formbuilder-plugin-outbox",
+  "version": "1.0.0",
+  "displayName": "Webhook und E-Mail (Ausgang)",
+  "description": "Gibt Ereignisse wie „Dokument abgesendet“ an andere Systeme (Webhook) oder als Hinweis per E-Mail weiter, ohne festen Anbieter. Ersetzt die frühere n8n-Anbindung.",
+  "author": "onEHR",
+  "license": "ISC",
+  "onehr": {
+    "category": "Integration",
+    "permissions": [
+      "network:request"
+    ],
+    "services": [
+      "Eine Webhook-Adresse Ihrer Wahl",
+      "Ein SMTP-Server Ihrer Wahl"
+    ],
+    "features": [
+      "Ereignisse „Dokument abgesendet“ (in EHRbase gespeichert) und auf Wunsch „Dokument zwischengespeichert“.",
+      "Webhook: JSON per POST mit Formular, Sitzung, Patienten-ID und EHRbase-Referenz; Formularwerte nur, wenn eingeschaltet. Jede Nachricht ist mit HMAC-SHA256 signiert und hat eine eindeutige ID.",
+      "E-Mail über den eigenen SMTP-Server, nur mit Formular, Zeitpunkt und IDs, ohne medizinische Inhalte.",
+      "Ausgang mit Wiederholung: Jede Nachricht wird zuerst gespeichert und bei Fehlern bis zu acht Mal mit wachsenden Pausen erneut gesendet (30 Sekunden bis 8 Stunden), auch über einen Neustart hinweg.",
+      "Statusseite „Ausgang“ hier in den Details: was wartet, was ankam, was aufgegeben wurde. Nachrichten lassen sich sofort senden, erneut senden oder verwerfen. „Testnachricht senden“ prüft Webhook und E-Mail."
+    ],
+    "setup": [
+      "Plugin einschalten.",
+      "Auf dieser Seite unter „Einstellungen“ die Webhook-Adresse und/oder E-Mail-Empfänger mit SMTP-Server eintragen und speichern.",
+      "„Testnachricht senden“ klicken. Der Empfänger prüft die Signatur mit demselben Schlüssel: HMAC-SHA256 über Zeitstempel (X-OnEHR-Timestamp), einen Punkt und den Inhalt."
+    ]
+  },
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "test": "npm run build --workspace=core && npm run build --workspace=plugin-api && npm run build && node --test tests/*.test.js"
+  },
+  "dependencies": {
+    "nodemailer": "^11.1.0",
+    "plugin-api": "*"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.3"
+  }
+}

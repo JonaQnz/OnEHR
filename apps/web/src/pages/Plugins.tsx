@@ -1,16 +1,18 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Boxes, Calculator, FormInput, Power, Puzzle, RefreshCw, Search, Tags } from 'lucide-react';
+import { ArrowLeft, Calculator, Database, FormInput, Network, Power, Puzzle, RefreshCw, Search, Tags, FileText, UserRound } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { API_BASE_URL } from '../integration/apiBaseUrl';
 import { decidePlugin, isMet, loadPluginFile, localPluginHub, newer, PERMISSIONS, pluginCatalogue, pluginHubConfig, requirementName, saveFile, submitPlugin,
   type HubPlugin, type LocalPlugin, type LocalPluginHub, type PluginPackage, type PluginResponse } from '../integration/plugins';
 import { PluginSubmission } from '../components/PluginSubmission';
+import PluginSettingsHost from '../components/PluginSettingsHost';
+import PluginViews from '../components/PluginViews';
 import './studio.css';
 import './hub.css';
 
 const API = `${API_BASE_URL}/plugins`;
-const ICONS: Record<string, typeof Puzzle> = { Terminologie: Tags, Berechnung: Calculator, Formularfeld: FormInput, Beispiel: Boxes };
+const ICONS: Record<string, typeof Puzzle> = { Terminologie: Tags, Berechnung: Calculator, Formularfeld: FormInput, Integration: Network, Daten: Database, Dokumente: FileText, Patienten: UserRound };
 
 /** One card: a plugin on this server, one offered in a hub, or both. */
 interface Entry { id: string; name: string; description: string; version?: string; category: string; source: string; local?: PluginPackage; hub?: HubPlugin; submission?: LocalPlugin }
@@ -74,6 +76,7 @@ export default function Plugins() {
   const [issues, setIssues] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [revision, refresh] = useState(0);
+  const [settingsSaved, countSave] = useState(0);
   const [selected, setSelected] = useState('');
   const [query, search] = useState('');
   const [category, filter] = useState('');
@@ -159,9 +162,16 @@ export default function Plugins() {
       <small>{entry.source} · {entry.category}</small>
       <h2>{entry.name}</h2>
       <p>{entry.description}</p>
-      <div>{entry.version && `v${entry.version}`}{!local && ` · ${entry.hub!.author} · ${entry.hub!.license}`} <span className={`studio-status ${tone}`}>{label}</span></div>
+      <div>{entry.version && `v${entry.version}`}{local ? [local.author, local.license].filter(Boolean).map((part) => ` · ${part}`).join('') : ` · ${entry.hub!.author} · ${entry.hub!.license}`} <span className={`studio-status ${tone}`}>{label}</span></div>
       <code>{entry.id}</code>
       {local?.error && <div role="alert" className="studio-error">{local.error}</div>}
+      {local?.enabled && local.manifest && <>
+        {/* Drawn anew after saving: a status like "server does not answer" depends on the settings. */}
+        <PluginViews key={settingsSaved} slot="plugin" pluginId={local.manifest.id}/>
+        <PluginSettingsHost pluginId={local.manifest.id} title="Einstellungen" onSaved={() => countSave((count) => count + 1)}/>
+      </>}
+      {local?.features?.length ? <><h3>Was es kann</h3><ul>{local.features.map((line) => <li key={line}>{line}</li>)}</ul></> : null}
+      {local?.setup?.length ? <><h3>Einrichtung</h3><ol>{local.setup.map((line) => <li key={line}>{line}</li>)}</ol></> : null}
       <h3>Rechte</h3>
       {!permissions ? <p>Das Plugin macht keine Angaben zu seinen Rechten.</p>
         : permissions.length ? <ul>{permissions.map((entry) => <li key={entry}>{PERMISSIONS[entry] || entry}</li>)}</ul> : <p>Keine besonderen Rechte.</p>}
@@ -182,10 +192,11 @@ export default function Plugins() {
       </div>}
       {canSwitch && <div className="studio-actions">
         {local.enabled
-          ? <button className="btn btn-secondary" type="button" disabled={busy} onClick={() => void turn(entry, false)}><Power size={15}/> Ausschalten</button>
+          ? <button className="btn btn-secondary" type="button" disabled={busy || Boolean(local.requiredByConnection)} onClick={() => void turn(entry, false)}><Power size={15}/> Ausschalten</button>
           : <button className="btn" type="button" disabled={busy} onClick={() => void turn(entry, true)}><Power size={15}/> Rechte bestätigen und einschalten</button>}
         {local.enabled && local.openAt && <Link className="btn btn-secondary" to={local.openAt}>Einrichten und benutzen</Link>}
       </div>}
+      {local?.requiredByConnection && <p>Die Systemverbindung „{local.requiredByConnection}“ meldet sich darüber an. Deshalb ist es immer an und lässt sich erst ausschalten, wenn die Verbindung umgestellt ist.</p>}
       {local?.fromEnvironment && <p>In der Serverumgebung fest eingetragen (FORM_BUILDER_PLUGINS). Nach einem Neustart ist es wieder an.</p>}
       {local?.builtIn && <p>Teil der Anwendung, immer verfügbar.</p>}
       {review?.reason && <p>Rückmeldung · {review.reason}</p>}

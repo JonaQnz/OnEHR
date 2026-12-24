@@ -1,0 +1,9 @@
+{
+  "name": "formbuilder-test-sample-plugin",
+  "version": "1.0.0",
+  "displayName": "Test-Plugin",
+  "description": "Nur für Tests des Plugin-Systems.",
+  "main": "index.js",
+  "dependencies": { "plugin-api": "*" },
+  "onehr": { "category": "Test", "permissions": ["form:read", "form:write", "ehrbase:read"] }
+}

@@ -92,6 +92,24 @@ test('GET /api/terminology/search: missing provider is 400, unknown provider is 
   }
 });
 
+test('GET /api/terminology/search lists the codes for an empty query but still wants the parameter', async () => {
+  const server = await startTestServer();
+  const auth = installTestAuth();
+  const asked = [];
+  try {
+    await withProvider(fakeProvider({ search: async (input) => { asked.push(input.query); return [{ namespace: 'urn:x', code: 'A' }]; } }), async () => {
+      auth.asUser(['terminology.read']);
+      const url = `${server.baseUrl}/api/terminology/search?provider=fake-terminology&bindingId=b`;
+      assert.equal((await fetch(url)).status, 400);
+      assert.deepEqual(await (await fetch(`${url}&query=`)).json(), [{ namespace: 'urn:x', code: 'A' }]);
+      assert.deepEqual(asked, ['']);
+    });
+  } finally {
+    auth.restore();
+    await server.close();
+  }
+});
+
 test('GET /api/terminology/search dispatches query params through to the resolved provider and returns its concepts', async () => {
   const server = await startTestServer();
   const auth = installTestAuth();
@@ -341,6 +359,27 @@ test('catalogues from plugins: listed, only downloaded after consent, stored thr
   } finally {
     pluginRegistry.unregister('test.icd');
     auditService.writeAuditEvent = writeAuditEvent;
+    auth.restore();
+    await server.close();
+  }
+});
+
+test('a terminology server that is down is reported as 503 with the reason, on every read', async () => {
+  const server = await startTestServer();
+  const auth = installTestAuth();
+  const { FhirClient } = require('formbuilder-plugin-hapi-terminology/dist/fhirClient');
+  const client = new FhirClient('http://127.0.0.1:1/fhir', { warn() {}, error() {}, info() {}, debug() {} });
+  const down = () => client.get('/metadata');
+  try {
+    auth.asUser(['terminology.read', 'terminology.manage']);
+    await withProvider(fakeProvider({ search: down, lookup: down, discover: { searchBindings: down, getBinding: down }, manage: { listTerminologies: down } }), async () => {
+      for (const path of ['search?query=x&', 'lookup?namespace=urn:test&code=A01&', 'bindings?', 'bindings/b1?', 'manage/terminologies?']) {
+        const response = await fetch(`${server.baseUrl}/api/terminology/${path}provider=fake-terminology`);
+        assert.equal(response.status, 503, path);
+        assert.deepEqual(await response.json(), { error: 'Der Terminologieserver ist gerade nicht erreichbar.', code: 'terminology-unavailable' });
+      }
+    });
+  } finally {
     auth.restore();
     await server.close();
   }

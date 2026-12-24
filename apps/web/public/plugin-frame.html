@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Plugin-Ansicht</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'">
+<style>:root{color-scheme:light}body{margin:0;font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;color:#27334a}*{box-sizing:border-box}button{font:inherit;padding:.45rem .8rem;border:1px solid #dfe4ec;border-radius:7px;background:#fff;color:#27334a;cursor:pointer}table{border-collapse:collapse;width:100%}</style>
+<script>
+// Empty shell for a page a plugin brings along (see components/PluginViews.tsx). It runs what the
+// parent hands it, so it only works in a sandboxed frame, where its origin is "null" and it
+// reaches neither onEHR, its session nor storage. The policy above also shuts off the network.
+(() => {
+  if (self.origin !== 'null' || parent === self) return;
+  const own = document.currentScript;
+  const open = new Map();
+  let next = 0;
+  let shown = false;
+  window.onehr = { run: (actionId, input) => new Promise((resolve, reject) => {
+    const id = ++next;
+    open.set(id, { resolve, reject });
+    parent.postMessage({ onehr: 'run', id, actionId, input }, '*');
+  }) };
+  const show = (html) => {
+    const page = new DOMParser().parseFromString(html, 'text/html');
+    document.head.append(...page.head.childNodes);
+    document.body.replaceChildren(...page.body.childNodes);
+    // Parsed scripts never run; a fresh copy does, in the order of the page.
+    for (const script of [...document.scripts]) {
+      if (script === own) continue;
+      const copy = document.createElement('script');
+      for (const { name, value } of script.attributes) copy.setAttribute(name, value);
+      copy.textContent = script.textContent;
+      script.replaceWith(copy);
+    }
+    const size = () => parent.postMessage({ onehr: 'size', height: document.documentElement.getBoundingClientRect().height }, '*');
+    size();
+    new ResizeObserver(size).observe(document.documentElement);
+  };
+  addEventListener('message', ({ source, data }) => {
+    if (source !== parent || !data) return;
+    if (data.onehr === 'page' && !shown) { shown = true; show(String(data.html)); }
+    if (data.onehr !== 'result') return;
+    const call = open.get(data.id);
+    if (!call) return;
+    open.delete(data.id);
+    if (data.error) call.reject(new Error(data.error)); else call.resolve(data.result);
+  });
+})();
+</script>
+</head>
+<body></body>
+</html>

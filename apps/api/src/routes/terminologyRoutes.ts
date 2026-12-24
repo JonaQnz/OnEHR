@@ -26,7 +26,7 @@ function resolveProvider(req: Request, capability: 'search' | 'lookup' | 'valida
 }
 
 /**
- * Every `provider.manage!.*` call goes through this - mirrors
+ * Every provider call that can fail goes through this - mirrors
  * `formSessionService.ts`'s own `mapProviderError`/`isFormDataProviderError`
  * pattern for `FormDataProvider`. Found live (2026-09-05): without it, a
  * `manage.*` error (e.g. a genuine, well-messaged optimistic-locking
@@ -70,58 +70,63 @@ router.get('/providers', requirePermission('terminology.read'), (_req: Request, 
   res.json(terminologyProviderRegistry.list());
 });
 
-router.get('/search', requirePermission('terminology.read'), asyncHandler(async (req, res) => {
+/** Shared with guestRoutes, which allows it for the lists of one form only. */
+export async function searchConcepts(req: Request, maxLimit = Infinity) {
   const provider = resolveProvider(req, 'search');
-  const query = stringParam(req, 'query');
-  if (!query) throw new HttpError(400, 'Query parameter "query" is required');
-  const concepts = await callManage(provider.search({
+  // An empty query lists what there is: a short list of codes can be read instead of guessed.
+  const query = req.query.query === '' ? '' : stringParam(req, 'query');
+  if (query === undefined) throw new HttpError(400, 'Query parameter "query" is required');
+  const limit = numberParam(req, 'limit');
+  return callManage(provider.search({
     bindingId: stringParam(req, 'bindingId'),
     bindingVersion: stringParam(req, 'bindingVersion'),
     namespace: stringParam(req, 'namespace'),
     namespaceVersion: stringParam(req, 'namespaceVersion'),
     query,
-    limit: numberParam(req, 'limit'),
+    limit: maxLimit === Infinity ? limit : Math.min(limit && limit > 0 ? limit : maxLimit, maxLimit),
     activeOnly: boolParam(req, 'activeOnly'),
   }));
-  res.json(concepts);
-}));
+}
+
+router.get('/search', requirePermission('terminology.read'), asyncHandler(async (req, res) => { res.json(await searchConcepts(req)); }));
 
 router.get('/lookup', requirePermission('terminology.read'), asyncHandler(async (req, res) => {
   const provider = resolveProvider(req, 'lookup');
   const namespace = stringParam(req, 'namespace');
   const code = stringParam(req, 'code');
   if (!namespace || !code) throw new HttpError(400, 'Query parameters "namespace" and "code" are required');
-  const concept = await provider.lookup({ namespace, namespaceVersion: stringParam(req, 'namespaceVersion'), code });
+  const concept = await callManage(provider.lookup({ namespace, namespaceVersion: stringParam(req, 'namespaceVersion'), code }));
   res.json(concept || null);
 }));
 
-router.get('/validate', requirePermission('terminology.read'), asyncHandler(async (req, res) => {
+export async function validateCode(req: Request) {
   const provider = resolveProvider(req, 'validate');
   const code = stringParam(req, 'code');
   if (!code) throw new HttpError(400, 'Query parameter "code" is required');
   // Passed through structurally, never reduced to a boolean - see
   // TerminologyValidationOutcome's own doc comment for why "invalid" and
   // "unreachable" must stay distinguishable all the way to the runtime.
-  const outcome = await provider.validate({
+  return provider.validate({
     namespace: stringParam(req, 'namespace'),
     namespaceVersion: stringParam(req, 'namespaceVersion'),
     bindingId: stringParam(req, 'bindingId'),
     bindingVersion: stringParam(req, 'bindingVersion'),
     code,
   });
-  res.json(outcome);
-}));
+}
+
+router.get('/validate', requirePermission('terminology.read'), asyncHandler(async (req, res) => { res.json(await validateCode(req)); }));
 
 router.get('/bindings', requirePermission('terminology.read'), asyncHandler(async (req, res) => {
   const provider = resolveProvider(req, 'discover');
   const query = stringParam(req, 'query') || '';
-  const bindings = await provider.discover!.searchBindings(query);
+  const bindings = await callManage(provider.discover!.searchBindings(query));
   res.json(bindings);
 }));
 
 router.get('/bindings/:bindingId', requirePermission('terminology.read'), asyncHandler(async (req, res) => {
   const provider = resolveProvider(req, 'discover');
-  const binding = await provider.discover!.getBinding(req.params.bindingId, stringParam(req, 'bindingVersion'));
+  const binding = await callManage(provider.discover!.getBinding(req.params.bindingId, stringParam(req, 'bindingVersion')));
   res.json(binding || null);
 }));
 
@@ -141,7 +146,7 @@ router.post('/import', requirePermission('terminology.manage'), requirePermissio
 // Catalogues from plugins (ICD-10-GM, ...). Without such a plugin the list is empty.
 router.get('/sources', requirePermission('terminology.manage'), (_req, res) => {
   res.json({
-    sources: pluginRegistry.listTerminologySources().map(({ id, label, description, terms, manual }) => ({ id, label, description, terms, manual })),
+    sources: pluginRegistry.listTerminologySources().map(({ id, label, description, terms, manual, uploadOnly }) => ({ id, label, description, terms, manual, ...(uploadOnly ? { uploadOnly } : {}) })),
     providers: terminologyProviderRegistry.list().filter((provider) => provider.capabilities.includes('import')),
   });
 });
@@ -169,7 +174,8 @@ router.get('/sources/:id/versions', requirePermission('terminology.manage'), asy
 
 /** Body: `{ version, acceptTerms: true }` to download it, or the file itself. */
 router.post('/sources/:id/import', requirePermission('terminology.manage'), requirePermission('terminology.publish'),
-  express.raw({ type: 'application/octet-stream', limit: '100mb' }), asyncHandler(async (req, res) => {
+  // The full LOINC table file is close to 100 MB.
+  express.raw({ type: 'application/octet-stream', limit: '250mb' }), asyncHandler(async (req, res) => {
     const source = resolveSource(req);
     const provider = resolveProvider(req, 'import');
     const uploaded = Buffer.isBuffer(req.body);

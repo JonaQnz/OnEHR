@@ -9,6 +9,7 @@ export interface PluginPackage {
   manifest?: { id: string; version: string; name: string; description?: string; extensionPoints: string[]; permissions?: string[] };
   error?: string; label?: string; description?: string; version?: string; category?: string; openAt?: string;
   permissions?: string[]; requires?: PluginRequirement[]; services?: string[];
+  features?: string[]; setup?: string[]; author?: string; license?: string; requiredByConnection?: string;
 }
 export interface PluginContribution { pluginId: string; extensionPoint: string; key: string; label?: string; capabilities?: string[] }
 export interface PluginResponse { packages: PluginPackage[]; contributions: PluginContribution[] }

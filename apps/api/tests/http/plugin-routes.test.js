@@ -66,9 +66,18 @@ test('every bundled plugin announces its real permissions and passes the check o
   const { validatePluginSource } = require('../../../../registry-kit/plugin.cjs');
   const { exportPluginSource } = require('../../dist/services/pluginSourceService');
   const { pluginPackageFolder } = require('../../dist/plugins/pluginRegistry');
-  const names = getPluginPackageStatuses().filter((item) => !item.builtIn && !item.error).map((item) => item.packageName);
-  assert.ok(names.length >= 6);
-  for (const name of names) {
+  // Check each workspace explicitly. A stale package in node_modules must
+  // never compensate for a missing bundled plugin.
+  const fs = require('node:fs'), path = require('node:path');
+  const root = path.resolve(__dirname, '../../../../packages');
+  const installed = new Map(getPluginPackageStatuses().map(item => [item.packageName, item]));
+  const bundled = fs.readdirSync(root).map(dir => path.join(root, dir, 'package.json'))
+    .filter(file => fs.existsSync(file)).map(file => JSON.parse(fs.readFileSync(file, 'utf8')))
+    .filter(pkg => pkg.name.startsWith('formbuilder-plugin-') && !pkg.onehr?.builtIn);
+  assert.ok(bundled.some(pkg => pkg.name === ICD));
+  for (const { name } of bundled) {
+    const status = installed.get(name);
+    assert.ok(status && !status.builtIn && !status.error, name);
     const manifest = await loadPluginPackage(name);
     unloadPluginPackage(name);
     const entry = validatePluginSource(exportPluginSource(pluginPackageFolder(name)));

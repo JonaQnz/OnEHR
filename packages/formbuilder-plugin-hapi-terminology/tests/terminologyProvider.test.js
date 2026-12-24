@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { matchConcepts, conceptFromExpansion, classifyFailureMessage, extractOperationOutcomeMessage, bindingSummaryFromValueSet } = require('../dist/terminologyProvider');
+const { search, validate, matchConcepts, conceptFromExpansion, classifyFailureMessage, extractOperationOutcomeMessage, bindingSummaryFromValueSet } = require('../dist/terminologyProvider');
 
 // These are the pieces genuinely carrying business-logic risk in this
 // plugin (mapping/classification), tested directly rather than through a
@@ -64,4 +64,45 @@ test('matchConcepts lists codes before texts, finds words in any order and hides
   assert.deepEqual(codes('e11', 1), ['E11.9']);
   assert.deepEqual(codes('e11', 10, false), ['E11.9', 'E11.0', 'X1']);
   assert.deepEqual(codes(''), ['E11.9', 'X1']);
+});
+
+test('transport errors never expose search text or upstream details', async () => {
+  const { FhirClient, HapiUnreachableError } = require('../dist/fhirClient');
+  const logs = [];
+  const client = new FhirClient('http://example.invalid', { warn: (...args) => logs.push(args) });
+  const marker = 'synthetic-private-marker';
+  for (const method of ['get', 'post', 'put']) {
+    client.http[method] = async () => { throw Object.assign(new Error(marker), { isAxiosError: true }); };
+    await assert.rejects(client[method]('/ValueSet?filter=' + marker, {}), error =>
+      error instanceof HapiUnreachableError && !error.message.includes(marker));
+  }
+  assert.equal(logs.length, 3);
+  assert.ok(!JSON.stringify(logs).includes(marker));
+});
+
+test('a code is valid exactly when the search offers it, whatever the server says about the versioned list', async () => {
+  const system = 'urn:formbuilder:custom:codesystem:getraenke';
+  const codeSystem = { resourceType: 'CodeSystem', id: 'cs', meta: { versionId: '1' }, url: system, version: '1', status: 'active', concept: [{ code: 'WATER', display: 'Wasser', concept: [{ code: 'STILL', display: 'Stilles Wasser' }] }] };
+  const list = (id, include, extra = {}) => ({ resourceType: 'ValueSet', id, url: `urn:vs:${id}`, version: '1', status: 'active', compose: { include, ...extra } });
+  const valueSets = [list('all', [{ system }]), list('some', [{ system, concept: [{ code: 'WATER', display: 'Wasser' }] }]), list('filter', [{ system, filter: [{ property: 'concept', op: 'is-a', value: 'WATER' }] }])];
+  const asked = [];
+  const client = { baseUrl: 'http://test', get: async (path) => {
+    asked.push(path);
+    const params = new URLSearchParams(path.split('?')[1]);
+    if (path.startsWith('/ValueSet?')) return { status: 200, body: { entry: valueSets.filter((set) => set.url === params.get('url')).map((resource) => ({ resource })) } };
+    if (path.startsWith('/CodeSystem?')) return { status: 200, body: { entry: [{ resource: codeSystem }] } };
+    if (path === '/CodeSystem/cs') return { status: 200, body: codeSystem };
+    // HAPI 8.8 for every value set it is asked about by urn and version.
+    return { status: 200, body: { parameter: [{ name: 'result', valueBoolean: false }, { name: 'message', valueString: 'Validator is unable to provide validation for WATER#x - Unknown or unusable ValueSet[urn:vs|1]' }] } };
+  } };
+  const check = (id, code, extra = {}) => validate(client, { bindingId: `urn:vs:${id}`, bindingVersion: '1', namespace: system, code, ...extra });
+  assert.deepEqual((await search(client, { bindingId: 'urn:vs:some', query: '' })).map((concept) => concept.code), ['WATER']);
+  assert.deepEqual(await check('all', 'WATER'), { status: 'valid', concept: { namespace: system, namespaceVersion: '1', code: 'WATER', display: 'Wasser', active: undefined } });
+  assert.equal((await check('all', 'STILL')).status, 'valid');
+  assert.equal((await check('all', 'NIX')).status, 'invalid-code');
+  assert.equal((await check('all', 'WATER', { namespace: 'urn:other' })).status, 'invalid-code');
+  assert.equal((await check('some', 'WATER')).status, 'valid');
+  assert.equal((await check('some', 'STILL')).status, 'invalid-code');
+  assert.ok(!asked.some((path) => path.includes('$validate-code')));
+  assert.equal((await check('filter', 'WATER')).status, 'unknown-binding'); // only the server can tell, and it says the list is unusable
 });

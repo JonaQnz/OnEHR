@@ -1,0 +1,50 @@
+{
+  "name": "formbuilder-plugin-kataloge",
+  "version": "1.0.0",
+  "displayName": "Kataloge: OPS, Alpha-ID-SE und LOINC",
+  "description": "Spielt OPS und Alpha-ID-SE vom BfArM sowie LOINC (Datei von loinc.org) in den Terminologieserver ein. Zusammen mit dem ICD-10-GM-Import sind damit die wichtigsten Kataloge für deutsche Formulare da.",
+  "author": "onEHR",
+  "license": "ISC",
+  "onehr": {
+    "category": "Terminologie",
+    "permissions": [
+      "network:request"
+    ],
+    "requires": [
+      {
+        "type": "terminologyProvider",
+        "capability": "import",
+        "plugin": "formbuilder-plugin-hapi-terminology"
+      }
+    ],
+    "services": [
+      "Downloadseite des BfArM (OPS, Alpha-ID-SE)"
+    ],
+    "features": [
+      "OPS: lädt die Systematik als ClaML vom BfArM und spielt alle kodierbaren Codes ein, auch die mit Zusatzstelle aus den Listen (z. B. 5-071.00 „… Offen chirurgisch“).",
+      "Alpha-ID-SE: lädt die EDV-Fassung vom BfArM. Jeder Eintrag zeigt seine ICD-10-GM-Codes; nicht mehr gültige Einträge bleiben zum Entschlüsseln alter Codes erhalten, sind aber als inaktiv markiert.",
+      "LOINC: liest die ZIP-Datei von loinc.org. Liegt die deutsche Sprachvariante bei, werden deren Texte genommen. Veraltete Codes sind inaktiv.",
+      "Vor jedem Download müssen die Bedingungen des Herausgebers bestätigt werden. Jede Datei lässt sich auch selbst herunterladen und hochladen."
+    ],
+    "setup": [
+      "Erst das Plugin „Terminologieserver (HAPI FHIR)“ einschalten und einrichten.",
+      "Dieses Plugin einschalten.",
+      "Unter „Terminologien“ → „Kataloge“ OPS oder Alpha-ID-SE wählen, die BfArM-Bedingungen bestätigen und einspielen.",
+      "Für LOINC mit einem kostenlosen Konto auf loinc.org die Datei „LOINC Table File (CSV)“ laden, die Lizenz dort annehmen und die ZIP-Datei unter „Kataloge“ → „LOINC“ hochladen."
+    ],
+    "openAt": "/terminology"
+  },
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "test": "npm run build --workspace=core && npm run build --workspace=plugin-api && npm run build && node --test tests/*.test.js"
+  },
+  "dependencies": {
+    "plugin-api": "*",
+    "saxes": "^6.0.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.3"
+  }
+}

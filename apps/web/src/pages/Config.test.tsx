@@ -67,11 +67,21 @@ describe('Systemeinstellungen', () => {
     expect(input).toHaveValue(480);
   });
   it('excludes injected profiles from the editable limit and exposes HIP mapping', async () => {
-    await setup({ ehrbaseConnections: [connection, { ...connection, id: 'debug-ehrbase' }] });
+    const hip = { id: 'hip-keycloak', label: 'HIP / Keycloak OAuth2', login: true, fhirPatient: true,
+      fields: [{ key: 'keycloakRealm', label: 'Realm', required: true }] };
+    await setup({ ehrbaseConnections: [connection, { ...connection, id: 'debug-ehrbase' }],
+      connectionAuthMethods: [{ id: 'none', label: 'Keine', login: false, fhirPatient: false, fields: [] }, hip] });
     fireEvent.click(button('Verbindungen'));
     expect(button('System hinzufügen')).toBeEnabled();
     fireEvent.change(screen.getByLabelText('Authentifizierung'), { target: { value: 'hip-keycloak' } });
+    expect(screen.getByLabelText('Realm')).toBeRequired();
     expect(await screen.findByText('HIP APIs und FHIR-Patientenanlage')).toBeVisible();
+  });
+  it('offers HIP only while its plugin is on and flags a connection that still uses it', async () => {
+    await setup({ ehrbaseConnections: [{ ...connection, authPlugin: 'hip-keycloak' }] });
+    fireEvent.click(button('Verbindungen'));
+    expect(screen.queryByRole('option', { name: 'HIP / Keycloak OAuth2' })).toBeNull();
+    expect(screen.getByRole('alert')).toHaveTextContent('HIP-Integration');
   });
   it('reports real check results and retains separate plugin changes across sections', async () => {
     await setup();

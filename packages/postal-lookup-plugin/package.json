@@ -1,8 +1,10 @@
 {
   "name": "formbuilder-plugin-postal-lookup",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "displayName": "Postleitzahlen",
   "description": "Ermittelt Ort und Bundesland zu einer Postleitzahl (DE, AT, CH, LI) über die offene OpenPLZ API. Aufruf aus einem Formular-Script.",
+  "author": "onEHR",
+  "license": "ISC",
   "onehr": {
     "category": "Daten",
     "permissions": [
@@ -10,14 +12,25 @@
     ],
     "services": [
       "OpenPLZ API (Internet)"
+    ],
+    "features": [
+      "Script-Funktion „PLZ-Nachschlage“: aus Postleitzahl und Land werden Ort und Bundesland.",
+      "Gehören mehrere Orte zu einer Postleitzahl, liefert „orte“ alle, damit das Formular eine Auswahl anbieten kann.",
+      "Unterstützt Deutschland, Österreich, die Schweiz und Liechtenstein.",
+      "Fragt die offene OpenPLZ API im Internet ab oder einen selbst betriebenen Dienst. Es geht nur die Postleitzahl hinaus."
+    ],
+    "setup": [
+      "Plugin einschalten und auf dieser Seite unter „Ausprobieren“ eine Postleitzahl nachschlagen.",
+      "Im Script-Editor eines Formulars die Operation „PLZ-Nachschlage“ aufrufen und das Ergebnis in die Felder Ort und Bundesland schreiben.",
+      "Der Server braucht Zugang zu openplzapi.org. Ohne Internet: OpenPLZ selbst betreiben und die Adresse unter „Einstellungen“ eintragen."
     ]
   },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {
-    "build": "tsc"
+    "build": "tsc",
+    "test": "npm run build && node --test tests/*.test.js"
   },
-  "license": "ISC",
   "dependencies": {
     "plugin-api": "*"
   },

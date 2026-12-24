@@ -2,10 +2,10 @@ import { PluginActivationContext, PluginManifest } from 'plugin-api';
 
 export const manifest: PluginManifest = {
   id: 'formbuilder-plugin-iframe',
-  version: '1.0.0',
+  version: '1.1.0',
   apiVersion: '1.0',
-  name: 'Iframe Field Plugin',
-  description: 'Provides a custom Iframe field for the form builder.',
+  name: 'Iframe-Feld',
+  description: 'Neues Formularfeld „Iframe“: zeigt eine Webseite direkt im Formular.',
   extensionPoints: ['field', 'renderer'],
   permissions: ['form:read']
 };
@@ -13,7 +13,6 @@ export const manifest: PluginManifest = {
 export function activate(context: PluginActivationContext) {
   context.requirePermission('form:read');
 
-  // Register the Field Contribution
   context.registerFieldType({
     key: 'org.openehr.iframe.field',
     fieldType: 'IframeField',
@@ -21,31 +20,16 @@ export function activate(context: PluginActivationContext) {
     propertySchema: {
       type: 'object',
       properties: {
-        url: {
-          type: 'string',
-          title: 'Iframe URL',
-          description: 'The URL to embed.'
-        },
-        height: {
-          type: 'string',
-          title: 'Iframe Height',
-          default: '400px'
-        },
-        border: {
-          type: 'boolean',
-          title: 'Show Border',
-          default: true
-        }
+        url: { type: 'string', title: 'Adresse', description: 'Die Webseite, die im Formular erscheint, z. B. https://example.org/merkblatt.' },
+        height: { type: 'string', title: 'Höhe', default: '400px' },
+        border: { type: 'boolean', title: 'Rahmen anzeigen', default: true }
       }
     }
   });
 
-  // Register Renderer metadata
   context.registerRenderer({
     key: 'org.openehr.iframe.renderer',
     rendererId: 'IframeRenderer',
     fieldTypes: ['IframeField']
   });
-
-  console.log('✅ [formbuilder-plugin-iframe] Plugin activated');
 }

@@ -1,0 +1,50 @@
+{
+  "name": "formbuilder-plugin-hip",
+  "version": "1.0.0",
+  "displayName": "HIP-Integration (Keycloak & FHIR)",
+  "description": "Verbindet onEHR mit einer HIP-Plattform: Zugriff auf deren EHRbase über Keycloak, Anmeldung mit HIP-Konten und Patientenanlage als ISiK-Patient über den FHIR-Connector.",
+  "author": "onEHR",
+  "license": "ISC",
+  "onehr": {
+    "category": "Integration",
+    "permissions": [
+      "network:request",
+      "patient:read",
+      "ehrbase:read",
+      "ehrbase:write"
+    ],
+    "services": [
+      "Keycloak der HIP-Plattform",
+      "EHRbase der HIP-Plattform",
+      "FHIR-Connector der HIP-Plattform (nur für die Patientenanlage)"
+    ],
+    "features": [
+      "Neue Anmeldeart „HIP / Keycloak OAuth2“ für Systemverbindungen: onEHR holt sich selbst ein Token und erneuert es rechtzeitig.",
+      "Anmeldung an onEHR mit HIP-Konten. Admin wird, wer im Token eine Admin-Rolle hat oder in FORMS_HIP_ADMIN_EMAILS steht.",
+      "Neue Patienten werden als ISiK-Patient im FHIR-Connector angelegt. Die HIP verknüpft sie selbst mit einer EHR.",
+      "Jeder Aufruf an den FHIR-Connector steht im Integrationsprotokoll.",
+      "Welche Keycloak-Rolle in onEHR zum Administrator macht, lässt sich festlegen."
+    ],
+    "setup": [
+      "Plugin einschalten.",
+      "Unter „Einstellungen“ → „Systemverbindungen“ eine Verbindung mit der Anmeldeart „HIP / Keycloak OAuth2“ anlegen: EHRbase-URL, Keycloak-URL, Realm, Client-ID und ein Dienstkonto.",
+      "Für die Patientenanlage die FHIR-Adresse, das ISiK-Profil und das Personen-Formular mit seiner Feldzuordnung eintragen.",
+      "Optional unter „Anmeldung“ auf „HIP“ umstellen, damit sich Nutzer mit ihrem HIP-Konto anmelden."
+    ],
+    "openAt": "/config"
+  },
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "test": "npm run build --workspace=core && npm run build --workspace=plugin-api && npm run build && node --test tests/*.test.js"
+  },
+  "dependencies": {
+    "plugin-api": "*",
+    "axios": "^1.7.9",
+    "jose": "^4.15.9"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.3"
+  }
+}

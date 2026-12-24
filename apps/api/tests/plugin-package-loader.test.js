@@ -6,7 +6,9 @@ const path = require('node:path');
 
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'formbuilder-plugin-test-'));
 process.env.DATA_DIR = dataDir;
-process.env.FORM_BUILDER_PLUGINS = 'formbuilder-example-vitals-plugin,formbuilder-missing-plugin';
+process.env.FORM_BUILDER_PLUGINS = 'formbuilder-test-sample-plugin,formbuilder-missing-plugin';
+const { installSamplePlugin } = require('./support/samplePlugin');
+const removeSamplePlugin = installSamplePlugin();
 
 const {
   pluginRegistry,
@@ -16,13 +18,14 @@ const {
 } = require('../dist/plugins/pluginRegistry');
 
 test.after(() => {
+  removeSamplePlugin();
   delete process.env.FORM_BUILDER_PLUGINS;
   fs.rmSync(dataDir, { recursive: true, force: true });
 });
 
-test('loads the example npm plugin and unloads its contributions', async () => {
-  const manifest = await loadPluginPackage('formbuilder-example-vitals-plugin');
-  assert.equal(manifest.id, 'org.example.vitals');
+test('loads an npm plugin and unloads its contributions', async () => {
+  const manifest = await loadPluginPackage('formbuilder-test-sample-plugin');
+  assert.equal(manifest.id, 'org.test.sample');
   assert.equal(pluginRegistry.snapshot().contributions.length, 7);
   assert.deepEqual(pluginRegistry.snapshot().contributions.filter((item) => ['designer', 'runtime', 'dataProvider'].includes(item.extensionPoint)).map((item) => item.extensionPoint).sort(), ['dataProvider', 'designer', 'runtime']);
   assert.equal(getPluginPackageStatuses()[0].enabled, true);
@@ -31,30 +34,30 @@ test('loads the example npm plugin and unloads its contributions', async () => {
   assert.equal(widgetPackage.widgets[0].aqlFunction.packageName, 'laboratory');
 
   const result = await pluginRegistry.runHook('beforeFormSave', { form: {}, data: {} });
-  assert.equal(result.data.extensions['org.example.vitals'].checked, true);
+  assert.equal(result.data.extensions['org.test.sample'].checked, true);
 
-  assert.equal(unloadPluginPackage('formbuilder-example-vitals-plugin'), true);
+  assert.equal(unloadPluginPackage('formbuilder-test-sample-plugin'), true);
   assert.equal(pluginRegistry.snapshot().contributions.length, 0);
   assert.equal(getPluginPackageStatuses()[0].enabled, false);
 });
 
 test('unloading a plugin package clears it from require.cache so a reload re-requires it, not the stale cached module', async () => {
-  await loadPluginPackage('formbuilder-example-vitals-plugin');
+  await loadPluginPackage('formbuilder-test-sample-plugin');
   // package.json itself is never require.cache'd (Node reads it directly off
   // disk while resolving, not through the module-cache path) - the entry
   // file require(normalizedName) actually loaded is what to check.
-  const entryPath = require.resolve('formbuilder-example-vitals-plugin');
+  const entryPath = require.resolve('formbuilder-test-sample-plugin');
   assert.ok(require.cache[entryPath], 'expected the package entry module to be require-cached after loading');
 
-  assert.equal(unloadPluginPackage('formbuilder-example-vitals-plugin'), true);
+  assert.equal(unloadPluginPackage('formbuilder-test-sample-plugin'), true);
   assert.equal(require.cache[entryPath], undefined, 'expected unload to clear the package entry module from require.cache');
 
   // A reload after unload must still work end-to-end, not just leave the
   // cache empty - this is the actual point of clearing it.
-  const manifest = await loadPluginPackage('formbuilder-example-vitals-plugin');
-  assert.equal(manifest.id, 'org.example.vitals');
+  const manifest = await loadPluginPackage('formbuilder-test-sample-plugin');
+  assert.equal(manifest.id, 'org.test.sample');
   assert.equal(pluginRegistry.snapshot().contributions.length, 7);
-  assert.equal(unloadPluginPackage('formbuilder-example-vitals-plugin'), true);
+  assert.equal(unloadPluginPackage('formbuilder-test-sample-plugin'), true);
 });
 
 test('keeps a missing configured package visible as an error', async () => {
@@ -91,6 +94,6 @@ test('refuses a plugin that wants more than its package.json announces', async (
 
 test('marks plugins that the environment switches on again', () => {
   const status = (name) => getPluginPackageStatuses().find((item) => item.packageName === name);
-  assert.equal(status('formbuilder-example-vitals-plugin').fromEnvironment, true);
+  assert.equal(status('formbuilder-test-sample-plugin').fromEnvironment, true);
   assert.equal(status('formbuilder-plugin-icd10gm').fromEnvironment, false);
 });

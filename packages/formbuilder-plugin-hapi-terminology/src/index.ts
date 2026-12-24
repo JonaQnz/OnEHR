@@ -1,6 +1,6 @@
-import type { FormBuilderPlugin, PluginActivationContext } from 'plugin-api';
+import type { FormBuilderPlugin, PluginActivationContext, PluginView } from 'plugin-api';
 import type { TerminologyProvider } from 'core';
-import { FhirClient } from './fhirClient';
+import { FhirClient, type FhirResource } from './fhirClient';
 import * as ops from './terminologyProvider';
 import { createManage } from './manage';
 import { importTerminology } from './importTerminology';
@@ -52,6 +52,28 @@ function createHapiTerminologyProvider(context: PluginActivationContext): Termin
   };
 }
 
+/** What the plugin's page shows: does the server answer, and what does it hold. */
+export async function statusView(client: Pick<FhirClient, 'baseUrl' | 'get'>): Promise<PluginView> {
+  const total = async (type: string) => {
+    const { status, body } = await client.get<{ total?: number }>(`/${type}?_summary=count`);
+    return status < 400 && typeof body?.total === 'number' ? body.total : '–';
+  };
+  try {
+    const { status, body } = await client.get<FhirResource & { software?: { name?: string; version?: string }; fhirVersion?: string }>('/metadata');
+    if (status >= 400 || body?.resourceType !== 'CapabilityStatement') {
+      return { blocks: [{ type: 'text', tone: 'bad', text: `Unter ${client.baseUrl} antwortet etwas, aber kein FHIR-Server (HTTP ${status}). Bitte die Basis-URL prüfen.` }] };
+    }
+    const [codeSystems, valueSets] = await Promise.all([total('CodeSystem'), total('ValueSet')]);
+    return { blocks: [
+      { type: 'text', tone: 'good', text: `Der Server antwortet: ${body.software?.name || 'FHIR-Server'} ${body.software?.version || ''} (FHIR ${body.fhirVersion || 'unbekannt'}), ${client.baseUrl}` },
+      { type: 'stats', items: [{ label: 'Kataloge (CodeSystem)', value: codeSystems }, { label: 'Auswahllisten (ValueSet)', value: valueSets }] },
+      ...(codeSystems === 0 ? [{ type: 'text' as const, tone: 'warning' as const, text: 'Es ist noch kein Katalog eingespielt. Das geht unter „Einstellungen“ → „Terminologien“, z. B. mit dem Plugin „ICD-10-GM-Import“.' }] : []),
+    ] };
+  } catch {
+    return { blocks: [{ type: 'text', tone: 'bad', text: `Unter ${client.baseUrl} antwortet kein Terminologieserver. Läuft er, und stimmt die Basis-URL?` }] };
+  }
+}
+
 const plugin: FormBuilderPlugin = {
   manifest: {
     id: 'hapi-terminology',
@@ -59,7 +81,7 @@ const plugin: FormBuilderPlugin = {
     apiVersion: '1.0',
     name: 'HAPI Terminology Server',
     description: 'Search, validate, and self-author terminologies (ICD-10-GM, OPS, SNOMED CT, LOINC, and organization-defined lists) against a self-hosted HAPI FHIR JPA server.',
-    extensionPoints: ['settings', 'terminology'],
+    extensionPoints: ['settings', 'terminology', 'ui'],
     // Documents the outbound HTTP this plugin makes (fhirClient.ts) - not
     // sandbox-enforced (plugins run in-process, see PluginRegistry's own
     // doc comment), but every other network-calling plugin in this repo
@@ -81,6 +103,10 @@ const plugin: FormBuilderPlugin = {
           customTerminologyCanonicalBase: { type: 'string', title: 'Canonical-Base für eigene Terminologien', format: 'uri', description: 'z. B. https://forms.ihre-organisation.de/terminology - erzeugt stabile <base>/CodeSystem/<id>-Canonicals. Leer lassen für einen lokalen urn:formbuilder:custom:-Fallback (nur für Entwicklung geeignet).' },
         },
       },
+    });
+    context.registerView({
+      key: 'hapi-terminology-status', viewId: 'hapi-terminology.status', label: 'Verbindung', slot: 'plugin',
+      render: () => statusView(new FhirClient(baseUrl(context.getSettings()), context.logger)),
     });
     context.registerTerminologyProvider(createHapiTerminologyProvider(context));
   },

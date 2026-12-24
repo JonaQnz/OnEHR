@@ -1,5 +1,6 @@
 import { DraftNavigation, useGuardedExit } from './hooks/useDraftGuard';
 import { createBrowserRouter, RouterProvider, Routes, Route, Link, Navigate, useLocation } from 'react-router-dom';
+import { useDocumentTitle } from './hooks/useDocumentTitle';
 import { Menu, X, Activity, Store, FileStack, LayoutPanelTop, Settings, Puzzle, UserRound, Beaker, UsersRound, LogOut, BarChart3, Bug, Tags, type LucideIcon } from 'lucide-react';
 import { useDebugMode } from './hooks/useDebugMode';
 import React from 'react';
@@ -12,6 +13,7 @@ import Login from './pages/Login';
 // nobody but a form designer ever opens.
 const Dashboard = React.lazy(() => import('./pages/Dashboard'));
 const LiveForms = React.lazy(() => import('./pages/LiveForms'));
+const PatientLink = React.lazy(() => import('./pages/PatientLink'));
 const Templates = React.lazy(() => import('./pages/Templates'));
 const FormBuilder = React.lazy(() => import('./pages/FormBuilder'));
 const Hub = React.lazy(() => import('./pages/Hub'));
@@ -104,7 +106,15 @@ function breadcrumb(path: string): { group: string; label: string } {
   }
   if (/^\/forms\/[^/]+\/export/.test(path)) return { group: 'Studio', label: 'Formulare · Export' };
   if (/^\/forms\/[^/]+\/runtime/.test(path) || path.startsWith('/compositions/')) return { group: 'Arbeitsplatz', label: 'Ausführung' };
-  return { group: 'Studio', label: 'Übersicht' };
+  return { group: 'onEHR', label: 'Seite nicht gefunden' };
+}
+export function NotFound() {
+  useDocumentTitle('Seite nicht gefunden');
+  return <div className="card" style={{ maxWidth: 560 }}>
+    <h1 style={{ marginTop: 0 }}>Diese Seite gibt es nicht</h1>
+    <p>Der Link ist unvollständig oder veraltet.</p>
+    <Link to="/">Zu den Live-Formularen</Link>
+  </div>;
 }
 
 function AppContent() {
@@ -167,9 +177,9 @@ function AppContent() {
     </div></nav>
   <div className="app-main" {...(drawer ? { inert: '' } : {})}>
   <header className="app-topbar"><button type="button" ref={toggle} className="nav-switch" aria-label={navVisible ? 'Navigation ausblenden' : 'Navigation öffnen'} aria-expanded={navVisible} aria-controls="main-nav" onClick={() => compact ? setDrawer(true) : setCollapsed(!collapsed)}><Menu size={19}/></button><div className="app-crumb">{crumb.group} / <b>{crumb.label}</b></div><div className="app-topbar-actions">{debugMode && <span className="app-env is-debug">Debug aktiv</span>}<span className="app-env">{auth.mode === 'hip' ? 'HIP' : 'Lokal'}</span></div></header>
-  <main className="main-content"><React.Suspense fallback={<div style={{ padding: '2rem' }}>Wird geladen …</div>}><Routes><Route path="/" element={<LiveForms />} /><Route path="/forms" element={<Dashboard />} /><Route path="/hub" element={<Protected permission="form.design"><Hub /></Protected>} /><Route path="/templates" element={<Protected permission="form.design"><Templates /></Protected>} /><Route path="/patients" element={<Protected permission="patient.search"><PatientList /></Protected>} /><Route path="/patients/:id" element={<Protected permission="patient.read"><PatientDetail /></Protected>} /><Route path="/config" element={<Protected permission="system.configure"><Config /></Protected>} /><Route path="/plugins" element={<Protected permission="plugin.configure"><Plugins /></Protected>} /><Route path="/functions" element={<Protected permission="form.design"><FunctionsAdmin /></Protected>} /><Route path="/widgets" element={<Protected permission="form.design"><WidgetsAdmin /></Protected>} /><Route path="/terminology" element={<Protected permission="terminology.manage"><TerminologyAdmin /></Protected>} /><Route path="/admin/users" element={<Protected permission="user.manage"><UsersAdmin /></Protected>} /><Route path="/forms/:id/export" element={<Protected permission="form.design"><FormExport /></Protected>} /><Route path="/forms/:id/runtime" element={<SessionRuntime />} /><Route path="/compositions/:id" element={<Protected permission="form.execute"><CompositionRuntimeRoute /></Protected>} /></Routes></React.Suspense></main></div></div>;
+  <main className="main-content"><React.Suspense fallback={<div style={{ padding: '2rem' }}>Wird geladen …</div>}><Routes><Route path="/" element={<LiveForms />} /><Route path="/forms" element={<Dashboard />} /><Route path="/hub" element={<Protected permission="form.design"><Hub /></Protected>} /><Route path="/templates" element={<Protected permission="form.design"><Templates /></Protected>} /><Route path="/patients" element={<Protected permission="patient.search"><PatientList /></Protected>} /><Route path="/patients/:id" element={<Protected permission="patient.read"><PatientDetail /></Protected>} /><Route path="/config" element={<Protected permission="system.configure"><Config /></Protected>} /><Route path="/plugins" element={<Protected permission="plugin.configure"><Plugins /></Protected>} /><Route path="/functions" element={<Protected permission="form.design"><FunctionsAdmin /></Protected>} /><Route path="/widgets" element={<Protected permission="form.design"><WidgetsAdmin /></Protected>} /><Route path="/terminology" element={<Protected permission="terminology.manage"><TerminologyAdmin /></Protected>} /><Route path="/admin/users" element={<Protected permission="user.manage"><UsersAdmin /></Protected>} /><Route path="/forms/:id/export" element={<Protected permission="form.design"><FormExport /></Protected>} /><Route path="/forms/:id/runtime" element={<SessionRuntime />} /><Route path="/compositions/:id" element={<Protected permission="form.execute"><CompositionRuntimeRoute /></Protected>} /><Route path="*" element={<NotFound />} /></Routes></React.Suspense></main></div></div>;
 }
-function AppRoutes() { const [frontendPlugins, setFrontendPlugins] = React.useState<FrontendPluginRegistration[]>([]); React.useEffect(() => { purgeLegacyCompositionDataCache(); }, []); React.useEffect(() => { void loadFrontendPluginRegistrations().then(setFrontendPlugins).catch((error: unknown) => console.error('[PLUGIN] Failed to load frontend plugins', error)); }, []); return <DraftNavigation><FrontendPluginProvider plugins={frontendPlugins}><AuthGate><React.Suspense fallback={<div style={{ padding: '2rem' }}>Wird geladen …</div>}><Routes><Route path="/live/:parentId" element={<LiveForm />} /><Route path="/embed/forms/:parentId" element={<LiveForm />} /><Route path="*" element={<AppContent />} /></Routes></React.Suspense></AuthGate></FrontendPluginProvider></DraftNavigation>; }
+function AppRoutes() { const [frontendPlugins, setFrontendPlugins] = React.useState<FrontendPluginRegistration[]>([]); React.useEffect(() => { purgeLegacyCompositionDataCache(); }, []); React.useEffect(() => { void loadFrontendPluginRegistrations().then(setFrontendPlugins).catch((error: unknown) => console.error('[PLUGIN] Failed to load frontend plugins', error)); }, []); return <DraftNavigation><FrontendPluginProvider plugins={frontendPlugins}><Routes><Route path="/p/:token" element={<React.Suspense fallback={<div style={{ padding: '2rem' }}>Wird geladen …</div>}><PatientLink /></React.Suspense>} /><Route path="*" element={<AuthGate><React.Suspense fallback={<div style={{ padding: '2rem' }}>Wird geladen …</div>}><Routes><Route path="/live/:parentId" element={<LiveForm />} /><Route path="/embed/forms/:parentId" element={<LiveForm />} /><Route path="*" element={<AppContent />} /></Routes></React.Suspense></AuthGate>} /></Routes></FrontendPluginProvider></DraftNavigation>; }
 let router: ReturnType<typeof createBrowserRouter> | undefined;
 export default function App() {
   router ??= createBrowserRouter([{ path: '*', element: <AppRoutes /> }]);

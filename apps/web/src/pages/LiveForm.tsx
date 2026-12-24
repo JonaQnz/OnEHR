@@ -16,6 +16,7 @@ import {
 import { collectRuntimeFields, comparableRuntimeValues, FORM_LAUNCH_PROTOCOL_VERSION, summarizeRuntimeValues, isBlockingIssue, type FormDefinitionV1, type FormEmbedEventName, type RuntimeValues, type FormSessionRuntimeContext, type FormSessionLifecycleState, type FormSessionChangeType, type SaveState, type CompositionVersion } from 'core';
 import FormRuntime, { type FormRuntimeHandle } from '../components/FormRuntime';
 import PluginHost from '../components/PluginHost';
+import PluginViews from '../components/PluginViews';
 import { VersionConflictDialog } from '../components/VersionConflictDialog';
 import CompositionHistoryPanel from '../components/CompositionHistoryPanel';
 import HistoricalVersionView from '../components/HistoricalVersionView';
@@ -544,6 +545,13 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
       .finally(() => setLoading(false));
   }, [parentId, searchParams, loadAttempt]);
 
+  /** Names the field where the message does not do so itself. */
+  const issueText = ({ path, message }: ValidationIssue) => {
+    const id = path?.split('.').pop()?.replace(/\[\d+\]/g, '');
+    const label = id && form ? collectRuntimeFields(form.canonical_json).find((field) => field.id === id)?.label : undefined;
+    return label && !message.includes(label) ? `${label}: ${message}` : message;
+  };
+
   const submitting = useRef(false);
   const handleSubmit = async (values: RuntimeValues, external = false) => {
     if (isEmbedded && !external) return false as const;
@@ -674,6 +682,9 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
 
   async function flush(finalize = false, withPreset = false) {
     if (!runtimeRef.current) throw new Error('Formular ist noch nicht bereit.');
+    // A finished document takes no more input. What it shows may differ from
+    // what was typed: the server or a plugin has the last word on saving.
+    if (submitted || sessionRef.current?.status === 'submitted' || sessionRef.current?.mode === 'view') return;
     const previousRevision = sessionRef.current?.revision;
     // Preset values never count as unsaved input, so the server does not know
     // them yet. An existing document must not gain them without an edit.
@@ -1015,19 +1026,20 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
 
           {validationIssues && validationIssues.length > 0 && (() => {
             const blocking = validationIssues.filter(isBlockingIssue);
+            const warnings = (count: number) => (count === 1 ? '1 Hinweis' : `${count} Hinweise`);
             // The card's own tone reflects the worst issue present - a pure
             // warning list (nothing actually blocking) reads as "warning",
             // any real blocker escalates the whole card to "error".
             const tone: Tone = blocking.length > 0 ? 'error' : 'warning';
             const title = blocking.length > 0
-              ? `${blocking.length} Fehler im Formular${validationIssues.length > blocking.length ? ` (+ ${validationIssues.length - blocking.length} Warnung(en))` : ''}`
-              : `${validationIssues.length} Warnung(en)`;
+              ? `${blocking.length} Fehler im Formular${validationIssues.length > blocking.length ? ` und ${warnings(validationIssues.length - blocking.length)}` : ''}`
+              : warnings(validationIssues.length);
             return (
               <AlertCard tone={tone} title={title}>
                 <ul style={{ margin: '0.25rem 0 0 1.1rem', padding: 0 }}>
                   {validationIssues.map((issue, index) => (
                     <li key={index} style={{ color: !isBlockingIssue(issue) ? '#b45309' : undefined }}>
-                      {issue.path ? `${issue.path}: ` : ''}{issue.message}
+                      {issueText(issue)}
                     </li>
                   ))}
                 </ul>
@@ -1120,16 +1132,30 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
           <PluginHost
             slot="runtime"
             title="Aktionen"
-            disabled={busy || submitted || isWithdrawn || session.mode === 'view'}
+            disabled={busy || isWithdrawn}
+            locked={submitted || session.mode === 'view'}
             context={{
               formId: form.id,
               patientId: session.patientId,
               sessionId: session.id,
               form: form.canonical_json as unknown as Record<string, unknown>,
-              data: draftValues as unknown as Record<string, unknown>
+              data: draftValues as unknown as Record<string, unknown>,
+              metadata: { status: session.status }
             }}
             onResult={(res) => {
                if (res.data) runtimeRef.current?.applyValues(res.data as RuntimeValues, 'script', true);
+            }}
+          />
+          <PluginViews
+            slot="session"
+            locked={isWithdrawn || submitted || session.mode === 'view'}
+            context={{
+              formId: form.id,
+              patientId: session.patientId,
+              sessionId: session.id,
+              form: form.canonical_json as unknown as Record<string, unknown>,
+              data: draftValues as unknown as Record<string, unknown>,
+              metadata: { status: session.status }
             }}
           />
 

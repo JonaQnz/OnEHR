@@ -6,25 +6,36 @@ import { pluginCatalogue } from '../../integration/plugins';
 import HipFhirPatientSettings, { type HipConnectionDraft } from '../../components/HipFhirPatientSettings';
 
 export interface Connection extends HipConnectionDraft {
-  name: string; url: string; authPlugin: 'none' | 'basic' | 'hip-keycloak';
-  username?: string; password?: string; keycloakBaseUrl?: string; keycloakRealm?: string;
-  keycloakClientId?: string; keycloakGrantType?: string; subjectNamespace?: string; defaultEhrId?: string;
+  name: string; url: string; authPlugin: string;
+  username?: string; password?: string; subjectNamespace?: string; defaultEhrId?: string;
+  /** Fields of plugin sign-in methods, e.g. keycloakRealm for HIP. */
+  [field: string]: unknown;
 }
+/** A way to sign in to EHRbase: built in (none, basic) or from a switched-on plugin such as HIP. */
+export interface AuthMethod {
+  id: string; label: string; login: boolean; fhirPatient: boolean;
+  fields: { key: string; label: string; required?: boolean; type?: 'text' | 'url' | 'secret'; placeholder?: string; description?: string }[];
+}
+const BUILT_IN: AuthMethod[] = [
+  { id: 'none', label: 'Keine', login: false, fhirPatient: false, fields: [] },
+  { id: 'basic', label: 'HTTP Basic', login: false, fhirPatient: false, fields: [] },
+];
 export const injected = (c: Connection) => ['debug-ehrbase', 'test-ehrbase'].includes(c.id);
-export function Connections({ connections, activeId, update }: {
-  connections: Connection[]; activeId: string; update: (fn: (rows: Connection[], active: string) => [Connection[], string]) => void;
+export function Connections({ connections, activeId, update, methods = BUILT_IN }: {
+  connections: Connection[]; activeId: string; update: (fn: (rows: Connection[], active: string) => [Connection[], string]) => void; methods?: AuthMethod[];
 }) {
   const count = connections.filter(c => !injected(c)).length;
   const forced = connections.some(c => injected(c) && c.id === activeId);
   return <>
-    <p>Bis zu zwei eigene Systeme. Das aktive System gilt für openEHR, AQL und die HIP-Anmeldung.</p>
+    <p>Bis zu zwei eigene Systeme. Das aktive System gilt für openEHR, AQL und, falls die Anmeldeart sie bietet, die Anmeldung an onEHR. Weitere Anmeldearten wie HIP / Keycloak kommen über Plugins.</p>
     {forced && <p className="cfg-note">Die Umgebung gibt das aktive System vor. Zum Wechseln zuerst das Test- oder Debug-Profil deaktivieren.</p>}
     {connections.map(c => {
       const set = (key: string, value: unknown) => update((rows, active) =>
         [rows.map(row => row.id === c.id ? { ...row, [key]: value } : row), active]);
-      const field = (key: keyof Connection, label: string, type = 'text', required = false) =>
-        <label>{label}<input className="form-input" type={type} required={required} autoComplete={type === 'password' ? 'new-password' : 'off'}
-          value={String(c[key] ?? '')} onChange={event => set(key, event.target.value)} /></label>;
+      const field = (key: string, label: string, type = 'text', required = false, placeholder?: string, description?: string) =>
+        <label key={key}>{label}<input className="form-input" type={type} required={required} placeholder={placeholder} autoComplete={type === 'password' ? 'new-password' : 'off'}
+          value={String(c[key] ?? '')} onChange={event => set(key, event.target.value)} />{description && <small className="studio-muted">{description}</small>}</label>;
+      const method = methods.find(m => m.id === c.authPlugin);
       return <section className="cfg-box" key={c.id}>
         <div className="cfg-line">
           <label><input type="radio" name="active" disabled={forced || injected(c)} checked={c.id === activeId}
@@ -38,19 +49,17 @@ export function Connections({ connections, activeId, update }: {
         {!injected(c) && <div className="cfg-grid">
           {field('name', 'Name', 'text', true)}
           <label>Authentifizierung<select className="form-input" value={c.authPlugin} onChange={e => set('authPlugin', e.target.value)}>
-            <option value="none">Keine</option><option value="basic">HTTP Basic</option><option value="hip-keycloak">HIP / Keycloak</option>
+            {methods.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
+            {!method && <option disabled value={c.authPlugin}>{c.authPlugin} (Plugin aus)</option>}
           </select></label>
+          {!method && <p className="cfg-note" role="alert">Diese Verbindung meldet sich mit „{c.authPlugin}“ an. Die Anmeldeart kommt aus einem Plugin, das gerade aus ist{c.authPlugin === 'hip-keycloak' ? ' (HIP-Integration)' : ''}. Unter „Plugins“ einschalten.</p>}
           {field('url', 'EHRbase REST-URL', 'url', true)}
           {field('subjectNamespace', 'Patienten-Namensraum')}
           {field('defaultEhrId', 'Standard-EHR-ID für Vorschauen')}
-          {c.authPlugin === 'hip-keycloak' && <>
-            {field('keycloakBaseUrl', 'Keycloak-Basis-URL', 'url', true)}
-            {field('keycloakRealm', 'Realm', 'text', true)}
-            {field('keycloakClientId', 'Client-ID', 'text', true)}
-            {field('keycloakGrantType', 'Grant-Typ (Standard password)')}
-          </>}
+          {method?.fields.filter(f => !['fhirBaseUrl', 'fhirPatientProfile'].includes(f.key) || !method.fhirPatient)
+            .map(f => field(f.key, f.label, f.type === 'secret' ? 'password' : f.type || 'text', Boolean(f.required), f.placeholder, f.description))}
           {c.authPlugin !== 'none' && <>{field('username', 'Dienstkonto')}{field('password', 'Passwort', 'password')}</>}
-          {c.authPlugin === 'hip-keycloak' && <HipFhirPatientSettings connection={c} onChange={set}/>}
+          {method?.fhirPatient && <HipFhirPatientSettings connection={c} onChange={set}/>}
         </div>}
       </section>;
     })}

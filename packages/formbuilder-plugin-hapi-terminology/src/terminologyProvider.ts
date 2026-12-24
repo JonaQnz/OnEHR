@@ -50,7 +50,7 @@ function encode(value: string): string {
   return encodeURIComponent(value);
 }
 
-type StoredValueSet = FhirResource & { compose?: { include?: Array<Record<string, unknown> & { system?: string; version?: string }>; exclude?: unknown[] } };
+type StoredValueSet = FhirResource & { compose?: { include?: Array<Record<string, unknown> & { system?: string; version?: string; concept?: Array<{ code: string; display?: string }> }>; exclude?: unknown[] } };
 interface StoredConcept { code: string; display?: string; property?: Array<{ code: string; valueBoolean?: boolean }>; concept?: StoredConcept[] }
 type StoredCodeSystem = FhirResource & { concept?: StoredConcept[] };
 
@@ -106,6 +106,19 @@ async function conceptsOf(client: FhirClient, namespace: string, version?: strin
   return concepts;
 }
 
+/** The codes of a value set that stands for a whole stored code system or lists
+ * its codes itself; empty for one that only the server can work out (filters). */
+async function conceptsOfValueSet(client: FhirClient, stored: StoredValueSet): Promise<TerminologyConcept[]> {
+  const includes = stored.compose?.include || [];
+  if (stored.compose?.exclude?.length || !includes.length) return [];
+  const only = (include: Record<string, unknown>, ...allowed: string[]) => Object.keys(include).every((key) => allowed.includes(key));
+  if (includes.every((include) => include.system && include.concept?.length && only(include, 'system', 'version', 'concept'))) {
+    return includes.flatMap((include) => include.concept!.map(({ code, display }) => ({ namespace: include.system!, namespaceVersion: include.version, code, display })));
+  }
+  const [include] = includes;
+  return includes.length === 1 && include!.system && only(include!, 'system', 'version') ? conceptsOf(client, include!.system, include!.version) : [];
+}
+
 /** Codes starting with the query first, then texts containing all its words.
  * HAPI's own filter finds neither codes nor words in another order. */
 export function matchConcepts(concepts: TerminologyConcept[], query: string, limit: number, activeOnly: boolean): TerminologyConcept[] {
@@ -131,9 +144,7 @@ export async function search(client: FhirClient, input: TerminologySearchInput):
     } else {
       const stored = await findStored<StoredValueSet>(client, 'ValueSet', input.bindingId, input.bindingVersion);
       if (!stored) throw new TerminologyMissingError();
-      const [include, ...others] = stored.compose?.include || [];
-      const wholeSystem = include?.system && !others.length && !stored.compose?.exclude?.length && Object.keys(include).every((key) => key === 'system' || key === 'version');
-      const concepts = wholeSystem ? await conceptsOf(client, include.system!, include.version) : [];
+      const concepts = await conceptsOfValueSet(client, stored);
       if (concepts.length) return matchConcepts(concepts, input.query, count, activeOnly);
       path = `/ValueSet/${encode(stored.id!)}/$expand`;
     }
@@ -189,7 +200,7 @@ export async function lookup(client: FhirClient, input: TerminologyLookupInput):
 export function classifyFailureMessage(message: string | undefined): TerminologyValidationOutcome {
   const text = (message || '').toLowerCase();
   if (/unknown code ?system|code ?system is unknown|unrecognized code ?system|no code ?system/.test(text)) return { status: 'unknown-namespace' };
-  if (/unable to find value ?set|unknown value ?set|no value ?set/.test(text)) return { status: 'unknown-binding' };
+  if (/unable to find value ?set|unknown (or unusable )?value ?set|no value ?set/.test(text)) return { status: 'unknown-binding' };
   if (/unknown version|no such version|version .* not found/.test(text)) return { status: 'unknown-version' };
   return { status: 'invalid-code' };
 }
@@ -203,6 +214,13 @@ export async function validate(client: FhirClient, input: TerminologyValidateInp
       if (!isImplicit(input.bindingId)) {
         const stored = await findStored(client, 'ValueSet', input.bindingId, input.bindingVersion);
         if (!stored) return { status: 'unknown-binding' };
+        // What the search offers is valid. HAPI itself can't be asked for the
+        // lists made here: it finds no value set by urn and version together.
+        const concepts = await conceptsOfValueSet(client, stored);
+        if (concepts.length) {
+          const concept = concepts.find((entry) => entry.code === input.code && (!input.namespace || entry.namespace === input.namespace));
+          return concept ? { status: 'valid', concept } : { status: 'invalid-code' };
+        }
         version = stored.version;
       }
       params.set('url', input.bindingId);

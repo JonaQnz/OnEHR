@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { API_BASE_URL } from '../integration/apiBaseUrl';
+import { offerDownload, shareLink, type OfferedFile, type SharedLink } from '../integration/pluginResults';
+import { SharedLinkField } from './SharedLinkField';
 
 export type PluginSlotName = 'settings' | 'designer' | 'runtime' | 'form' | 'dataProvider';
 
@@ -30,6 +32,8 @@ interface PluginContribution {
    * provisioned resource still genuinely exists, instead of a static
    * "configure" button. */
   statusActionId?: string;
+  /** See RuntimeActionContribution.readsOnly (plugin-api): stays usable once the form is sent. */
+  readsOnly?: boolean;
 }
 
 interface PluginSnapshot {
@@ -44,6 +48,8 @@ interface PluginSlotProps {
   scope?: 'global' | 'form';
   onResult?: (result: { data?: Record<string, unknown>; message?: string; messages?: Array<{ severity: 'info' | 'warning' | 'error'; code?: string; path?: string; message: string }>; stop?: boolean }) => void;
   disabled?: boolean;
+  /** The form can no longer change (sent, view only): only actions that just read it stay available. */
+  locked?: boolean;
 }
 
 function objectValue(value: unknown): Record<string, unknown> { return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}; }
@@ -77,10 +83,12 @@ function FormSettingsEditor({ context, contribution, onResult, disabled, visible
     const updated = writePath(form, path, draft);
     onResult?.({ data: updated, message: 'Form-Webhook-Einstellungen übernommen.' });
   };
-  return <div style={{ margin: '0.5rem 0', padding: '0.65rem', border: '1px solid #dbeafe', borderRadius: 6, background: '#fff' }}><div style={{ fontSize: '0.72rem', color: '#475569', marginBottom: '0.35rem' }}>Webhook-Einstellungen für dieses Formular</div><div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '0.25rem' }}>{visibleKeys && visibleKeys.size === 0 ? <div style={{ color: '#64748b', fontSize: '0.78rem' }}>Keine global aktivierten n8n Webhooks.</div> : formSettingsFields(schemaProperties(contribution.propertySchema), draft, (key, value) => setDraft((current) => ({ ...current, [key]: value })), visibleKeys)}</div><button className="btn btn-secondary" type="button" disabled={disabled} onClick={apply} style={{ marginTop: '0.5rem' }}>Form-Einstellungen übernehmen</button></div>;
+  return <div style={{ margin: '0.5rem 0', padding: '0.65rem', border: '1px solid #dbeafe', borderRadius: 6, background: '#fff' }}><div style={{ fontSize: '0.72rem', color: '#475569', marginBottom: '0.35rem' }}>Webhook-Einstellungen für dieses Formular</div><div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '0.25rem' }}>{visibleKeys && visibleKeys.size === 0 ? <div style={{ color: '#64748b', fontSize: '0.78rem' }}>Keine global aktivierten Webhooks.</div> : formSettingsFields(schemaProperties(contribution.propertySchema), draft, (key, value) => setDraft((current) => ({ ...current, [key]: value })), visibleKeys)}</div><button className="btn btn-secondary" type="button" disabled={disabled} onClick={apply} style={{ marginTop: '0.5rem' }}>Form-Einstellungen übernehmen</button></div>;
 }
 
 const API = `${API_BASE_URL}/plugins`;
+/** With an open session the server uses the stored form, so only the values travel. */
+const actionBody = (context: PluginActionContext) => JSON.stringify(context.sessionId ? { ...context, form: undefined } : context);
 
 function slotLabel(slot: PluginSlotName): string {
   if (slot === 'designer') return 'Plugin Designer';
@@ -90,11 +98,14 @@ function slotLabel(slot: PluginSlotName): string {
   return 'Plugin Settings';
 }
 
-export default function PluginHost({ slot, context = {}, title, scope, onResult, disabled = false }: PluginSlotProps) {
+export default function PluginHost({ slot, context = {}, title, scope, onResult, disabled = false, locked = false }: PluginSlotProps) {
   const [snapshot, setSnapshot] = useState<PluginSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState('');
   const [message, setMessage] = useState('');
+  const [file, setFile] = useState<OfferedFile>();
+  const [share, setShare] = useState<SharedLink>();
+  useEffect(() => () => { if (file) URL.revokeObjectURL(file.url); }, [file]);
   const [error, setError] = useState('');
   const [globalWebhookKeys, setGlobalWebhookKeys] = useState<Set<string> | undefined>(undefined);
 
@@ -152,7 +163,7 @@ export default function PluginHost({ slot, context = {}, title, scope, onResult,
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(context),
+        body: actionBody(context),
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) return; // best-effort - the button just stays in its last-known/unchecked state
@@ -180,13 +191,15 @@ export default function PluginHost({ slot, context = {}, title, scope, onResult,
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(context),
+        body: actionBody(context),
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || result.errors?.map((item: { message: string }) => item.message).join(', ') || 'Plugin-Aktion fehlgeschlagen.');
       const messages = [...(Array.isArray(result.notices) ? result.notices : []), ...(Array.isArray(result.warnings) ? result.warnings : []), ...(Array.isArray(result.errors) ? result.errors.map((item: { message: string; path?: string }) => ({ ...item, severity: 'error' as const })) : [])];
       if (result.stop === true && !messages.some((item: { severity: string }) => item.severity === 'error')) messages.push({ severity: 'error', message: result.stopMessage || 'Plugin hat den Vorgang angehalten.' });
       if (result.data || messages.length > 0 || result.message) onResult?.({ data: result.data, message: result.message, messages, stop: result.stop === true });
+      if (result.download && typeof result.download.base64 === 'string') setFile(offerDownload(result.download));
+      setShare(shareLink(result.share));
       setMessage(result.message || 'Plugin-Aktion ausgeführt.');
       // A successful actionId run just (re-)provisioned the resource -
       // reflect that immediately rather than waiting for a second
@@ -211,12 +224,12 @@ export default function PluginHost({ slot, context = {}, title, scope, onResult,
     <section className="plugin-host-slot" style={{ margin: '0.75rem 0', padding: '0.75rem', border: '1px solid #dbeafe', borderRadius: '8px', background: '#f8fbff' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem' }}>
         <strong style={{ fontSize: '0.78rem', color: '#1e3a8a' }}>{title || slotLabel(slot)}</strong>
-        {snapshot?.host && <span style={{ fontSize: '0.68rem', color: '#64748b' }}>Host API {snapshot.host.apiVersion}</span>}
+        {slot === 'designer' && snapshot?.host && <span style={{ fontSize: '0.68rem', color: '#64748b' }}>Host API {snapshot.host.apiVersion}</span>}
       </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
         {contributions.map((contribution) => {
           const action = Boolean(contribution.actionId) && ['settings', 'runtime', 'form'].includes(slot);
-          return <div key={contribution.key} style={{ flex: '1 1 100%' }}>
+          return <div key={contribution.key} style={{ flex: slot === 'runtime' ? '0 0 auto' : '1 1 100%' }}>
             {/* Real, live-reported bug fixed here (2026-09-08): was also
                 gated on `submission.mode === 'workflow' && submission.
                 providerId === 'n8n'` ("isN8nForm") - a circular dependency,
@@ -261,7 +274,7 @@ export default function PluginHost({ slot, context = {}, title, scope, onResult,
                   {status?.checkError && <span title={status.checkError} style={{ color: '#b45309', fontSize: '0.75rem' }}>⚠</span>}
                 </label>
               );
-            })() : action ? <button className="btn btn-secondary" type="button" disabled={Boolean(busy) || disabled} onClick={() => void execute(contribution)}>
+            })() : action ? <button className="btn btn-secondary" type="button" disabled={Boolean(busy) || disabled || (locked && !contribution.readsOnly)} onClick={() => void execute(contribution)}>
               {busy === contribution.key ? 'Wird ausgeführt…' : contribution.label || contribution.key}
             </button> : <span className="badge badge-draft" title={contribution.propertySchema ? JSON.stringify(contribution.propertySchema) : contribution.key}>
               {contribution.label || contribution.panelId || contribution.providerId || contribution.key}
@@ -269,7 +282,8 @@ export default function PluginHost({ slot, context = {}, title, scope, onResult,
           </div>;
         })}
       </div>
-      {message && <div style={{ color: '#15803d', fontSize: '0.75rem', marginTop: '0.5rem' }}>{message}</div>}
+      {message && <div style={{ color: '#15803d', fontSize: '0.75rem', marginTop: '0.5rem' }}>{message}{file?.viewable && <> <a href={file.url} target="_blank" rel="noreferrer">{file.fileName} öffnen</a></>}</div>}
+      {share && <SharedLinkField key={share.url} link={share} />}
       {error && <div style={{ color: '#b91c1c', fontSize: '0.75rem', marginTop: '0.5rem' }}>{error}</div>}
     </section>
   );

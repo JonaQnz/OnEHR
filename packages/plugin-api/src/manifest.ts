@@ -14,6 +14,8 @@ export const PLUGIN_EXTENSION_POINTS = [
   'lifecycle',
   'ui',
   'widget',
+  'connection',
+  'guestAccess',
 ] as const;
 
 export type PluginExtensionPoint = (typeof PLUGIN_EXTENSION_POINTS)[number];

@@ -118,7 +118,7 @@ async function deltaAdd(client: FhirClient, namespace: string, concepts: CodeSys
       { name: 'codeSystem', resource: { resourceType: 'CodeSystem', concept: concepts.map((concept) => ({ code: concept.code, display: concept.display || concept.code })) } },
     ],
   });
-  if (response.status >= 400) client.logDebug(`$apply-codesystem-delta-add failed (non-fatal - see this file's doc comment)`, { namespace, status: response.status });
+  if (response.status >= 400) client.logDebug(`$apply-codesystem-delta-add failed (non-fatal - see this file's doc comment)`, { status: response.status });
 }
 
 async function deltaRemove(client: FhirClient, namespace: string, code: string): Promise<void> {
@@ -129,7 +129,7 @@ async function deltaRemove(client: FhirClient, namespace: string, code: string):
       { name: 'codeSystem', resource: { resourceType: 'CodeSystem', concept: [{ code }] } },
     ],
   });
-  if (response.status >= 400) client.logDebug(`$apply-codesystem-delta-remove failed (non-fatal - see this file's doc comment)`, { namespace, code, status: response.status });
+  if (response.status >= 400) client.logDebug(`$apply-codesystem-delta-remove failed (non-fatal - see this file's doc comment)`, { status: response.status });
 }
 
 async function findVersionsOf(client: FhirClient, terminologyId: string): Promise<CustomCodeSystem[]> {

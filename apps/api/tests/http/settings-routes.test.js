@@ -38,7 +38,7 @@ test('HAPI accepts an empty server override and rejects non-HTTP destinations be
   auth.asAdmin();
   t.mock.method(pluginRegistry, 'getContributions', () => [{
     pluginId: 'hapi-terminology', scope: 'global', extensionPoint: 'settings',
-    propertySchema: { properties: { baseUrl: {}, customTerminologyCanonicalBase: {} } },
+    propertySchema: { properties: { baseUrl: { type: 'string', format: 'uri' }, customTerminologyCanonicalBase: { type: 'string', format: 'uri' } } },
   }]);
   const save = t.mock.method(config, 'savePluginSettings', () => {});
   const post = baseUrl => fetch(server.baseUrl+'/api/plugins/settings/hapi-terminology', {
