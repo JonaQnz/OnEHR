@@ -1,4 +1,4 @@
-import { safeStatus } from './diagnostics';
+import { errorOrigin, safeStatus } from './diagnostics';
 import { isAxiosError } from 'axios';
 import type { DocumentCandidate } from 'core';
 import { NextFunction, Request, RequestHandler, Response } from 'express';
@@ -14,14 +14,6 @@ export const asyncHandler = (handler: (req: Request, res: Response, next: NextFu
   (req, res, next) => {
     Promise.resolve(handler(req, res, next)).catch(next);
   };
-
-/** Where an unexpected error came from. Never its message, which may carry clinical content. */
-function origin(error: unknown): { type?: string; errorCode?: string; at?: string } {
-  if (!(error instanceof Error)) return {};
-  const { code } = error as { code?: unknown };
-  const at = error.stack?.split('\n').filter((line) => !line.includes('node_modules')).map((line) => /((?:dist|src)\/[\w./-]+:\d+):\d+\)?$/.exec(line)?.[1]).find(Boolean);
-  return { type: error.name, ...(typeof code === 'string' && /^[A-Z][A-Z0-9_]{1,40}$/.test(code) ? { errorCode: code } : {}), ...(at ? { at } : {}) };
-}
 
 export const errorHandler = (error: unknown, _req: Request, res: Response, _next: NextFunction) => {
   if (res.headersSent) { _next(error); return; }
@@ -53,6 +45,6 @@ export const errorHandler = (error: unknown, _req: Request, res: Response, _next
     ? code : error instanceof HttpError ? 'request_failed' : 'internal_error';
   if (res.locals) res.locals.failureCategory = category;
   console.error('[HTTP ERROR]', JSON.stringify({ requestId: res.locals?.requestId, category,
-    status: safeStatus(status), ...(error instanceof HttpError ? {} : origin(error)) }));
+    status: safeStatus(status), ...(error instanceof HttpError ? {} : errorOrigin(error)) }));
   res.status(status).json({ error: clientMessage, ...(details || {}) });
 };

@@ -179,7 +179,7 @@ export class PluginRegistry {
     const context: PluginActivationContext = {
       manifest: plugin.manifest,
       host: PLUGIN_HOST_INFO,
-      logger: this.logger,
+      logger: this.loggerFor(plugin.manifest.id),
       permissions: Object.freeze([...(plugin.manifest.permissions || [])]),
       hasPermission: (permission) => (plugin.manifest.permissions || []).includes(permission),
       requirePermission: (permission) => {
@@ -415,7 +415,7 @@ export class PluginRegistry {
     const plugin = this.plugins.get(pluginId);
     if (!this.plugins.delete(pluginId)) return false;
     if (plugin?.deactivate) {
-      Promise.resolve().then(() => plugin.deactivate!()).catch((error) => this.logger.warn('Plugin deactivate failed', { pluginId, error: error instanceof Error ? error.message : String(error) }));
+      Promise.resolve().then(() => plugin.deactivate!()).catch((error) => this.logger.warn('Plugin deactivate failed', { pluginId, error: error instanceof Error ? error.message : String(error), cause: error }));
     }
     for (const [id, entry] of this.dataProviders.entries()) {
       if (entry.pluginId === pluginId) this.dataProviders.delete(id);
@@ -461,6 +461,21 @@ export class PluginRegistry {
     return { apiVersion: PLUGIN_API_VERSION, host: PLUGIN_HOST_INFO, plugins: this.getManifests(), contributions: this.getContributions() };
   }
 
+  /**
+   * What a plugin writes itself is named after it. Its text goes into the
+   * details, so a host can tell it from the registry's own fixed messages and
+   * keep it out of a log that must not hold clinical content.
+   */
+  private loggerFor(pluginId: string): PluginLogger {
+    const details = (text: string, more?: Record<string, unknown>) => ({ ...more, pluginId, text });
+    return {
+      debug: (message, more) => this.logger.debug('Plugin message', details(message, more)),
+      info: (message, more) => this.logger.info('Plugin message', details(message, more)),
+      warn: (message, more) => this.logger.warn('Plugin message', details(message, more)),
+      error: (message, more) => this.logger.error('Plugin message', details(message, more)),
+    };
+  }
+
   public async runHook(name: PluginHookName, context: PluginHookContext): Promise<PluginHookResult> {
     let data = context.data;
     const errors: PluginValidationError[] = [];
@@ -485,7 +500,7 @@ export class PluginRegistry {
           break;
         }
       } catch (error) {
-        this.logger.error('Plugin lifecycle hook failed', { pluginId: registered.pluginId, hook: name, error: error instanceof Error ? error.message : String(error) });
+        this.logger.error('Plugin lifecycle hook failed', { pluginId: registered.pluginId, hook: name, error: error instanceof Error ? error.message : String(error), cause: error });
         const message = `Plugin ${registered.pluginId} failed during ${name}`;
         errors.push({ path: `plugin:${registered.pluginId}`, message });
         notices.push({ severity: 'error', path: `plugin:${registered.pluginId}`, message });
@@ -503,7 +518,7 @@ export class PluginRegistry {
         () => `Plugin ${pluginId} action ${actionId}`,
       )) || {};
     } catch (error) {
-      this.logger.error('Plugin action failed', { pluginId, actionId, error: error instanceof Error ? error.message : String(error) });
+      this.logger.error('Plugin action failed', { pluginId, actionId, error: error instanceof Error ? error.message : String(error), cause: error });
       return { errors: [{ path: `plugin:${pluginId}`, message: `Plugin ${pluginId} failed during action ${actionId}` }] };
     }
   }

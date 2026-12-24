@@ -42,7 +42,7 @@ export interface PublicCompositionSession {
 function text(value: unknown, field: string): string { if (typeof value !== 'string' || !value.trim()) throw new HttpError(400, `${field} is required`); return value.trim(); }
 function isMap(value: unknown): value is ChildMap { return Boolean(value && typeof value === 'object' && !Array.isArray(value)) && Object.values(value as Record<string, unknown>).every((id) => typeof id === 'string'); }
 function isGroupMap(value: unknown): value is ChildGroupMap { return Boolean(value && typeof value === 'object' && !Array.isArray(value)) && Object.values(value as Record<string, unknown>).every((ids) => Array.isArray(ids) && ids.every((id) => typeof id === 'string')); }
-function owner(record: { userId: string }, actor: CompositionSessionActor): void { if (record.userId !== actor.userId && actor.userId !== 'anonymous') throw new HttpError(403, 'You do not have access to this composition session'); }
+function owner(record: { userId: string }, actor: CompositionSessionActor): void { if (record.userId !== actor.userId) throw new HttpError(403, 'You do not have access to this composition session'); }
 
 async function compositionFor(id: string, publishedOnly = false) {
   const form = await prisma.form.findUnique({ where: { id } });
@@ -231,7 +231,7 @@ export async function getCompositionSessionsForPatient(patientId: string, actor:
     where: {
       patientId: patient,
       ...(patientNamespace ? { patientNamespace } : {}),
-      userId: actor.userId === 'anonymous' ? undefined : actor.userId,
+      userId: actor.userId,
     },
     orderBy: { createdAt: 'desc' },
   });

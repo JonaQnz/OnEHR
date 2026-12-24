@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useState, type ReactNode } from 'react';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { API_BASE_URL } from '../integration/apiBaseUrl';
 
@@ -6,8 +6,9 @@ interface LoginProps {
   mode: 'local' | 'hip';
   /** The sign-in stays busy until this is done and shows its failure. */
   onAuthenticated: () => void | Promise<void>;
-  /** Set when shown on top of a page. */
+  /** Set when shown on top of a page. The browser tab's title is then left to whoever shows it. */
   title?: string;
+  note?: ReactNode;
 }
 
 const SSO_ERRORS: Record<string, string> = {
@@ -30,8 +31,8 @@ function takeSsoError(): string {
   return SSO_ERRORS[reason] || SSO_ERRORS.failed;
 }
 
-export default function Login({ mode, onAuthenticated, title }: LoginProps) {
-  useDocumentTitle('Anmelden');
+export default function Login({ mode, onAuthenticated, title, note }: LoginProps) {
+  useDocumentTitle('Anmelden', { skip: Boolean(title) });
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [ssoError] = useState(takeSsoError);
@@ -101,6 +102,7 @@ export default function Login({ mode, onAuthenticated, title }: LoginProps) {
       <form className="card" style={{ width: 'min(420px, calc(100vw - 2rem))', padding: '2rem', boxSizing: 'border-box' }} onSubmit={submit}>
         <img src="/onehr-logo.png" alt="OnEHR" style={{ display: 'block', width: '100%', maxWidth: 260, height: 'auto', margin: '0 auto 1.75rem' }} />
         <h1 style={{ marginTop: 0 }}>{title || 'Anmelden'}</h1>
+        {note && <p>{note}</p>}
         <p style={{ color: 'var(--text-muted)' }}>{mode === 'hip' ? 'Bitte mit dem HIP-Konto anmelden. Die Zugangsdaten prüft HIP / Keycloak.' : 'Bitte mit dem onEHR-Konto anmelden.'}</p>
         {error && <p role="alert" style={{ color: 'var(--danger-hover)' }}>{error}</p>}
         <label className="form-label" htmlFor="login-username">Benutzername</label>

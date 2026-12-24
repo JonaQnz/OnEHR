@@ -12,7 +12,7 @@ import guestRoutes from './routes/guestRoutes';
 import { securityHeaders } from './middleware/securityHeaders';
 import pluginRoutes from './routes/pluginRoutes';
 import authRoutes from './routes/authRoutes';
-import { attachAuth } from './middleware/auth';
+import { attachAuth, requirePermission } from './middleware/auth';
 import formSessionRoutes from './routes/formSessionRoutes';
 import dataProviderRoutes from './routes/dataProviderRoutes';
 import patientRoutes from './routes/patientRoutes';
@@ -52,7 +52,10 @@ export function createApp(): Express {
 
   app.use(cors({ origin: process.env.WEB_ORIGIN || 'http://localhost:3000', credentials: true, exposedHeaders: ['ETag', 'X-Request-Id'] }));
   // Form bundles carry WebTemplates and OPTs, a terminology all its codes - far beyond the 100 kB default.
-  app.use(['/api/forms/import/bundle', '/api/forms/import/bundle/plan', '/api/terminology/import'], express.json({ limit: '50mb' }));
+  // Rights come first: nobody makes the server read 50 MB who may not import anyway.
+  const largeBody = express.json({ limit: '50mb' });
+  app.use('/api/forms/import/bundle', requirePermission('form.design'), largeBody);
+  app.use('/api/terminology/import', requirePermission('terminology.manage'), requirePermission('terminology.publish'), largeBody);
   app.use('/api/hub', hubRoutes);
   app.use('/api/plugin-hub', pluginHubRoutes);
   app.use(express.json());

@@ -55,6 +55,11 @@ export interface FrontendPluginModule {
   registerFrontendPlugin?: FrontendPluginRegistration;
 }
 
+/**
+ * Goes to the server's log. onEHR names the plugin there and, if the details
+ * hold an error as `cause`, that error's type and where it came from. The text
+ * and all other details are left out, since they may carry clinical content.
+ */
 export interface PluginLogger {
   debug(message: string, details?: Record<string, unknown>): void;
   info(message: string, details?: Record<string, unknown>): void;

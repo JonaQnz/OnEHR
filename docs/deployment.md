@@ -25,7 +25,7 @@ The app image checks `GET /api/health/ready` on its internal `PORT`. The probe r
 | `WEB_ORIGIN` | Allowed browser origin (CORS) | empty |
 | `TRUST_PROXY` | Number of reverse proxies in front of the app. The login brake counts the visitor's address, which only the proxies know | `1` |
 | `SESSION_COOKIE_SECURE` | `true`: the session cookie always requires HTTPS. `false`: never | empty: required as soon as the browser signs in over HTTPS |
-| `SESSION_LIFETIME_MINUTES` | Length of a session | empty (480) |
+| `SESSION_LIFETIME_MINUTES` | Minutes without activity until a session ends, see [authentication.md](authentication.md) | empty (480) |
 | `USER_AUTH_MODE` | `local` or `hip` | empty (`local`) |
 | `FORMS_HIP_ADMIN_EMAILS` | Who is always administrator when signing in through HIP, see [authentication.md](authentication.md) | empty |
 | `EHRBASE_URL` | EHRbase base URL | empty |
@@ -261,10 +261,13 @@ IMAGE=onehr:<sha> HOST_PORT=18115 APP_ENV=production \
 STAMP=$(date -u +%Y%m%dT%H%M%SZ)
 docker compose -p onehr-prod exec -T db pg_dump -U onehr onehr > "onehr-prod-${STAMP}.sql"
 test -s "onehr-prod-${STAMP}.sql"
+
+# connections, settings and plugin data, see Backup and restore
+docker run --rm -v onehr-prod_app_data:/data:ro postgres:15-alpine tar -C /data -czf - . > "onehr-prod-${STAMP}-app-data.tgz"
 ```
 
-Swap `onehr-prod` for `onehr-test` in TEST. Keep the dump outside the
-repository; it contains patient data. Keep the app stopped and the database
+Swap `onehr-prod` for `onehr-test` in TEST. Keep both files outside the
+repository; they contain patient data and credentials. Keep the app stopped and the database
 running until step 4 finishes.
 
 #### Step 2 - Validate on a restored copy
@@ -399,15 +402,74 @@ The count equals the number of migrations listed by
 
 ## Backup and restore
 
-```bash
-# backup
-docker compose -p onehr-test exec -T db pg_dump -U onehr onehr > backup.sql
+onEHR keeps its data in two volumes, and a backup needs both of the same moment:
 
-# restore
-docker compose -p onehr-test exec -T db psql -U onehr -d onehr < backup.sql
+| Volume | Holds |
+| --- | --- |
+| `<project>_pgdata` | Users, forms, form sessions, drafts, audit log |
+| `<project>_app_data` | System connections, settings, plugin settings, what plugins store (such as patient links and waiting messages), plugins and packages of the local hub |
+
+Without `app_data` a restored system has no connection to EHRbase, and links
+already handed to patients stop working.
+
+The documents themselves are in EHRbase and in neither volume. In PROD that is a
+separate system with a backup of its own. TEST runs its own EHRbase next to the
+app; its database is the third volume, `onehr-test_ehrbase_pgdata`. A backup of
+EHRbase should be from the same time, otherwise onEHR lists documents that
+EHRbase does not know, or the other way round.
+
+**Both files contain patient data and credentials.** Keep them outside the
+repository, encrypted, and readable only by those who may restore them.
+
+```bash
+P=onehr-test                      # onehr-prod for production
+STAMP=$(date -u +%Y%m%dT%H%M%SZ)
+umask 077                         # the files are for you alone
+
+# backup: the app is stopped, so the two halves belong together
+docker compose -p "$P" stop app
+docker compose -p "$P" exec -T db pg_dump -U onehr onehr > "$P-$STAMP.sql"
+docker run --rm -v "${P}_app_data:/data:ro" postgres:15-alpine tar -C /data -czf - . > "$P-$STAMP-app-data.tgz"
+docker compose -p "$P" start app
+
+# both must succeed before the backup counts
+tail -n 5 "$P-$STAMP.sql" | grep 'PostgreSQL database dump complete'
+tar -tzf "$P-$STAMP-app-data.tgz" > /dev/null && echo 'archive is readable'
 ```
 
-Swap `onehr-test` for `onehr-prod` for production.
+### Try the restore
+
+A backup that was never restored is only a hope. Load it into throwaway
+containers now and then, at the latest before the first real patient:
+
+```bash
+docker run --rm -d --name onehr-restore-check -e POSTGRES_USER=onehr \
+  -e POSTGRES_PASSWORD=changeme -e POSTGRES_DB=onehr postgres:15-alpine
+until docker exec onehr-restore-check pg_isready -h 127.0.0.1 -U onehr -d onehr; do sleep 1; done
+docker exec -i onehr-restore-check psql -q -U onehr -d onehr -v ON_ERROR_STOP=1 < "$P-$STAMP.sql"
+docker exec onehr-restore-check psql -U onehr -d onehr -c 'select (select count(*) from forms) as forms, (select count(*) from form_sessions) as sessions'
+docker rm -f onehr-restore-check
+tar -tzf "$P-$STAMP-app-data.tgz" | grep config.json
+```
+
+### Restore
+
+This **replaces everything** in the environment with the state of the backup.
+Back up the current state first, even if it is broken.
+
+```bash
+docker compose -p "$P" stop app
+docker compose -p "$P" exec -T db dropdb -U onehr --force onehr
+docker compose -p "$P" exec -T db createdb -U onehr onehr
+docker compose -p "$P" exec -T db psql -q -U onehr -d onehr -v ON_ERROR_STOP=1 < "$P-$STAMP.sql"
+docker run --rm -i -v "${P}_app_data:/data" postgres:15-alpine \
+  sh -c 'find /data -mindepth 1 -delete && tar -C /data -xzf -' < "$P-$STAMP-app-data.tgz"
+docker compose -p "$P" start app
+```
+
+Everyone whose session was not in the backup signs in again. Links to patients
+created after the backup are gone, and links withdrawn after it work again:
+withdraw those once more.
 
 ## Smoke test
 

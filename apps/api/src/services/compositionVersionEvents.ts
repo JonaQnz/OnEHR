@@ -1,4 +1,5 @@
 import prisma from '../db/prisma';
+import { errorOrigin } from '../middleware/diagnostics';
 import type { Prisma } from '@prisma/client';
 
 /**
@@ -56,6 +57,6 @@ export async function recordCompositionVersionEvent(input: CompositionVersionEve
   try {
     await recordCompositionVersionEventInTransaction(prisma, input);
   } catch (error) {
-    console.warn('[compositionVersionEvents] Could not record version event (history for this version will fall back to CDR defaults)');
+    console.warn('[compositionVersionEvents] Could not record version event (history for this version will fall back to CDR defaults)', JSON.stringify(errorOrigin(error)));
   }
 }

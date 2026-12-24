@@ -136,3 +136,19 @@ test('no markup can run script in the app, and form scripts have no way out', as
   assert.match(await policy('/assets/formScript.worker-1.js'), /^default-src 'none'; script-src 'self' blob:$/, 'no connect-src, no unsafe-eval');
   assert.match(await policy('/plugin-frame.html'), /^sandbox allow-scripts; default-src 'none'/, 'never runs under the address of onEHR');
 });
+
+test('a body of 50 MB is only read for someone who may import it', async (t) => {
+  const auth = installTestAuth();
+  const server = await startTestServer();
+  t.after(async () => { auth.restore(); await server.close(); });
+  // Not JSON: whoever reads it answers 400, whoever checks the rights first does not.
+  const send = async (path) => (await fetch(server.baseUrl + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: `{"broken": ${'x'.repeat(200_000)}` })).status;
+  const paths = ['/api/forms/import/bundle', '/api/forms/import/bundle/plan', '/api/terminology/import'];
+  const all = async () => [await send(paths[0]), await send(paths[1]), await send(paths[2])];
+  auth.asAnonymous();
+  assert.deepEqual(await all(), [401, 401, 401]);
+  auth.asUser(['form.execute', 'terminology.manage']);
+  assert.deepEqual(await all(), [403, 403, 403], 'a terminology also needs the right to publish it');
+  auth.asUser(['form.design', 'terminology.manage', 'terminology.publish']);
+  assert.deepEqual(await all(), [400, 400, 400]);
+});

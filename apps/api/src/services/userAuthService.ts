@@ -27,6 +27,13 @@ export function usesHttps(req: Request): boolean { return req.secure || /^https:
 /** SESSION_COOKIE_SECURE decides if it is set; otherwise the cookie is Secure as soon as the browser uses HTTPS. */
 function sessionCookie(value: string, maxAgeSeconds: number, https: boolean, config: AppConfig): string { return `${SESSION_COOKIE}=${encodeURIComponent(value)}; Max-Age=${maxAgeSeconds}; HttpOnly; Path=/; SameSite=Lax${config.sessionCookieSecure ?? https ? '; Secure' : ''}`; }
 function sessionLifetimeMs(config: AppConfig): number { return Math.max(5, Math.min(7 * 24 * 60, config.sessionLifetimeMinutes || 480)) * 60_000; }
+/** However busy someone is: after this long they enter their password again. Only then does onEHR learn that HIP blocked the account or took a role away. */
+const LONGEST_SESSION_MS = 12 * 60 * 60_000;
+function longestSessionMs(config: AppConfig): number { return Math.max(LONGEST_SESSION_MS, sessionLifetimeMs(config)); }
+/** A session ends after the set time without activity, and at the latest after the longest time. */
+export function sessionEnd(signedInAt: Date, now: Date, config: AppConfig): Date {
+  return new Date(Math.min(now.getTime() + sessionLifetimeMs(config), signedInAt.getTime() + longestSessionMs(config)));
+}
 function localIssuer(): string { return 'forms:local'; }
 function isHipConfigured(config: AppConfig = getConfig()): boolean {
   const connections = config.ehrbaseConnections || [];
@@ -43,8 +50,9 @@ export function frontendSafePrincipal(context: AuthContext | null) { if (!contex
 export async function createSession(principal: Principal, https: boolean, config = getConfig()): Promise<{ context: AuthContext; cookie: string }> {
   const token = newSessionToken();
   const sessionId = sessionIdOf(token);
-  await prisma.applicationSession.create({ data: { id: sessionId, userId: principal.userId, expiresAt: new Date(Date.now() + sessionLifetimeMs(config)) } });
-  return { context: { principal, sessionId }, cookie: sessionCookie(token, Math.floor(sessionLifetimeMs(config) / 1000), https, config) };
+  await prisma.applicationSession.create({ data: { id: sessionId, userId: principal.userId, expiresAt: sessionEnd(new Date(), new Date(), config) } });
+  // The browser keeps the cookie for the longest time; the server alone decides when the session is over.
+  return { context: { principal, sessionId }, cookie: sessionCookie(token, Math.floor(longestSessionMs(config) / 1000), https, config) };
 }
 function sessionIdFromRequest(req: Request): string | undefined {
   const token = parseCookies(req.headers.cookie)[SESSION_COOKIE];
@@ -53,11 +61,12 @@ function sessionIdFromRequest(req: Request): string | undefined {
 export async function getCurrentAuthContext(req: Request): Promise<AuthContext | null> {
   const sessionId = sessionIdFromRequest(req); if (!sessionId) return null;
   const session = await prisma.applicationSession.findUnique({ where: { id: sessionId }, include: { user: { include: { roles: true, identities: true } } } });
-  if (!session || session.revokedAt || session.expiresAt <= new Date() || session.user.status !== 'active') return null;
+  const now = new Date();
+  if (!session || session.revokedAt || session.expiresAt <= now || session.user.status !== 'active') return null;
   const roles = session.user.roles.map((item) => item.role);
   const identity = session.user.identities[0];
   const principal: Principal = { userId: session.user.id, subject: session.user.username || identity?.externalSubject || session.user.id, issuer: identity?.issuer || localIssuer(), authSource: identity?.issuer.startsWith('hip-keycloak:') ? 'plugin:hip-keycloak' : identity ? 'oidc' : 'local', ...(session.user.displayName ? { displayName: session.user.displayName } : {}), ...(session.user.email ? { email: session.user.email } : {}), roles, permissions: permissionsForRoles(roles) };
-  void prisma.applicationSession.update({ where: { id: session.id }, data: { lastSeenAt: new Date() } }).catch(() => undefined);
+  void prisma.applicationSession.update({ where: { id: session.id }, data: { lastSeenAt: now, expiresAt: sessionEnd(session.createdAt, now, getConfig()) } }).catch(() => undefined);
   return { principal, sessionId: session.id };
 }
 

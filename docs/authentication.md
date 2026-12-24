@@ -38,7 +38,9 @@ The normal policy requires 12 characters. A shorter password is accepted only fo
 
 `USER_AUTH_MODE=local` (default) uses Forms accounts. `USER_AUTH_MODE=hip` displays a username/password login and asks the active HIP / Keycloak system-connection plugin for a Keycloak token. A successful token response creates or resolves a local shadow user by the plugin's stable `issuer + subject`; the token is discarded and never reaches the browser. No separate HIP issuer, discovery, callback URL or client configuration exists in Forms. `disabled-development-only` is accepted only outside production and must never be used for deployments.
 
-Set `SESSION_LIFETIME_MINUTES` to change the server-side session lifetime (default: 480 minutes).
+`SESSION_LIFETIME_MINUTES` (default: 480) is the time without activity after which a session ends. Every request extends it. Whoever keeps working still enters the password again 12 hours after signing in, or after `SESSION_LIFETIME_MINUTES` if that is longer: HIP roles are only read at sign-in, so a role taken away there takes effect then at the latest.
+
+When a session ends while someone is working, the web app asks for the password on top of the page. The page behind it keeps what was entered, and requests that were refused meanwhile are sent again. If someone else signs in there, the page starts afresh and nothing of the first person is sent.
 
 ## Security properties
 

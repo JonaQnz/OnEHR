@@ -1,4 +1,5 @@
 import { withTransactionLock } from '../db/transactionLock';
+import { errorOrigin } from '../middleware/diagnostics';
 import { randomUUID } from 'node:crypto';
 import prisma from '../db/prisma';
 import type { Prisma } from '@prisma/client';
@@ -299,7 +300,7 @@ async function assertFormSectionLaunchAllowed(
   }
   const parent = await prisma.compositionSession.findUnique({ where: { id: compositionContext.compositionSessionId } });
   if (!parent) throw new HttpError(404, 'Referenced composition session not found');
-  if (parent.userId !== actor.userId && actor.userId !== 'anonymous') {
+  if (parent.userId !== actor.userId) {
     throw new HttpError(403, 'You do not have access to this composition session');
   }
   if ((parent.patientId && parent.patientId !== patient.patientId)
@@ -527,7 +528,7 @@ export async function listFormSessions(actor: SessionActor, patientId?: string, 
   const resolvedPatientId = selected?.patientId || patientId;
   const records = await prisma.formSession.findMany({
     where: {
-      ...(actor.userId === 'anonymous' ? {} : { userId: actor.userId }),
+      userId: actor.userId,
       ...(resolvedPatientId ? { patientId: resolvedPatientId } : {}),
       ...(patientNamespace ? { patientNamespace } : {}),
       ...formFilter,
@@ -943,7 +944,7 @@ export async function applySuccessfulProviderCommit(
     };
     if (options.requireVersionEvent) await steps();
     // The document is already saved: failing now would invite a second submit.
-    else await steps().catch(() => console.error('[formSessionService] Could not record the follow-up steps of a saved document'));
+    else await steps().catch((error) => console.error('[formSessionService] Could not record the follow-up steps of a saved document', JSON.stringify(errorOrigin(error))));
   }
   return updated;
 }
@@ -979,9 +980,9 @@ export async function notifySuccessfulSubmission(
       metadata: { providerId, providerReference: reference, status: 'submitted', ...(provider ? { provider } : {}) },
     });
     return result.messages;
-  } catch {
+  } catch (error) {
     // The durable commit already succeeded. Never retry a write for a notification.
-    console.warn('[PLUGIN] Could not notify after submission');
+    console.warn('[PLUGIN] Could not notify after submission', JSON.stringify(errorOrigin(error)));
     return [{ severity: 'warning', message: 'Gespeichert. Die Plugin-Benachrichtigung ist fehlgeschlagen.' }];
   }
 }

@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { errorOrigin } from '../middleware/diagnostics';
 import prisma from '../db/prisma';
 import { getEhrbaseRequestConfig } from './ehrbaseConnectionPlugins';
 import { logIntegrationCall } from './integrationCallLogService';
@@ -140,7 +141,7 @@ export async function createFhirResource(resourceType: string, resource: Record<
         fhirPatientId, ehrId, patientId,
       });
     });
-    console.error('[fhirCdrService] Failed to create resource');
+    console.error('[fhirCdrService] Failed to create resource', JSON.stringify(errorOrigin(error)));
     throw new Error(`Failed to create ${resourceType} on FHIR CDR: ${describeError(error)}`, { cause: error });
   }
 }
@@ -151,7 +152,7 @@ export async function getFhirResource(resourceType: string, id: string): Promise
     const response = await axios.get(`${baseUrl}/${encodeURIComponent(resourceType)}/${encodeURIComponent(id)}`, { headers, auth, timeout: 20_000 });
     return response.data;
   } catch (error: any) {
-    console.error('[fhirCdrService] Failed to get resource');
+    console.error('[fhirCdrService] Failed to get resource', JSON.stringify(errorOrigin(error)));
     throw new Error(`Failed to fetch ${resourceType}/${id} from FHIR CDR: ${describeError(error)}`, { cause: error });
   }
 }
@@ -193,7 +194,7 @@ export async function searchFhirResource(
         ehrId: context.ehrId, patientId: context.patientId, formId: context.formId, sessionId: context.sessionId,
       });
     }
-    console.error('[fhirCdrService] Failed to search resource');
+    console.error('[fhirCdrService] Failed to search resource', JSON.stringify(errorOrigin(error)));
     throw new Error(`Failed to search ${resourceType} on FHIR CDR: ${describeError(error)}`, { cause: error });
   }
 }
@@ -204,7 +205,7 @@ export async function getFhirCdrMetadata(): Promise<any> {
     const response = await axios.get(`${baseUrl}/metadata`, { headers, auth, timeout: 20_000 });
     return response.data;
   } catch (error: any) {
-    console.error('[fhirCdrService] Failed to fetch resource');
+    console.error('[fhirCdrService] Failed to fetch resource', JSON.stringify(errorOrigin(error)));
     throw new Error(`Failed to fetch FHIR CDR metadata: ${describeError(error)}`, { cause: error });
   }
 }

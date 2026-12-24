@@ -1,4 +1,4 @@
-import { safeMethod, safeStatus } from './middleware/diagnostics';
+import { errorOrigin, safeMethod, safeStatus, startupError } from './middleware/diagnostics';
 import dotenv from 'dotenv';
 import axios from 'axios';
 import path from 'path';
@@ -27,10 +27,10 @@ import { createApp } from './app';
 //   see docker-compose.yml) brings the process back in seconds instead of
 //   limping on in an unknown state.
 process.on('unhandledRejection', (reason) => {
-  console.error('[FATAL][unhandledRejection] Unhandled promise rejection (likely a bug in a plugin or backend service); continuing.');
+  console.error('[FATAL][unhandledRejection] Unhandled promise rejection (likely a bug in a plugin or backend service); continuing.', JSON.stringify(errorOrigin(reason)));
 });
 process.on('uncaughtException', (error) => {
-  console.error('[FATAL][uncaughtException] Uncaught exception; exiting for the container supervisor to restart the process.');
+  console.error('[FATAL][uncaughtException] Uncaught exception; exiting for the container supervisor to restart the process.', JSON.stringify(errorOrigin(error)));
   process.exitCode = 1;
   process.exit(1);
 });
@@ -60,7 +60,7 @@ axios.interceptors.response.use((response) => {
   if (error.response) {
     console.error(`[HTTP ERROR RESPONSE] ${safeStatus(error.response.status)} ${safeMethod(error.config?.method)}`);
   } else {
-    console.error(`[HTTP NETWORK ERROR] ${safeMethod(error.config?.method)}`);
+    console.error(`[HTTP NETWORK ERROR] ${safeMethod(error.config?.method)}`, JSON.stringify(errorOrigin(error)));
   }
   return Promise.reject(error);
 });
@@ -80,6 +80,6 @@ async function start() {
 }
 
 void start().catch((error) => {
-  console.error('[API STARTUP ERROR]');
+  console.error('[API STARTUP ERROR]', JSON.stringify(startupError(error)));
   process.exitCode = 1;
 });

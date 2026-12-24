@@ -16,6 +16,7 @@ import type { Prisma } from '@prisma/client';
  */
 import prisma from '../db/prisma';
 import { HttpError } from '../middleware/errorHandler';
+import { errorOrigin } from '../middleware/diagnostics';
 import { getCompositionDefinition, migrateCanonicalFormToV1, type FormDataProviderContext } from 'core';
 import { getCompositionSession, validateCompositionSession, type CompositionSessionActor } from './compositionSessionService';
 import { getCompositionRepository } from './compositionRepository';
@@ -76,7 +77,7 @@ function text(value: unknown, field: string): string {
 }
 
 function owner(record: { userId: string }, actor: ClinicalTransactionActor): void {
-  if (record.userId !== actor.userId && actor.userId !== 'anonymous') throw new HttpError(403, 'You do not have access to this transaction');
+  if (record.userId !== actor.userId) throw new HttpError(403, 'You do not have access to this transaction');
 }
 
 function publicOperation(row: any): PublicOperation {
@@ -344,7 +345,7 @@ export async function getClinicalTransaction(id: string, actor: ClinicalTransact
 /** Every save attempt of a composition session, newest first. */
 export async function listClinicalTransactions(compositionSessionId: string, actor: ClinicalTransactionActor): Promise<PublicClinicalTransaction[]> {
   const records = await prisma.clinicalTransaction.findMany({
-    where: { compositionSessionId, ...(actor.userId === 'anonymous' ? {} : { userId: actor.userId }) },
+    where: { compositionSessionId, userId: actor.userId },
     include: { operations: { orderBy: [{ operationIndex: 'asc' }, { createdAt: 'asc' }] } },
     orderBy: { createdAt: 'desc' }, take: 20,
   });
@@ -525,8 +526,8 @@ async function adoptOwnDocuments(operations: Array<{ formSessionId: string; base
       };
       const draftReference = await repository.findDocument(context, session.id);
       if (draftReference) await prisma.formSession.updateMany({ where: { id: session.id, status: { not: 'submitted' }, draftReference: null }, data: { providerId: 'ehrbase', draftReference } });
-    } catch {
-      console.warn('[clinicalTransactionService] Could not look up the document of a refused section');
+    } catch (error) {
+      console.warn('[clinicalTransactionService] Could not look up the document of a refused section', JSON.stringify(errorOrigin(error)));
     }
   }
 }

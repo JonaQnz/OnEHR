@@ -1,4 +1,5 @@
 import { validSettingsUrl } from '../services/settingsValidation';
+import { errorOrigin } from '../middleware/diagnostics';
 import { Router } from 'express';
 import type { PluginActionContext } from 'plugin-api';
 import { pluginRegistry } from '../plugins/pluginRegistry';
@@ -281,13 +282,13 @@ router.post('/actions/:pluginId/:actionId', requirePermission('form.execute'), a
     }
     const result = await pluginRegistry.runAction(contribution.pluginId, actionId, context);
     if (result.errors && result.errors.length > 0) {
-      console.warn('[PluginRoutes] Action returned errors');
+      console.warn('[PluginRoutes] Action returned errors', JSON.stringify({ pluginId, actionId }));
       return res.status(422).json(result);
     }
     return res.json(result);
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unable to execute plugin action';
-    console.error('[PluginRoutes] Action failed');
+    console.error('[PluginRoutes] Action failed', JSON.stringify({ pluginId, actionId, ...errorOrigin(error) }));
     return res.status(error instanceof HttpError ? error.status : 400).json({ error: message });
   }
 }));
@@ -332,7 +333,7 @@ router.post('/unload', requirePermission('plugin.configure'), asyncHandler(async
     return res.status(400).json({ error: message });
   }
   // Switching off has to work even when the log does not.
-  await audit(req.principal, 'plugin.disabled', packageName).catch(() => console.error('[PluginRoutes] Audit event could not be written'));
+  await audit(req.principal, 'plugin.disabled', packageName).catch((error) => console.error('[PluginRoutes] Audit event could not be written', JSON.stringify(errorOrigin(error))));
   return res.json({ ...pluginRegistry.snapshot(), packageName, enabled: false, packages: getPluginPackageStatuses() });
 }));
 
