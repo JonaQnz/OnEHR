@@ -68,14 +68,14 @@ export function extractKeycloakRoles(claims: Record<string, unknown>, clientId: 
 }
 
 /**
- * Whether a login becomes ADMIN: a role named like "admin" on the token, or
- * a match in the admin list (FORMS_HIP_ADMIN_EMAILS). onEHR cannot define
- * its own admin role inside Keycloak, so the list is the explicit override.
- * With `adminRole` set, only the role of exactly that name counts, so that a
- * role like "administrative-staff" does not make anyone an administrator.
+ * Whether a login becomes ADMIN: the token carries the role named on the
+ * connection (`adminRole`), or the person is on the admin list
+ * (FORMS_HIP_ADMIN_EMAILS). Without a named role no role counts. Guessing from
+ * the name would make "administrative-staff", or the administrator of another
+ * application in the same realm, an administrator of onEHR.
  */
 export function determineHipAdminAccess(input: { realmRoles: string[]; clientRoles: string[]; email?: string; subject: string; username: string; allowlist: readonly string[]; adminRole?: string }): { isAdmin: boolean; tokenGrantsAdmin: boolean; allowlistGrantsAdmin: boolean } {
-  const tokenGrantsAdmin = [...input.realmRoles, ...input.clientRoles].some((role) => (input.adminRole ? role.toLowerCase() === input.adminRole.toLowerCase() : /admin/i.test(role)));
+  const tokenGrantsAdmin = [...input.realmRoles, ...input.clientRoles].some((role) => role.toLowerCase() === input.adminRole?.toLowerCase());
   const allowlistGrantsAdmin = input.allowlist.length > 0 && [input.email, input.subject, input.username]
     .some((entry) => typeof entry === 'string' && input.allowlist.includes(entry.toLowerCase()));
   return { isAdmin: tokenGrantsAdmin || allowlistGrantsAdmin, tokenGrantsAdmin, allowlistGrantsAdmin };

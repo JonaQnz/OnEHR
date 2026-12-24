@@ -46,7 +46,7 @@ export const hipConnectionProvider: ConnectionAuthProvider = {
     { key: 'keycloakRealm', label: 'Realm', required: true },
     { key: 'keycloakClientId', label: 'Client-ID', required: true },
     { key: 'keycloakGrantType', label: 'Grant-Typ', placeholder: 'password' },
-    { key: 'keycloakAdminRole', label: 'Administrator-Rolle', description: 'Nur wer in Keycloak genau diese Rolle hat, wird in onEHR Administrator. Leer: jede Rolle, in deren Namen „admin“ vorkommt.' },
+    { key: 'keycloakAdminRole', label: 'Administrator-Rolle', description: 'Wer in Keycloak genau diese Rolle hat, wird in onEHR Administrator. Leer: Keine Rolle zählt, dann entscheidet allein die Liste FORMS_HIP_ADMIN_EMAILS auf dem Server.' },
     { key: 'fhirBaseUrl', label: 'FHIR-Connector-URL', type: 'url', description: 'Nur für die Patientenanlage.' },
     { key: 'fhirPatientProfile', label: 'ISiK-Patientenprofil', type: 'url' },
   ],
@@ -93,6 +93,9 @@ export const hipConnectionProvider: ConnectionAuthProvider = {
     const email = typeof claims.email === 'string' ? claims.email : undefined;
     const { realmRoles, clientRoles } = extractKeycloakRoles(claims, clientId);
     const access = determineHipAdminAccess({ realmRoles, clientRoles, email, subject, username: credentials.username, allowlist: host.adminIdentities, adminRole });
+    if (!adminRole && !access.isAdmin && [...realmRoles, ...clientRoles].some((role) => /admin/i.test(role))) {
+      console.warn('[AUTH][HIP] Someone with an admin-like Keycloak role signed in without administrator rights, because the connection names no "Administrator-Rolle".');
+    }
     return {
       issuer: `hip-keycloak:${baseUrl}/realms/${realm}`,
       subject,

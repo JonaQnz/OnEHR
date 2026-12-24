@@ -27,6 +27,7 @@ The app image checks `GET /api/health/ready` on its internal `PORT`. The probe r
 | `SESSION_COOKIE_SECURE` | `true`: the session cookie always requires HTTPS. `false`: never | empty: required as soon as the browser signs in over HTTPS |
 | `SESSION_LIFETIME_MINUTES` | Length of a session | empty (480) |
 | `USER_AUTH_MODE` | `local` or `hip` | empty (`local`) |
+| `FORMS_HIP_ADMIN_EMAILS` | Who is always administrator when signing in through HIP, see [authentication.md](authentication.md) | empty |
 | `EHRBASE_URL` | EHRbase base URL | empty |
 | `EHRBASE_USER`, `EHRBASE_PASS` | Account for EHRbase (the password is a secret) | empty |
 | `FORMS_BOOTSTRAP_ADMIN_USERNAME` | Initial admin username | `admin` |

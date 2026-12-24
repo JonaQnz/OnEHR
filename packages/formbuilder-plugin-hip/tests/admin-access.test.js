@@ -13,11 +13,11 @@ test('extractKeycloakRoles reads realm and per-client roles, tolerating absent c
   assert.deepEqual(extractKeycloakRoles({ realm_access: { roles: 'admin' } }, undefined), { realmRoles: [], clientRoles: [] });
 });
 
-test('determineHipAdminAccess grants admin from a matching realm or client role, case-insensitively', () => {
+test('determineHipAdminAccess grants admin from the named realm or client role, case-insensitively', () => {
   const base = { email: 'user@example.com', subject: 'sub-1', username: 'user', allowlist: [] };
-  assert.equal(determineHipAdminAccess({ ...base, realmRoles: ['ADMIN'], clientRoles: [] }).isAdmin, true);
-  assert.equal(determineHipAdminAccess({ ...base, realmRoles: [], clientRoles: ['forms-admin'] }).isAdmin, true);
-  assert.equal(determineHipAdminAccess({ ...base, realmRoles: ['offline_access'], clientRoles: ['viewer'] }).isAdmin, false);
+  assert.equal(determineHipAdminAccess({ ...base, realmRoles: ['ADMIN'], clientRoles: [], adminRole: 'admin' }).isAdmin, true);
+  assert.equal(determineHipAdminAccess({ ...base, realmRoles: [], clientRoles: ['forms-admin'], adminRole: 'forms-admin' }).isAdmin, true);
+  assert.equal(determineHipAdminAccess({ ...base, realmRoles: ['offline_access'], clientRoles: ['viewer'], adminRole: 'admin' }).isAdmin, false);
 });
 
 test('determineHipAdminAccess grants admin via the FORMS_HIP_ADMIN_EMAILS allowlist independent of token roles', () => {
@@ -43,9 +43,11 @@ test('determineHipAdminAccess denies admin when nothing matches, including an em
   assert.equal(result.allowlistGrantsAdmin, false);
 });
 
-test('a named administrator role replaces the guess by name', () => {
+test('only the role named on the connection makes an administrator', () => {
   const base = { email: undefined, subject: 's', username: 'u', allowlist: [], clientRoles: [] };
-  assert.equal(determineHipAdminAccess({ ...base, realmRoles: ['administrative-staff'] }).isAdmin, true, 'the guess is generous');
+  for (const role of ['administrative-staff', 'realm-admin', 'admin']) {
+    assert.equal(determineHipAdminAccess({ ...base, realmRoles: [role], clientRoles: [role] }).isAdmin, false, `${role} without a named role`);
+  }
   assert.equal(determineHipAdminAccess({ ...base, realmRoles: ['administrative-staff'], adminRole: 'onehr-admin' }).isAdmin, false);
   assert.equal(determineHipAdminAccess({ ...base, realmRoles: ['OnEHR-Admin'], adminRole: 'onehr-admin' }).isAdmin, true);
   assert.equal(determineHipAdminAccess({ ...base, realmRoles: [], allowlist: ['u'], adminRole: 'onehr-admin' }).isAdmin, true, 'the list still counts');

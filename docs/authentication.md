@@ -19,14 +19,14 @@ FORMS_BOOTSTRAP_ADMIN_EMAIL=admin-name@example.com
 
 In `USER_AUTH_MODE=hip`, Forms accounts are shadow users created from a successful Keycloak login (see Modes below) - there is no local password to bootstrap. EHRbase/Keycloak generally has no notion of "Forms admin" role, so two mechanisms decide it, checked on **every** HIP login (not just the first):
 
-1. **Token role claims.** If the Keycloak access token's `realm_access.roles` or the roles for this connection's `resource_access[client_id]` contain anything matching `/admin/i`, the user is granted ADMIN. That also matches a role like `administrative-staff`: enter the exact role name as **Administrator-Rolle** on the connection (Settings) and only that role counts.
+1. **The administrator role of the connection.** Enter the exact name of a Keycloak role as **Administrator-Rolle** on the connection (Settings). Whoever has it in the access token, in `realm_access.roles` or in this connection's `resource_access[client_id]`, is granted ADMIN; upper and lower case do not matter. Without a name no role counts. Earlier versions then accepted every role containing "admin", also `administrative-staff`: name the role, or use the list below, before you update or switch to HIP. Otherwise the accounts lose their administrator rights with the next login.
 2. **`FORMS_HIP_ADMIN_EMAILS`** - a comma-separated, case-insensitive allowlist of emails (or Keycloak subjects/usernames) that are always granted ADMIN on HIP login, regardless of what the token itself claims:
 
 ```text
 FORMS_HIP_ADMIN_EMAILS=admin@example.com,another-admin@example.com
 ```
 
-Roles are re-synced from these two sources on every login, so removing an identity from the allowlist (and it having no admin token role) demotes it back to USER on its next login. Both the decoded claim summary (subject, email, realm/client roles, and which mechanism granted ADMIN) and role changes are logged - role changes as `user.role-changed` audit events with `source: "hip-keycloak-login"`, claim details as `[AUTH][HIP] Keycloak login` API log lines - so the actual token shape for a given IdP is visible without guessing.
+Roles are re-synced from these two sources on every login, so removing an identity from the allowlist (and it not having the administrator role) demotes it back to USER on its next login. Role changes are logged as `user.role-changed` audit events with `source: "hip-keycloak-login"`. If someone with an admin-like role signs in and the connection names no administrator role, the API log says so in an `[AUTH][HIP]` line.
 
 The API creates the account only when no ADMIN role exists. It hashes the password with Argon2id and does not log it. Remove `FORMS_BOOTSTRAP_ADMIN_PASSWORD` after the first successful start; subsequent administrators are managed in **Users**.
 
