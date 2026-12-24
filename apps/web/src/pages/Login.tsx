@@ -4,7 +4,10 @@ import { API_BASE_URL } from '../integration/apiBaseUrl';
 
 interface LoginProps {
   mode: 'local' | 'hip';
-  onAuthenticated: () => void;
+  /** The sign-in stays busy until this is done and shows its failure. */
+  onAuthenticated: () => void | Promise<void>;
+  /** Set when shown on top of a page. */
+  title?: string;
 }
 
 const SSO_ERRORS: Record<string, string> = {
@@ -27,7 +30,7 @@ function takeSsoError(): string {
   return SSO_ERRORS[reason] || SSO_ERRORS.failed;
 }
 
-export default function Login({ mode, onAuthenticated }: LoginProps) {
+export default function Login({ mode, onAuthenticated, title }: LoginProps) {
   useDocumentTitle('Anmelden');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -48,7 +51,26 @@ export default function Login({ mode, onAuthenticated }: LoginProps) {
       .catch(() => undefined); // name and password still work
     return () => { active = false; };
   }, []);
-  const returnTo = encodeURIComponent(`${window.location.pathname}${window.location.search}`);
+  // On top of a page, leaving would lose what was typed there: the other service opens in a new tab,
+  // and this one goes on as soon as the person is back and signed in.
+  const onTop = Boolean(title);
+  const [elsewhere, setElsewhere] = useState(false);
+  useEffect(() => {
+    if (!elsewhere) return undefined;
+    let asking = false;
+    const look = async () => {
+      if (asking || document.visibilityState === 'hidden') return;
+      asking = true;
+      try {
+        const response = await fetch(`${API_BASE_URL}/auth/me`, { credentials: 'include' });
+        if (response.ok && (await response.json())?.authenticated) await onAuthenticated();
+      } catch { /* the next return to this tab asks again */ } finally { asking = false; }
+    };
+    window.addEventListener('focus', look);
+    document.addEventListener('visibilitychange', look);
+    return () => { window.removeEventListener('focus', look); document.removeEventListener('visibilitychange', look); };
+  }, [elsewhere, onAuthenticated]);
+  const returnTo = encodeURIComponent(onTop ? '/' : `${window.location.pathname}${window.location.search}`);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -66,7 +88,7 @@ export default function Login({ mode, onAuthenticated }: LoginProps) {
         setError(body?.error || 'Die Anmeldung ist gerade nicht möglich. Bitte später erneut versuchen.');
         return;
       }
-      onAuthenticated();
+      await onAuthenticated();
     } catch {
       setError('Der Server ist nicht erreichbar. Bitte die Verbindung prüfen.');
     } finally {
@@ -78,7 +100,7 @@ export default function Login({ mode, onAuthenticated }: LoginProps) {
     <main style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: 'var(--bg-body)' }}>
       <form className="card" style={{ width: 'min(420px, calc(100vw - 2rem))', padding: '2rem', boxSizing: 'border-box' }} onSubmit={submit}>
         <img src="/onehr-logo.png" alt="OnEHR" style={{ display: 'block', width: '100%', maxWidth: 260, height: 'auto', margin: '0 auto 1.75rem' }} />
-        <h1 style={{ marginTop: 0 }}>Anmelden</h1>
+        <h1 style={{ marginTop: 0 }}>{title || 'Anmelden'}</h1>
         <p style={{ color: 'var(--text-muted)' }}>{mode === 'hip' ? 'Bitte mit dem HIP-Konto anmelden. Die Zugangsdaten prüft HIP / Keycloak.' : 'Bitte mit dem onEHR-Konto anmelden.'}</p>
         {error && <p role="alert" style={{ color: 'var(--danger-hover)' }}>{error}</p>}
         <label className="form-label" htmlFor="login-username">Benutzername</label>
@@ -88,8 +110,9 @@ export default function Login({ mode, onAuthenticated }: LoginProps) {
         <button className="btn" type="submit" disabled={busy} style={{ width: '100%', justifyContent: 'center', marginTop: '1.5rem' }}>{busy ? 'Anmeldung läuft …' : 'Anmelden'}</button>
         {providers.length > 0 && <p style={{ textAlign: 'center', color: 'var(--text-muted)', margin: '1rem 0' }}>oder</p>}
         {providers.map((provider) => (
-          <a key={provider.id} className="btn btn-secondary" href={`${provider.url}?returnTo=${returnTo}`} style={{ width: '100%', boxSizing: 'border-box', justifyContent: 'center', marginTop: '0.5rem' }}>{provider.label}</a>
+          <a key={provider.id} className="btn btn-secondary" href={`${provider.url}?returnTo=${returnTo}`} {...(onTop ? { target: '_blank', rel: 'noopener', onClick: () => setElsewhere(true) } : {})} style={{ width: '100%', boxSizing: 'border-box', justifyContent: 'center', marginTop: '0.5rem' }}>{provider.label}</a>
         ))}
+        {onTop && providers.length > 0 && <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginBottom: 0 }}>Öffnet sich in einem neuen Tab. Danach hierher zurückkehren, es geht dann von selbst weiter.</p>}
       </form>
     </main>
   );
