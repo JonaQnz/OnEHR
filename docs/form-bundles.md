@@ -120,3 +120,28 @@ Siehe [examples/bundles](../examples/bundles/README.md).
 `manifest` ist die Store-Listung (Name, Version, Beschreibung, Quelle,
 Bestandteile, Abhängigkeiten, Anforderungen). Neue Felder nur ergänzen, nie
 umbenennen; eine inkompatible Änderung bekommt eine neue `bundleVersion`.
+
+## Lokale Einreichung und Freigabe
+
+Unter **OnEHR Hub → Formular einreichen** eine konkrete Version auswählen. Alternativ im Export
+„Für den Hub vorbereiten“ öffnen. Paket-ID, Autor, Kategorie, Sprache, Lizenz und Beschreibung angeben,
+optional ein anonymisiertes PNG bis 2 MiB anhängen und die Prüfung auf vertrauliche Inhalte bestätigen.
+Die Einreichung lädt keine Daten zu GitHub hoch.
+
+- `form.design` erlaubt das Einreichen und die Einsicht in eigene sowie freigegebene Pakete.
+  Zur Auswahl aus der Formularliste wird wie im Studio zusätzlich `form.execute` verwendet.
+- `system.configure` zusätzlich zu `form.design` berechtigt zur Prüfung aller Einreichungen.
+  Im Reiter „Einreichungen“ die Paketdaten einschließlich der Skripte und Abfragen prüfen.
+  Bei einer Rückgabe ist eine Begründung erforderlich. Die korrigierte Version kann erneut eingereicht werden.
+  Administratoren können auch eigene Pakete freigeben. Es gibt keine erzwungene Vier-Augen-Prüfung.
+- Die Freigabe macht die höchste freigegebene Version im lokalen Katalog sichtbar. Der Import bleibt ein
+  separater bestätigungspflichtiger Schritt. Erst nach fachlicher Prüfung Formularteile und Formular publizieren.
+- Die API exportiert die ausgewählte Version selbst erneut und vergleicht die Bestandteile mit der Vorschau.
+  Änderungen erfordern eine neue Vorschau. Die Paket-ID ist an die Formularlinie gebunden.
+  Entscheidungen werden einmalig gespeichert. Für eine neue Ausgabe eine neue Formularversion verwenden.
+
+Die Einreichungen liegen unter `DATA_DIR/hub` im persistenten Anwendungsverzeichnis. Dieses Verzeichnis
+mit sichern und vor öffentlichem Dateizugriff schützen. Die lokale Ablage benötigt ein Dateisystem mit
+atomarem Umbenennen und Hardlinks. Getrennte Instanzen teilen keine Warteschlange. Die technische
+Prüfung ersetzt weder die fachliche Freigabe noch die manuelle Kontrolle von Skripten, Screenshots,
+Daten und Weitergaberechten.

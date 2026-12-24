@@ -40,9 +40,12 @@ function requireDraft(status: string) {
   if (status !== 'draft') throw new HttpError(409, 'Create a new draft before editing this version', { code: 'FORM_NOT_DRAFT' });
 }
 
-export async function applyTemplateToDraft(formId: string, templateId: string) {
+export async function applyTemplateToDraft(formId: string, templateId: string, expectedRevision?: number) {
   const formRecord = await prisma.form.findUnique({ where: { id: formId } });
   if (!formRecord) throw new HttpError(404, 'Form not found');
+  if (expectedRevision !== undefined && expectedRevision !== ((formRecord.canonical_json as any).revision ?? 0)) {
+    throw new HttpError(412, 'Form was changed by another request', { code: 'FORM_REVISION_CONFLICT' });
+  }
   requireDraft(formRecord.status);
   const template = await prisma.template.findUnique({ where: { id: templateId } });
   if (!template) throw new HttpError(404, 'Template not found');
@@ -63,8 +66,12 @@ export async function applyTemplateToDraft(formId: string, templateId: string) {
     where: { id: formId, status: 'draft', canonical_json: { equals: formRecord.canonical_json as any } },
     data: { canonical_json: canonicalForm as any, name: canonicalForm.name },
   });
-  if (!claimed.count) throw new HttpError(409, 'Form was changed by another request', { code: 'FORM_REVISION_CONFLICT' });
-  return prisma.form.findUniqueOrThrow({ where: { id: formId } });
+  if (!claimed.count) throw new HttpError(revisionConflictStatus(expectedRevision), 'Form was changed by another request', { code: 'FORM_REVISION_CONFLICT' });
+  const form = await prisma.form.findUniqueOrThrow({ where: { id: formId } });
+  if (form.status !== 'draft' || (form.canonical_json as any).revision !== canonicalForm.revision) {
+    throw new HttpError(revisionConflictStatus(expectedRevision), 'Form was changed by another request', { code: 'FORM_REVISION_CONFLICT' });
+  }
+  return form;
 }
 
 export async function generateFormFromTemplate(templateId: string, formName?: string) {
@@ -105,7 +112,7 @@ export async function saveDraft(formId: string, body: unknown, expectedRevision:
     throw new HttpError(revisionConflictStatus(expectedRevision), 'Form was changed by another request', { code: 'FORM_REVISION_CONFLICT' });
   }
   const form = await prisma.form.findUnique({ where: { id: formId } });
-  if (!form) throw new HttpError(409, 'Form was changed by another request', { code: 'FORM_REVISION_CONFLICT' });
+  if (!form || form.status !== 'draft' || (form.canonical_json as any).revision !== canonicalForm.revision) throw new HttpError(revisionConflictStatus(expectedRevision), 'Form was changed by another request', { code: 'FORM_REVISION_CONFLICT' });
   await pluginRegistry.runHook('afterFormSave', { form: canonicalForm as Record<string, any>, data: canonicalForm as Record<string, any>, formId });
   return form;
 }

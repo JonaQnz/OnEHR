@@ -29,3 +29,14 @@ data
 !**/.env.example
 **/*.pem
 **/*.key
+
+# Bundled example for the offline Hub
+!examples/
+examples/*
+!examples/bundles/
+examples/bundles/*
+!examples/bundles/mobilitaet/
+examples/bundles/mobilitaet/*
+!examples/bundles/mobilitaet/mobilitaet.json
+!examples/bundles/trinken/
+!examples/bundles/schlaf/

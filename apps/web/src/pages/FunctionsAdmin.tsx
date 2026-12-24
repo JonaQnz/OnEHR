@@ -1,3 +1,5 @@
+import { useDraftGuard, useGuardedExit } from '../hooks/useDraftGuard';
+import { useConfirmation } from '../hooks/useConfirmation';
 import { useEffect, useMemo, useState } from 'react';
 import { Braces, Database, FileCode2, Plus, Save } from 'lucide-react';
 import { registeredFunctionPackages } from '../scripting/runtime/registeredFunctions';
@@ -41,7 +43,7 @@ function signature(name: string, parameters: Record<string, string>, returns: st
  * instead of implying both are equally "ours" to freely edit/delete.
  */
 export default function FunctionsAdmin() {
-  useDocumentTitle('Functions');
+  useDocumentTitle('Funktionen & AQL');
   const [tab, setTab] = useState<'code' | 'aql'>('code');
   const [codeFunctions, setCodeFunctions] = useState<StoredCodeFunction[]>([]);
   const [aqlFunctions, setAqlFunctions] = useState<StoredAqlFunction[]>([]);
@@ -57,7 +59,7 @@ export default function FunctionsAdmin() {
 
   const load = async () => {
     try { setCodeFunctions((await request<{ functions: StoredCodeFunction[] }>('/functions/code')).functions); }
-    catch (reason) { setError(reason instanceof Error ? reason.message : 'Code-Functions konnten nicht geladen werden.'); }
+    catch (reason) { setError(reason instanceof Error ? reason.message : 'Code-Funktionen konnten nicht geladen werden.'); }
   };
   const loadAql = async () => {
     setLoadingAql(true);
@@ -82,98 +84,121 @@ export default function FunctionsAdmin() {
   const selectedCode = codeFunctions.find((item) => item.id === codeSelectedId);
   const selectedAql = aqlFunctions.find((item) => item.id === aqlSelectedId);
 
-  const pickStatic = (id: string) => { setShowingStatic(true); setSelectedStaticId(id); setError(''); setNotice(''); };
-  const pickCode = (item: StoredCodeFunction) => { setShowingStatic(false); setCodeSelectedId(item.id); setCodeEditor({ id: item.id, packageName: item.packageName, name: item.name, description: item.description, source: item.source, enabled: item.enabled }); setError(''); setNotice(''); };
-  const pickAql = (item: StoredAqlFunction) => { setAqlSelectedId(item.id); setAqlEditor({ id: item.id, packageName: item.packageName, name: item.name, description: item.description, query: item.query, parameters: JSON.stringify(item.parameters || {}, null, 2), autoload: item.autoload, enabled: item.enabled }); setError(''); setNotice(''); };
-  const newCode = () => { setShowingStatic(false); setCodeSelectedId(undefined); setCodeEditor(emptyCodeEditor()); setError(''); setNotice('Neue Code-Function anlegen.'); };
-  const newAql = () => { setAqlSelectedId(undefined); setAqlEditor(emptyAqlEditor()); setError(''); setNotice('Neue Query anlegen - wird auf EHRbase als Stored Query gespeichert.'); };
+  const [baseCode, setBaseCode] = useState(codeEditor);
+  const [baseAql, setBaseAql] = useState(aqlEditor);
+  const [saving, setSaving] = useState(false);
+  const { ask, dialog } = useConfirmation();
+  const dirtyCode = JSON.stringify(codeEditor) !== JSON.stringify(baseCode);
+  const dirtyAql = JSON.stringify(aqlEditor) !== JSON.stringify(baseAql);
+  useDraftGuard(dirtyCode || dirtyAql, saving, undefined);
+  const leave = useGuardedExit();
+  function change(action: () => void) {
+    if (saving) return;
+    if ((tab === 'code' ? dirtyCode : dirtyAql) && leave) leave(action);
+    else action();
+  }
+  function resetCode(value: CodeEditorState) { setCodeEditor(value); setBaseCode(value); }
+  function resetAql(value: AqlEditorState) { setAqlEditor(value); setBaseAql(value); }
+
+  const pickStatic = (id: string) => { resetCode(baseCode); setShowingStatic(true); setSelectedStaticId(id); setError(''); setNotice(''); };
+  const pickCode = (item: StoredCodeFunction) => { setShowingStatic(false); setCodeSelectedId(item.id); resetCode({ id: item.id, packageName: item.packageName, name: item.name, description: item.description, source: item.source, enabled: item.enabled }); setError(''); setNotice(''); };
+  const pickAql = (item: StoredAqlFunction) => { setAqlSelectedId(item.id); resetAql({ id: item.id, packageName: item.packageName, name: item.name, description: item.description, query: item.query, parameters: JSON.stringify(item.parameters || {}, null, 2), autoload: item.autoload, enabled: item.enabled }); setError(''); setNotice(''); };
+  const newCode = () => { setShowingStatic(false); setCodeSelectedId(undefined); resetCode(emptyCodeEditor()); setError(''); setNotice('Neue Code-Funktion anlegen.'); };
+  const newAql = () => { setAqlSelectedId(undefined); resetAql(emptyAqlEditor()); setError(''); setNotice('Neue Abfrage anlegen - wird auf EHRbase als Stored Query gespeichert.'); };
 
   const saveCode = async () => {
+    setSaving(true);
     try {
       const path = `/functions/code${codeEditor.id ? `/${codeEditor.id}` : ''}`;
       const saved = await request<StoredCodeFunction>(path, { method: codeEditor.id ? 'PUT' : 'POST', body: JSON.stringify({ packageName: codeEditor.packageName, name: codeEditor.name, description: codeEditor.description, source: codeEditor.source, enabled: codeEditor.enabled }) });
       await load();
       pickCode(saved);
       setNotice(`functions.${saved.packageName}.${saved.name} gespeichert.`);
-    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Code-Function konnte nicht gespeichert werden.'); }
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Code-Funktion konnte nicht gespeichert werden.'); }
+    finally { setSaving(false); }
   };
   const deleteCode = async () => {
-    if (!codeEditor.id) return;
-    try { await request<void>(`/functions/code/${codeEditor.id}`, { method: 'DELETE' }); await load(); newCode(); setNotice('Code-Function gelöscht.'); }
-    catch (reason) { setError(reason instanceof Error ? reason.message : 'Code-Function konnte nicht gelöscht werden.'); }
+    if (!codeEditor.id || !await ask(`Funktion „${codeEditor.name}“ löschen?`, 'Löschen')) return;
+    setSaving(true);
+    try { await request<void>(`/functions/code/${codeEditor.id}`, { method: 'DELETE' }); await load(); newCode(); setNotice('Code-Funktion gelöscht.'); }
+    catch (reason) { setError(reason instanceof Error ? reason.message : 'Code-Funktion konnte nicht gelöscht werden.'); }
+    finally { setSaving(false); }
   };
 
   const saveAql = async () => {
+    setSaving(true);
     try {
       let parameters: unknown;
-      try { parameters = JSON.parse(aqlEditor.parameters || '{}'); } catch { throw new Error('Parameters müssen gültiges JSON sein.'); }
+      try { parameters = JSON.parse(aqlEditor.parameters || '{}'); } catch { throw new Error('Parameter müssen gültiges JSON sein.'); }
       const path = `/functions/aql${aqlEditor.id ? `/${aqlEditor.id}` : ''}`;
       const saved = await request<StoredAqlFunction>(path, { method: aqlEditor.id ? 'PUT' : 'POST', body: JSON.stringify({ packageName: aqlEditor.packageName, name: aqlEditor.name, description: aqlEditor.description, query: aqlEditor.query, parameters, autoload: aqlEditor.autoload, enabled: aqlEditor.enabled }) });
       await loadAql();
       pickAql(saved);
       setNotice(`${saved.packageName}::${saved.name} auf EHRbase gespeichert - Version ${saved.ehrbaseVersion}.`);
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Query konnte nicht gespeichert werden.'); }
+    finally { setSaving(false); }
   };
 
   const code = selectedStatic ? selectedStatic.functions.map(staticFunctionCode).join('\n\n') : selectedCode ? selectedCode.source : codeEditor.source;
   const summary = selectedStatic ? selectedStatic.functions[0] : undefined;
 
-  return <div style={{ padding: '1rem', height: 'calc(100vh - 2rem)', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+  return <div className="functions-page" {...(saving ? { inert: '' } : {})} style={{ height: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+    {dialog}
     <header style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', minHeight: 36 }}>
-      <Braces size={22} color="var(--primary)" /><strong>Functions &amp; Queries</strong>
-      <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>Code-Pakete für Formulare, und AQL-Queries, die auf EHRbase gespeichert sind.</span>
+      <Braces size={22} color="var(--primary)" /><strong>Funktionen &amp; AQL</strong>
+      <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>Code für Formulare und gespeicherte Abfragen auf EHRbase.</span>
     </header>
     <div style={{ display: 'flex', gap: '0.5rem' }}>
-      <button type="button" className={`btn ${tab === 'code' ? '' : 'btn-secondary'}`} onClick={() => setTab('code')}><FileCode2 size={15} /> Functions</button>
-      <button type="button" className={`btn ${tab === 'aql' ? '' : 'btn-secondary'}`} onClick={() => setTab('aql')}><Database size={15} /> Queries</button>
+      <button type="button" className={`btn ${tab === 'code' ? '' : 'btn-secondary'}`} onClick={() => setTab('code')}><FileCode2 size={15} /> Funktionen</button>
+      <button type="button" className={`btn ${tab === 'aql' ? '' : 'btn-secondary'}`} onClick={() => setTab('aql')}><Database size={15} /> AQL-Abfragen</button>
     </div>
     {error && <div role="alert" style={{ color: '#b91c1c', fontSize: '0.85rem' }}>{error}</div>}{notice && <div style={{ color: '#15803d', fontSize: '0.85rem' }}>{notice}</div>}
 
     {tab === 'code' ? (
-      <div className="card" style={{ display: 'grid', gridTemplateColumns: '220px minmax(380px, 1fr) 290px', minHeight: 0, flex: 1, overflow: 'hidden' }}>
+      <div className="card functions-grid" style={{ display: 'grid', minHeight: 0, flex: 1, overflow: 'hidden' }}>
         <aside style={{ borderRight: '1px solid var(--border)', overflow: 'auto', padding: '0.6rem' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '0.2rem 0 0.55rem' }}><strong style={{ fontSize: '0.85rem' }}>Packages</strong><button className="btn btn-secondary" type="button" title="Neue Code-Function" onClick={newCode} style={{ padding: '0.3rem' }}><Plus size={15} /></button></div>
-          {registeredFunctionPackages.map((pkg) => <button key={pkg.id} type="button" onClick={() => pickStatic(pkg.id)} style={{ width: '100%', textAlign: 'left', border: 0, borderRadius: 4, padding: '0.48rem', cursor: 'pointer', background: showingStatic && selectedStaticId === pkg.id ? 'var(--surface-sunken)' : 'transparent', marginBottom: 4 }}><strong style={{ fontSize: '0.8rem' }}>{pkg.id}</strong><span style={{ display: 'block', color: 'var(--text-muted)', fontSize: '0.72rem' }}>{pkg.functions.length} Code-Functions · read-only</span></button>)}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '0.2rem 0 0.55rem' }}><strong style={{ fontSize: '0.85rem' }}>Pakete</strong><button className="btn btn-secondary" type="button" title="Neue Code-Funktion" onClick={() => change(newCode)} style={{ padding: '0.3rem' }}><Plus size={15} /></button></div>
+          {registeredFunctionPackages.map((pkg) => <button key={pkg.id} type="button" onClick={() => change(() => pickStatic(pkg.id))} style={{ width: '100%', textAlign: 'left', border: 0, borderRadius: 4, padding: '0.48rem', cursor: 'pointer', background: showingStatic && selectedStaticId === pkg.id ? 'var(--surface-sunken)' : 'transparent', marginBottom: 4 }}><strong style={{ fontSize: '0.8rem' }}>{pkg.id}</strong><span style={{ display: 'block', color: 'var(--text-muted)', fontSize: '0.72rem' }}>{pkg.functions.length} Code-Funktionen · read-only</span></button>)}
           {codePackages.map(([packageName, items]) => <div key={packageName} style={{ margin: '0.45rem 0' }}>
             <div style={{ padding: '0.42rem', fontSize: '0.8rem', fontWeight: 600 }}>{packageName}</div>
-            {items.map((item) => <button key={item.id} onClick={() => pickCode(item)} type="button" style={{ width: '100%', textAlign: 'left', border: 0, padding: '0.25rem 0.7rem', background: !showingStatic && codeSelectedId === item.id ? 'var(--surface-sunken)' : 'transparent', fontFamily: 'monospace', fontSize: '0.75rem', cursor: 'pointer' }}>{item.name}</button>)}
+            {items.map((item) => <button key={item.id} onClick={() => change(() => pickCode(item))} type="button" style={{ width: '100%', textAlign: 'left', border: 0, padding: '0.25rem 0.7rem', background: !showingStatic && codeSelectedId === item.id ? 'var(--surface-sunken)' : 'transparent', fontFamily: 'monospace', fontSize: '0.75rem', cursor: 'pointer' }}>{item.name}</button>)}
           </div>)}
         </aside>
         <section style={{ minWidth: 0, overflow: 'auto', padding: '0.9rem' }}>
           {selectedStatic ? <>
-            <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', marginBottom: '0.65rem' }}><FileCode2 size={17} /><strong>{selectedStatic.id}</strong><span style={{ color: 'var(--text-muted)', fontSize: '0.78rem' }}>Paketcode · read-only</span></div>
+            <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', marginBottom: '0.65rem' }}><FileCode2 size={17} /><strong>{selectedStatic.id}</strong><span style={{ color: 'var(--text-muted)', fontSize: '0.78rem' }}>Paketcode · schreibgeschützt</span></div>
             <textarea readOnly value={code} style={{ width: '100%', minHeight: 500, resize: 'vertical', boxSizing: 'border-box', padding: '0.9rem', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: '0.82rem', lineHeight: 1.55, border: '1px solid var(--border)', borderRadius: 6, background: 'var(--surface-sunken)' }} />
           </> : <>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.55rem', marginBottom: '0.55rem' }}><label>Package<input className="form-input" value={codeEditor.packageName} onChange={(event) => setCodeEditor((current) => ({ ...current, packageName: event.target.value }))} /></label><label>Name<input className="form-input" value={codeEditor.name} onChange={(event) => setCodeEditor((current) => ({ ...current, name: event.target.value }))} /></label></div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.55rem', marginBottom: '0.55rem' }}><label>Paket<input className="form-input" value={codeEditor.packageName} onChange={(event) => setCodeEditor((current) => ({ ...current, packageName: event.target.value }))} /></label><label>Name<input className="form-input" value={codeEditor.name} onChange={(event) => setCodeEditor((current) => ({ ...current, name: event.target.value }))} /></label></div>
             <label>Beschreibung<input className="form-input" value={codeEditor.description} onChange={(event) => setCodeEditor((current) => ({ ...current, description: event.target.value }))} /></label>
-            <label style={{ display: 'block', marginTop: '0.65rem' }}>JavaScript-Modul (exakt exportierte Function)<textarea value={codeEditor.source} onChange={(event) => setCodeEditor((current) => ({ ...current, source: event.target.value }))} spellCheck={false} style={{ width: '100%', minHeight: 330, boxSizing: 'border-box', marginTop: '0.3rem', padding: '0.9rem', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: '0.82rem', lineHeight: 1.55, border: '1px solid var(--border)', borderRadius: 6 }} /></label>
+            <label style={{ display: 'block', marginTop: '0.65rem' }}>JavaScript-Modul (exportierte Funktion)<textarea value={codeEditor.source} onChange={(event) => setCodeEditor((current) => ({ ...current, source: event.target.value }))} spellCheck={false} style={{ width: '100%', minHeight: 330, boxSizing: 'border-box', marginTop: '0.3rem', padding: '0.9rem', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: '0.82rem', lineHeight: 1.55, border: '1px solid var(--border)', borderRadius: 6 }} /></label>
             <div style={{ display: 'flex', gap: '0.7rem', alignItems: 'center', marginTop: '0.75rem' }}><label><input type="checkbox" checked={codeEditor.enabled} onChange={(event) => setCodeEditor((current) => ({ ...current, enabled: event.target.checked }))} /> Aktiv</label><span style={{ flex: 1 }} /><button className="btn btn-secondary" type="button" disabled={!codeEditor.id} onClick={() => void deleteCode()}>Löschen</button><button className="btn" type="button" onClick={() => void saveCode()}><Save size={15} /> Speichern</button></div>
           </>}
         </section>
         <aside style={{ borderLeft: '1px solid var(--border)', overflow: 'auto', padding: '0.9rem', fontSize: '0.83rem' }}>
           <strong>Summary</strong>
           {selectedStatic && summary ? <><p style={{ color: 'var(--text-muted)' }}>{summary.description}</p><pre style={{ whiteSpace: 'pre-wrap', fontFamily: 'ui-monospace, monospace', fontSize: '0.78rem', padding: '0.65rem', background: 'var(--surface-sunken)', borderRadius: 5 }}>{signature(summary.name, summary.parameters, summary.returns)}</pre><p><code>functions.{summary.name}(params)</code></p></>
-            : <><p style={{ color: 'var(--text-muted)' }}>Aktive Code-Functions werden beim Sessionstart in den isolierten Form-Script-Worker geladen.</p><code>functions.{codeEditor.packageName}.{codeEditor.name}(params)</code><p>Erlaubt ist ein JavaScript-Modul mit <code>export function {codeEditor.name}(params)</code>.</p></>}
+            : <><p style={{ color: 'var(--text-muted)' }}>Aktive Code-Funktionen werden beim Sessionstart in den isolierten Form-Script-Worker geladen.</p><code>functions.{codeEditor.packageName}.{codeEditor.name}(params)</code><p>Erlaubt ist ein JavaScript-Modul mit <code>export function {codeEditor.name}(params)</code>.</p></>}
         </aside>
       </div>
     ) : (
-      <div className="card" style={{ display: 'grid', gridTemplateColumns: '220px minmax(380px, 1fr) 290px', minHeight: 0, flex: 1, overflow: 'hidden' }}>
+      <div className="card functions-grid" style={{ display: 'grid', minHeight: 0, flex: 1, overflow: 'hidden' }}>
         <aside style={{ borderRight: '1px solid var(--border)', overflow: 'auto', padding: '0.6rem' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '0.2rem 0 0.55rem' }}><strong style={{ fontSize: '0.85rem' }}>{loadingAql ? 'Lädt von EHRbase…' : 'Auf EHRbase gespeichert'}</strong><button className="btn btn-secondary" type="button" title="Neue Query" onClick={newAql} style={{ padding: '0.3rem' }}><Plus size={15} /></button></div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '0.2rem 0 0.55rem' }}><strong style={{ fontSize: '0.85rem' }}>{loadingAql ? 'Lädt von EHRbase…' : 'Auf EHRbase gespeichert'}</strong><button className="btn btn-secondary" type="button" title="Neue Query" onClick={() => change(newAql)} style={{ padding: '0.3rem' }}><Plus size={15} /></button></div>
           {aqlPackages.map(([packageName, items]) => <div key={packageName} style={{ margin: '0.45rem 0' }}>
             <div style={{ padding: '0.42rem', fontSize: '0.8rem', fontWeight: 600 }}>{packageName}</div>
-            {items.map((item) => <button key={item.id} onClick={() => pickAql(item)} type="button" style={{ width: '100%', textAlign: 'left', border: 0, padding: '0.25rem 0.7rem', background: aqlSelectedId === item.id ? 'var(--surface-sunken)' : 'transparent', fontFamily: 'monospace', fontSize: '0.75rem', cursor: 'pointer', opacity: item.enabled ? 1 : 0.55 }}>{item.name} <span style={{ color: 'var(--text-muted)' }}>v{item.ehrbaseVersion}</span></button>)}
+            {items.map((item) => <button key={item.id} onClick={() => change(() => pickAql(item))} type="button" style={{ width: '100%', textAlign: 'left', border: 0, padding: '0.25rem 0.7rem', background: aqlSelectedId === item.id ? 'var(--surface-sunken)' : 'transparent', fontFamily: 'monospace', fontSize: '0.75rem', cursor: 'pointer', opacity: item.enabled ? 1 : 0.55 }}>{item.name} <span style={{ color: 'var(--text-muted)' }}>v{item.ehrbaseVersion}</span></button>)}
           </div>)}
         </aside>
         <section style={{ minWidth: 0, overflow: 'auto', padding: '0.9rem' }}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.55rem', marginBottom: '0.55rem' }}>
-            <label>Package<input className="form-input" value={aqlEditor.packageName} onChange={(event) => setAqlEditor((current) => ({ ...current, packageName: event.target.value }))} disabled={Boolean(aqlEditor.id)} /></label>
+            <label>Paket<input className="form-input" value={aqlEditor.packageName} onChange={(event) => setAqlEditor((current) => ({ ...current, packageName: event.target.value }))} disabled={Boolean(aqlEditor.id)} /></label>
             <label>Name<input className="form-input" value={aqlEditor.name} onChange={(event) => setAqlEditor((current) => ({ ...current, name: event.target.value }))} disabled={Boolean(aqlEditor.id)} /></label>
           </div>
           {aqlEditor.id && <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', margin: '0 0 0.55rem' }}>Package/Name sind nach dem Anlegen fest - EHRbase-Queries sind pro Name permanent, ein Rename würde nur eine zweite, unabhängige Query anlegen.</p>}
           <label>Beschreibung<input className="form-input" value={aqlEditor.description} onChange={(event) => setAqlEditor((current) => ({ ...current, description: event.target.value }))} /></label>
           <label style={{ display: 'block', marginTop: '0.65rem' }}>AQL (nur SELECT, Parameter als <code>:name</code>)<textarea value={aqlEditor.query} onChange={(event) => setAqlEditor((current) => ({ ...current, query: event.target.value }))} spellCheck={false} style={{ width: '100%', minHeight: 280, boxSizing: 'border-box', marginTop: '0.3rem', padding: '0.9rem', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: '0.82rem', lineHeight: 1.55, border: '1px solid var(--border)', borderRadius: 6 }} /></label>
-          <label style={{ display: 'block', marginTop: '0.65rem' }}>Parameters (JSON)<textarea value={aqlEditor.parameters} onChange={(event) => setAqlEditor((current) => ({ ...current, parameters: event.target.value }))} spellCheck={false} style={{ width: '100%', minHeight: 80, boxSizing: 'border-box', marginTop: '0.3rem', padding: '0.65rem', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: '0.8rem', border: '1px solid var(--border)', borderRadius: 6 }} /></label>
+          <label style={{ display: 'block', marginTop: '0.65rem' }}>Parameter (JSON)<textarea value={aqlEditor.parameters} onChange={(event) => setAqlEditor((current) => ({ ...current, parameters: event.target.value }))} spellCheck={false} style={{ width: '100%', minHeight: 80, boxSizing: 'border-box', marginTop: '0.3rem', padding: '0.65rem', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: '0.8rem', border: '1px solid var(--border)', borderRadius: 6 }} /></label>
           <label><input type="checkbox" checked={aqlEditor.autoload} onChange={(event) => setAqlEditor((current) => ({ ...current, autoload: event.target.checked }))} /> Beim Formularstart als Kontext laden</label>
           <div style={{ display: 'flex', gap: '0.7rem', alignItems: 'center', marginTop: '0.75rem' }}>
             <label><input type="checkbox" checked={aqlEditor.enabled} onChange={(event) => setAqlEditor((current) => ({ ...current, enabled: event.target.checked }))} /> Aktiv (verfügbar für neue Widget-Bindungen)</label>

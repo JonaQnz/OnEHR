@@ -1,0 +1,15 @@
+{
+  "source": "Mitgeliefert",
+  "packageId": "org.onehr.trinken",
+  "name": "Trinkprotokoll",
+  "description": "Getränk aus der eigenen Codeliste auswählen, Portionen erfassen und die Gesamtmenge automatisch berechnen. Bei Besonderheiten öffnet sich ein Pflichtfeld.",
+  "category": "Pflege",
+  "language": "DE",
+  "license": "Projektbeispiel · siehe Repository",
+  "author": "onEHR",
+  "version": "1.0.0",
+  "lineage": "8d52e984-87c3-4783-9242-b39c7d1301f1",
+  "rootHash": "sha256:81367622a60d5578d07dd4205dad066c3fbb4815f66a1f62f22a338e342f0794",
+  "sha256": "4e831b07171caa08d4fd8d2e420c09f3bb274693457e1bcb2e0aeb134dfc5fb4",
+  "file": ""
+}

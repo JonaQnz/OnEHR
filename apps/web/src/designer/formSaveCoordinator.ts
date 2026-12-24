@@ -38,6 +38,12 @@ export type ExclusiveActionResult<T> =
   | { status: 'error'; error: string }
   | { status: 'ignored' };
 
+export class FormRevisionConflict extends Error {}
+
+export function revisionHeaders(revision: number | null): Record<string, string> {
+  return revision === null ? {} : { 'If-Match': `"rev-${revision}"` };
+}
+
 export interface FormSaveCoordinatorOptions {
   fetchImpl?: typeof fetch;
   apiBaseUrl?: string;
@@ -286,6 +292,10 @@ export class FormSaveCoordinator {
       return { status: 'blocked', reason: 'error', error: 'Bitte zuerst den Speicherfehler beheben.' };
     }
 
+    // Multiple callers can wake up from the same autosave.
+    if (this.exclusive) {
+      return { status: 'blocked', reason: 'exclusive', error: 'Eine andere Aktion läuft bereits.' };
+    }
     this.exclusive = true;
     this.status = 'exclusive';
     try {
@@ -296,6 +306,10 @@ export class FormSaveCoordinator {
       return { status: 'done', value };
     } catch (error) {
       if (this.closed) return { status: 'ignored' };
+      if (error instanceof FormRevisionConflict) {
+        this.conflict = { serverRevision: null, localDraft: this.latestDraft };
+        return { status: 'blocked', reason: 'conflict', error: error.message };
+      }
       this.lastError = thrownMessage(error);
       this.status = 'error';
       return { status: 'error', error: this.lastError };
@@ -360,8 +374,7 @@ export class FormSaveCoordinator {
   }
 
   private async send(draft: any, draftSequence: number): Promise<FormSaveResult> {
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (this.confirmedRevision !== null) headers['If-Match'] = `"rev-${this.confirmedRevision}"`;
+    const headers = { 'Content-Type': 'application/json', ...revisionHeaders(this.confirmedRevision) };
 
     let response: Response;
     try {

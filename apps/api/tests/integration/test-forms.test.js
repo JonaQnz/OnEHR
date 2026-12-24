@@ -517,7 +517,9 @@ test('codes from the terminology server and from an own list reach the Compositi
   await require('../../dist/plugins/pluginRegistry').loadPluginPackage('formbuilder-plugin-hapi-terminology');
   const terminology = (path, params) => api('GET', `/terminology/${path}?${new URLSearchParams({ provider: 'hapi-terminology', ...params })}`);
 
-  const found = await eventually(() => call('GET', `/terminology/search?${new URLSearchParams({ provider: 'hapi-terminology', namespace: icd, query: 'vorhof' })}`), ({ body }) => body.length > 0);
+  const found = await eventually(() => call('GET', `/terminology/search?${new URLSearchParams({ provider: 'hapi-terminology', namespace: icd, query: 'vorhof' })}`), ({ status, body }) => status >= 400 || (Array.isArray(body) && body.length > 0));
+  assert.equal(found.status, 200, 'Terminology search failed. Check HAPI availability and the Hibernate Search index.');
+  assert.ok(Array.isArray(found.body), 'Expected terminology search results');
   assert.deepEqual(found.body.map((item) => [item.namespace, item.code]), [[icd, 'I48.9']]);
   assert.equal((await terminology('validate', { namespace: icd, code: 'I48.9' })).status, 'valid');
   assert.equal((await terminology('validate', { namespace: icd, code: 'Z99.99' })).status, 'invalid-code');
@@ -527,7 +529,9 @@ test('codes from the terminology server and from an own list reach the Compositi
   await manage('PUT', `/${list.terminologyId}/concepts`, { concept: { namespace: list.namespace, code: 'HERZ-07', display: 'Rhythmussprechstunde' }, expectedRevision: list.revision });
   const published = await manage('POST', `/${list.terminologyId}/publish`);
   assert.equal(published.status, 'published');
-  const own = await eventually(() => call('GET', `/terminology/search?${new URLSearchParams({ provider: 'hapi-terminology', bindingId: list.bindingId, query: 'rhythmus' })}`), ({ body }) => body.length > 0);
+  const own = await eventually(() => call('GET', `/terminology/search?${new URLSearchParams({ provider: 'hapi-terminology', bindingId: list.bindingId, query: 'rhythmus' })}`), ({ status, body }) => status >= 400 || (Array.isArray(body) && body.length > 0));
+  assert.equal(own.status, 200, 'Terminology search failed. Check HAPI availability and the Hibernate Search index.');
+  assert.ok(Array.isArray(own.body), 'Expected terminology search results');
   assert.deepEqual(own.body.map((item) => [item.namespace, item.code]), [[list.namespace, 'HERZ-07']]);
   assert.deepEqual(events, ['terminology.created', 'terminology.concept.upsert', 'terminology.version.published']);
 

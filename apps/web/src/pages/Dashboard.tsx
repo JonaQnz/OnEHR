@@ -1,3 +1,6 @@
+import { useAuth } from '../App';
+import { useConfirmation } from '../hooks/useConfirmation';
+import { revisionHeaders } from '../designer/formSaveCoordinator';
 import { useEffect, useState, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Search, Plus, FileEdit, Download, Copy, UploadCloud, FolderOpen, ExternalLink, Archive, RotateCcw, ChevronDown, ChevronRight, Trash2, LayoutPanelTop } from 'lucide-react';
@@ -13,16 +16,23 @@ type LibraryTab = 'forms' | 'sections';
 // Widget Segments live on their own page (/widgets) - this page is only about forms.
 const TABS: Array<{ id: LibraryTab; label: string }> = [
   { id: 'forms', label: 'Formulare' },
-  { id: 'sections', label: 'Form Sections' },
+  { id: 'sections', label: 'Bausteine' },
 ];
 
 export default function Dashboard() {
   useDocumentTitle('Formulare');
+  const { permissions } = useAuth();
+  const design = permissions.includes('form.design');
+  const publish = design && permissions.includes('form.publish');
+  const { ask, dialog } = useConfirmation();
+  const [message, setMessage] = useState('');
+  const statuses: Record<string, string> = { draft: 'Entwurf', published: 'Veröffentlicht', archived: 'Archiviert', deleted: 'Gelöscht' };
   const [activeTab, setActiveTab] = useState<LibraryTab>('forms');
   const [forms, setForms] = useState<any[]>([]);
   const [loadError, setLoadError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
-  const [filter, setFilter] = useState<'all' | 'draft' | 'published'>('all');
+  const [filter, setFilter] = useState<'all' | 'draft' | 'published' | 'archived'>('all');
+  const [sort, setSort] = useState('recent');
   const [viewDeleted, setViewDeleted] = useState(false);
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
   const [createModalKind, setCreateModalKind] = useState<'form' | 'composition' | null>(null);
@@ -38,13 +48,14 @@ export default function Dashboard() {
 
   useEffect(() => {
     void fetchForms();
+    if (!design) return;
     fetch(`${API_BASE_URL}/templates/remote`)
       .then(res => res.json())
       .then(data => {
         if (Array.isArray(data)) setRemoteTemplates(data);
       })
       .catch(err => console.error(err));
-  }, []);
+  }, [design]);
 
   const fetchForms = async () => {
     try {
@@ -91,18 +102,18 @@ export default function Dashboard() {
 
         if (!res.ok) {
           const errData = await res.json().catch(() => ({}));
-          alert(`Import failed: ${errData.error || errData.message || 'Unknown error'}`);
+          setMessage(`Import fehlgeschlagen: ${errData.error || errData.message || 'Unbekannter Fehler'}`);
           return;
         }
 
         const data = await res.json();
-        alert('Form imported successfully!');
+        setMessage('Formular importiert.');
         fetchForms();
         if (data.form) {
-          navigate(`/forms/${data.form.id}/builder`);
+          handleFormCreated(data.form);
         }
       } catch (err) {
-        alert('Failed to parse JSON file or invalid JSON structure.');
+        setMessage('Die JSON-Datei konnte nicht importiert werden.');
       }
     };
     reader.readAsText(file);
@@ -122,7 +133,7 @@ export default function Dashboard() {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      alert(`Paket konnte nicht geprüft werden: ${data.error || 'Unbekannter Fehler'}`);
+      setMessage(`Paket konnte nicht geprüft werden: ${data.error || 'Unbekannter Fehler'}`);
       return;
     }
     setBundleImport({ bundle, plan: data as BundlePlan });
@@ -150,7 +161,7 @@ export default function Dashboard() {
       const failed = publication?.failed;
       // Ready to use: nothing left to edit, the list shows it as published.
       if (publication && !failed) return;
-      if (failed) alert(`Das Paket ist importiert, aber „${failed.name}“ konnte nicht veröffentlicht werden: ${failed.message}`);
+      if (failed) return setMessage(`Das Paket ist importiert, aber „${failed.name}“ konnte nicht veröffentlicht werden: ${failed.message}`);
       const root = data.rootFormId as string | undefined;
       const rootEntry = (data.plan as BundlePlan | undefined)?.entries.at(-1);
       if (root) navigate(rootEntry?.type === 'composition' ? `/compositions/${root}/builder` : `/forms/${root}/builder`);
@@ -161,82 +172,45 @@ export default function Dashboard() {
     }
   };
 
-  const handlePublish = async (id: string) => {
-    if (!confirm('Are you sure you want to publish this form? This will create a new version.')) return;
+  const runVersionAction = async (id: string, action: string, isComposition = false) => {
+    const row = forms.find(form => form.id === id);
+    if (!row) return;
     try {
-      const res = await fetch(`${API_BASE_URL}/forms/${id}/publish`, { method: 'POST' });
+      const res = await fetch(`${API_BASE_URL}/forms/${id}/${action}`, {
+        method: 'POST', headers: revisionHeaders(row.canonical_json?.revision ?? 0),
+      });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        alert(`Publish failed: ${data.error || data.message || 'Unknown error'}`);
-        return;
+      if (res.status === 412 || data.code === 'FORM_REVISION_CONFLICT') {
+        await fetchForms();
+        setMessage('Das Formular wurde inzwischen geändert. Bitte prüfe die aktualisierte Liste und wiederhole die Aktion bei Bedarf.');
+      } else if (!res.ok) {
+        setMessage(data.error || data.message || `Aktion fehlgeschlagen (HTTP ${res.status}).`);
+      } else if (data.form && (action === 'restore' || action === 'create-draft')) {
+        navigate(isComposition ? `/compositions/${data.form.id}/builder` : `/forms/${data.form.id}/builder`);
+      } else {
+        await fetchForms();
       }
-      fetchForms();
-    } catch (err) {
-      alert('Publish failed: could not reach the server.');
+    } catch {
+      setMessage('Der Server ist nicht erreichbar.');
     }
   };
 
-  const handleCreateDraft = async (id: string, isComposition: boolean) => {
-    try {
-      const res = await fetch(`${API_BASE_URL}/forms/${id}/create-draft`, { method: 'POST' });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        alert(`Creating a draft failed: ${data.error || data.message || 'Unknown error'}`);
-        return;
-      }
-      if (data.form) {
-        navigate(isComposition ? `/compositions/${data.form.id}/builder` : `/forms/${data.form.id}/builder`);
-      }
-    } catch (err) {
-      alert('Creating a draft failed: could not reach the server.');
-    }
+  const handlePublish = async (id: string) => {
+    if (await ask('Diese Version veröffentlichen?', 'Veröffentlichen')) return runVersionAction(id, 'publish');
   };
+
+  const handleCreateDraft = (id: string, isComposition: boolean) => runVersionAction(id, 'create-draft', isComposition);
 
   const handleArchive = async (id: string) => {
-    if (!confirm('Are you sure you want to archive/shut off this version? It will no longer be active.')) return;
-    try {
-      const res = await fetch(`${API_BASE_URL}/forms/${id}/archive`, { method: 'POST' });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        alert(`Archive failed: ${data.error || data.message || 'Unknown error'}`);
-        return;
-      }
-      fetchForms();
-    } catch (err) {
-      alert('Archive failed: could not reach the server.');
-    }
+    if (await ask('Diese Version ist danach nicht mehr aktiv.', 'Archivieren')) return runVersionAction(id, 'archive');
   };
 
   const handleRestore = async (id: string, isComposition: boolean) => {
-    if (!confirm('Are you sure you want to restore this version? It will create a new draft from this layout.')) return;
-    try {
-      const res = await fetch(`${API_BASE_URL}/forms/${id}/restore`, { method: 'POST' });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        alert(`Restore failed: ${data.error || data.message || 'Unknown error'}`);
-        return;
-      }
-      if (data.form) {
-        navigate(isComposition ? `/compositions/${data.form.id}/builder` : `/forms/${data.form.id}/builder`);
-      }
-    } catch (err) {
-      alert('Restore failed: could not reach the server.');
-    }
+    if (await ask('Aus dieser Version einen neuen Entwurf erstellen?', 'Wiederherstellen')) return runVersionAction(id, 'restore', isComposition);
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this form?')) return;
-    try {
-      const res = await fetch(`${API_BASE_URL}/forms/${id}/delete`, { method: 'POST' });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        alert(`Delete failed: ${data.error || data.message || 'Unknown error'}`);
-        return;
-      }
-      fetchForms();
-    } catch (err) {
-      alert('Delete failed: could not reach the server.');
-    }
+    if (await ask('Diese Version in den Papierkorb verschieben?', 'Löschen')) return runVersionAction(id, 'delete');
   };
 
   const toggleGroup = (groupId: string) => {
@@ -245,7 +219,7 @@ export default function Dashboard() {
 
   // Grouping logic: group by parent_id or id if parent_id is null.
   // Within a group, we sort by creation date desc to find the "latest".
-  const groupedForms = forms.reduce((acc, form) => {
+  const groupedForms = forms.filter(form => (form.status === 'deleted') === viewDeleted).reduce((acc, form) => {
     const groupId = form.parent_id || form.id;
     if (!acc[groupId]) {
       acc[groupId] = [];
@@ -256,36 +230,49 @@ export default function Dashboard() {
 
   // Get the latest form for each group for display
   const displayForms = (Object.values(groupedForms) as any[]).map(group => {
-    return group.sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0];
+    return group.sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      .find((item: any) => viewDeleted || filter === 'all' || item.status === filter);
   });
 
   // Tab 1 (Forms) shows compositions - the page/block assemblies. Tab 2
-  // (Form Sections) shows everything else - the atomic, single-archetype
+  // (Bausteine) shows everything else - the atomic, single-archetype
   // building blocks. Same underlying /api/forms records either way, split
   // purely by the watehr.composition extension's presence.
   const filteredForms = displayForms.filter(f => {
+    if (!f) return false;
     const isComposition = Boolean(f.canonical_json?.extensions?.['watehr.composition']);
     if (activeTab === 'forms' && !isComposition) return false;
     if (activeTab === 'sections' && isComposition) return false;
-    if (viewDeleted) {
-      if (f.status !== 'deleted') return false;
-    } else {
-      if (f.status === 'deleted') return false;
-      if (filter !== 'all' && f.status !== filter) return false;
-    }
-    if (searchQuery && !f.name.toLowerCase().includes(searchQuery.toLowerCase())) return false;
-    return true;
-  });
+    return f.name.toLocaleLowerCase('de').includes(searchQuery.trim().toLocaleLowerCase('de'));
+  }).sort((a, b) => sort === 'name'
+    ? a.name.localeCompare(b.name, 'de', { numeric: true })
+    : Date.parse(b.updatedAt || b.createdAt) - Date.parse(a.updatedAt || a.createdAt));
 
+  function actions(row: any, groupId: string, composition: boolean) {
+    const { id, status } = row;
+    return <div className="version-actions">
+      {status === 'published' && permissions.includes('form.execute') &&
+        <Link to={composition ? `/compositions/${id}` : `/live/${groupId}`} target="_blank" rel="noopener" className="btn btn-secondary"><ExternalLink size={15}/> Live öffnen</Link>}
+      {design && status === 'draft' && <Link to={composition ? `/compositions/${id}/builder` : `/forms/${id}/builder`} className="btn btn-secondary"><FileEdit size={15}/> Bearbeiten</Link>}
+      {publish && status === 'draft' && <button className="btn" title="Veröffentlichen" onClick={() => handlePublish(id)}>Veröffentlichen</button>}
+      {design && status === 'published' && <button className="btn btn-secondary" onClick={() => handleCreateDraft(id, composition)}><Copy size={15}/> Neuer Entwurf</button>}
+      {publish && (status === 'archived' || status === 'deleted') && <button className="btn btn-secondary" onClick={() => handleRestore(id, composition)}><RotateCcw size={15}/> Wiederherstellen</button>}
+      {design && <Link to={`/forms/${id}/export`} className="btn btn-secondary btn-icon" title="Exportieren" aria-label="Exportieren"><Download size={16}/></Link>}
+      {publish && status === 'published' && <button className="btn btn-secondary btn-icon" onClick={() => handleArchive(id)} title="Archivieren" aria-label="Archivieren"><Archive size={16}/></button>}
+      {publish && status !== 'deleted' && <button className="btn btn-secondary btn-icon" onClick={() => handleDelete(id)} title="Löschen" aria-label="Löschen"><Trash2 size={16}/></button>}
+    </div>;
+  }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+    <div className="library-page">
+      {dialog}
+      {message && <div role="status">{message} <button className="btn btn-secondary" onClick={() => setMessage('')}>Schließen</button></div>}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
         <div>
           <h1 style={{ fontSize: '2rem', fontWeight: 700, margin: '0 0 0.5rem 0', letterSpacing: '-0.02em' }}>Formulare</h1>
-          <p style={{ margin: 0, color: 'var(--text-muted)' }}>Formulare und Form Sections bearbeiten, versionieren und veröffentlichen.</p>
+          <p style={{ margin: 0, color: 'var(--text-muted)' }}>Formulare und Bausteine bearbeiten, versionieren und veröffentlichen.</p>
         </div>
-        <div style={{ display: 'flex', gap: '1rem' }}>
+        {design && <div className="version-actions">
           <>
               <input
                 type="file"
@@ -295,26 +282,26 @@ export default function Dashboard() {
                 onChange={handleFileChange}
               />
               <button className="btn btn-secondary" onClick={handleImportClick} title="Formular-Export (1:1) oder Komplett-Paket importieren">
-                <UploadCloud size={18} /> Import Form
+                <UploadCloud size={18} /> Importieren
               </button>
             </>
           {activeTab === 'forms' && (
             <button className="btn" onClick={() => setCreateModalKind('composition')}>
-              <LayoutPanelTop size={18} /> Neue Form
+              <LayoutPanelTop size={18} /> Neues Formular
             </button>
           )}
           {activeTab === 'sections' && (
             <button className="btn" onClick={() => setCreateModalKind('form')}>
-              <Plus size={18} /> Neue Form Section
+              <Plus size={18} /> Neuer Baustein
             </button>
           )}
-        </div>
+        </div>}
       </div>
 
       <div style={{ display: 'flex', gap: '0.35rem', marginBottom: '1.5rem', borderBottom: '1px solid var(--border)' }}>
         {TABS.map(tab => (
           <button
-            key={tab.id}
+            key={tab.id} aria-pressed={activeTab === tab.id}
             onClick={() => setActiveTab(tab.id)}
             style={{
               background: 'none',
@@ -339,42 +326,47 @@ export default function Dashboard() {
         </div>
       )}
 
-      <div className="card" style={{ display: 'flex', gap: '1rem', padding: '1rem 1.5rem', marginBottom: '1.5rem', alignItems: 'center' }}>
+      <div className="card library-filters" style={{ display: 'flex', gap: '1rem', padding: '1rem 1.5rem', marginBottom: '1.5rem', alignItems: 'center' }}>
         <div style={{ position: 'relative', flex: 1 }}>
           <Search size={18} style={{ position: 'absolute', left: '1rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
           <input
             type="text"
-            placeholder="Search forms..."
+            aria-label="Namen suchen" placeholder="Namen suchen …"
             className="form-input"
             style={{ paddingLeft: '2.5rem' }}
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
           />
         </div>
+        <select className="form-input" style={{ width: 'auto' }} aria-label="Sortierung" value={sort} onChange={e => setSort(e.target.value)}>
+          <option value="recent">Zuletzt geändert</option>
+          <option value="name">Name A–Z</option>
+        </select>
         {!viewDeleted && (
           <select
             className="form-input"
             style={{ width: 'auto', minWidth: '150px' }}
-            value={filter}
-            onChange={e => setFilter(e.target.value as any)}
+            aria-label="Status" value={filter}
+            onChange={e => setFilter(e.target.value as typeof filter)}
           >
-            <option value="all">All Statuses</option>
-            <option value="draft">Drafts</option>
-            <option value="published">Published</option>
+            <option value="all">Alle Status</option>
+            <option value="draft">Entwürfe</option>
+            <option value="published">Veröffentlicht</option>
+            <option value="archived">Archiviert</option>
           </select>
         )}
         <button
             className={`btn ${viewDeleted ? 'btn-primary' : 'btn-secondary'}`}
             onClick={() => setViewDeleted(!viewDeleted)}
           >
-            <Trash2 size={18} /> {viewDeleted ? 'Back to Forms' : 'Deleted Forms'}
+            <Trash2 size={18} /> {viewDeleted ? 'Zurück zur Übersicht' : 'Papierkorb'}
           </button>
       </div>
 
       <div className="card" style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', padding: 0 }}>
         <div style={{ padding: '1.5rem', borderBottom: '1px solid var(--border)' }}>
           <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 600 }}>
-            {viewDeleted ? 'Deleted Forms (Papierkorb)' : activeTab === 'forms' ? 'Formulare' : 'Form Sections'}
+            {viewDeleted ? 'Papierkorb' : activeTab === 'forms' ? 'Formulare' : 'Bausteine'}
           </h3>
         </div>
 
@@ -382,8 +374,8 @@ export default function Dashboard() {
           {filteredForms.length === 0 ? (
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '4rem 2rem', color: 'var(--text-muted)' }}>
               <FolderOpen size={48} style={{ opacity: 0.5, marginBottom: '1rem' }} />
-              <h4 style={{ margin: '0 0 0.5rem 0', fontSize: '1.1rem', color: 'var(--text-main)' }}>No forms found</h4>
-              <p style={{ margin: 0, textAlign: 'center' }}>Create a new form or adjust your search filters to see results.</p>
+              <h4 style={{ margin: '0 0 0.5rem 0', fontSize: '1.1rem', color: 'var(--text-main)' }}>Keine Treffer</h4>
+              <p style={{ margin: 0, textAlign: 'center' }}>Prüfen Sie die gewählten Filter und den Suchbegriff.</p>
             </div>
           ) : (
             <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
@@ -424,7 +416,7 @@ export default function Dashboard() {
                     >
                       <div style={{ paddingLeft: '0.5rem', display: 'flex', alignItems: 'center', gap: '1rem' }}>
                         {hasDetails ? (
-                          <button onClick={() => toggleGroup(groupId)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)' }} title="Details ein-/ausblenden">
+                          <button aria-expanded={!!isExpanded} onClick={() => toggleGroup(groupId)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)' }} title="Details ein-/ausblenden">
                             {isExpanded ? <ChevronDown size={20} /> : <ChevronRight size={20} />}
                           </button>
                         ) : (
@@ -433,15 +425,15 @@ export default function Dashboard() {
                         <div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.25rem' }}>
                             <strong style={{ fontSize: '1.05rem', color: 'var(--text-main)' }}>{f.name}</strong>
-                            {isComposition && <span className="badge badge-published" style={{ background: '#eef2ff', color: '#4338ca' }}>form</span>}
+                            {isComposition && <span className="badge badge-published" style={{ background: '#eef2ff', color: '#4338ca' }}>Formular</span>}
                             <span className={`badge ${f.status === 'published' ? 'badge-published' : f.status === 'archived' ? 'badge-archived' : f.status === 'deleted' ? 'badge-archived' : 'badge-draft'}`}>
-                              {f.status}
+                              {statuses[f.status] ?? f.status}
                             </span>
                           </div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
                             <span>Version: <span style={{ fontWeight: 600 }}>v{f.version}</span></span>
                             <span>•</span>
-                            <span>Last updated: {new Date(f.updatedAt).toLocaleDateString()}</span>
+                            <span>Geändert am {new Date(f.updatedAt).toLocaleDateString()}</span>
                             {fieldSummary && fieldSummary.count > 0 && (
                               <>
                                 <span>•</span>
@@ -455,8 +447,8 @@ export default function Dashboard() {
                                   Template: <span style={{ fontFamily: 'monospace' }}>{templateId}</span>
                                   {remoteTemplates.length > 0 && (
                                     isTemplateOnServer
-                                      ? <span style={{ color: '#16a34a', marginLeft: '0.35rem', fontWeight: 600 }} title="Template is available on the server">✓ Active</span>
-                                      : <span style={{ color: '#dc2626', marginLeft: '0.35rem', fontWeight: 600 }} title="Template NOT found on server">⚠️ Missing on Server</span>
+                                      ? <span style={{ color: '#16a34a', marginLeft: '0.35rem', fontWeight: 600 }} title="Template auf dem Server verfügbar">✓ Aktiv</span>
+                                      : <span style={{ color: '#dc2626', marginLeft: '0.35rem', fontWeight: 600 }} title="Template fehlt auf dem Server">Fehlt auf dem Server</span>
                                   )}
                                 </span>
                               </>
@@ -464,55 +456,7 @@ export default function Dashboard() {
                           </div>
                         </div>
                       </div>
-                      <div style={{ display: 'flex', gap: '0.5rem', paddingRight: '0.5rem' }}>
-                        {f.status === 'draft' && (
-                          <>
-                            <Link to={isComposition ? `/compositions/${f.id}/builder` : `/forms/${f.id}/builder`} className="btn btn-secondary btn-icon" title="Edit Draft">
-                              <FileEdit size={16} /> Edit
-                            </Link>
-                            <button className="btn btn-icon" onClick={() => handlePublish(f.id)} title="Publish Form">
-                              <UploadCloud size={16} /> Publish
-                            </button>
-                            <button className="btn btn-secondary btn-icon" onClick={() => handleDelete(f.id)} title="Delete Form" style={{ color: '#b91c1c' }}>
-                              <Trash2 size={16} />
-                            </button>
-                          </>
-                        )}
-                        {f.status === 'published' && (
-                          <>
-                            <Link to={isComposition ? `/compositions/${f.id}` : `/live/${groupId}`} target="_blank" className="btn btn-secondary btn-icon" title="Open Live Form">
-                              <ExternalLink size={16} /> Live
-                            </Link>
-                            <button className="btn btn-secondary btn-icon" onClick={() => handleCreateDraft(f.id, isComposition)} title="Create New Draft from Published">
-                              <Copy size={16} /> New Draft
-                            </button>
-                            <button className="btn btn-secondary btn-icon" onClick={() => handleArchive(f.id)} title="Archive / Shut Off">
-                              <Archive size={16} />
-                            </button>
-                            <button className="btn btn-secondary btn-icon" onClick={() => handleDelete(f.id)} title="Delete Form" style={{ color: '#b91c1c' }}>
-                              <Trash2 size={16} />
-                            </button>
-                          </>
-                        )}
-                        {f.status === 'archived' && (
-                          <>
-                            <button className="btn btn-secondary btn-icon" onClick={() => handleRestore(f.id, isComposition)} title="Restore as Draft">
-                              <RotateCcw size={16} /> Restore
-                            </button>
-                            <button className="btn btn-secondary btn-icon" onClick={() => handleDelete(f.id)} title="Delete Form" style={{ color: '#b91c1c' }}>
-                              <Trash2 size={16} />
-                            </button>
-                          </>
-                        )}
-                        {f.status === 'deleted' && (
-                          <button className="btn btn-secondary btn-icon" onClick={() => handleRestore(f.id, isComposition)} title="Restore as Draft">
-                            <RotateCcw size={16} /> Restore
-                          </button>
-                        )}
-                        <Link to={`/forms/${f.id}/export`} className="btn btn-secondary btn-icon" title="Export Form">
-                          <Download size={16} />
-                        </Link>
-                      </div>
+                      {actions(f, groupId, isComposition)}
                     </div>
 
                     {isExpanded && hasDetails && (
@@ -545,7 +489,7 @@ export default function Dashboard() {
                         )}
                         {history.length > 0 && (
                       <div>
-                        <h4 style={{ margin: '0 0 0.5rem 0', fontSize: '0.9rem', color: 'var(--text-muted)' }}>Version History</h4>
+                        <h4 style={{ margin: '0 0 0.5rem 0', fontSize: '0.9rem', color: 'var(--text-muted)' }}>Versionsverlauf</h4>
                         <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
                           {history.map((v: any) => (
                             <li key={v.id} style={{ padding: '0.75rem 0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px dashed var(--border)' }}>
@@ -553,38 +497,14 @@ export default function Dashboard() {
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                                   <span style={{ fontSize: '0.95rem' }}>v{v.version}</span>
                                   <span className={`badge ${v.status === 'published' ? 'badge-published' : v.status === 'archived' ? 'badge-archived' : v.status === 'deleted' ? 'badge-archived' : 'badge-draft'}`} style={{ fontSize: '0.7rem', padding: '0.1rem 0.4rem' }}>
-                                    {v.status}
+                                    {statuses[v.status] ?? v.status}
                                   </span>
                                 </div>
                                 <div style={{ color: 'var(--text-muted)', fontSize: '0.8rem', marginTop: '0.2rem' }}>
                                   {new Date(v.createdAt).toLocaleDateString()} {new Date(v.createdAt).toLocaleTimeString()}
                                 </div>
                               </div>
-                              <div style={{ display: 'flex', gap: '0.5rem' }}>
-                                {v.status === 'published' && (
-                                  <button className="btn btn-secondary btn-icon" onClick={() => handleArchive(v.id)} title="Archive">
-                                    <Archive size={14} />
-                                  </button>
-                                )}
-                                {v.status !== 'deleted' && (
-                                  <>
-                                    <button className="btn btn-secondary btn-icon" onClick={() => handleRestore(v.id, isComposition)} title="Restore to new Draft">
-                                      <RotateCcw size={16} />
-                                    </button>
-                                    <button className="btn btn-secondary btn-icon" onClick={() => handleDelete(v.id)} title="Delete Form" style={{ color: '#b91c1c' }}>
-                                      <Trash2 size={14} />
-                                    </button>
-                                  </>
-                                )}
-                                {v.status === 'deleted' && (
-                                  <button className="btn btn-secondary btn-icon" onClick={() => handleRestore(v.id, isComposition)} title="Restore to new Draft">
-                                    <RotateCcw size={16} />
-                                  </button>
-                                )}
-                                <Link to={`/forms/${v.id}/export`} className="btn btn-secondary btn-icon" title="Export">
-                                  <Download size={14} />
-                                </Link>
-                              </div>
+                              {actions(v, groupId, isComposition)}
                             </li>
                           ))}
                         </ul>
@@ -609,7 +529,7 @@ export default function Dashboard() {
       )}
 
       {bundleImport && (
-        <BundleImportDialog
+        <BundleImportDialog draftOnly={!publish}
           plan={bundleImport.plan}
           importing={bundleImporting}
           error={bundleImportError}

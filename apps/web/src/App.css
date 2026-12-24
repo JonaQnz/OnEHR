@@ -274,3 +274,84 @@
   background-color: var(--success-light);
   color: var(--success-hover);
 }
+
+/* Shell navigation remains outside the full-screen builders. */
+.app-container { height: 100dvh; }
+.sidebar[hidden] { display: none; }
+.sidebar, .sidebar a, .sidebar-item { box-sizing: border-box; }
+.app-crumb { flex: 1; }
+.nav-switch {
+  display: inline-grid; place-items: center; flex: none; width: 36px; height: 36px;
+  color: var(--text-muted); background: transparent; border: 0; border-radius: 8px; cursor: pointer;
+}
+.nav-switch:hover { background: var(--bg-body); color: var(--primary); }
+.sidebar .nav-switch { align-self: flex-end; }
+.app-container :is(a, button, summary):focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+@media (max-width: 980px) {
+  .app-container { --page-pad-x: 1rem; --page-pad-y: 1rem; }
+  .app-topbar { gap: .55rem; }
+  .sidebar { position: fixed; inset: 0 auto 0 0; width: min(18rem, 90vw); z-index: 1201; }
+  .nav-shade { position: fixed; inset: 0; z-index: 1200; background: #10193360; }
+}
+
+.studio-confirm {
+  width: min(25rem, 80vw); border-radius: 14px; border: 1px solid var(--border);
+  color: var(--text-main); padding: 1.4rem; overflow-wrap: anywhere;
+}
+.studio-confirm::backdrop { background: #10193360; }
+.studio-confirm h2 { font-size: 1.15rem; margin: 0; }
+.studio-confirm p { white-space: pre-line; }
+.studio-confirm button { margin: .25rem .4rem 0 0; }
+
+:is(.term-page,.library-page,.plugins-page,.functions-page,.patient-list,.export-page) {
+  overflow-wrap: anywhere;
+}
+:is(.term-page,.library-page,.plugins-page,.functions-page,.patient-list,.wa-page) .form-input {
+  box-sizing: border-box; max-width: 100%; min-width: 0;
+}
+:is(.term-page,.library-page,.plugins-page,.functions-page,.patient-list,.export-page) :is(div,section,form,header,h3,li) {
+  min-width: 0;
+}
+.library-page > div, .library-page li > div, .library-page li > div > div > div > div,
+.plugins-page form, .plugins-page .card div, .plugins-page > div, .term-grid .card > div,
+.functions-grid section > div, .functions-page header, .patient-list a div, .patient-list > div:first-child > div,
+.export-page > div, .export-page h3 { flex-wrap: wrap; }
+.version-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; margin-block: .35rem; }
+.library-page .version-actions .btn { font-size: .8rem; }
+.library-filters > div:first-child { flex-basis: 12rem !important; }
+.library-page [role=status] { padding: .8rem; background: var(--bg-card); border-radius: .6rem; }
+.patient-list > div:first-child, .patient-list a { flex-wrap: wrap; gap: 1rem; }
+.patient-list .btn { white-space: normal; }
+.plugins-page .badge { margin-left: auto; }
+.export-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 1rem; }
+.export-options h3 { margin-top: 0; font-size: 1rem; }
+.export-options details { margin-top: 1rem; font-size: .85rem; }
+.export-options summary { cursor: pointer; color: var(--primary); }
+.export-options pre { overflow: auto; max-height: 28rem; background: var(--bg-body); padding: .8rem; }
+.term-page, .functions-page { container-type: inline-size; }
+.term-grid { grid-template-columns: 17rem minmax(0, 1fr); }
+.term-grid ul { max-height: 45vh; overflow-y: auto; }
+.term-grid input[type=search] { margin-bottom: .65rem; }
+.term-grid button { overflow-wrap: anywhere; }
+.term-grid table { table-layout: fixed; }
+.term-grid th:last-child { width: 2rem; }
+.term-add { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); }
+.functions-grid { grid-template-columns: 220px minmax(0, 1fr) 290px; }
+.functions-grid > * { min-width: 0; }
+@container (max-width: 940px) {
+  .functions-grid { grid-template-columns: minmax(0, 1fr); flex: none !important; }
+  .functions-grid > aside:first-child { max-height: 16rem; }
+}
+@container (max-width: 750px) {
+  .term-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+.term-usage { margin-bottom: .85rem; color: var(--text-muted); font-size: .85rem; }
+.term-usage button { font-size: .8rem; }
+.term-page .card > div { gap: .5rem; }
+@media (max-width: 600px) {
+  .patient-list .card, .library-filters { padding: .85rem !important; }
+  .patient-list .card:has(ul) { padding: 0 !important; }
+  .library-page .version-actions { gap: .4rem; }
+  .library-page .version-actions .btn { padding: .45rem .6rem; }
+}

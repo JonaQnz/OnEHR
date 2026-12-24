@@ -1,9 +1,14 @@
+import { useAuth } from '../App';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Activity, BarChart3, CheckCircle2, ExternalLink, FileStack, LayoutPanelTop, Layers, PenSquare, RefreshCw, Search, UsersRound } from 'lucide-react';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { API_BASE_URL } from '../integration/apiBaseUrl';
 import './studio.css';
+
+function Resource({ to, ...props }: { to: string; className: string; title?: string; children: React.ReactNode }) {
+  return useAuth().permissions.includes('form.design') ? <Link to={to} {...props} /> : <span {...props} />;
+}
 
 type Usage = { sessions: number; submitted: number; inProgress: number; patients: number; lastUsedAt: string | null };
 type LiveForm = {
@@ -36,9 +41,9 @@ function Kpi({ icon, tone, value, label }: { icon: React.ReactNode; tone?: strin
 function Dependencies({ form }: { form: LiveForm }) {
   const none = <span className="studio-muted">keine</span>;
   return <dl className="live-deps">
-    {form.kind === 'composition' && <><dt>Bausteine</dt><dd>{form.sections.length ? form.sections.map((section) => <span key={section.id} className={`studio-chip${section.status === 'published' ? '' : ' is-warning'}`} title={`${section.kind === 'composition' ? 'Eingebettetes Formular' : 'Form Section'}${section.status === 'published' ? '' : ` · Status: ${section.status}`}`}>{section.kind === 'composition' ? <LayoutPanelTop size={12} /> : <Layers size={12} />}{section.name}<small>v{section.version}</small></span>) : none}</dd></>}
-    <dt>Templates</dt><dd>{form.templates.length ? form.templates.map((template) => <Link key={template.templateId} to={`/templates?id=${encodeURIComponent(template.templateId)}`} className="studio-chip"><FileStack size={12} />{template.templateId}</Link>) : none}</dd>
-    {form.kind === 'composition' && <><dt>Widgets</dt><dd>{form.widgets.length ? form.widgets.map((widget) => <Link key={widget.id} to={`/widgets?id=${encodeURIComponent(widget.id)}`} className={`studio-chip${widget.enabled ? '' : ' is-warning'}`} title={widget.aql ? `AQL: ${widget.aql}` : undefined}><BarChart3 size={12} />{widget.name}{!widget.enabled && <small>inaktiv</small>}</Link>) : none}</dd></>}
+    {form.kind === 'composition' && <><dt>Bausteine</dt><dd>{form.sections.length ? form.sections.map((section) => <span key={section.id} className={`studio-chip${section.status === 'published' ? '' : ' is-warning'}`} title={`${section.kind === 'composition' ? 'Eingebettetes Formular' : 'Baustein'}${section.status === 'published' ? '' : ` · Status: ${section.status}`}`}>{section.kind === 'composition' ? <LayoutPanelTop size={12} /> : <Layers size={12} />}{section.name}<small>v{section.version}</small></span>) : none}</dd></>}
+    <dt>Templates</dt><dd>{form.templates.length ? form.templates.map((template) => <Resource key={template.templateId} to={`/templates?id=${encodeURIComponent(template.templateId)}`} className="studio-chip"><FileStack size={12} />{template.templateId}</Resource>) : none}</dd>
+    {form.kind === 'composition' && <><dt>Widgets</dt><dd>{form.widgets.length ? form.widgets.map((widget) => <Resource key={widget.id} to={`/widgets?id=${encodeURIComponent(widget.id)}`} className={`studio-chip${widget.enabled ? '' : ' is-warning'}`} title={widget.aql ? `AQL: ${widget.aql}` : undefined}><BarChart3 size={12} />{widget.name}{!widget.enabled && <small>inaktiv</small>}</Resource>) : none}</dd></>}
     {form.usedBy.length > 0 && <><dt>Eingebettet in</dt><dd>{form.usedBy.map((user) => <span key={user.id} className="studio-chip"><LayoutPanelTop size={12} />{user.name}<small>v{user.version}</small></span>)}</dd></>}
   </dl>;
 }
@@ -61,6 +66,7 @@ function UsagePanel({ usage }: { usage: Usage }) {
 }
 
 export default function LiveForms() {
+  const { permissions } = useAuth();
   useDocumentTitle('Live-Formulare');
   const [overview, setOverview] = useState<Overview | null>(null);
   const [error, setError] = useState('');
@@ -92,14 +98,14 @@ export default function LiveForms() {
       <div><h1>Live-Formulare</h1><p>Was gerade veröffentlicht ist, woraus es besteht und wie oft es genutzt wird.</p></div>
       <div className="studio-actions">
         <button className="btn btn-secondary" onClick={() => void load()} disabled={loading}><RefreshCw size={15} /> Aktualisieren</button>
-        <Link className="btn" to="/forms"><PenSquare size={15} /> Formulare bearbeiten</Link>
+        {permissions.includes('form.design') && <Link className="btn" to="/forms"><PenSquare size={15} /> Formulare bearbeiten</Link>}
       </div>
     </div>
 
     {error && <div className="studio-error" role="alert">{error}</div>}
 
     <div className="studio-kpis">
-      <Kpi icon={<LayoutPanelTop size={18} />} value={totals ? number.format(totals.liveForms) : '–'} label={`Live-Formulare · ${totals ? number.format(totals.liveSections) : '–'} ${totals?.liveSections === 1 ? 'Section' : 'Sections'}`} />
+      <Kpi icon={<LayoutPanelTop size={18} />} value={totals ? number.format(totals.liveForms) : '–'} label={`Live-Formulare · ${totals ? number.format(totals.liveSections) : '–'} ${totals?.liveSections === 1 ? 'Baustein' : 'Bausteine'}`} />
       <Kpi icon={<Activity size={18} />} tone="is-blue" value={totals ? number.format(totals.sessions) : '–'} label="Sitzungen gesamt" />
       <Kpi icon={<CheckCircle2 size={18} />} tone="is-green" value={totals ? `${rate} %` : '–'} label={`abgeschlossen (${totals ? number.format(totals.submitted) : '–'})`} />
       <Kpi icon={<UsersRound size={18} />} tone="is-amber" value={totals ? number.format(totals.patients) : '–'} label="Patienten" />
@@ -128,20 +134,20 @@ export default function LiveForms() {
             <UsagePanel usage={form.usage} />
             <div className="live-card-actions" style={{ paddingLeft: '1.25rem' }}>
               <Link className="btn btn-secondary" to={`/compositions/${form.id}`} target="_blank"><ExternalLink size={14} /> Öffnen</Link>
-              <Link className="btn btn-secondary" to="/forms"><PenSquare size={14} /> Bearbeiten</Link>
+              {permissions.includes('form.design') && <Link className="btn btn-secondary" to="/forms"><PenSquare size={14} /> Bearbeiten</Link>}
             </div>
           </div>
         </article>)}</div>}
     </section>
 
     {sections.length > 0 && <section className="studio-panel">
-      <div className="studio-panel-head"><div><h2>Form Sections im Einsatz</h2><small>Veröffentlichte Bausteine und wo sie stecken</small></div></div>
+      <div className="studio-panel-head"><div><h2>Bausteine im Einsatz</h2><small>Veröffentlichte Bausteine und wo sie stecken</small></div></div>
       <div style={{ overflowX: 'auto' }}>
         <table className="studio-table">
-          <thead><tr><th>Section</th><th>Templates</th><th>Eingebettet in</th><th className="num">Sitzungen</th><th className="num">Abgeschlossen</th><th className="num">Zuletzt</th></tr></thead>
+          <thead><tr><th>Baustein</th><th>Templates</th><th>Eingebettet in</th><th className="num">Sitzungen</th><th className="num">Abgeschlossen</th><th className="num">Zuletzt</th></tr></thead>
           <tbody>{sections.map((form) => <tr key={form.id}>
             <td><strong>{form.name}</strong> <span className="studio-muted">v{form.version}</span></td>
-            <td><div className="chips">{form.templates.length ? form.templates.map((template) => <Link key={template.templateId} to={`/templates?id=${encodeURIComponent(template.templateId)}`} className="studio-chip"><FileStack size={12} />{template.templateId}</Link>) : <span className="studio-muted">–</span>}</div></td>
+            <td><div className="chips">{form.templates.length ? form.templates.map((template) => <Resource key={template.templateId} to={`/templates?id=${encodeURIComponent(template.templateId)}`} className="studio-chip"><FileStack size={12} />{template.templateId}</Resource>) : <span className="studio-muted">–</span>}</div></td>
             <td><div className="chips">{form.usedBy.length ? form.usedBy.map((user) => <span key={user.id} className="studio-chip">{user.name}</span>) : <span className="studio-muted">nur direkt</span>}</div></td>
             <td className="num">{number.format(form.usage.sessions)}</td>
             <td className="num">{number.format(form.usage.submitted)}</td>

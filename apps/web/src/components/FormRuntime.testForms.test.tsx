@@ -191,3 +191,60 @@ describe('test forms', () => {
     void groesse; void operationen;
   });
 });
+
+it('fills the Hub mobility section with the template unit and zero breaks', async () => {
+  const bundle = JSON.parse(readFileSync(resolve(__dirname, '../../../../examples/bundles/mobilitaet/mobilitaet.json'), 'utf8'));
+  const definition = bundle.content.forms.find((form: { name: string }) => form.name === 'Mobilisation').definition;
+  const onSubmit = vi.fn();
+  render(<FormRuntime definition={definition} onSubmit={onSubmit}/>);
+  await waitFor(() => expect(controls('Gehstrecke')[1]).toHaveValue('m'));
+  enter('Zeitpunkt', '2026-12-02T09:00');
+  enter('Gehstrecke', '80');
+  enter('Unterstützung', 'at0005');
+  enter('Anzahl der Pausen', '0');
+  enter('Nächstes Ziel', 'Ziel 2');
+  enter('Verlaufsnotiz', 'Einheit 2');
+  send();
+  await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce());
+  expect(onSubmit.mock.calls[0][0]).toMatchObject({
+    strecke: { magnitude: 80, unit: 'm' }, hilfe: 'at0005', pausen: 0, ziel: 'Ziel 2', notiz: 'Einheit 2',
+  });
+});
+
+function openDiary(slug: string) {
+  const bundle = JSON.parse(readFileSync(resolve(__dirname,'../../../../examples/bundles',slug,slug+'.json'),'utf8'));
+  const entry = bundle.content.forms.find((form:{isComposition:boolean})=>!form.isComposition);
+  const onSubmit = vi.fn();
+  render(<FormRuntime definition={entry.definition} onSubmit={onSubmit}/>);
+  return onSubmit;
+}
+
+it('Trinkprotokoll computes a read-only total and reveals the note only when needed', async () => {
+  openDiary('trinken');
+  await waitFor(()=>expect(controls('Notiz')).toHaveLength(0),{timeout:8000});
+  enter('Je Portion','150');
+  enter('Portionen','2');
+  await shows('Gesamtmenge','300');
+  expect(controls('Gesamtmenge')[0]).toBeDisabled();
+  expect(controls('Gesamtmenge')[1]).toHaveValue('mL');
+  fireEvent.click(controls('Besonderheit')[0]);
+  await waitFor(()=>expect(controls('Notiz')).toHaveLength(1));
+  enter('Notiz','Demo');
+  fireEvent.click(controls('Besonderheit')[0]);
+  await waitFor(()=>expect(controls('Notiz')).toHaveLength(0));
+},15000);
+
+it('Schlafprotokoll calculates across midnight and subtracts awake minutes', async () => {
+  openDiary('schlaf');
+  await waitFor(()=>expect(controls('Wachzeit')).toHaveLength(0),{timeout:8000});
+  enter('Eingeschlafen','2026-12-02T22:00');
+  enter('Aufgewacht','2026-12-03T06:00');
+  await shows('Schlafdauer','480');
+  fireEvent.click(controls('Unterbrochen')[0]);
+  await waitFor(()=>expect(controls('Wachzeit')).toHaveLength(2));
+  enter('Wachzeit','30');
+  await shows('Schlafdauer','450');
+  expect(controls('Schlafdauer')[1]).toHaveValue('min');
+  fireEvent.click(controls('Unterbrochen')[0]);
+  await shows('Schlafdauer','480');
+},15000);

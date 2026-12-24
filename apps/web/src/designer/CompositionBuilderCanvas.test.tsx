@@ -111,3 +111,24 @@ describe('CompositionBuilderCanvas external sync', () => {
     expect(mounts).toHaveLength(3);
   });
 });
+
+it('keeps five reordered siblings in distinct group slots across save and reload', async () => {
+  const onChange = vi.fn();
+  const definition = baseComposition();
+  const page = definition.pages[0];
+  page.blocks = [];
+  page.layout = [{ id: 'g', element: 'FieldSet', label: 'Gruppe' }];
+  const canvas = (value: CompositionDefinition) =>
+    <CompositionBuilderCanvas definition={value} activePageId="page-1" onChange={onChange} onSelect={vi.fn()} />;
+  const first = render(canvas(definition));
+  await waitFor(() => expect(mounts).toHaveLength(1));
+  mounts[0].onPost([...mounts[0].data, ...[3, 0, 4, 2, 1].map(col => ({
+    id: 'n' + col, parentId: 'g', col, element: 'Paragraph', content: String(col),
+  }))]);
+  const saved = onChange.mock.calls[0][0];
+  first.unmount();
+  render(canvas(saved));
+  await waitFor(() => expect(mounts).toHaveLength(2));
+  expect(mounts[1].data[0].childItems).toEqual(['n0', 'n1', 'n2', 'n3', 'n4', null]);
+  expect(mounts[1].data.slice(1).map((child: any) => child.col)).toEqual([0, 1, 2, 3, 4]);
+});

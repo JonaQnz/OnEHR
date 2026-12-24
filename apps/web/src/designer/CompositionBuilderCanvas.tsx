@@ -60,11 +60,16 @@ function toBuilder(definition: CompositionDefinition, activePageId: string, onSe
     const minSlots = CONTAINER_MIN_SLOTS[container.element as string];
     if (minSlots === undefined) continue;
     const children = items.filter((candidate) => candidate.parentId === container.id);
+    if (container.element === 'FieldSet') {
+      // A group has unlimited ordered slots. The persisted column enum
+      // stops at three, so preserve array order for ties and missing slots.
+      children.sort((a, b) => (a.col ?? Infinity) - (b.col ?? Infinity));
+      children.forEach((child, index) => { child.col = index; });
+      container.childItems = [...children.map(child => child.id), null];
+      continue;
+    }
     const maxCol = children.reduce((max, child) => Math.max(max, (typeof child.col === 'number' ? child.col : 0) + 1), 0);
-    // FieldSet always keeps one trailing empty slot to drop the next item
-    // into (its own addNewChild grows it further from there); Two/Three
-    // ColumnRow never exceed their fixed column count.
-    const slotCount = container.element === 'FieldSet' ? Math.max(minSlots, maxCol + 1) : Math.max(minSlots, maxCol);
+    const slotCount = Math.max(minSlots, maxCol);
     const slots: (string | null)[] = Array.from({ length: slotCount }, () => null);
     for (const child of children) {
       if (typeof child.col === 'number' && child.col >= 0 && child.col < slots.length) slots[child.col] = child.id;
@@ -77,6 +82,13 @@ function fromBuilder(items: BuilderItem[], previous: CompositionDefinition, acti
   const old = previous.pages.find((page) => page.id === activePageId);
   if (!old) return previous;
   const canvasItems = items.filter(Boolean);
+  // Dragging changes slot indices, not the flat store order. Persist group
+  // siblings in visual order even for the fourth and later entries.
+  for (const group of canvasItems.filter(item => item.element === 'FieldSet')) {
+    const indices = canvasItems.flatMap((item, index) => item.parentId === group.id ? [index] : []);
+    const ordered = indices.map(index => canvasItems[index]).sort((a, b) => (a.col ?? Infinity) - (b.col ?? Infinity));
+    indices.forEach((index, i) => { canvasItems[index] = ordered[i]; });
+  }
   const blocks = canvasItems.filter((candidate) => candidate.custom_metadata?.compositionBlock).map((candidate) => ({ ...candidate.custom_metadata.compositionBlock, title: candidate.label || candidate.custom_metadata.compositionBlock.title } as CompositionBlock));
   const layout = canvasItems.map((candidate): CompositionLayoutElement => {
     const block = candidate.custom_metadata?.compositionBlock as CompositionBlock | undefined;

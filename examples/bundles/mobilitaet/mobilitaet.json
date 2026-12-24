@@ -1,0 +1,950 @@
+{
+  "bundleVersion": "2.0",
+  "manifest": {
+    "format": "onehr.form-bundle",
+    "bundleId": "8d52e984-87c3-4783-9242-b39c7d1300f7",
+    "name": "Mobilitätsverlauf",
+    "version": "1.0.0",
+    "description": "Gehstrecke in Metern, Unterstützung und Pausen dokumentieren. Frühere Einheiten vergleichen und das nächste Ziel festhalten.",
+    "createdAt": "2026-12-23T00:00:00.000Z",
+    "source": {
+      "instance": "onEHR",
+      "application": "onEHR",
+      "formId": "8d52e984-87c3-4783-9242-b39c7d1300f1",
+      "lineageId": "8d52e984-87c3-4783-9242-b39c7d1300f1"
+    },
+    "root": "form:8d52e984-87c3-4783-9242-b39c7d1300f1",
+    "items": [
+      {
+        "key": "form:8d52e984-87c3-4783-9242-b39c7d1300f1",
+        "type": "composition",
+        "id": "8d52e984-87c3-4783-9242-b39c7d1300f1",
+        "name": "Mobilitätsverlauf",
+        "version": "1.0.0",
+        "checksum": "sha256:d46bfd1dd4c6cf39eb9202fa15b7d2322a8174ca0c9220e6bb705bc4ee04648f",
+        "embedded": true
+      },
+      {
+        "key": "form:8d52e984-87c3-4783-9242-b39c7d1300f2",
+        "type": "form",
+        "id": "8d52e984-87c3-4783-9242-b39c7d1300f2",
+        "name": "Mobilisation",
+        "version": "1.0.0",
+        "checksum": "sha256:ed0fa9d3d75b4b8bc24b85eca12415e405912d43c1d789523ef9554ef037bc5e",
+        "embedded": true
+      },
+      {
+        "key": "template:onehr_mobilitaet.v1",
+        "type": "template",
+        "id": "onehr_mobilitaet.v1",
+        "name": "onehr_mobilitaet.v1",
+        "version": "1.0.0",
+        "checksum": "sha256:0ada293bfb6c66cd579868acb68242aa6898f951dd23a47d103c8debc9d07ffe",
+        "embedded": true
+      },
+      {
+        "key": "stored-query:onehr_mobilitaet::gehstrecke",
+        "type": "stored-query",
+        "id": "onehr_mobilitaet::gehstrecke",
+        "name": "onehr_mobilitaet::gehstrecke",
+        "version": "1.0.0",
+        "checksum": "sha256:d1464cf23d65da6d82d313eb0cddaf1a54b484764eb1f84d76ad52819e8590f9",
+        "embedded": true
+      },
+      {
+        "key": "stored-query:onehr_mobilitaet::einheiten",
+        "type": "stored-query",
+        "id": "onehr_mobilitaet::einheiten",
+        "name": "onehr_mobilitaet::einheiten",
+        "version": "1.0.0",
+        "checksum": "sha256:7ec6873e5fd41584f3b9e76b9d139d65724aa96a7ea9739e3485aa78b294504a",
+        "embedded": true
+      },
+      {
+        "key": "widget:8d52e984-87c3-4783-9242-b39c7d1300f3",
+        "type": "widget",
+        "id": "8d52e984-87c3-4783-9242-b39c7d1300f3",
+        "name": "Gehstrecke in Metern",
+        "version": "",
+        "checksum": "sha256:2f1ce79fe73a9668da3885a5f8df3ec40af47a91e925a7ab84328cb3944a0b43",
+        "embedded": true
+      },
+      {
+        "key": "widget:8d52e984-87c3-4783-9242-b39c7d1300f4",
+        "type": "widget",
+        "id": "8d52e984-87c3-4783-9242-b39c7d1300f4",
+        "name": "Bisherige Mobilisationen",
+        "version": "",
+        "checksum": "sha256:18b21b9919e6632c5a31d1390aed80ed84798e51490e38d18fb929a729740594",
+        "embedded": true
+      }
+    ],
+    "dependencies": [
+      {
+        "from": "form:8d52e984-87c3-4783-9242-b39c7d1300f1",
+        "to": "widget:8d52e984-87c3-4783-9242-b39c7d1300f3"
+      },
+      {
+        "from": "form:8d52e984-87c3-4783-9242-b39c7d1300f1",
+        "to": "form:8d52e984-87c3-4783-9242-b39c7d1300f2"
+      },
+      {
+        "from": "form:8d52e984-87c3-4783-9242-b39c7d1300f1",
+        "to": "widget:8d52e984-87c3-4783-9242-b39c7d1300f4"
+      },
+      {
+        "from": "widget:8d52e984-87c3-4783-9242-b39c7d1300f4",
+        "to": "form:8d52e984-87c3-4783-9242-b39c7d1300f2"
+      },
+      {
+        "from": "form:8d52e984-87c3-4783-9242-b39c7d1300f2",
+        "to": "template:onehr_mobilitaet.v1"
+      },
+      {
+        "from": "widget:8d52e984-87c3-4783-9242-b39c7d1300f3",
+        "to": "stored-query:onehr_mobilitaet::gehstrecke"
+      },
+      {
+        "from": "widget:8d52e984-87c3-4783-9242-b39c7d1300f4",
+        "to": "stored-query:onehr_mobilitaet::einheiten"
+      }
+    ],
+    "requirements": {
+      "scriptConnectors": [],
+      "terminologyProviders": [],
+      "externalTerminologies": []
+    }
+  },
+  "content": {
+    "forms": [
+      {
+        "key": "form:8d52e984-87c3-4783-9242-b39c7d1300f1",
+        "id": "8d52e984-87c3-4783-9242-b39c7d1300f1",
+        "lineageId": "8d52e984-87c3-4783-9242-b39c7d1300f1",
+        "name": "Mobilitätsverlauf",
+        "version": "1.0.0",
+        "status": "published",
+        "isComposition": true,
+        "definition": {
+          "name": "Mobilitätsverlauf",
+          "version": "1.0.0",
+          "schemaVersion": "1.0",
+          "revision": 0,
+          "bindings": {},
+          "locales": {},
+          "settings": {
+            "description": "Gehstrecke in Metern, Unterstützung und Pausen dokumentieren. Frühere Einheiten vergleichen und das nächste Ziel festhalten."
+          },
+          "extensions": {
+            "watehr.composition": {
+              "schemaVersion": "1.0",
+              "pages": [
+                {
+                  "id": "mobilitaet",
+                  "title": "Mobilität",
+                  "blocks": [
+                    {
+                      "id": "strecke",
+                      "type": "data",
+                      "widgetId": "8d52e984-87c3-4783-9242-b39c7d1300f3",
+                      "title": "Gehstrecke in Metern",
+                      "display": "trend",
+                      "chartType": "line",
+                      "valueColumn": "Meter",
+                      "timeColumn": "Zeitpunkt",
+                      "limit": 100
+                    },
+                    {
+                      "id": "einheit",
+                      "type": "form",
+                      "formId": "8d52e984-87c3-4783-9242-b39c7d1300f2",
+                      "title": "Neue Mobilisation",
+                      "mode": "create",
+                      "load": "never"
+                    },
+                    {
+                      "id": "verlauf",
+                      "type": "data",
+                      "widgetId": "8d52e984-87c3-4783-9242-b39c7d1300f4",
+                      "title": "Bisherige Mobilisationen",
+                      "display": "list",
+                      "valueColumn": "Ziel",
+                      "limit": 20
+                    }
+                  ],
+                  "layout": [
+                    {
+                      "id": "layout-strecke",
+                      "element": "block",
+                      "blockId": "strecke"
+                    },
+                    {
+                      "id": "layout-einheit",
+                      "element": "block",
+                      "blockId": "einheit"
+                    },
+                    {
+                      "id": "layout-verlauf",
+                      "element": "block",
+                      "blockId": "verlauf"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "layout": {
+            "type": "form",
+            "children": []
+          },
+          "sourceTemplates": [],
+          "id": "8d52e984-87c3-4783-9242-b39c7d1300f1",
+          "formScript": {
+            "language": "typescript",
+            "source": "import { defineFormScript } from \"@formbuilder/runtime\";\n\nexport default defineFormScript(({ form, ui, events, logger }) => {\n  // Formularspezifische Logik\n});\n",
+            "compiled": "",
+            "generatedTypes": "declare module \"@formbuilder/runtime\" {\n  export type MaybePromise<T> = T | Promise<T>;\n  export type ChangeSource = \"user\" | \"script\" | \"load\" | \"api\" | \"computed\";\n  export type FieldId = never;\n  export type GroupId = never;\n  export type RepeatableGroupId = never;\n  export type SectionId = never;\n  export type TabId = never;\n  export type ButtonId = never;\n  export type TextId = never;\n  export type AlertId = never;\n  export type ConnectorOperation = never;\n\n  export interface GroupItems {\n    [groupId: string]: never;\n  }\n\n  export interface FormValues {\n    [fieldId: string]: never;\n\n  }\n\n  export interface ConnectorInputs {\n    [operation: string]: never;\n  }\n\n  export interface ConnectorOutputs {\n    [operation: string]: never;\n  }\n\n  export interface ConnectorCatalog {\n    [connector: string]: never;\n  }\n\n  export interface ChangeEvent<T> {\n    value: T;\n    previousValue: T;\n    source: ChangeSource;\n    initialLoad: boolean;\n    signal: AbortSignal;\n  }\n\n  export interface SetValueOptions { emitChange?: boolean; }\n  export interface ChangeHandlerOptions { debounce?: number; cancelPrevious?: boolean; }\n  export interface PrefillMeta {\n    /** Shown next to the field as this value's provenance - typically the\n     * imported AQL function's \"package.name\", but any short label works. */\n    source: string;\n    timestamp?: string;\n  }\n\n  /** A validator's return value. A plain string (or the old bare-string\n   * return every existing script already uses) is always treated as a\n   * blocking error, unchanged from before - only the object form is new,\n   * for a non-blocking warning (or an explicit error with a message). */\n  export type FieldValidatorResult = string | { message: string; severity?: 'error' | 'warning' } | null | undefined;\n\n  export interface FieldApi<T> {\n    readonly value: T | undefined;\n    setValue(value: T, options?: SetValueOptions): void;\n    clear(options?: SetValueOptions): void;\n    /** Applies an AQL-sourced value, or - if the field already holds a\n     * different, non-prefill value (a clinician's own entry) - asks the\n     * host via a conflict dialog first. Resolves once the value actually\n     * landed (or the clinician declined). See docs/features/aql-prefill.md. */\n    prefill(value: T, meta: PrefillMeta): Promise<{ applied: boolean }>;\n    onChange(handler: (event: ChangeEvent<T>) => MaybePromise<void>, options?: ChangeHandlerOptions): void;\n    /** Return a plain string (or throw) for a blocking error, exactly as\n     * before - or { message, severity: 'warning' } for a non-blocking\n     * warning shown at the field without preventing submit. */\n    validate(handler: (value: T | undefined, context: ValidationContext) => MaybePromise<FieldValidatorResult>): void;\n  }\n\n  export interface GroupChangeEvent<T> {\n    index: number;\n    field: keyof T & FieldId;\n    fieldId: keyof T & FieldId;\n    value: T[keyof T];\n    previousValue: T[keyof T];\n    source: ChangeSource;\n  }\n\n  export interface GroupApi<T extends Record<string, unknown>> {\n    readonly items: readonly Readonly<T>[];\n    addItem(initial?: Partial<T>): number;\n    removeItem(index: number): void;\n    replaceItems(items: readonly T[]): void;\n    onAddItem(handler: (event: { index: number; item: Readonly<T> }) => MaybePromise<void>): void;\n    onRemoveItem(handler: (event: { index: number; item: Readonly<T> }) => MaybePromise<void>): void;\n    onItemChange(handler: (event: GroupChangeEvent<T>) => MaybePromise<void>): void;\n  }\n\n  export interface ComputedConfig<K extends FieldId, D extends readonly FieldId[]> {\n    dependsOn: D;\n    persist?: boolean;\n    calculate(values: Pick<FormValues, D[number]>): MaybePromise<FormValues[K]>;\n  }\n\n  export interface ValidationContext {\n    readonly form: FormApi;\n  }\n\n  export interface FormApi {\n    readonly values: Partial<FormValues>;\n    readonly errors: Partial<Record<FieldId, string>>;\n    field<K extends FieldId>(id: K): FieldApi<FormValues[K]>;\n    group<K extends RepeatableGroupId>(id: K): GroupApi<GroupItems[K]>;\n    updateValues(values: Partial<FormValues>): void;\n    computed<K extends FieldId, D extends readonly FieldId[]>(id: K, config: ComputedConfig<K, D>): void;\n    setErrors(errors: Partial<Record<FieldId, string | null | undefined>>): void;\n    isValid(): boolean;\n  }\n\n  export interface UiState {\n    visible?: boolean;\n    enabled?: boolean;\n    readonly?: boolean;\n    required?: boolean;\n  }\n\n  export interface UiComponentApi {\n    show(): void;\n    hide(): void;\n    enable(): void;\n    disable(): void;\n    setVisible(value: boolean): void;\n    setEnabled(value: boolean): void;\n    setReadonly(value: boolean): void;\n    setRequired(value: boolean): void;\n    setState(state: UiState): void;\n  }\n\n  export interface UiFieldApi extends UiComponentApi {\n    setLabel(value: string): void;\n    setPlaceholder(value: string): void;\n    setHelpText(value: string): void;\n    setOptions(options: readonly { value: string; label: string }[]): void;\n    onFocus(handler: () => MaybePromise<void>): void;\n    onBlur(handler: () => MaybePromise<void>): void;\n  }\n\n  export interface UiButtonApi extends UiComponentApi {\n    onClick(handler: () => MaybePromise<void>): void;\n    setLoading(value: boolean): void;\n  }\n\n  export interface UiApi {\n    field<K extends FieldId>(id: K): UiFieldApi;\n    group(id: GroupId): UiComponentApi;\n    section(id: SectionId): UiComponentApi;\n    tab(id: TabId): UiComponentApi;\n    button(id: ButtonId): UiButtonApi;\n    toast: {\n      success(message: string): void;\n      error(message: string): void;\n      info(message: string): void;\n      warning(message: string): void;\n    };\n  }\n\n  export interface LifecycleEvent {\n    cancel(message?: string): void;\n  }\n\n  export interface EventApi {\n    beforeLoad(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterLoad(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    beforeSave(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterSave(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    beforeSubmit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterSubmit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onInit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onReset(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onValidation(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onDestroy(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n  }\n\n  export interface FormScriptContext {\n    formId: string;\n    formVersion: string;\n    templateId?: string;\n    patientId?: string;\n    ehrId?: string;\n    encounterId?: string;\n    sessionId?: string;\n    locale: string;\n    mode: \"create\" | \"edit\" | \"view\" | \"preview\";\n    user: { id?: string; displayName?: string; roles: string[] };\n    /** Latest Flat Composition for the form template. It is read-only context, never field values. */\n    composition?: {\n      ehrId: string;\n      templateId: string;\n      reference?: string;\n      flat: Record<string, unknown>;\n      loadedAt: string;\n    };\n    /** Results of enabled, autoloaded AQL functions, keyed as \"package.name\". */\n    aql: Record<string, unknown>;\n  }\n\n  export interface StateApi {\n    get<T = unknown>(key: string): T | undefined;\n    set<T = unknown>(key: string, value: T): void;\n    delete(key: string): void;\n  }\n\n  export interface LoggerApi {\n    debug(message: string, details?: unknown): void;\n    info(message: string, details?: unknown): void;\n    warn(message: string, details?: unknown): void;\n    error(message: string | unknown, error?: unknown): void;\n  }\n\n  export interface ApiCallOptions {\n    signal?: AbortSignal;\n    timeoutMs?: number;\n  }\n\n  export interface Api {\n    call<K extends ConnectorOperation>(\n      operation: K,\n      input: ConnectorInputs[K],\n      options?: ApiCallOptions,\n    ): Promise<ConnectorOutputs[K]>;\n    request<C extends keyof ConnectorCatalog & string, O extends keyof ConnectorCatalog[C] & string>(\n      request: {\n        connector: C;\n        operation: O;\n        input: ConnectorCatalog[C][O] extends { input: infer I } ? I : never;\n      },\n      options?: ApiCallOptions,\n    ): Promise<ConnectorCatalog[C][O] extends { output: infer R } ? R : never>;\n  }\n\n  /** Built-in helper for resolving a value out of an AQL result row - see\n   * context.aql above for where the row data itself comes from. Not a\n   * function package (functions.*) - always available, core runtime. */\n  export interface AqlApi {\n    resolvePath(result: unknown, path: string): unknown;\n  }\n\n  export interface FormScriptSdk {\n    form: FormApi;\n    ui: UiApi;\n    api: Api;\n    context: FormScriptContext;\n    /** Synchronous, browser-safe functions contributed by installed function packages. */\n    functions: Record<string, Record<string, (...args: unknown[]) => unknown>>;\n    aql: AqlApi;\n    state: StateApi;\n    events: EventApi;\n    logger: LoggerApi;\n  }\n\n  export function defineFormScript(\n    setup: (sdk: FormScriptSdk) => MaybePromise<void>,\n  ): (sdk: FormScriptSdk) => MaybePromise<void>;\n}\n",
+            "diagnostics": []
+          }
+        }
+      },
+      {
+        "key": "form:8d52e984-87c3-4783-9242-b39c7d1300f2",
+        "id": "8d52e984-87c3-4783-9242-b39c7d1300f2",
+        "lineageId": "8d52e984-87c3-4783-9242-b39c7d1300f2",
+        "name": "Mobilisation",
+        "version": "1.0.0",
+        "status": "published",
+        "isComposition": false,
+        "definition": {
+          "name": "Mobilisation",
+          "version": "1.0.0",
+          "schemaVersion": "1.0",
+          "revision": 0,
+          "bindings": {},
+          "locales": {},
+          "settings": {
+            "description": "Gehstrecke in Metern, Unterstützung und Pausen dokumentieren. Frühere Einheiten vergleichen und das nächste Ziel festhalten."
+          },
+          "extensions": {},
+          "layout": {
+            "type": "form",
+            "children": [
+              {
+                "type": "row",
+                "children": [
+                  {
+                    "type": "column",
+                    "spanLarge": 6,
+                    "spanMedium": 6,
+                    "spanSmall": 12,
+                    "children": [
+                      {
+                        "type": "input-date-time",
+                        "id": "zeit",
+                        "name": "zeit",
+                        "label": "Zeitpunkt",
+                        "required": true,
+                        "binding": {
+                          "path": "/content[openEHR-EHR-EVALUATION.onehr_mobility.v0]/data[at0001]/items[at0003]/value",
+                          "flatPath": "mobilitätsverlauf/mobilitätsbericht/zeitpunkt",
+                          "rmType": "DV_DATE_TIME",
+                          "templateAlias": "mobilitaet"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": "column",
+                    "spanLarge": 6,
+                    "spanMedium": 6,
+                    "spanSmall": 12,
+                    "children": [
+                      {
+                        "type": "input-quantity",
+                        "id": "strecke",
+                        "name": "strecke",
+                        "label": "Gehstrecke",
+                        "required": true,
+                        "binding": {
+                          "path": "/content[openEHR-EHR-EVALUATION.onehr_mobility.v0]/data[at0001]/items[at0008]/value",
+                          "flatPath": "mobilitätsverlauf/mobilitätsbericht/gehstrecke",
+                          "rmType": "DV_QUANTITY",
+                          "templateAlias": "mobilitaet"
+                        },
+                        "unitOptions": [
+                          {
+                            "unit": "m",
+                            "min": 0,
+                            "max": 1000
+                          }
+                        ],
+                        "defaultValue": {
+                          "magnitude": null,
+                          "unit": "m"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "row",
+                "children": [
+                  {
+                    "type": "column",
+                    "spanLarge": 6,
+                    "spanMedium": 6,
+                    "spanSmall": 12,
+                    "children": [
+                      {
+                        "type": "input-select",
+                        "id": "hilfe",
+                        "name": "hilfe",
+                        "label": "Unterstützung",
+                        "required": true,
+                        "binding": {
+                          "path": "/content[openEHR-EHR-EVALUATION.onehr_mobility.v0]/data[at0001]/items[at0004]/value",
+                          "flatPath": "mobilitätsverlauf/mobilitätsbericht/unterstützung",
+                          "rmType": "DV_CODED_TEXT",
+                          "templateAlias": "mobilitaet"
+                        },
+                        "options": [
+                          {
+                            "value": "at0005",
+                            "text": "Selbstständig"
+                          },
+                          {
+                            "value": "at0006",
+                            "text": "Mit Begleitung"
+                          },
+                          {
+                            "value": "at0007",
+                            "text": "Mit körperlicher Hilfe"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "column",
+                    "spanLarge": 6,
+                    "spanMedium": 6,
+                    "spanSmall": 12,
+                    "children": [
+                      {
+                        "type": "input-number",
+                        "id": "pausen",
+                        "name": "pausen",
+                        "label": "Anzahl der Pausen",
+                        "required": false,
+                        "binding": {
+                          "path": "/content[openEHR-EHR-EVALUATION.onehr_mobility.v0]/data[at0001]/items[at0014]/value",
+                          "flatPath": "mobilitätsverlauf/mobilitätsbericht/pausen",
+                          "rmType": "DV_COUNT",
+                          "templateAlias": "mobilitaet"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "row",
+                "children": [
+                  {
+                    "type": "column",
+                    "spanLarge": 12,
+                    "spanMedium": 12,
+                    "spanSmall": 12,
+                    "children": [
+                      {
+                        "type": "input-boolean",
+                        "id": "hilfsmittel",
+                        "name": "hilfsmittel",
+                        "label": "Hilfsmittel genutzt",
+                        "required": false,
+                        "binding": {
+                          "path": "/content[openEHR-EHR-EVALUATION.onehr_mobility.v0]/data[at0001]/items[at0013]/value",
+                          "flatPath": "mobilitätsverlauf/mobilitätsbericht/hilfsmittel_genutzt",
+                          "rmType": "DV_BOOLEAN",
+                          "templateAlias": "mobilitaet"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "row",
+                "children": [
+                  {
+                    "type": "column",
+                    "spanLarge": 12,
+                    "spanMedium": 12,
+                    "spanSmall": 12,
+                    "children": [
+                      {
+                        "type": "input-textarea",
+                        "id": "notiz",
+                        "name": "notiz",
+                        "label": "Verlaufsnotiz",
+                        "required": false,
+                        "binding": {
+                          "path": "/content[openEHR-EHR-EVALUATION.onehr_mobility.v0]/data[at0001]/items[at0015]/value",
+                          "flatPath": "mobilitätsverlauf/mobilitätsbericht/verlaufsnotiz",
+                          "rmType": "DV_TEXT",
+                          "templateAlias": "mobilitaet"
+                        },
+                        "uiElement": "TextArea"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "row",
+                "children": [
+                  {
+                    "type": "column",
+                    "spanLarge": 12,
+                    "spanMedium": 12,
+                    "spanSmall": 12,
+                    "children": [
+                      {
+                        "type": "input-text",
+                        "id": "ziel",
+                        "name": "ziel",
+                        "label": "Nächstes Ziel",
+                        "required": true,
+                        "binding": {
+                          "path": "/content[openEHR-EHR-EVALUATION.onehr_mobility.v0]/data[at0001]/items[at0002]/value",
+                          "flatPath": "mobilitätsverlauf/mobilitätsbericht/nächstes_ziel",
+                          "rmType": "DV_TEXT",
+                          "templateAlias": "mobilitaet"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "sourceTemplates": [
+            {
+              "alias": "mobilitaet",
+              "id": "onehr_mobilitaet.v1",
+              "version": "1.0.0",
+              "type": "openEhrWebTemplate"
+            }
+          ],
+          "id": "8d52e984-87c3-4783-9242-b39c7d1300f2",
+          "formScript": {
+            "language": "typescript",
+            "source": "import { defineFormScript } from \"@formbuilder/runtime\";\n\nexport default defineFormScript(({ form, ui, events, logger }) => {\n  // Formularspezifische Logik\n});\n",
+            "compiled": "",
+            "generatedTypes": "declare module \"@formbuilder/runtime\" {\n  export type MaybePromise<T> = T | Promise<T>;\n  export type ChangeSource = \"user\" | \"script\" | \"load\" | \"api\" | \"computed\";\n  export type FieldId = \"hilfe\" | \"hilfsmittel\" | \"notiz\" | \"pausen\" | \"strecke\" | \"zeit\" | \"ziel\";\n  export type GroupId = never;\n  export type RepeatableGroupId = never;\n  export type SectionId = never;\n  export type TabId = never;\n  export type ButtonId = never;\n  export type TextId = never;\n  export type AlertId = never;\n  export type ConnectorOperation = never;\n\n  export interface GroupItems {\n    [groupId: string]: never;\n  }\n\n  export interface FormValues {\n    \"zeit\": string | null;\n    \"strecke\": { magnitude: number; unit: string } | null;\n    \"hilfe\": \"at0005\" | \"at0006\" | \"at0007\" | null;\n    \"pausen\": number | null;\n    \"hilfsmittel\": boolean | null;\n    \"notiz\": string | null;\n    \"ziel\": string | null;\n\n  }\n\n  export interface ConnectorInputs {\n    [operation: string]: never;\n  }\n\n  export interface ConnectorOutputs {\n    [operation: string]: never;\n  }\n\n  export interface ConnectorCatalog {\n    [connector: string]: never;\n  }\n\n  export interface ChangeEvent<T> {\n    value: T;\n    previousValue: T;\n    source: ChangeSource;\n    initialLoad: boolean;\n    signal: AbortSignal;\n  }\n\n  export interface SetValueOptions { emitChange?: boolean; }\n  export interface ChangeHandlerOptions { debounce?: number; cancelPrevious?: boolean; }\n  export interface PrefillMeta {\n    /** Shown next to the field as this value's provenance - typically the\n     * imported AQL function's \"package.name\", but any short label works. */\n    source: string;\n    timestamp?: string;\n  }\n\n  /** A validator's return value. A plain string (or the old bare-string\n   * return every existing script already uses) is always treated as a\n   * blocking error, unchanged from before - only the object form is new,\n   * for a non-blocking warning (or an explicit error with a message). */\n  export type FieldValidatorResult = string | { message: string; severity?: 'error' | 'warning' } | null | undefined;\n\n  export interface FieldApi<T> {\n    readonly value: T | undefined;\n    setValue(value: T, options?: SetValueOptions): void;\n    clear(options?: SetValueOptions): void;\n    /** Applies an AQL-sourced value, or - if the field already holds a\n     * different, non-prefill value (a clinician's own entry) - asks the\n     * host via a conflict dialog first. Resolves once the value actually\n     * landed (or the clinician declined). See docs/features/aql-prefill.md. */\n    prefill(value: T, meta: PrefillMeta): Promise<{ applied: boolean }>;\n    onChange(handler: (event: ChangeEvent<T>) => MaybePromise<void>, options?: ChangeHandlerOptions): void;\n    /** Return a plain string (or throw) for a blocking error, exactly as\n     * before - or { message, severity: 'warning' } for a non-blocking\n     * warning shown at the field without preventing submit. */\n    validate(handler: (value: T | undefined, context: ValidationContext) => MaybePromise<FieldValidatorResult>): void;\n  }\n\n  export interface GroupChangeEvent<T> {\n    index: number;\n    field: keyof T & FieldId;\n    fieldId: keyof T & FieldId;\n    value: T[keyof T];\n    previousValue: T[keyof T];\n    source: ChangeSource;\n  }\n\n  export interface GroupApi<T extends Record<string, unknown>> {\n    readonly items: readonly Readonly<T>[];\n    addItem(initial?: Partial<T>): number;\n    removeItem(index: number): void;\n    replaceItems(items: readonly T[]): void;\n    onAddItem(handler: (event: { index: number; item: Readonly<T> }) => MaybePromise<void>): void;\n    onRemoveItem(handler: (event: { index: number; item: Readonly<T> }) => MaybePromise<void>): void;\n    onItemChange(handler: (event: GroupChangeEvent<T>) => MaybePromise<void>): void;\n  }\n\n  export interface ComputedConfig<K extends FieldId, D extends readonly FieldId[]> {\n    dependsOn: D;\n    persist?: boolean;\n    calculate(values: Pick<FormValues, D[number]>): MaybePromise<FormValues[K]>;\n  }\n\n  export interface ValidationContext {\n    readonly form: FormApi;\n  }\n\n  export interface FormApi {\n    readonly values: Partial<FormValues>;\n    readonly errors: Partial<Record<FieldId, string>>;\n    field<K extends FieldId>(id: K): FieldApi<FormValues[K]>;\n    group<K extends RepeatableGroupId>(id: K): GroupApi<GroupItems[K]>;\n    updateValues(values: Partial<FormValues>): void;\n    computed<K extends FieldId, D extends readonly FieldId[]>(id: K, config: ComputedConfig<K, D>): void;\n    setErrors(errors: Partial<Record<FieldId, string | null | undefined>>): void;\n    isValid(): boolean;\n  }\n\n  export interface UiState {\n    visible?: boolean;\n    enabled?: boolean;\n    readonly?: boolean;\n    required?: boolean;\n  }\n\n  export interface UiComponentApi {\n    show(): void;\n    hide(): void;\n    enable(): void;\n    disable(): void;\n    setVisible(value: boolean): void;\n    setEnabled(value: boolean): void;\n    setReadonly(value: boolean): void;\n    setRequired(value: boolean): void;\n    setState(state: UiState): void;\n  }\n\n  export interface UiFieldApi extends UiComponentApi {\n    setLabel(value: string): void;\n    setPlaceholder(value: string): void;\n    setHelpText(value: string): void;\n    setOptions(options: readonly { value: string; label: string }[]): void;\n    onFocus(handler: () => MaybePromise<void>): void;\n    onBlur(handler: () => MaybePromise<void>): void;\n  }\n\n  export interface UiButtonApi extends UiComponentApi {\n    onClick(handler: () => MaybePromise<void>): void;\n    setLoading(value: boolean): void;\n  }\n\n  export interface UiApi {\n    field<K extends FieldId>(id: K): UiFieldApi;\n    group(id: GroupId): UiComponentApi;\n    section(id: SectionId): UiComponentApi;\n    tab(id: TabId): UiComponentApi;\n    button(id: ButtonId): UiButtonApi;\n    toast: {\n      success(message: string): void;\n      error(message: string): void;\n      info(message: string): void;\n      warning(message: string): void;\n    };\n  }\n\n  export interface LifecycleEvent {\n    cancel(message?: string): void;\n  }\n\n  export interface EventApi {\n    beforeLoad(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterLoad(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    beforeSave(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterSave(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    beforeSubmit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterSubmit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onInit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onReset(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onValidation(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onDestroy(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n  }\n\n  export interface FormScriptContext {\n    formId: string;\n    formVersion: string;\n    templateId?: string;\n    patientId?: string;\n    ehrId?: string;\n    encounterId?: string;\n    sessionId?: string;\n    locale: string;\n    mode: \"create\" | \"edit\" | \"view\" | \"preview\";\n    user: { id?: string; displayName?: string; roles: string[] };\n    /** Latest Flat Composition for the form template. It is read-only context, never field values. */\n    composition?: {\n      ehrId: string;\n      templateId: string;\n      reference?: string;\n      flat: Record<string, unknown>;\n      loadedAt: string;\n    };\n    /** Results of enabled, autoloaded AQL functions, keyed as \"package.name\". */\n    aql: Record<string, unknown>;\n  }\n\n  export interface StateApi {\n    get<T = unknown>(key: string): T | undefined;\n    set<T = unknown>(key: string, value: T): void;\n    delete(key: string): void;\n  }\n\n  export interface LoggerApi {\n    debug(message: string, details?: unknown): void;\n    info(message: string, details?: unknown): void;\n    warn(message: string, details?: unknown): void;\n    error(message: string | unknown, error?: unknown): void;\n  }\n\n  export interface ApiCallOptions {\n    signal?: AbortSignal;\n    timeoutMs?: number;\n  }\n\n  export interface Api {\n    call<K extends ConnectorOperation>(\n      operation: K,\n      input: ConnectorInputs[K],\n      options?: ApiCallOptions,\n    ): Promise<ConnectorOutputs[K]>;\n    request<C extends keyof ConnectorCatalog & string, O extends keyof ConnectorCatalog[C] & string>(\n      request: {\n        connector: C;\n        operation: O;\n        input: ConnectorCatalog[C][O] extends { input: infer I } ? I : never;\n      },\n      options?: ApiCallOptions,\n    ): Promise<ConnectorCatalog[C][O] extends { output: infer R } ? R : never>;\n  }\n\n  /** Built-in helper for resolving a value out of an AQL result row - see\n   * context.aql above for where the row data itself comes from. Not a\n   * function package (functions.*) - always available, core runtime. */\n  export interface AqlApi {\n    resolvePath(result: unknown, path: string): unknown;\n  }\n\n  export interface FormScriptSdk {\n    form: FormApi;\n    ui: UiApi;\n    api: Api;\n    context: FormScriptContext;\n    /** Synchronous, browser-safe functions contributed by installed function packages. */\n    functions: Record<string, Record<string, (...args: unknown[]) => unknown>>;\n    aql: AqlApi;\n    state: StateApi;\n    events: EventApi;\n    logger: LoggerApi;\n  }\n\n  export function defineFormScript(\n    setup: (sdk: FormScriptSdk) => MaybePromise<void>,\n  ): (sdk: FormScriptSdk) => MaybePromise<void>;\n}\n",
+            "diagnostics": []
+          }
+        }
+      }
+    ],
+    "templates": [
+      {
+        "key": "template:onehr_mobilitaet.v1",
+        "templateId": "onehr_mobilitaet.v1",
+        "version": "1.0.0",
+        "webTemplate": {
+          "templateId": "onehr_mobilitaet.v1",
+          "version": "2.3",
+          "defaultLanguage": "de",
+          "languages": [
+            "de",
+            "en"
+          ],
+          "tree": {
+            "id": "mobilitätsverlauf",
+            "name": "Mobilitätsverlauf",
+            "localizedName": "Mobilitätsverlauf",
+            "rmType": "COMPOSITION",
+            "nodeId": "openEHR-EHR-COMPOSITION.encounter.v1",
+            "min": 1,
+            "max": 1,
+            "localizedNames": {
+              "de": "Mobilitätsverlauf"
+            },
+            "localizedDescriptions": {
+              "de": "Mobilitätsverlauf"
+            },
+            "children": [
+              {
+                "id": "category",
+                "name": "category",
+                "localizedName": "category",
+                "rmType": "DV_CODED_TEXT",
+                "min": 1,
+                "max": 1,
+                "aqlPath": "/category",
+                "inputs": [
+                  {
+                    "suffix": "code",
+                    "type": "CODED_TEXT",
+                    "list": [
+                      {
+                        "value": "433",
+                        "label": "event",
+                        "localizedLabels": {
+                          "de": "event",
+                          "en": "event"
+                        }
+                      }
+                    ],
+                    "terminology": "openehr"
+                  }
+                ],
+                "inContext": true
+              },
+              {
+                "id": "context",
+                "name": "context",
+                "localizedName": "context",
+                "rmType": "EVENT_CONTEXT",
+                "min": 1,
+                "max": 1,
+                "aqlPath": "/context",
+                "children": [
+                  {
+                    "id": "start_time",
+                    "name": "start_time",
+                    "localizedName": "start_time",
+                    "rmType": "DV_DATE_TIME",
+                    "min": 1,
+                    "max": 1,
+                    "aqlPath": "/context/start_time",
+                    "inputs": [
+                      {
+                        "type": "DATETIME"
+                      }
+                    ],
+                    "inContext": true
+                  },
+                  {
+                    "id": "setting",
+                    "name": "setting",
+                    "rmType": "DV_CODED_TEXT",
+                    "min": 1,
+                    "max": 1,
+                    "aqlPath": "/context/setting",
+                    "inputs": [
+                      {
+                        "suffix": "code",
+                        "type": "TEXT"
+                      },
+                      {
+                        "suffix": "value",
+                        "type": "TEXT"
+                      }
+                    ],
+                    "inContext": true
+                  }
+                ]
+              },
+              {
+                "id": "mobilitätsbericht",
+                "name": "Mobilitätsbericht",
+                "localizedName": "Mobilitätsbericht",
+                "rmType": "EVALUATION",
+                "nodeId": "openEHR-EHR-EVALUATION.onehr_mobility.v0",
+                "min": 1,
+                "max": 1,
+                "localizedNames": {
+                  "de": "Mobilitätsbericht"
+                },
+                "localizedDescriptions": {
+                  "de": "Mobilitätsbericht"
+                },
+                "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_mobility.v0]",
+                "children": [
+                  {
+                    "id": "nächstes_ziel",
+                    "name": "Nächstes Ziel",
+                    "localizedName": "Nächstes Ziel",
+                    "rmType": "DV_TEXT",
+                    "nodeId": "at0002",
+                    "min": 1,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Nächstes Ziel"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Nächstes Ziel"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_mobility.v0]/data[at0001]/items[at0002]/value",
+                    "inputs": [
+                      {
+                        "type": "TEXT"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "zeitpunkt",
+                    "name": "Zeitpunkt",
+                    "localizedName": "Zeitpunkt",
+                    "rmType": "DV_DATE_TIME",
+                    "nodeId": "at0003",
+                    "min": 1,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Zeitpunkt"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Zeitpunkt"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_mobility.v0]/data[at0001]/items[at0003]/value",
+                    "inputs": [
+                      {
+                        "type": "DATETIME"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "unterstützung",
+                    "name": "Unterstützung",
+                    "localizedName": "Unterstützung",
+                    "rmType": "DV_CODED_TEXT",
+                    "nodeId": "at0004",
+                    "min": 1,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Unterstützung"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Unterstützung"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_mobility.v0]/data[at0001]/items[at0004]/value",
+                    "inputs": [
+                      {
+                        "suffix": "code",
+                        "type": "CODED_TEXT",
+                        "list": [
+                          {
+                            "value": "at0005",
+                            "label": "Selbstständig",
+                            "localizedLabels": {
+                              "de": "Selbstständig"
+                            },
+                            "localizedDescriptions": {
+                              "de": "Selbstständig"
+                            }
+                          },
+                          {
+                            "value": "at0006",
+                            "label": "Mit Begleitung",
+                            "localizedLabels": {
+                              "de": "Mit Begleitung"
+                            },
+                            "localizedDescriptions": {
+                              "de": "Mit Begleitung"
+                            }
+                          },
+                          {
+                            "value": "at0007",
+                            "label": "Mit körperlicher Hilfe",
+                            "localizedLabels": {
+                              "de": "Mit körperlicher Hilfe"
+                            },
+                            "localizedDescriptions": {
+                              "de": "Mit körperlicher Hilfe"
+                            }
+                          }
+                        ],
+                        "terminology": "local"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "gehstrecke",
+                    "name": "Gehstrecke",
+                    "localizedName": "Gehstrecke",
+                    "rmType": "DV_QUANTITY",
+                    "nodeId": "at0008",
+                    "min": 0,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Gehstrecke"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Gehstrecke"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_mobility.v0]/data[at0001]/items[at0008]/value",
+                    "inputs": [
+                      {
+                        "suffix": "magnitude",
+                        "type": "DECIMAL",
+                        "validation": {
+                          "range": {
+                            "min": 0,
+                            "minOp": ">=",
+                            "max": 1000,
+                            "maxOp": "<="
+                          }
+                        }
+                      },
+                      {
+                        "suffix": "unit",
+                        "type": "CODED_TEXT",
+                        "list": [
+                          {
+                            "value": "m",
+                            "label": "m",
+                            "validation": {
+                              "range": {
+                                "min": 0,
+                                "minOp": ">=",
+                                "max": 1000,
+                                "maxOp": "<="
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "id": "hilfsmittel_genutzt",
+                    "name": "Hilfsmittel genutzt",
+                    "localizedName": "Hilfsmittel genutzt",
+                    "rmType": "DV_BOOLEAN",
+                    "nodeId": "at0013",
+                    "min": 0,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Hilfsmittel genutzt"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Hilfsmittel genutzt"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_mobility.v0]/data[at0001]/items[at0013]/value",
+                    "inputs": [
+                      {
+                        "type": "BOOLEAN"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "pausen",
+                    "name": "Pausen",
+                    "localizedName": "Pausen",
+                    "rmType": "DV_COUNT",
+                    "nodeId": "at0014",
+                    "min": 0,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Pausen"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Pausen"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_mobility.v0]/data[at0001]/items[at0014]/value",
+                    "inputs": [
+                      {
+                        "type": "INTEGER"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "verlaufsnotiz",
+                    "name": "Verlaufsnotiz",
+                    "localizedName": "Verlaufsnotiz",
+                    "rmType": "DV_TEXT",
+                    "nodeId": "at0015",
+                    "min": 0,
+                    "max": -1,
+                    "localizedNames": {
+                      "de": "Verlaufsnotiz"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Verlaufsnotiz"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_mobility.v0]/data[at0001]/items[at0015]/value",
+                    "inputs": [
+                      {
+                        "type": "TEXT"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "subject",
+                    "name": "subject",
+                    "rmType": "PARTY_PROXY",
+                    "min": 1,
+                    "max": 1,
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_mobility.v0]/subject",
+                    "inputs": [
+                      {
+                        "suffix": "id",
+                        "type": "TEXT"
+                      },
+                      {
+                        "suffix": "id_scheme",
+                        "type": "TEXT"
+                      },
+                      {
+                        "suffix": "id_namespace",
+                        "type": "TEXT"
+                      },
+                      {
+                        "suffix": "name",
+                        "type": "TEXT"
+                      }
+                    ],
+                    "inContext": true
+                  },
+                  {
+                    "id": "language",
+                    "name": "language",
+                    "rmType": "CODE_PHRASE",
+                    "min": 1,
+                    "max": 1,
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_mobility.v0]/language",
+                    "inContext": true
+                  },
+                  {
+                    "id": "encoding",
+                    "name": "encoding",
+                    "rmType": "CODE_PHRASE",
+                    "min": 1,
+                    "max": 1,
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_mobility.v0]/encoding",
+                    "inContext": true
+                  }
+                ]
+              },
+              {
+                "id": "composer",
+                "name": "composer",
+                "rmType": "PARTY_PROXY",
+                "min": 1,
+                "max": 1,
+                "aqlPath": "/composer",
+                "inputs": [
+                  {
+                    "suffix": "id",
+                    "type": "TEXT"
+                  },
+                  {
+                    "suffix": "id_scheme",
+                    "type": "TEXT"
+                  },
+                  {
+                    "suffix": "id_namespace",
+                    "type": "TEXT"
+                  },
+                  {
+                    "suffix": "name",
+                    "type": "TEXT"
+                  }
+                ],
+                "inContext": true
+              },
+              {
+                "id": "language",
+                "name": "language",
+                "rmType": "CODE_PHRASE",
+                "min": 1,
+                "max": 1,
+                "aqlPath": "/language",
+                "inContext": true
+              },
+              {
+                "id": "territory",
+                "name": "territory",
+                "rmType": "CODE_PHRASE",
+                "min": 1,
+                "max": 1,
+                "aqlPath": "/territory",
+                "inContext": true
+              }
+            ]
+          }
+        },
+        "opt": "<template xmlns=\"http://schemas.openehr.org/v1\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">\n  <language>\n    <terminology_id>\n      <value>ISO_639-1</value>\n    </terminology_id>\n    <code_string>de</code_string>\n  </language>\n  <description>\n    <original_author id=\"date\">2026-12-23</original_author>\n    <lifecycle_state>unmanaged</lifecycle_state>\n    <other_details id=\"licence\" />\n    <other_details id=\"custodian_organisation\" />\n    <other_details id=\"original_namespace\" />\n    <other_details id=\"original_publisher\" />\n    <other_details id=\"custodian_namespace\" />\n    <other_details id=\"sem_ver\">1.0.0</other_details>\n    <other_details id=\"build_uid\" />\n    <details>\n      <language>\n        <terminology_id>\n          <value>ISO_639-1</value>\n        </terminology_id>\n        <code_string>de</code_string>\n      </language>\n      <purpose>Gehstrecke, Unterstützung und nächstes Ziel einer Mobilisation dokumentieren.</purpose>\n    </details>\n    <details>\n      <language>\n        <terminology_id>\n          <value>ISO_639-1</value>\n        </terminology_id>\n        <code_string>en</code_string>\n      </language>\n      <purpose>Record mobility, assistance and the next goal.</purpose>\n    </details>\n  </description>\n  <uid>\n    <value>abe9f180-bec5-4731-892e-84b75636c0eb</value>\n  </uid>\n  <template_id>\n    <value>onehr_mobilitaet.v1</value>\n  </template_id>\n  <concept>onehr_mobilitaet.v1</concept>\n  <definition>\n    <rm_type_name>COMPOSITION</rm_type_name>\n    <occurrences>\n      <lower_included>true</lower_included>\n      <upper_included>true</upper_included>\n      <lower_unbounded>false</lower_unbounded>\n      <upper_unbounded>false</upper_unbounded>\n      <lower>1</lower>\n      <upper>1</upper>\n    </occurrences>\n    <node_id>at0000</node_id>\n    <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n      <rm_attribute_name>category</rm_attribute_name>\n      <existence>\n        <lower_included>true</lower_included>\n        <upper_included>true</upper_included>\n        <lower_unbounded>false</lower_unbounded>\n        <upper_unbounded>false</upper_unbounded>\n        <lower>1</lower>\n        <upper>1</upper>\n      </existence>\n      <match_negated>false</match_negated>\n      <children xsi:type=\"C_COMPLEX_OBJECT\">\n        <rm_type_name>DV_CODED_TEXT</rm_type_name>\n        <occurrences>\n          <lower_included>true</lower_included>\n          <upper_included>true</upper_included>\n          <lower_unbounded>false</lower_unbounded>\n          <upper_unbounded>false</upper_unbounded>\n          <lower>1</lower>\n          <upper>1</upper>\n        </occurrences>\n        <node_id />\n        <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n          <rm_attribute_name>defining_code</rm_attribute_name>\n          <existence>\n            <lower_included>true</lower_included>\n            <upper_included>true</upper_included>\n            <lower_unbounded>false</lower_unbounded>\n            <upper_unbounded>false</upper_unbounded>\n            <lower>1</lower>\n            <upper>1</upper>\n          </existence>\n          <match_negated>false</match_negated>\n          <children xsi:type=\"C_CODE_PHRASE\">\n            <rm_type_name>CODE_PHRASE</rm_type_name>\n            <occurrences>\n              <lower_included>true</lower_included>\n              <upper_included>true</upper_included>\n              <lower_unbounded>false</lower_unbounded>\n              <upper_unbounded>false</upper_unbounded>\n              <lower>1</lower>\n              <upper>1</upper>\n            </occurrences>\n            <node_id />\n            <terminology_id>\n              <value>openehr</value>\n            </terminology_id>\n            <code_list>433</code_list>\n          </children>\n        </attributes>\n      </children>\n    </attributes>\n    <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n      <rm_attribute_name>context</rm_attribute_name>\n      <existence>\n        <lower_included>true</lower_included>\n        <upper_included>true</upper_included>\n        <lower_unbounded>false</lower_unbounded>\n        <upper_unbounded>false</upper_unbounded>\n        <lower>0</lower>\n        <upper>1</upper>\n      </existence>\n      <match_negated>false</match_negated>\n      <children xsi:type=\"C_COMPLEX_OBJECT\">\n        <rm_type_name>EVENT_CONTEXT</rm_type_name>\n        <occurrences>\n          <lower_included>true</lower_included>\n          <upper_included>true</upper_included>\n          <lower_unbounded>false</lower_unbounded>\n          <upper_unbounded>false</upper_unbounded>\n          <lower>1</lower>\n          <upper>1</upper>\n        </occurrences>\n        <node_id />\n        <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n          <rm_attribute_name>start_time</rm_attribute_name>\n          <existence>\n            <lower_included>true</lower_included>\n            <upper_included>true</upper_included>\n            <lower_unbounded>false</lower_unbounded>\n            <upper_unbounded>false</upper_unbounded>\n            <lower>1</lower>\n            <upper>1</upper>\n          </existence>\n          <match_negated>false</match_negated>\n          <children xsi:type=\"C_COMPLEX_OBJECT\">\n            <rm_type_name>DV_DATE_TIME</rm_type_name>\n            <occurrences>\n              <lower_included>true</lower_included>\n              <upper_included>true</upper_included>\n              <lower_unbounded>false</lower_unbounded>\n              <upper_unbounded>false</upper_unbounded>\n              <lower>1</lower>\n              <upper>1</upper>\n            </occurrences>\n            <node_id />\n          </children>\n        </attributes>\n      </children>\n    </attributes>\n    <attributes xsi:type=\"C_MULTIPLE_ATTRIBUTE\">\n      <rm_attribute_name>content</rm_attribute_name>\n      <existence>\n        <lower_included>true</lower_included>\n        <upper_included>true</upper_included>\n        <lower_unbounded>false</lower_unbounded>\n        <upper_unbounded>false</upper_unbounded>\n        <lower>0</lower>\n        <upper>1</upper>\n      </existence>\n      <match_negated>false</match_negated>\n      <children xsi:type=\"C_ARCHETYPE_ROOT\">\n        <rm_type_name>EVALUATION</rm_type_name>\n        <occurrences>\n          <lower_included>true</lower_included>\n          <upper_included>true</upper_included>\n          <lower_unbounded>false</lower_unbounded>\n          <upper_unbounded>false</upper_unbounded>\n          <lower>1</lower>\n          <upper>1</upper>\n        </occurrences>\n        <node_id>at0000</node_id>\n        <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n          <rm_attribute_name>data</rm_attribute_name>\n          <existence>\n            <lower_included>true</lower_included>\n            <upper_included>true</upper_included>\n            <lower_unbounded>false</lower_unbounded>\n            <upper_unbounded>false</upper_unbounded>\n            <lower>1</lower>\n            <upper>1</upper>\n          </existence>\n          <match_negated>false</match_negated>\n          <children xsi:type=\"C_COMPLEX_OBJECT\">\n            <rm_type_name>ITEM_TREE</rm_type_name>\n            <occurrences>\n              <lower_included>true</lower_included>\n              <upper_included>true</upper_included>\n              <lower_unbounded>false</lower_unbounded>\n              <upper_unbounded>false</upper_unbounded>\n              <lower>1</lower>\n              <upper>1</upper>\n            </occurrences>\n            <node_id>at0001</node_id>\n            <attributes xsi:type=\"C_MULTIPLE_ATTRIBUTE\">\n              <rm_attribute_name>items</rm_attribute_name>\n              <existence>\n                <lower_included>true</lower_included>\n                <upper_included>true</upper_included>\n                <lower_unbounded>false</lower_unbounded>\n                <upper_unbounded>false</upper_unbounded>\n                <lower>0</lower>\n                <upper>1</upper>\n              </existence>\n              <match_negated>false</match_negated>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>1</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0002</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_COMPLEX_OBJECT\">\n                    <rm_type_name>DV_TEXT</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                  </children>\n                </attributes>\n              </children>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>1</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0003</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_COMPLEX_OBJECT\">\n                    <rm_type_name>DV_DATE_TIME</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                  </children>\n                </attributes>\n              </children>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>1</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0004</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_COMPLEX_OBJECT\">\n                    <rm_type_name>DV_CODED_TEXT</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                    <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                      <rm_attribute_name>defining_code</rm_attribute_name>\n                      <existence>\n                        <lower_included>true</lower_included>\n                        <upper_included>true</upper_included>\n                        <lower_unbounded>false</lower_unbounded>\n                        <upper_unbounded>false</upper_unbounded>\n                        <lower>1</lower>\n                        <upper>1</upper>\n                      </existence>\n                      <match_negated>false</match_negated>\n                      <children xsi:type=\"C_CODE_PHRASE\">\n                        <rm_type_name>CODE_PHRASE</rm_type_name>\n                        <occurrences>\n                          <lower_included>true</lower_included>\n                          <upper_included>true</upper_included>\n                          <lower_unbounded>false</lower_unbounded>\n                          <upper_unbounded>false</upper_unbounded>\n                          <lower>1</lower>\n                          <upper>1</upper>\n                        </occurrences>\n                        <node_id />\n                        <terminology_id>\n                          <value>local</value>\n                        </terminology_id>\n                        <code_list>at0005</code_list>\n                        <code_list>at0006</code_list>\n                        <code_list>at0007</code_list>\n                      </children>\n                    </attributes>\n                  </children>\n                </attributes>\n              </children>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>0</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0008</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_DV_QUANTITY\">\n                    <rm_type_name>DV_QUANTITY</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                    <list>\n                      <units>m</units>\n                      <magnitude>\n                        <lower_included>true</lower_included>\n                        <upper_included>true</upper_included>\n                        <lower_unbounded>false</lower_unbounded>\n                        <upper_unbounded>false</upper_unbounded>\n                        <lower>0</lower>\n                        <upper>1000</upper>\n                      </magnitude>\n                    </list>\n                  </children>\n                </attributes>\n              </children>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>0</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0013</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_COMPLEX_OBJECT\">\n                    <rm_type_name>DV_BOOLEAN</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                  </children>\n                </attributes>\n              </children>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>0</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0014</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_COMPLEX_OBJECT\">\n                    <rm_type_name>DV_COUNT</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                  </children>\n                </attributes>\n              </children>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>false</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>true</upper_unbounded>\n                  <lower>0</lower>\n                </occurrences>\n                <node_id>at0015</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_COMPLEX_OBJECT\">\n                    <rm_type_name>DV_TEXT</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                  </children>\n                </attributes>\n              </children>\n              <cardinality>\n                <is_ordered>false</is_ordered>\n                <is_unique>false</is_unique>\n                <interval>\n                  <lower_included>true</lower_included>\n                  <upper_included>false</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>true</upper_unbounded>\n                  <lower>0</lower>\n                </interval>\n              </cardinality>\n            </attributes>\n          </children>\n        </attributes>\n        <archetype_id>\n          <value>openEHR-EHR-EVALUATION.onehr_mobility.v0</value>\n        </archetype_id>\n        <term_definitions code=\"at0000\">\n          <items id=\"text\">Mobilitätsbericht</items>\n          <items id=\"description\">Mobilitätsbericht</items>\n        </term_definitions>\n        <term_definitions code=\"at0001\">\n          <items id=\"text\">Mobilität</items>\n          <items id=\"description\">Mobilität</items>\n        </term_definitions>\n        <term_definitions code=\"at0002\">\n          <items id=\"text\">Nächstes Ziel</items>\n          <items id=\"description\">Nächstes Ziel</items>\n        </term_definitions>\n        <term_definitions code=\"at0003\">\n          <items id=\"text\">Zeitpunkt</items>\n          <items id=\"description\">Zeitpunkt</items>\n        </term_definitions>\n        <term_definitions code=\"at0004\">\n          <items id=\"text\">Unterstützung</items>\n          <items id=\"description\">Unterstützung</items>\n        </term_definitions>\n        <term_definitions code=\"at0005\">\n          <items id=\"text\">Selbstständig</items>\n          <items id=\"description\">Selbstständig</items>\n        </term_definitions>\n        <term_definitions code=\"at0006\">\n          <items id=\"text\">Mit Begleitung</items>\n          <items id=\"description\">Mit Begleitung</items>\n        </term_definitions>\n        <term_definitions code=\"at0007\">\n          <items id=\"text\">Mit körperlicher Hilfe</items>\n          <items id=\"description\">Mit körperlicher Hilfe</items>\n        </term_definitions>\n        <term_definitions code=\"at0008\">\n          <items id=\"text\">Gehstrecke</items>\n          <items id=\"description\">Gehstrecke</items>\n        </term_definitions>\n        <term_definitions code=\"at0013\">\n          <items id=\"text\">Hilfsmittel genutzt</items>\n          <items id=\"description\">Hilfsmittel genutzt</items>\n        </term_definitions>\n        <term_definitions code=\"at0014\">\n          <items id=\"text\">Pausen</items>\n          <items id=\"description\">Pausen</items>\n        </term_definitions>\n        <term_definitions code=\"at0015\">\n          <items id=\"text\">Verlaufsnotiz</items>\n          <items id=\"description\">Verlaufsnotiz</items>\n        </term_definitions>\n      </children>\n      <cardinality>\n        <is_ordered>false</is_ordered>\n        <is_unique>false</is_unique>\n        <interval>\n          <lower_included>true</lower_included>\n          <upper_included>false</upper_included>\n          <lower_unbounded>false</lower_unbounded>\n          <upper_unbounded>true</upper_unbounded>\n          <lower>1</lower>\n        </interval>\n      </cardinality>\n    </attributes>\n    <archetype_id>\n      <value>openEHR-EHR-COMPOSITION.encounter.v1</value>\n    </archetype_id>\n    <template_id>\n      <value>onehr_mobilitaet.v1</value>\n    </template_id>\n    <term_definitions code=\"at0000\">\n      <items id=\"text\">Mobilitätsverlauf</items>\n      <items id=\"description\">Mobilitätsverlauf</items>\n    </term_definitions>\n  </definition>\n</template>"
+      }
+    ],
+    "storedQueries": [
+      {
+        "key": "stored-query:onehr_mobilitaet::gehstrecke",
+        "id": "8d52e984-87c3-4783-9242-b39c7d1300f5",
+        "qualifiedName": "onehr_mobilitaet::gehstrecke",
+        "packageName": "onehr_mobilitaet",
+        "name": "gehstrecke",
+        "version": "1.0.0",
+        "query": "SELECT m/data[at0001]/items[at0003]/value/value AS Zeitpunkt, m/data[at0001]/items[at0008]/value/magnitude AS Meter FROM EHR e CONTAINS COMPOSITION c CONTAINS EVALUATION m[openEHR-EHR-EVALUATION.onehr_mobility.v0]\nWHERE e/ehr_id/value = $ehr_id AND c/archetype_details/template_id/value = 'onehr_mobilitaet.v1' ORDER BY m/data[at0001]/items[at0003]/value/value DESC LIMIT 100",
+        "description": "gehstrecke",
+        "parameters": {
+          "ehr_id": {
+            "type": "string",
+            "required": true
+          }
+        },
+        "autoload": false
+      },
+      {
+        "key": "stored-query:onehr_mobilitaet::einheiten",
+        "id": "8d52e984-87c3-4783-9242-b39c7d1300f6",
+        "qualifiedName": "onehr_mobilitaet::einheiten",
+        "packageName": "onehr_mobilitaet",
+        "name": "einheiten",
+        "version": "1.0.0",
+        "query": "SELECT c/uid/value AS uid, m/data[at0001]/items[at0003]/value/value AS Zeitpunkt, m/data[at0001]/items[at0008]/value/magnitude AS Meter,\n    m/data[at0001]/items[at0004]/value/value AS Hilfe, m/data[at0001]/items[at0014]/value/magnitude AS Pausen,\n    m/data[at0001]/items[at0013]/value/value AS Hilfsmittel, m/data[at0001]/items[at0002]/value/value AS Ziel,\n    m/data[at0001]/items[at0015]/value/value AS Notiz FROM EHR e CONTAINS COMPOSITION c CONTAINS EVALUATION m[openEHR-EHR-EVALUATION.onehr_mobility.v0]\nWHERE e/ehr_id/value = $ehr_id AND c/archetype_details/template_id/value = 'onehr_mobilitaet.v1' ORDER BY m/data[at0001]/items[at0003]/value/value DESC LIMIT 20",
+        "description": "einheiten",
+        "parameters": {
+          "ehr_id": {
+            "type": "string",
+            "required": true
+          }
+        },
+        "autoload": false
+      }
+    ],
+    "widgets": [
+      {
+        "key": "widget:8d52e984-87c3-4783-9242-b39c7d1300f3",
+        "id": "8d52e984-87c3-4783-9242-b39c7d1300f3",
+        "name": "Gehstrecke in Metern",
+        "description": "",
+        "storedQuery": "stored-query:onehr_mobilitaet::gehstrecke",
+        "configuration": {
+          "display": "line",
+          "valueColumn": "Meter",
+          "timeColumn": "Zeitpunkt",
+          "limit": 100
+        }
+      },
+      {
+        "key": "widget:8d52e984-87c3-4783-9242-b39c7d1300f4",
+        "id": "8d52e984-87c3-4783-9242-b39c7d1300f4",
+        "name": "Bisherige Mobilisationen",
+        "description": "",
+        "storedQuery": "stored-query:onehr_mobilitaet::einheiten",
+        "configuration": {
+          "display": "table",
+          "valueColumn": "Ziel",
+          "limit": 20,
+          "actions": {
+            "formId": "8d52e984-87c3-4783-9242-b39c7d1300f2",
+            "referenceColumn": "uid",
+            "open": true,
+            "edit": true,
+            "create": false
+          }
+        }
+      }
+    ],
+    "codeFunctions": [],
+    "terminologies": [],
+    "terminologyReferences": [],
+    "scriptConnectors": []
+  },
+  "warnings": []
+}

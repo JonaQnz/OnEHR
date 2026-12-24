@@ -1,43 +1,118 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import Config from './Config';
 
-// Config.tsx renders PluginSettingsHost at the bottom; that component reaches
-// for plugin settings state the test does not care about here, so it is
-// stubbed out to nothing - matching the render/fetch-stub pattern used by
-// CompositionRuntime.test.tsx.
-vi.mock('../components/PluginSettingsHost', () => ({ default: () => null }));
-
-function jsonResponse(body: unknown): Response {
-  return { ok: true, json: async () => body } as Response;
+const connection = { id: 'one', name: 'Testsystem', url: 'https://ehr.example', authPlugin: 'none' };
+const initial = {
+  ehrbaseConnections: [connection], activeEhrbaseConnectionId: 'one', userAuthMode: 'local',
+  sessionLifetimeMinutes: 480, patientSyncIntervalSeconds: 60, autosaveDebounceMsDefault: 2500,
+  patientCockpitFormParentId: 'old', scriptAiApiKey: '***',
+};
+const response = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status });
+const button = (name: string) => screen.getByRole('button', { name });
+async function setup(extra = {}, fail = false) {
+  const posts: Record<string, unknown>[] = [];
+  const config = { ...initial, ...extra };
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.endsWith('/config') && init?.method === 'POST') {
+      const changes = JSON.parse(String(init.body));
+      posts.push(changes);
+      return fail ? response({ error: 'Wert ungültig' }, 400) : response({ config: { ...config, ...changes } });
+    }
+    if (url.endsWith('/config')) return response(config);
+    if (url.includes('/forms?')) return response([{ kind: 'composition', name: 'Cockpit', version: '2', id: 'copy', parent_id: 'line' }]);
+    if (url.endsWith('/hub.json')) return response({ sources: [], submissionRepository: '' });
+    if (url.endsWith('/check/terminology')) return response({ state: 'warning', message: 'Keine Kataloge' });
+    if (url.endsWith('/plugins')) return response({ contributions: [{ pluginId: 'hapi-terminology', extensionPoint: 'settings', scope: 'global',
+      key: 'hapi', propertySchema: { properties: { baseUrl: { title: 'HAPI-URL', type: 'string' } } } }] });
+    return response({});
+  }));
+  render(<Config/>);
+  await screen.findByRole('heading', { name: 'Übersicht' });
+  return posts;
 }
+afterEach(() => vi.unstubAllGlobals());
 
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
-
-describe('Config cockpit form parent id', () => {
-  it('cockpit line id input is labelled and bound', async () => {
-    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url.endsWith('/config')) {
-        return jsonResponse({ ehrbaseConnections: [], patientCockpitFormParentId: 'line-1' });
-      }
-      return jsonResponse({});
-    }));
-
-    render(<Config />);
-
-    // The page shows "Loading Configuration..." until the stubbed /config
-    // fetch resolves, so the first label lookup has to wait.
-    const input = await screen.findByLabelText('Patienten-Cockpit (Formular-Linien-ID)');
-    expect(input).toHaveValue('line-1');
-
-    // The label must resolve to the very same control that the textbox role
-    // query finds by accessible name; without htmlFor/id they are unrelated.
-    expect(screen.getByRole('textbox', { name: 'Patienten-Cockpit (Formular-Linien-ID)' })).toBe(input);
-
-    fireEvent.change(input, { target: { value: 'line-2' } });
-    expect(input).toHaveValue('line-2');
+describe('Systemeinstellungen', () => {
+  it('uses the cockpit lineage and submits only the changed value from another panel', async () => {
+    const posts = await setup();
+    fireEvent.click(button('Patienten'));
+    const select = screen.getByLabelText('Patienten-Cockpit');
+    expect(select).toHaveValue('old');
+    await screen.findByRole('option', { name: 'Cockpit · 2' });
+    fireEvent.change(select, { target: { value: 'line' } });
+    fireEvent.click(button('Sicherheit'));
+    const event = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    fireEvent.click(button('System speichern'));
+    await screen.findByText('Systemeinstellungen gespeichert.');
+    expect(posts).toEqual([{ patientCockpitFormParentId: 'line' }]);
+  });
+  it('keeps unsaved values on rejection and exposes invalid hidden controls', async () => {
+    const posts = await setup({}, true);
+    fireEvent.click(button('Sicherheit'));
+    const input = screen.getByLabelText(/Gültigkeit neuer/);
+    fireEvent.change(input, { target: { value: '1' } });
+    fireEvent.click(button('Übersicht'));
+    fireEvent.click(button('System speichern'));
+    await screen.findByRole('alert');
+    expect(input).toBeVisible();
+    expect(posts).toHaveLength(0);
+    fireEvent.change(input, { target: { value: '20' } });
+    fireEvent.click(button('System speichern'));
+    await screen.findByText('Wert ungültig');
+    expect(input).toHaveValue(20);
+    fireEvent.click(button('Verwerfen'));
+    expect(input).toHaveValue(480);
+  });
+  it('excludes injected profiles from the editable limit and exposes HIP mapping', async () => {
+    await setup({ ehrbaseConnections: [connection, { ...connection, id: 'debug-ehrbase' }] });
+    fireEvent.click(button('Verbindungen'));
+    expect(button('System hinzufügen')).toBeEnabled();
+    fireEvent.change(screen.getByLabelText('Authentifizierung'), { target: { value: 'hip-keycloak' } });
+    expect(await screen.findByText('HIP APIs und FHIR-Patientenanlage')).toBeVisible();
+  });
+  it('reports real check results and retains separate plugin changes across sections', async () => {
+    await setup();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Prüfen' })[2]);
+    await screen.findByText('Keine Kataloge');
+    fireEvent.click(button('Terminologien'));
+    fireEvent.change(await screen.findByLabelText('HAPI-URL'), { target: { value: 'https://test.example' } });
+    fireEvent.click(button('Plugins'));
+    fireEvent.click(button('Terminologien'));
+    expect(screen.getByLabelText('HAPI-URL')).toHaveValue('https://test.example');
+    expect(button('System speichern')).toBeDisabled();
+    await waitFor(() => expect(screen.getByText(/Ungespeichert/)).toBeVisible());
+  });
+  it('stores an explicit local hub override without publishing anything', async () => {
+    const posts = await setup();
+    fireEvent.click(button('Formular-Hub'));
+    fireEvent.click(button('Eigene Konfiguration'));
+    fireEvent.change(screen.getByLabelText(/GitHub-Ziel/), { target: { value: 'org/forms' } });
+    fireEvent.click(button('System speichern'));
+    await screen.findByText('Systemeinstellungen gespeichert.');
+    expect(posts).toEqual([{ hub: { sources: [], submissionRepository: 'org/forms' } }]);
   });
 });
+
+it.skipIf(!process.env.LAYOUT_BROWSER_TEST)('keeps all settings within phone and desktop widths', async () => {
+  const { chromium } = await import('playwright');
+  const { readFileSync } = await import('node:fs');
+  const browser = await chromium.launch({ channel: process.env.LAYOUT_BROWSER_TEST === 'chrome' ? 'chrome' : undefined });
+  try {
+    await setup({ ehrbaseConnections: [{ ...connection, authPlugin: 'hip-keycloak' }] });
+    const page = await browser.newPage();
+    const css = ['src/index.css', 'src/pages/settings/settings.css'].map(path => readFileSync(path, 'utf8')).join('\n').replace(/@import[^;]*;/g, '');
+    await page.route('**/*', route => route.abort());
+    for (const name of ['Übersicht', 'Verbindungen', 'Patienten', 'Terminologien', 'Formular-Hub', 'Sicherheit']) {
+      fireEvent.click(button(name));
+      await page.setContent(`<style>${css}</style>${document.querySelector('.cfg')!.outerHTML}`);
+      for (const width of [375, 768, 1280]) {
+        await page.setViewportSize({ width, height: 900 });
+        expect(await page.evaluate(() => document.documentElement.scrollWidth), name).toBe(width);
+        expect(await page.locator('.cfg-card h2').innerText()).toBe(name);
+      }
+    }
+  } finally { await browser.close(); }
+}, 30000);

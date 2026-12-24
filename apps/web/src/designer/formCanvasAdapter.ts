@@ -80,3 +80,20 @@ export function adoptAppliedTemplate(value: any): { form: any; items: any[] } {
   const form = value?.form ?? value;
   return { form, items: canonicalToCanvas(form.canonical_json) };
 }
+
+// Template bindings survive renaming. Legacy unbound fields require an exact name.
+export function createFieldMatcher(items: any[]) {
+  const paths = new Set<string>();
+  const names = new Set<string>();
+  for (const item of items) {
+    const binding = item.custom_metadata?.binding;
+    if (binding?.path) paths.add(JSON.stringify([binding.templateAlias, binding.path]));
+    else if (item.field_name) names.add(item.field_name);
+  }
+  return (field: any) => (!!field.openehrPath && paths.has(JSON.stringify([field.templateAlias, field.openehrPath])))
+    || names.has(field.fieldName) || names.has(field.technicalName);
+}
+
+export function templateGroupKey(field: any) {
+  return JSON.stringify([field.templateAlias, field.parentTechnicalName, field.parentName || 'Other']);
+}

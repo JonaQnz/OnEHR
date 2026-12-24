@@ -69,6 +69,8 @@ export interface AppConfig {
     localPassword?: string;
     defaultEhrId?: string;
     sessionCookieSecure?: boolean;
+    patientSyncIntervalSeconds?: number;
+    hub?: { sources: { name: string; url: string }[]; submissionRepository: string } | null;
     patientRegistryAql?: string;
     patientRegistryPersonTemplateId?: string;
     scriptAiBaseUrl?: string;
@@ -337,6 +339,8 @@ export function getConfig(): AppConfig {
         defaultEhrId: activeConnection.defaultEhrId,
         sessionCookieSecure: resolve(undefined, process.env.SESSION_COOKIE_SECURE, 'false') === 'true',
         patientRegistryPersonTemplateId: resolve(persistedConfig.patientRegistryPersonTemplateId, process.env.PATIENT_REGISTRY_PERSON_TEMPLATE_ID, 'vg_Person.v1.1.1'),
+        patientSyncIntervalSeconds: persistedConfig.patientSyncIntervalSeconds ?? 60,
+        hub: persistedConfig.hub ?? null,
         patientRegistryAql: resolve(persistedConfig.patientRegistryAql, process.env.PATIENT_REGISTRY_AQL, "SELECT e/ehr_id/value AS ehrId, c/content[openEHR-EHR-ADMIN_ENTRY.person_data.v0]/data[at0001]/items[openEHR-EHR-CLUSTER.person.v1 and name/value='Person']/items[openEHR-EHR-CLUSTER.structured_name.v1 and name/value='Name']/items[at0002]/value/value AS firstName, c/content[openEHR-EHR-ADMIN_ENTRY.person_data.v0]/data[at0001]/items[openEHR-EHR-CLUSTER.person.v1 and name/value='Person']/items[openEHR-EHR-CLUSTER.structured_name.v1 and name/value='Name']/items[at0005 and name/value='Familienname']/value/value AS lastName, c/content[openEHR-EHR-ADMIN_ENTRY.person_data.v0]/data[at0001]/items[openEHR-EHR-CLUSTER.person_birth_data_iso.v0]/items[at0001]/value/value AS birthDate, c/content[openEHR-EHR-EVALUATION.gender.v1]/data[at0002]/items[at0022]/value/value AS gender, c/context/start_time/value AS recordedAt FROM EHR e CONTAINS COMPOSITION c WHERE c/archetype_details/template_id/value = :personTemplateId ORDER BY c/context/start_time/value DESC"),
         scriptAiBaseUrl: resolve(persistedConfig.scriptAiBaseUrl, process.env.FORM_SCRIPT_AI_BASE_URL),
         scriptAiApiKey: resolve(undefined, process.env.FORM_SCRIPT_AI_API_KEY || process.env.OPENAI_API_KEY),
@@ -383,14 +387,16 @@ export function saveConfig(updates: AppConfig) {
     delete (cleanUpdates as any).scriptAiApiKey;
     delete (cleanUpdates as any).bootstrapAdminPassword;
 
-    persistedConfig = { ...persistedConfig, ...cleanUpdates };
+    const nextConfig = { ...persistedConfig, ...cleanUpdates };
 
-    const targetFile = getSaveConfigFile();
-    const targetDir = path.dirname(targetFile);
-    if (!fs.existsSync(targetDir)) {
-        try { fs.mkdirSync(targetDir, { recursive: true }); } catch (e) {}
-    }
-    fs.writeFileSync(targetFile, JSON.stringify(persistedConfig, null, 2), 'utf8');
+    persist(nextConfig);
+}
+
+function persist(nextConfig: AppConfig) {
+    const target = getSaveConfigFile();
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, JSON.stringify(nextConfig, null, 2), 'utf8');
+    persistedConfig = nextConfig;
 }
 
 export function getPluginSettings(pluginId: string): Record<string, unknown> {
@@ -406,19 +412,10 @@ export function savePluginSettings(pluginId: string, updates: Record<string, unk
         if (value === '***') continue;
         next[key] = value;
     }
-    persistedConfig = {
+    persist({
         ...persistedConfig,
-        pluginSettings: {
-            ...(persistedConfig.pluginSettings || {}),
-            [pluginId]: next,
-        },
-    };
-    const targetFile = getSaveConfigFile();
-    const targetDir = path.dirname(targetFile);
-    if (!fs.existsSync(targetDir)) {
-        try { fs.mkdirSync(targetDir, { recursive: true }); } catch (e) {}
-    }
-    fs.writeFileSync(targetFile, JSON.stringify(persistedConfig, null, 2), 'utf8');
+        pluginSettings: { ...persistedConfig.pluginSettings, [pluginId]: next },
+    });
 }
 
 export function getSafePluginSettings(pluginId: string, secretKeys: readonly string[] = []): Record<string, unknown> {
@@ -453,6 +450,8 @@ export function getSafeConfig(): Partial<AppConfig> {
         defaultEhrId: activeConnection.defaultEhrId || full.defaultEhrId || '',
         sessionCookieSecure: full.sessionCookieSecure || false,
         patientRegistryPersonTemplateId: full.patientRegistryPersonTemplateId || 'vg_Person.v1.1.1',
+        patientSyncIntervalSeconds: full.patientSyncIntervalSeconds ?? 60,
+        hub: full.hub ?? null,
         patientRegistryAql: full.patientRegistryAql || '',
         scriptAiBaseUrl: full.scriptAiBaseUrl || '',
         scriptAiApiKey: full.scriptAiApiKey ? '***' : '',

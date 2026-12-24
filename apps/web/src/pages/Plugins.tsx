@@ -114,7 +114,7 @@ export default function Plugins() {
   };
 
   return (
-    <div style={{ maxWidth: '1000px', margin: '0 auto' }}>
+    <div className="plugins-page" style={{ maxWidth: '1000px', margin: '0 auto' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '1rem', marginBottom: '2rem' }}>
         <div>
           <h1 style={{ fontSize: '2rem', fontWeight: 700, margin: '0 0 0.5rem' }}>Plugins</h1>
@@ -127,7 +127,7 @@ export default function Plugins() {
       </div>
 
       {message && <div className="card" style={{ color: 'var(--success-hover)', background: 'var(--success-light)', display: 'flex', gap: '0.5rem', alignItems: 'center' }}><CheckCircle2 size={18} />{message}</div>}
-      {error && <div className="card" style={{ color: 'var(--danger-hover)', background: 'var(--danger-light)', display: 'flex', gap: '0.5rem', alignItems: 'center' }}><AlertCircle size={18} />{error}</div>}
+      {error && <div role="alert" className="card" style={{ color: 'var(--danger-hover)', background: 'var(--danger-light)', display: 'flex', gap: '0.5rem', alignItems: 'center' }}><AlertCircle size={18} />{error}</div>}
 
       <div className="card">
         <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>Plugin laden</h2>
@@ -153,6 +153,7 @@ export default function Plugins() {
                   {item.manifest?.description && <p style={{ margin: '0.6rem 0 0', color: 'var(--text-muted)' }}>{item.manifest.description}</p>}
                   {item.error && <p style={{ margin: '0.6rem 0 0', color: 'var(--danger-hover)' }}>Fehler: {item.error}</p>}
                 </div>
+                <span className="badge">{item.enabled ? 'Aktiv' : 'Inaktiv'}</span>
                 <button className="btn btn-secondary" type="button" onClick={() => unloadPackage(item.packageName)} disabled={!item.enabled || Boolean(busy)}><Power size={15} /> Deaktivieren</button>
               </div>
               {item.manifest && <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', marginTop: '0.8rem' }}>{item.manifest.extensionPoints.map((point) => <span key={point} className="badge badge-draft">{point}</span>)}</div>}

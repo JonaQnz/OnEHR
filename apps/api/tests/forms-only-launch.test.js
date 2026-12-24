@@ -9,6 +9,7 @@ const test = require('node:test');
 // own equivalent guard (rejecting a non-Composition compositionFormId) is
 // pre-existing and covered by composition-session.test.js.
 const prisma = require('../dist/db/prisma').default;
+require('./support/transactionLock').installTransactionLock();
 const patients = require('../dist/services/patientService');
 const aql = require('../dist/services/aqlFunctionService');
 const formSessions = require('../dist/services/formSessionService');

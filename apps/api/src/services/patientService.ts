@@ -100,7 +100,7 @@ async function discoverAllEhrIds(): Promise<string[]> {
 }
 
 export async function syncPatientsFromEhrbase(force = false): Promise<number> {
-  if (!force && Date.now() - lastSyncAt < 60_000) return 0;
+  if (!force && Date.now() - lastSyncAt < (getConfig().patientSyncIntervalSeconds ?? 60) * 1000) return 0;
   if (runningSync) return runningSync;
   runningSync = (async () => {
     const config = getConfig();

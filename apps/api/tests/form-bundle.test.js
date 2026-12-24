@@ -451,6 +451,18 @@ test('two versions of one form in a package never share a lineage', async () => 
   assert.notEqual(newer.parent_id, older.parent_id);
 });
 
+test('reimport matches a widget after storage removed a disabled action', async () => {
+  const source = seedSource();
+  withReferenceColumn(source.state);
+  source.state.widgets.get('widget-trend').configuration.actions = { formId: 'form-sub', referenceColumn: 'uid', open: true, create: false };
+  const bundle = copyOf(await exportFormBundle('comp-root', source.deps));
+  const target = makeInstance({ name: 'ziel', canonicalBase: 'urn:ziel' });
+  await importFormBundle(bundle, target.deps);
+  delete [...target.state.widgets.values()][0].configuration.actions.create;
+  await importFormBundle(bundle, target.deps);
+  assert.equal(target.state.widgets.size, 1);
+});
+
 test('an updated package keeps the widget whose actions follow the updated form', async () => {
   const source = seedSource();
   source.state.forms.set('form-target', { ...copyOf(source.state.forms.get('form-sub')), id: 'form-target', parent_id: 'form-target', name: 'Gewicht erfassen' });
@@ -635,4 +647,38 @@ test('the shipped bundle "Basisdiagnosen" is valid and matches its definition', 
   assert.deepEqual(normalizeWidgetActions(configuration.actions), configuration.actions);
   const form = (id) => shipped.content.forms.find((entry) => entry.id === id).definition;
   assert.deepEqual(widgetTakeProblems(form(configuration.actions.formId), form(configuration.actions.take.formId), configuration.actions.take), []);
+});
+
+test('the Hub mobility starter is reproducible and self-contained', async () => {
+  const { buildMobilityBundle, target } = require('../scripts/mobilitaet-bundle');
+  const raw = require('node:fs').readFileSync(target, 'utf8');
+  assert.doesNotMatch(raw, /vg_/i);
+  const shipped = JSON.parse(raw);
+  assert.deepEqual(validateFormBundle(shipped).errors, []);
+  assert.deepEqual(shipped, JSON.parse(JSON.stringify(await buildMobilityBundle())));
+  assert.deepEqual(shipped.warnings, []);
+  assert.deepEqual(shipped.content.templates.map(t => t.templateId), ['onehr_mobilitaet.v1']);
+  assert.equal(shipped.content.widgets.length, 2);
+  assert.equal(shipped.content.storedQueries.length, 2);
+  for (const q of shipped.content.storedQueries) {
+    assert.match(q.query, /e\/ehr_id\/value = \$ehr_id/);
+    assert.match(q.query, /onehr_mobilitaet\.v1/);
+  }
+});
+
+test('both scripted diary packages are reproducible and carry their own codes, queries and templates', async () => {
+  const {buildDiary,diaries} = require('../scripts/diary-bundles');
+  for (const slug of Object.keys(diaries)) {
+    const bundle = require('../../../examples/bundles/'+slug+'/'+slug+'.json');
+    assert.deepEqual(validateFormBundle(bundle).errors,[]);
+    assert.deepEqual(bundle,JSON.parse(JSON.stringify(await buildDiary(slug))));
+    assert.doesNotMatch(JSON.stringify(bundle),/vg_/i);
+    const {templates,storedQueries,terminologies,widgets,forms} = bundle.content;
+    assert.equal(terminologies[0].concepts.length,6);
+    assert.equal(storedQueries.length,2);
+    assert.equal(widgets.length,2);
+    const nodeId = templates[0].webTemplate.tree.children.find(c=>c.rmType==='EVALUATION').nodeId;
+    for (const q of storedQueries) assert.ok(q.query.includes(nodeId) && q.query.includes('$ehr_id'));
+    assert.deepEqual(forms.find(f=>!f.isComposition).definition.formScript.diagnostics,[]);
+  }
 });

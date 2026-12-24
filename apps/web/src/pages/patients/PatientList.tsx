@@ -138,14 +138,11 @@ export default function PatientList() {
     }
   };
 
+  const query = searchQuery.trim().toLocaleLowerCase('de');
   const filtered = patients.filter(p => {
-    const q = searchQuery.toLowerCase();
-    return (
-      p.patientId.toLowerCase().includes(q) ||
-      p.firstName.toLowerCase().includes(q) ||
-      p.lastName.toLowerCase().includes(q) ||
-      p.ehrId.toLowerCase().includes(q)
-    );
+    const birth = p.birthDate?.slice(0, 10) || '';
+    return [p.patientId, p.ehrId, [p.firstName, p.lastName].join(' '), birth, birth.split('-').reverse().join('.')]
+      .some(value => value?.toLocaleLowerCase('de').includes(query));
   });
 
   // hasPersonArchetype reflects whether the last EHRbase sync actually
@@ -158,7 +155,7 @@ export default function PatientList() {
   const needsAssignment = filtered.filter(p => !p.hasPersonArchetype);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', padding: '2rem', maxWidth: '1000px', margin: '0 auto' }}>
+    <div className="patient-list" style={{ maxWidth: '1000px', margin: '0 auto' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem' }}>
         <div>
           <h1 style={{ fontSize: '2rem', fontWeight: 700, margin: '0 0 0.5rem 0' }}>Patienten</h1>
@@ -193,7 +190,7 @@ export default function PatientList() {
         <div className="card" style={{ marginBottom: '1.5rem', padding: '1.5rem', backgroundColor: 'var(--bg-sidebar)' }}>
           <h3 style={{ marginTop: 0, marginBottom: '1rem' }}>Einstellungen</h3>
           <div>
-            <label className="form-label">Standard Formular-ID für Patienten</label>
+            <label className="form-label">Standard-Formular-ID für Patienten</label>
             <input
               type="text"
               className="form-input"
@@ -212,8 +209,9 @@ export default function PatientList() {
         <div style={{ position: 'relative', flex: 1 }}>
           <Search size={18} style={{ position: 'absolute', left: '1rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
           <input 
-            type="text" 
-            placeholder="Name | Patienten-ID | Geburtsdatum | EHR-ID suchen..." 
+            type="search"
+            aria-label="Patienten durchsuchen"
+            placeholder="Name, ID, Geburtsdatum oder EHR-ID"
             className="form-input" 
             style={{ paddingLeft: '2.5rem' }}
             value={searchQuery}
@@ -227,7 +225,7 @@ export default function PatientList() {
           <h3 style={{ marginTop: 0, marginBottom: '1rem' }}>Neuen Patienten anlegen</h3>
           {createError && <div style={{ color: '#b91c1c', marginBottom: '1rem' }}>{createError}</div>}
           <form onSubmit={handleCreateSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 20rem), 1fr))', gap: '1rem' }}>
               <div>
                 <label className="form-label">Vorname *</label>
                 <input required className="form-input" value={firstName} onChange={e => setFirstName(e.target.value)} />
@@ -264,7 +262,7 @@ export default function PatientList() {
       )}
 
       {loading ? (
-        <div className="card" style={{ padding: '2rem', textAlign: 'center' }}>Lade Patienten...</div>
+        <div className="card" style={{ padding: '2rem', textAlign: 'center' }}>Patienten werden geladen …</div>
       ) : filtered.length === 0 ? (
         <div className="card" style={{ padding: '4rem 2rem', textAlign: 'center', color: 'var(--text-muted)' }}>
           <UserRound size={48} style={{ opacity: 0.5, marginBottom: '1rem', margin: '0 auto' }} />
@@ -334,13 +332,13 @@ function PatientRow({ p, children }: { p: any; children?: React.ReactNode }) {
             <span style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>{p.birthDate ? new Date(p.birthDate).toLocaleDateString() : ''}</span>
             <span className="badge badge-published" style={{ background: '#f1f5f9', color: '#475569', borderColor: '#cbd5e1' }}>{p.patientId}</span>
             {p.origin === 'imported' ? (
-              <span className="badge" style={{ background: '#fffbeb', color: '#a16207', borderColor: '#fde68a' }} title="Auf EHRbase gefunden, noch kein Formular in Forms erfasst">Importiert</span>
+              <span className="badge" style={{ background: '#fffbeb', color: '#a16207', borderColor: '#fde68a' }} title="Auf EHRbase gefunden, noch kein Formular in OnEHR erfasst">Importiert</span>
             ) : (
-              <span className="badge" style={{ background: '#f0fdf4', color: '#15803d', borderColor: '#bbf7d0' }} title="In Forms angelegt bzw. bereits dokumentiert">Nativ</span>
+              <span className="badge" style={{ background: '#f0fdf4', color: '#15803d', borderColor: '#bbf7d0' }} title="In OnEHR angelegt oder dokumentiert">Lokal erfasst</span>
             )}
           </div>
           <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)', display: 'flex', gap: '1.5rem' }}>
-            <span>EHR: <span style={{ fontFamily: 'monospace' }}>{p.ehrId.substring(0,8)}...</span></span>
+            <span>EHR: <span style={{ fontFamily: 'monospace' }}>{p.ehrId ? p.ehrId.slice(0, 8) + '…' : '–'}</span></span>
             <span>Registriert: {new Date(p.createdAt).toLocaleDateString()}</span>
           </div>
         </div>

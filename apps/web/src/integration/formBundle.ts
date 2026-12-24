@@ -33,7 +33,7 @@ export interface FormBundle {
     version: string;
     description: string;
     createdAt: string;
-    source: { instance: string; formId: string };
+    source: { instance: string; formId: string; lineageId?: string };
     root: string;
     items: BundleManifestItem[];
     dependencies: Array<{ from: string; to: string }>;

@@ -68,6 +68,18 @@
     {
       "name": "20261219000000_prepared_session_revisions",
       "checksum": "84f73843be61216716844e991f3c0711f5a3a399ce66d8f45860f6dc8f15b5c8"
+    },
+    {
+      "name": "20261222000000_post_commit_steps",
+      "checksum": "4ed0d32ba421755f4bbd31e0fddada588efc759c37698078630a8db5e2d851e4"
+    },
+    {
+      "name": "20261222010000_save_plan",
+      "checksum": "c6dc1ceb47d1d9e063e2687fde18f1fbf2196b23e159047594080d08458d8e83"
+    },
+    {
+      "name": "20261222020000_take_over_source",
+      "checksum": "ba511fbfe81e838433ed58ac9a344d325190b1c4f83784c266726a912fdaec4c"
     }
   ]
 }

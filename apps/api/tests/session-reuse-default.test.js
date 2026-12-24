@@ -10,6 +10,7 @@ const test = require('node:test');
 // global-default fallback and its interaction with an explicit per-form
 // setting.
 const prisma = require('../dist/db/prisma').default;
+require('./support/transactionLock').installTransactionLock();
 const patients = require('../dist/services/patientService');
 const aql = require('../dist/services/aqlFunctionService');
 const configService = require('../dist/services/configService');
@@ -191,4 +192,12 @@ test("an explicit per-Composition storageStrategy 'update_latest' overrides a gl
     const second = await compositions.startCompositionSession({ compositionFormId: 'composition-form', patientId: 'local-ada', mode: 'edit' }, actor);
     assert.equal(second.id, first.id);
   } finally { store.restore(); }
+});
+
+test('parallel composition launches reuse a single open session', async t => {
+  const store = installCompositionStore();
+  t.after(() => store.restore());
+  const launches = await Promise.all(Array.from({ length: 5 }, () =>
+    compositions.startCompositionSession({ compositionFormId: 'composition-form', patientId: 'local-ada', mode: 'edit' }, actor)));
+  assert.equal(new Set(launches.map(session => session.id)).size, 1);
 });

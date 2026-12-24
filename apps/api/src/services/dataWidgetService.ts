@@ -42,6 +42,7 @@ export function assertNamedAqlColumns(query: string, definition: Config): void {
 function actionsOf(value: unknown): WidgetActions | undefined {
   try { return normalizeWidgetActions(value); } catch (error) { throw new HttpError(400, (error as Error).message); }
 }
+export { config as normalizeWidgetConfiguration };
 function config(value: unknown): Config {
   if (!isRecord(value) || !displays.includes(value.display as Display)) throw new HttpError(400, 'Widget configuration requires a supported display type');
   const limit = value.limit === undefined ? 100 : Number(value.limit);

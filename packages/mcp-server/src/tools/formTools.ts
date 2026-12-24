@@ -3,10 +3,36 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { FormbuilderApiClient } from '../apiClient.js';
 import { toResult } from '../toolResult.js';
 
+type TemplateRow = {
+  id: string; template_id: string; version: string; type: string; alias: string; createdAt?: string;
+  parsed_registry_json?: unknown;
+};
+
+/** One list row per template: metadata only. The parsed registry (every field
+ * plus the layout) is well over 100 kB per template and belongs to get_template. */
+export function summarizeTemplate(template: TemplateRow) {
+  const registry = template.parsed_registry_json as unknown[] | { fields?: unknown[] } | null | undefined;
+  const fields = Array.isArray(registry) ? registry : registry?.fields;
+  return {
+    id: template.id, template_id: template.template_id, version: template.version, alias: template.alias,
+    type: template.type, createdAt: template.createdAt, fieldCount: Array.isArray(fields) ? fields.length : 0,
+  };
+}
+
+/** Finds one imported template by its Forms id or its openEHR template_id. */
+export function findTemplate(templates: TemplateRow[], id: string): TemplateRow {
+  const match = templates.find((template) => template.id === id) || templates.find((template) => template.template_id === id);
+  if (!match) throw new Error(`Template "${id}" is not imported. Use list_templates for the available ids, or import_remote_template to import it first.`);
+  return match;
+}
+
 /** Design-time tools: browsing/importing openEHR WebTemplates, and the full
  * form/Composition lifecycle (a Composition is just a Form whose layout
  * composes other forms - there is no separate Composition entity or API). */
 export function registerFormTools(server: McpServer, api: FormbuilderApiClient): void {
+  // The API only knows its own row id; agents mostly have the openEHR template_id (author_overview lists that).
+  const templateRowId = async (id: string) => findTemplate(await api.get<TemplateRow[]>('/api/templates'), id).id;
+
   server.registerTool('list_forms', {
     title: 'List forms',
     description: 'Lists forms and Compositions (a Composition is a form with kind "composition") - `kind` and `parent_id` (a stable id shared by all of one form\'s versions/drafts) are top-level fields on each row. With no arguments, returns every version/status\'s FULL definition (layout, bindings, compiled formScript, sourcemaps) - can be very large once a project has real history. For routine "what forms/versions exist" browsing, pass `status` (e.g. "published") and/or `summary: true` (id/parent_id/name/version/status/kind/timestamps only, no canonical_json) - then use get_form for one specific id\'s full definition.',
@@ -87,9 +113,15 @@ export function registerFormTools(server: McpServer, api: FormbuilderApiClient):
 
   server.registerTool('list_templates', {
     title: 'List imported openEHR WebTemplates',
-    description: 'Lists openEHR WebTemplates already imported into Forms. A form\'s sourceTemplates reference these by id - a template must be imported here before a form can bind fields to it.',
+    description: 'Lists the openEHR WebTemplates already imported into Forms - metadata only (id, template_id, version, alias, type, createdAt, fieldCount), no field definitions. Use get_template for one complete template, or get_template_fields for just its bindable fields. A form\'s sourceTemplates reference these by id - a template must be imported here before a form can bind fields to it.',
     inputSchema: {},
-  }, () => toResult(() => api.get('/api/templates')));
+  }, () => toResult(async () => (await api.get<TemplateRow[]>('/api/templates')).map(summarizeTemplate)));
+
+  server.registerTool('get_template', {
+    title: 'Get one complete imported template',
+    description: 'Returns ONE imported openEHR WebTemplate in full: metadata plus all parsed fields and the generated layout. Large (often over 100 kB) - if you only need to know what a form can bind to, use get_template_fields instead.',
+    inputSchema: { id: z.string().describe('The template\'s id from list_templates, or its openEHR template_id (e.g. "vg_Diagnosis.v1.2.0").') },
+  }, ({ id }) => toResult(async () => findTemplate(await api.get<TemplateRow[]>('/api/templates'), id)));
 
   server.registerTool('list_remote_templates', {
     title: 'List WebTemplates available on the active EHRbase',
@@ -112,14 +144,14 @@ export function registerFormTools(server: McpServer, api: FormbuilderApiClient):
   server.registerTool('apply_template_to_form', {
     title: 'Re-apply a WebTemplate to an existing form',
     description: 'Regenerates an existing form\'s layout/bindings from an imported WebTemplate, keeping its name, settings, extensions, and formScript. Use for adopting a changed/different template on a form you already started, as an alternative to hand-editing bindings via update_form.',
-    inputSchema: { id: z.string().describe('The form to regenerate.'), templateId: z.string() },
-  }, ({ id, templateId }) => toResult(() => api.post(`/api/forms/${encodeURIComponent(id)}/apply-template`, { templateId })));
+    inputSchema: { id: z.string().describe('The form to regenerate.'), templateId: z.string().describe('The template\'s id from list_templates, or its openEHR template_id (e.g. "vg_Diagnosis.v1.2.0").') },
+  }, ({ id, templateId }) => toResult(async () => api.post(`/api/forms/${encodeURIComponent(id)}/apply-template`, { templateId: await templateRowId(templateId) })));
 
   server.registerTool('generate_form_from_template', {
     title: 'Generate a starter form from a WebTemplate',
     description: 'Creates a new draft form with a layout and bindings auto-generated to cover every field of an imported WebTemplate - a faster starting point than create_form + hand-written bindings for straightforward forms.',
-    inputSchema: { templateId: z.string(), formName: z.string().optional() },
-  }, ({ templateId, formName }) => toResult(() => api.post('/api/forms/generate-from-template', { templateId, formName })));
+    inputSchema: { templateId: z.string().describe('The template\'s id from list_templates, or its openEHR template_id (e.g. "vg_Diagnosis.v1.2.0").'), formName: z.string().optional() },
+  }, ({ templateId, formName }) => toResult(async () => api.post('/api/forms/generate-from-template', { templateId: await templateRowId(templateId), formName })));
 
   server.registerTool('audit_form_bindings', {
     title: 'Audit a form\'s bindings against the current live template',

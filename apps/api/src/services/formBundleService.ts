@@ -30,7 +30,7 @@ import {
 import prisma from '../db/prisma';
 import { HttpError } from '../middleware/errorHandler';
 import { prepareNewDefinition } from './formDefinitionPreparation';
-import { nextDraftVersion, publishFormVersion } from './formLifecycleService';
+import { nextDraftVersion, publishFormVersion, withFormLineage } from './formLifecycleService';
 import { ehrbaseQueryName } from './aqlFunctionService';
 import { formLineageId, resolvePublishedVersion } from './formIdentity';
 import {
@@ -41,7 +41,7 @@ import {
   putStoredQuery,
   uploadTemplateOpt,
 } from './ehrbaseService';
-import { assertWidgetConfiguration, createDataWidget } from './dataWidgetService';
+import { assertWidgetConfiguration, createDataWidget, normalizeWidgetConfiguration } from './dataWidgetService';
 import { createCodeFunction } from './aqlFunctionService';
 import { upsertTemplateFromWebTemplate } from './templateStore';
 import { terminologyProviderRegistry } from './terminologyProviderRegistry';
@@ -709,7 +709,10 @@ function widgetProblem(widget: BundleWidget, target: { query: string; disabled: 
 }
 
 function sameWidgetConfiguration(a: unknown, b: unknown): boolean {
-  return stableStringify(a ?? {}) === stableStringify(b ?? {});
+  // Persistence fills defaults and omits disabled actions. Compare the same
+  // representation on both sides so a second import reuses the saved widget.
+  try { return stableStringify(normalizeWidgetConfiguration(a)) === stableStringify(normalizeWidgetConfiguration(b)); }
+  catch { return false; }
 }
 
 export async function planFormBundleImport(input: unknown, deps: BundleDeps = defaultBundleDeps): Promise<BundlePlan> {
@@ -1130,8 +1133,12 @@ export const defaultBundleDeps: BundleDeps = {
   }),
   nextDraftVersion: (lineageId) => nextDraftVersion(lineageId),
   prepareDefinition: (definition, id) => prepareNewDefinition(definition, id) as Record<string, any>,
-  publishForm: (id) => publishFormVersion(id),
-  createForm: (row) => prisma.form.create({ data: { ...row, canonical_json: row.canonical_json as any } }),
+  publishForm: (id) => publishFormVersion(id, 0),
+  createForm: (row) => withFormLineage(row.parent_id, async tx => {
+    // A designer may have allocated the proposed version during import preparation.
+    const version = row.id === row.parent_id ? row.version : await nextDraftVersion(row.parent_id, tx);
+    return tx.form.create({ data: { ...row, version, canonical_json: { ...(row.canonical_json as any), version } } });
+  }),
   getWebTemplate: (templateId) => getRemoteWebTemplate(templateId),
   getTemplateOpt: (templateId) => getRemoteTemplateOpt(templateId),
   listRemoteTemplates: () => listRemoteTemplates(),

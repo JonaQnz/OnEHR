@@ -1,3 +1,6 @@
+import { validateSettings } from '../services/settingsValidation';
+import { checkSetting } from '../services/settingsChecks';
+import { clearConnectionTokens } from '../services/ehrbaseConnectionPlugins';
 import { Router } from 'express';
 import { getConfig, getSafeConfig, saveConfig } from '../services/configService';
 import { requirePermission } from '../middleware/auth';
@@ -8,7 +11,7 @@ router.get('/', requirePermission('system.configure'), (req, res) => {
   try {
     res.json(getSafeConfig());
   } catch (error: any) {
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ error: 'Die Konfigurationsdatei konnte nicht verarbeitet werden.' });
   }
 });
 
@@ -30,12 +33,25 @@ router.get('/runtime-defaults', requirePermission('form.execute'), (_req, res) =
   res.json({ autosaveEnabledByDefault: config.autosaveEnabledByDefault ?? true, autosaveDebounceMsDefault: config.autosaveDebounceMsDefault ?? 2500, patientCockpitFormParentId: config.patientCockpitFormParentId || '' });
 });
 
+router.get('/hub', requirePermission('form.design'), (_req, res) => {
+  res.set('Cache-Control', 'no-store').json(getConfig().hub ?? null);
+});
+
+router.post('/check/:service', requirePermission('system.configure'), async (req, res) => {
+  const result = await checkSetting(req.params.service);
+  if (!result) return res.status(404).json({ error: 'Unbekannter Dienst.' });
+  res.json(result);
+});
+
 router.post('/', requirePermission('system.configure'), (req, res) => {
   try {
+    const error = validateSettings(req.body, getSafeConfig());
+    if (error) return res.status(400).json({ error });
     saveConfig(req.body);
+    if (req.body.ehrbaseConnections) clearConnectionTokens();
     res.json({ message: 'Configuration saved successfully', config: getSafeConfig() });
   } catch (error: any) {
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ error: 'Die Konfigurationsdatei konnte nicht verarbeitet werden.' });
   }
 });
 

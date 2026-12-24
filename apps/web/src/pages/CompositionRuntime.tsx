@@ -7,7 +7,8 @@ import './clinicalRuntime.css';
 import { FormLaunchError, launchEmbeddedForm } from '../integration/formLaunch';
 import { DocumentChoice } from '../components/DocumentChoice';
 import { LiveSession, type SectionHandle } from './LiveForm';
-import { ClinicalGrid, ClinicalStack, ClinicalTabs } from '../components/layout/ClinicalLayout';
+import { CompositionPageLayout } from '../components/layout/CompositionPageLayout';
+import { ClinicalStack, ClinicalTabs } from '../components/layout/ClinicalLayout';
 import { CompositionScriptClient } from '../scripting/runtime/CompositionScriptClient';
 import { SaveOverviewDialog, type SaveOverviewItem } from '../components/SaveOverviewDialog';
 import { WidgetDataCard, type WidgetDataState } from '../components/WidgetDataCard';
@@ -894,7 +895,7 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
     );
   };
 
-  const renderBlock = (block: CompositionBlock) => {
+  const renderBlock = (block: CompositionBlock, width: number) => {
     const isCompact = block.type === 'form' && compactBlocks.has(block.id);
     const compactForm = block.type === 'form' ? childForms[block.formId] : undefined;
     const compactValues = block.type === 'form' ? childValues[block.id] : undefined;
@@ -905,7 +906,7 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
       const instances = session?.children.filter((child) => child.blockId === block.id && child.sessionId) || [];
       const outstandingRequired = block.requireAtLeastOne && instances.length === 0;
       return (
-        <div key={block.id} hidden={hiddenBlockIds.has(block.id)} style={{ gridColumn: `span ${block.column || 1}` }}>
+        <div key={block.id} hidden={hiddenBlockIds.has(block.id)} style={{ gridColumn: `span ${width}` }}>
           <section className="card" style={{ padding: '.85rem 1rem', display: 'flex', flexDirection: 'column', gap: '.75rem' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '.5rem' }}>
               <FileText size={17} color="var(--primary)" />
@@ -938,7 +939,7 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
       );
     }
     return (
-    <div key={block.id} hidden={hiddenBlockIds.has(block.id)} style={{ gridColumn: `span ${block.column || 1}` }}>
+    <div key={block.id} hidden={hiddenBlockIds.has(block.id)} style={{ gridColumn: `span ${width}` }}>
       {block.type === 'form' ? (
         <section className="card" style={{ padding: 0, overflow: 'hidden' }}>
           <div style={{ padding: '.85rem 1rem', display: 'flex', alignItems: 'center', gap: '.5rem', borderBottom: '1px solid var(--border)' }}>
@@ -981,12 +982,15 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
     </div>
     );
   };
-  const renderPageGrid = (target: CompositionPage) => <ClinicalGrid columns={target.columns || 1}>{target.blocks.filter(block => {
-    if ((viewMode === 'stacked' || target.id === page.id) && !hiddenPageIds.has(target.id) && !hiddenBlockIds.has(block.id)) return true;
-    // Keep editors alive while navigating or hiding a block. Never launch an unopened page here.
-    if (block.type === 'data') return widgetChildren.some(child => child.blockId === block.id);
-    return block.type === 'form' && (launches[block.id] || session?.children.some(child => child.blockId === block.id && launches[instanceKey(child)]));
-  }).map(renderBlock)}</ClinicalGrid>;
+  const renderPageGrid = (target: CompositionPage) => {
+    const mounted = target.blocks.filter(block => {
+      if ((viewMode === 'stacked' || target.id === page.id) && !hiddenPageIds.has(target.id) && !hiddenBlockIds.has(block.id)) return true;
+      // Keep editors alive while navigating or hiding a block. Never launch an unopened page here.
+      if (block.type === 'data') return widgetChildren.some(child => child.blockId === block.id);
+      return block.type === 'form' && (launches[block.id] || session?.children.some(child => child.blockId === block.id && launches[instanceKey(child)]));
+    });
+    return <CompositionPageLayout page={{ ...target, blocks: mounted }} renderBlock={renderBlock} />;
+  };
 
   return <div className="clinical-composition" style={{ maxWidth: embedded ? '100%' : 1280, margin: '0 auto', padding: embedded ? 0 : '1.5rem' }}>
     {!embedded && <a href={returnUrl} onClick={(event) => { event.preventDefault(); if (routerGuard) navigate(returnUrl); else guardedNavigate(() => navigate(returnUrl)); }} style={{ display: 'inline-flex', gap: '.4rem', alignItems: 'center', color: 'var(--text-muted)', textDecoration: 'none', marginBottom: '1rem', cursor: 'pointer' }}><ArrowLeft size={16} /> Zurück zur Patientenakte</a>}

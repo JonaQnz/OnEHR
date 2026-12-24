@@ -74,7 +74,7 @@ test('a matrix widget referencing a column with no matching AQL alias is rejecte
         name: 'Laborverlauf – Matrix', aqlFunctionId: 'aql-labs',
         configuration: { display: 'matrix', valueColumn: 'value', labelColumn: 'analyte', timeColumn: 'recorded_at' },
       }),
-      /named AQL columns.*value/i,
+      { name: 'HttpError', status: 422, message: /result columns of the AQL.*: value$/i },
     );
   } finally { store.restore(); }
 });

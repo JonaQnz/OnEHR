@@ -37,8 +37,8 @@ test.describe('Form Builder + Form Sections: UI Export/Import Roundtrip', () => 
 
     // ── export through the UI export page and capture the download ────────
     await page.goto(`/forms/${originalId}/export`);
-    await expect(page.getByRole('heading', { name: 'Export Form' }), 'UI export page did not load').toBeVisible();
-    const fullExportButton = page.getByRole('button', { name: /Download 1:1 Backup/ });
+    await expect(page.getByRole('heading', { name: 'Formular exportieren' }), 'UI export page did not load').toBeVisible();
+    const fullExportButton = page.getByRole('button', { name: /Sicherung herunterladen/ });
     await expect(
       fullExportButton,
       'UI export page has no "Full Form Export (1:1)" download button',
@@ -61,7 +61,7 @@ test.describe('Form Builder + Form Sections: UI Export/Import Roundtrip', () => 
     // ── import that exact file through the Dashboard UI import ────────────
     await page.goto('/forms');
     await expect(page.getByRole('heading', { name: 'Formulare', level: 1 }), 'Dashboard (Formulare) did not load').toBeVisible();
-    const importButton = page.getByRole('button', { name: /Import Form/ });
+    const importButton = page.getByRole('button', { name: /Importieren/ });
     await expect(importButton, 'Dashboard has no "Import Form" button').toBeVisible();
 
     const dialogs: string[] = [];

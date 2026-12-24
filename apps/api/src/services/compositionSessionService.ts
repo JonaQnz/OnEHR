@@ -1,3 +1,4 @@
+import { withTransactionLock } from '../db/transactionLock';
 import { hasPinnedSections } from './formIdentity';
 import prisma from '../db/prisma';
 import type { CompositionSession, Prisma } from '@prisma/client';
@@ -68,8 +69,8 @@ function childLinks(record: { childSessions: unknown; childSessionGroups?: unkno
   return { childSessions, childSessionGroups, ids };
 }
 
-async function childIndex(ids: string[]) {
-  const rows = ids.length ? await prisma.formSession.findMany({
+async function childIndex(ids: string[], db: Prisma.TransactionClient = prisma) {
+  const rows = ids.length ? await db.formSession.findMany({
     where: { id: { in: [...new Set(ids)] } },
     select: { id: true, status: true, revision: true, validation: true, formId: true, mode: true, providerReference: true, draftReference: true, sourceReference: true },
   }) : [];
@@ -77,8 +78,8 @@ async function childIndex(ids: string[]) {
 }
 
 /** Sections the committed saves of these sessions left out, by session id. */
-async function skippedSections(ids: string[]): Promise<Map<string, SkippedSection[]>> {
-  const rows = ids.length ? await prisma.clinicalTransaction.findMany({
+async function skippedSections(ids: string[], db: Prisma.TransactionClient = prisma): Promise<Map<string, SkippedSection[]>> {
+  const rows = ids.length ? await db.clinicalTransaction.findMany({
     where: { compositionSessionId: { in: ids }, status: 'committed' },
     select: { compositionSessionId: true, skipped: true },
   }) : [];
@@ -166,7 +167,7 @@ export async function startCompositionSession(input: { compositionFormId: string
   const ehrId = patient?.ehrId || input.ehrId?.trim() || undefined;
   const mode = input.mode || 'create';
   if (!isFormRuntimeMode(mode)) throw new HttpError(400, 'mode must be create, edit, view, or prefill');
-  const { form } = await compositionFor(compositionFormId, true);
+  const { form, expected } = await compositionFor(compositionFormId, true);
   // A Composition authored with storageStrategy 'always_new' opts out of
   // resuming a still-open session entirely - e.g. a Composition that just
   // groups a handful of single-shot forms and is meant to be launched fresh
@@ -177,15 +178,21 @@ export async function startCompositionSession(input: { compositionFormId: string
   // sessionReuseDefault (see resolveSessionAlwaysNew), itself defaulting to
   // 'reuse' - unchanged behavior for every Composition that sets nothing.
   const alwaysNew = resolveSessionAlwaysNew(getOpenEhrFormOptions(form.canonical_json as any).storageStrategy, getConfig().sessionReuseDefault);
-  if (!input.forceNew && !alwaysNew) {
-    const reusable = await prisma.compositionSession.findFirst({ where: { compositionFormId, patientId, patientNamespace: patientNamespace || null, userId: actor.userId, mode, status: { in: ['draft', 'in_progress', 'ready', 'failed'] } }, orderBy: { updatedAt: 'desc' } });
+  const create = (db: Prisma.TransactionClient) => db.compositionSession.create({ data: { compositionFormId, compositionVersion: form.version, patientId, patientNamespace: patientNamespace || null, ehrId: ehrId || null, userId: actor.userId, authMode: actor.authMode, mode, status: 'draft', childSessions: {} } });
+  if (input.forceNew || alwaysNew) return publicSession(await create(prisma), actor);
+  const key = JSON.stringify(['composition', compositionFormId, patientId, patientNamespace || null, actor.userId, mode]);
+  return withTransactionLock(key, async tx => {
+    const reusable = await tx.compositionSession.findFirst({ where: { compositionFormId, patientId, patientNamespace: patientNamespace || null, userId: actor.userId, mode, status: { in: ['draft', 'in_progress', 'ready', 'failed'] } }, orderBy: { updatedAt: 'desc' } });
     if (reusable) {
-      const current = await publicSession(reusable, actor);
+      const links = childLinks(reusable);
+      const rows = await childIndex(links.ids, tx);
+      const skipped = await skippedSections([reusable.id], tx);
+      const current = summarizeSession(reusable, expected, links, rows, skipped.get(reusable.id));
       if (current.status !== 'submitted') return current;
     }
-  }
-  const created = await prisma.compositionSession.create({ data: { compositionFormId, compositionVersion: form.version, patientId, patientNamespace: patientNamespace || null, ehrId: ehrId || null, userId: actor.userId, authMode: actor.authMode, mode, status: 'draft', childSessions: {} } });
-  return publicSession(created, actor);
+    const created = await create(tx);
+    return summarizeSession(created, expected, childLinks(created), new Map());
+  });
 }
 
 export async function getCompositionSessionsForPatient(patientId: string, actor: CompositionSessionActor, patientNamespace?: string): Promise<PublicCompositionSession[]> {

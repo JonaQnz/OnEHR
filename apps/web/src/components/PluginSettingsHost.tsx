@@ -1,3 +1,4 @@
+import { useDraftGuard } from '../hooks/useDraftGuard';
 import { useEffect, useState, type ReactNode } from 'react';
 import { API_BASE_URL } from '../integration/apiBaseUrl';
 
@@ -11,7 +12,7 @@ interface PluginContribution {
   scope?: 'global' | 'form';
 }
 interface PluginSnapshot { contributions?: PluginContribution[] }
-interface Entry { pluginId: string; contribution: PluginContribution; draft: Record<string, unknown>; saving: boolean; message?: string; error?: string }
+interface Entry { baseline: string; pluginId: string; contribution: PluginContribution; draft: Record<string, unknown>; saving: boolean; message?: string; error?: string }
 const API = `${API_BASE_URL}/plugins`;
 function asText(value: unknown): string { return value === undefined || value === null ? '' : String(value); }
 function fields(contribution: PluginContribution): Record<string, Record<string, unknown>> {
@@ -51,10 +52,12 @@ function renderFields(properties: Record<string, Record<string, unknown>>, draft
     }
     const format = asText(descriptor.format);
     const secret = secretKeys.includes(key) || format === 'password';
-    return <label key={path} className="form-label"><span>{title}</span><input className="form-input" type={secret ? 'password' : format === 'uri' ? 'url' : 'text'} value={asText(readPath(draft, path))} onChange={(event) => update(path, event.target.value)} placeholder={secret ? 'Leer lassen, um den bestehenden Wert zu behalten' : undefined} /></label>;
+    return <label key={path} className="form-label"><span>{title}</span><input className="form-input" type={secret ? 'password' : format === 'uri' ? 'url' : 'text'} value={asText(readPath(draft, path))} onChange={(event) => update(path, event.target.value)} placeholder={secret ? 'Leer lassen, um den bestehenden Wert zu behalten' : undefined} />
+      {descriptor.description && typeof descriptor.description === 'string' ? <small style={{ display: 'block', marginTop: '.4rem', color: 'var(--text-muted)' }}>{descriptor.description}</small> : null}
+    </label>;
   });
 }
-export default function PluginSettingsHost({ title = 'Plugin Settings' }: { title?: string }) {
+export default function PluginSettingsHost({ title = 'Plugin-Einstellungen', section, onSaved }: { title?: string; section?: 'terminology' | 'plugins'; onSaved?: () => void }) {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -72,10 +75,10 @@ export default function PluginSettingsHost({ title = 'Plugin Settings' }: { titl
           if (!response.ok) throw new Error(body.error || `${contribution.label || contribution.pluginId} konnte nicht geladen werden.`);
           const stored = body.settings || {};
           const draft = hydrate(fields(contribution), stored);
-          return { pluginId: contribution.pluginId, contribution, draft, saving: false };
+          return { pluginId: contribution.pluginId, contribution, draft, baseline: JSON.stringify(draft), saving: false };
         }));
         if (active) setEntries(loaded);
-      } catch (reason) { if (active) setError(reason instanceof Error ? reason.message : 'Plugin Settings konnten nicht geladen werden.'); }
+      } catch (reason) { if (active) setError(reason instanceof Error ? reason.message : 'Plugin-Einstellungen konnten nicht geladen werden.'); }
       finally { if (active) setLoading(false); }
     }
     void load();
@@ -87,26 +90,33 @@ export default function PluginSettingsHost({ title = 'Plugin Settings' }: { titl
     try {
       const response = await fetch(`${API}/settings/${encodeURIComponent(entry.pluginId)}`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(entry.draft) });
       const body = await response.json() as { settings?: Record<string, unknown>; error?: string };
-      if (!response.ok) throw new Error(body.error || 'Plugin Settings konnten nicht gespeichert werden.');
+      if (!response.ok) throw new Error(body.error || 'Plugin-Einstellungen konnten nicht gespeichert werden.');
       const stored = body.settings || {};
       const draft = hydrate(fields(entry.contribution), stored);
-      setEntries((current) => current.map((item) => item.pluginId === entry.pluginId ? { ...item, draft, saving: false, message: 'Gespeichert.' } : item));
+      setEntries((current) => current.map((item) => item.pluginId === entry.pluginId ? { ...item, draft, baseline: JSON.stringify(draft), saving: false, message: 'Gespeichert.' } : item));
+      onSaved?.();
     } catch (reason) {
       setEntries((current) => current.map((item) => item.pluginId === entry.pluginId ? { ...item, saving: false, error: reason instanceof Error ? reason.message : 'Speichern fehlgeschlagen.' } : item));
+      throw reason;
     }
   };
-  if (loading) return <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>Plugin Settings werden geladen…</div>;
+  const changed = entries.filter(entry => JSON.stringify(entry.draft) !== entry.baseline);
+  useDraftGuard(changed.length > 0, entries.some(entry => entry.saving), async () => {
+    for (const entry of changed) await save(entry);
+  });
+  const visible = entries.filter(entry => !section || (entry.pluginId === 'hapi-terminology') === (section === 'terminology'));
+  if (loading) return <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>Plugin-Einstellungen werden geladen…</div>;
   if (error) return <div style={{ color: '#b91c1c', fontSize: '0.85rem' }}>{error}</div>;
-  if (entries.length === 0) return <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>Keine globalen Plugin Settings registriert.</div>;
+  if (visible.length === 0) return <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>{section === 'terminology' ? 'Das HAPI-Plugin ist nicht aktiv.' : 'Keine weiteren globalen Plugin-Einstellungen vorhanden.'}</div>;
   return <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-    <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>{title} werden vom jeweiligen Plugin definiert und namespaced gespeichert.</div>
-    {entries.map((entry) => <div key={`${entry.pluginId}:${entry.contribution.key}`} style={{ border: '1px solid var(--border)', borderRadius: 8, padding: '1rem' }}>
-      <h4 style={{ margin: '0 0 0.25rem' }}>{entry.contribution.label || entry.pluginId}</h4>
+    <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>{title} werden separat pro Plugin gespeichert.</div>
+    {visible.map((entry) => <fieldset disabled={entry.saving} key={`${entry.pluginId}:${entry.contribution.key}`} style={{ border: '1px solid var(--border)', borderRadius: 8, padding: '1rem' }}>
+      <h4 style={{ margin: '0 0 0.25rem' }}>{entry.contribution.label || entry.pluginId}{changed.includes(entry) && ' · Ungespeichert'}</h4>
       <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', marginBottom: '0.75rem' }}>{entry.pluginId}</div>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 230px), 1fr))', gap: '1rem' }}>
         {renderFields(fields(entry.contribution), entry.draft, (path, value) => updateDraft(entry.pluginId, path, value), entry.contribution.secretKeys ? [...entry.contribution.secretKeys] : [])}
       </div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginTop: '1rem' }}><button className="btn btn-secondary" type="button" disabled={entry.saving} onClick={() => void save(entry)}>{entry.saving ? 'Speichert…' : 'Plugin Settings speichern'}</button>{entry.message && <span style={{ color: '#15803d', fontSize: '0.8rem' }}>{entry.message}</span>}{entry.error && <span style={{ color: '#b91c1c', fontSize: '0.8rem' }}>{entry.error}</span>}</div>
-    </div>)}
+      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginTop: '1rem' }}><button className="btn btn-secondary" type="button" disabled={entry.saving || !changed.includes(entry)} onClick={() => void save(entry).catch(() => undefined)}>{entry.saving ? 'Speichert…' : 'Plugin-Einstellungen speichern'}</button>{entry.message && <span style={{ color: '#15803d', fontSize: '0.8rem' }}>{entry.message}</span>}{entry.error && <span style={{ color: '#b91c1c', fontSize: '0.8rem' }}>{entry.error}</span>}</div>
+    </fieldset>)}
   </div>;
 }

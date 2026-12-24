@@ -143,7 +143,7 @@ export function CreateFormModal({ kind: initialKind, onClose, onCreated }: {
               className={`btn ${kind === 'form' ? '' : 'btn-secondary'}`}
               style={{ flex: 1 }}
             >
-              <FileText size={16} /> Formular
+              <FileText size={16} /> Baustein
             </button>
             <button
               type="button"
@@ -151,7 +151,7 @@ export function CreateFormModal({ kind: initialKind, onClose, onCreated }: {
               className={`btn ${kind === 'composition' ? '' : 'btn-secondary'}`}
               style={{ flex: 1 }}
             >
-              <LayoutPanelTop size={16} /> Form
+              <LayoutPanelTop size={16} /> Formular
             </button>
           </div>
 
@@ -240,7 +240,7 @@ export function CreateFormModal({ kind: initialKind, onClose, onCreated }: {
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', padding: '1rem 1.5rem 1.5rem' }}>
           <button type="button" className="btn btn-secondary" onClick={onClose} disabled={creating}>Abbrechen</button>
           <button type="button" className="btn" onClick={() => void handleSubmit()} disabled={!canSubmit} style={!canSubmit ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}>
-            {creating ? 'Wird erstellt…' : kind === 'composition' ? 'Form erstellen' : 'Formular erstellen'}
+            {creating ? 'Wird erstellt…' : kind === 'composition' ? 'Formular erstellen' : 'Baustein erstellen'}
           </button>
         </div>
       </div>

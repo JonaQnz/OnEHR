@@ -87,10 +87,11 @@ export function BundlePlanList({ entries }: { entries: BundlePlanEntry[] }) {
   );
 }
 
-export function BundleImportDialog({ plan, importing, error, onConfirm, onClose }: {
+export function BundleImportDialog({ plan, importing, error, onConfirm, onClose, draftOnly = false }: {
   plan: BundlePlan;
   importing: boolean;
   error: string;
+  draftOnly?: boolean;
   onConfirm: (publish: boolean) => void;
   onClose: () => void;
 }) {
@@ -121,7 +122,7 @@ export function BundleImportDialog({ plan, importing, error, onConfirm, onClose 
           <div className="studio-muted" style={{ fontSize: '.78rem' }}>
             Formulare werden immer als Entwurf angelegt; veröffentlichte Formulare und vorhandene Inhalte werden nie überschrieben.
           </div>
-          <label style={{ display: 'flex', gap: '.55rem', alignItems: 'flex-start', marginTop: '.8rem' }}>
+          {!draftOnly && <label style={{ display: 'flex', gap: '.55rem', alignItems: 'flex-start', marginTop: '.8rem' }}>
             <input type="checkbox" checked={publish} disabled={importing} onChange={(event) => setPublish(event.target.checked)} style={{ marginTop: '.2rem' }} />
             <span>
               Formulare direkt veröffentlichen
@@ -131,12 +132,12 @@ export function BundleImportDialog({ plan, importing, error, onConfirm, onClose 
                   : 'Sonst von Hand, zuerst die Formularteile. Bis dahin sind die Aktionen der Widgets gesperrt.'}
               </span>
             </span>
-          </label>
+          </label>}
         </div>
         <div className="bundle-dialog-foot">
           {error && <span role="alert" className="studio-error">{error}</span>}
           <button className="btn btn-secondary" onClick={onClose} disabled={importing}>Abbrechen</button>
-          <button className="btn" onClick={() => onConfirm(publish)} disabled={!plan.valid || importing}>
+          <button className="btn" onClick={() => onConfirm(!draftOnly && publish)} disabled={!plan.valid || importing}>
             {importing ? 'Importiere …' : 'Import bestätigen'}
           </button>
         </div>

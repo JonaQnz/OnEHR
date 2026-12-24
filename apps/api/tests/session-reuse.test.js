@@ -6,6 +6,7 @@ const test = require('node:test');
 // covers createFormSession's reuse-vs-always-new decision. The mirrored
 // startCompositionSession behavior is covered in composition-session.test.js.
 const prisma = require('../dist/db/prisma').default;
+require('./support/transactionLock').installTransactionLock();
 const patients = require('../dist/services/patientService');
 const aql = require('../dist/services/aqlFunctionService');
 const formSessions = require('../dist/services/formSessionService');
@@ -131,4 +132,15 @@ test('an explicit forceNew still skips reuse under the default storageStrategy',
     const second = await formSessions.createFormSession({ formId: 'vitals-form', patientId: 'patient-1', mode: 'edit', forceNew: true }, actor);
     assert.notEqual(second.id, first.id);
   } finally { store.restore(); }
+});
+
+test('parallel edit launches recheck after runtime context preparation and persist one initialized session', async t => {
+  const store = installStore();
+  t.after(() => store.restore());
+  aql.buildSessionRuntimeContext = async () => ({ aql: { ready: true }, codeFunctions: [] });
+  const launched = await Promise.all(Array.from({ length: 5 }, () =>
+    formSessions.createFormSession({ formId: 'vitals-form', patientId: 'patient-1', mode: 'edit' }, actor)));
+  assert.equal(new Set(launched.map(row => row.id)).size, 1);
+  assert.equal(store.sessions.size, 1);
+  assert.equal(store.sessions.get(launched[0].id).runtimeContext.aql.ready, true);
 });

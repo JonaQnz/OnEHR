@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { FormSaveCoordinator, type FormSaveResult } from './formSaveCoordinator';
+import { FormSaveCoordinator, FormRevisionConflict, revisionHeaders, type FormSaveResult } from './formSaveCoordinator';
 import { createDebouncedDraftSave } from '../integration/debouncedDraftSave';
 
 function form(revision: number, extra: Record<string, unknown> = {}) {
@@ -362,4 +362,44 @@ describe('FormSaveCoordinator', () => {
       expect(fetchImpl).not.toHaveBeenCalled();
     });
   });
+});
+
+it('allows just one template action waiting behind the same autosave', async () => {
+  const save = deferred<Response>();
+  const coordinator = new FormSaveCoordinator('form-1', { fetchImpl: () => save.promise });
+  coordinator.adoptServerForm(form(0));
+  const pending = coordinator.save({ id: 'form-1', name: 'Änderung' });
+  const action = vi.fn(async () => {
+    expect(revisionHeaders(coordinator.getConfirmedRevision())).toEqual({ 'If-Match': '"rev-1"' });
+    return form(2);
+  });
+  const first = coordinator.runExclusive(action);
+  const second = coordinator.runExclusive(action);
+  save.resolve(json(form(1)));
+  await pending;
+  expect((await first).status).toBe('done');
+  expect(await second).toMatchObject({ status: 'blocked', reason: 'exclusive' });
+  expect(action).toHaveBeenCalledTimes(1);
+});
+
+it('keeps the local draft and pauses writes after a stale template action', async () => {
+  const fetchImpl = vi.fn();
+  const coordinator = new FormSaveCoordinator('form-1', { fetchImpl });
+  coordinator.adoptServerForm(form(0));
+  expect(revisionHeaders(coordinator.getConfirmedRevision())).toEqual({ 'If-Match': '"rev-0"' });
+  const result = await coordinator.runExclusive(async () => { throw new FormRevisionConflict('Konflikt'); });
+  expect(result).toMatchObject({ status: 'blocked', reason: 'conflict' });
+  expect(coordinator.getStatus()).toBe('conflict');
+  expect((await coordinator.save({ name: 'Lokal' })).status).toBe('conflict');
+  expect(coordinator.getLatestDraft().name).toBe('Lokal');
+  expect(fetchImpl).not.toHaveBeenCalled();
+});
+
+it('does not apply an imported template after leaving the original form', async () => {
+  const coordinator = new FormSaveCoordinator('form-1');
+  coordinator.adoptServerForm(form(0));
+  const apply = vi.fn(async () => form(1));
+  coordinator.close();
+  expect(await coordinator.runExclusive(apply)).toEqual({ status: 'ignored' });
+  expect(apply).not.toHaveBeenCalled();
 });

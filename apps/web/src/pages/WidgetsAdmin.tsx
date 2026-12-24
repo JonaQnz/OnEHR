@@ -1,3 +1,5 @@
+import { useDraftGuard, useGuardedExit } from '../hooks/useDraftGuard';
+import { useConfirmation } from '../hooks/useConfirmation';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AlertTriangle, AreaChart, BarChart3, Check, ChevronDown, Code2, Database, GanttChartSquare, Grid3x3, Hash, LineChart, Pencil, Plus, RefreshCw, Save, Search, Table2, Trash2, Type, Undo2, X } from 'lucide-react';
@@ -225,7 +227,10 @@ export default function WidgetsAdmin() {
   useEffect(() => { setAliasEdit(null); setColumnFilter(''); setShowQuery(editor.aqlFunctionId === DRAFT_AQL_ID); }, [editor.aqlFunctionId]);
   const originalSelectedAql = selectedAql && !isDraftSelected ? originalAql.find((item) => item.id === selectedAql.id) : undefined;
   const aqlChanged = Boolean(selectedAql && !isDraftSelected && originalSelectedAql && (selectedAql.query !== originalSelectedAql.query || selectedAql.description !== originalSelectedAql.description));
+  const { ask, dialog } = useConfirmation();
+  const leave = useGuardedExit();
   const dirty = snapshot(editor) !== savedSnapshot || aqlChanged || isDraftSelected;
+  useDraftGuard(dirty, saving, undefined);
   const isSaved = 'id' in editor;
   const missingMappings = ROLES.filter((role) => editor.configuration[role.id] && !columnKeys.includes(editor.configuration[role.id] as string));
 
@@ -288,9 +293,12 @@ export default function WidgetsAdmin() {
   };
   /** Switching what is being edited must not silently throw away unsaved work. */
   const openEditor = (next: Editable) => {
-    if (dirty && !window.confirm('Ungespeicherte Änderungen verwerfen?')) return;
-    if (aqlChanged) discardAqlChanges();
-    setEditor(next); setSavedSnapshot(snapshot(next)); setError(''); setNotice(''); setPreviewData({}); setShowQuery(false);
+    if (saving) return;
+    const change = () => {
+      if (aqlChanged) discardAqlChanges();
+      setEditor(next); setSavedSnapshot(snapshot(next)); setError(''); setNotice(''); setPreviewData({}); setShowQuery(false);
+    };
+    if (dirty && leave) leave(change); else change();
   };
   const createDraftAql = () => {
     // Only a local draft: nothing reaches EHRbase until Speichern.
@@ -317,7 +325,7 @@ export default function WidgetsAdmin() {
         aqlNotice = ` Stored Query ${qualifiedName(created)} auf EHRbase angelegt (v${created.ehrbaseVersion ?? '?'}).`;
       } else if (selectedAql && aqlChanged) {
         const qualified = qualifiedName(selectedAql);
-        if (!window.confirm(`Neue Version von ${qualified} auf EHRbase anlegen?\n\nAlle, die diese Stored Query nutzen, bekommen ab dann die geänderte Version (z. B. neue Spaltennamen).`)) return;
+        if (!await ask(`Neue Version von ${qualified} auf EHRbase anlegen?\n\nAlle, die diese Stored Query nutzen, bekommen ab dann die geänderte Version (z. B. neue Spaltennamen).`, 'Version anlegen')) return;
         // Keep the EHRbase name exactly as listed (e.g. "org.vitagroup::hip-ps-mappings_base_diagnosis"):
         // it identifies the stored query, and the API refuses any rename of an existing one.
         const updated = await request<Aql>(`/functions/aql/${selectedAql.id}`, { method: 'PUT', body: JSON.stringify(selectedAql) });
@@ -331,8 +339,10 @@ export default function WidgetsAdmin() {
   };
   const remove = async () => {
     if (!('id' in editor)) return;
-    if (!window.confirm(`Widget „${editor.name}“ löschen?`)) return;
+    if (!await ask(`Widget „${editor.name}“ löschen?`, 'Löschen')) return;
+    setSaving(true);
     try { await request(`/widgets/${editor.id}`, { method: 'DELETE' }); await load(); const next = empty(); setEditor(next); setSavedSnapshot(snapshot(next)); setPreviewData({}); setNotice('Widget gelöscht.'); } catch (reason) { setError(reason instanceof Error ? reason.message : 'Löschen fehlgeschlagen.'); }
+    finally { setSaving(false); }
   };
   const addPackage = () => {
     const name = newPackageName.trim();
@@ -366,7 +376,7 @@ export default function WidgetsAdmin() {
             <summary>Patient-ID, Namespace oder EHR-ID manuell</summary>
             <label className="wa-field">Patient-ID<input className="form-input" value={previewPatientId} onChange={(event) => setPreviewPatientId(event.target.value)} /></label>
             <label className="wa-field">Namespace<input className="form-input" value={previewNamespace} onChange={(event) => setPreviewNamespace(event.target.value)} /></label>
-            <label className="wa-field">EHR-ID (Override)<input className="form-input" value={previewEhrId} onChange={(event) => setPreviewEhrId(event.target.value)} placeholder="nur falls kein lokaler Patient" /></label>
+            <label className="wa-field">Abweichende EHR-ID<input className="form-input" value={previewEhrId} onChange={(event) => setPreviewEhrId(event.target.value)} placeholder="nur falls kein lokaler Patient" /></label>
           </details>
           {editorId
             ? <button className="btn btn-secondary wa-preview-run" onClick={() => void runPreview(editorId)} disabled={previewData.loading}><RefreshCw size={15} className={previewData.loading ? 'wa-spin' : ''} /> {previewData.loading ? 'Lädt…' : dirty ? 'Gespeicherten Stand laden' : 'Vorschau laden'}</button>
@@ -377,9 +387,10 @@ export default function WidgetsAdmin() {
   );
 
   return <div className="wa-page">
+    {dialog}
     <aside className="wa-sidebar">
       <div className="wa-sidebar-head">
-        <div><h1>Widget Segments</h1><p>Klinische Datenkarten aus EHRbase Stored Queries</p></div>
+        <div><h1>Widgets</h1><p>Klinische Datenkarten aus EHRbase Stored Queries</p></div>
         <button className="btn wa-btn-sm" onClick={() => openEditor(empty(editor.configuration.packageName))}><Plus size={15} /> Neu</button>
       </div>
       <label className="wa-search"><Search size={14} /><input placeholder="Widgets suchen…" value={widgetFilter} onChange={(event) => setWidgetFilter(event.target.value)} /></label>

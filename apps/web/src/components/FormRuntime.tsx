@@ -27,7 +27,7 @@ import { isBlockingIssue } from 'core';
 import { API_BASE_URL } from '../integration/apiBaseUrl';
 import { dateInputValue } from '../utils/dateInput';
 import { ExtensionSlot, ExtensionWrapperSlot, useFrontendPlugins } from './FrontendPluginRegistry';
-import { ClinicalGrid } from './layout/ClinicalLayout';
+import './layout/formRows.css';
 import {
   FormScriptClient,
   type FormScriptFieldMessage,
@@ -1389,7 +1389,29 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
     if (node.type === 'header') return <h2 key={key}>{node.content}</h2>;
     if (node.type === 'paragraph' || node.type === 'text') return <p key={key} style={{ color: '#475569' }}>{node.content}</p>;
     if (node.type === 'line-break') return <hr key={key} />;
-    if (node.type === 'row') return <ClinicalGrid key={key} columns={Math.min(3, Math.max(1, node.children?.length || 1)) as 1 | 2 | 3} style={{ marginBottom: '0.5rem' }}>{node.children?.map((child, index) => renderNode(child, `${key}-${index}`, groupContext))}</ClinicalGrid>;
+    if (node.type === 'row') {
+      const columns = node.children || [];
+      const fallback = Math.max(1, Math.floor(12 / (columns.length || 1)));
+      const span = (value: number | undefined, defaultSpan: number) =>
+        value && Number.isInteger(value) && value >= 1 && value <= 12 ? value : defaultSpan;
+      const gap = (node as FormElementLayout & { gap?: string }).gap;
+      return <div key={key} className="form-row-container">
+        <div className="form-row-grid" style={{ gap: gap || '1rem' }}>
+          {columns.map((column, index) => {
+            const large = span(column.spanLarge, fallback);
+            const style = {
+              '--span-large': large, '--span-medium': span(column.spanMedium, large),
+              '--span-small': span(column.spanSmall, 12),
+            } as CSSProperties;
+            return <div key={index} className="form-row-slot" style={style}>
+              {column.type === 'column'
+                ? column.children?.map((child, i) => renderNode(child, `${key}-${index}-${i}`, groupContext))
+                : renderNode(column, `${key}-${index}`, groupContext)}
+            </div>;
+          })}
+        </div>
+      </div>;
+    }
     if (node.type === 'column') return <div key={key} style={{ minWidth: 0 }}>{node.children?.map((child, index) => renderNode(child, `${key}-${index}`, groupContext))}</div>;
     if (node.type === 'container' || node.type === 'form' || node.type === 'section' || node.type === 'tab') {
       const componentKind = node.type === 'container' ? 'groups' : node.type === 'section' ? 'sections' : node.type === 'tab' ? 'tabs' : 'forms';
@@ -1402,6 +1424,29 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
       // otherwise draw an empty, heading-less box around everything else,
       // one more nested "box in a box" with nothing to show for it.
       const decorated = node.type !== 'form' && Boolean(node.label);
+
+      const groupSection = (body: ReactNode, disabled = readOnly) => {
+        const options = node as FormElementLayout & { collapsible?: boolean; initiallyCollapsed?: boolean };
+        const title = node.label || (node.repeatable ? id : undefined);
+        const actions = node.type === 'container' && <ExtensionSlot name="form:group:actions" context={{ groupId: componentId, label: node.label, readOnly: disabled }} />;
+        const framed = decorated || node.repeatable;
+        const style = { border: framed ? '1px solid #e2e8f0' : undefined, borderRadius: framed ? '8px' : undefined, padding: framed ? '1rem' : undefined, marginBottom: '1rem' };
+        if (node.type === 'container' && options.collapsible && title) {
+          const invalid = new Set((submitted || alwaysShowValidation) ? validation.issues.filter(isBlockingIssue).map(issue => fieldIdFromIssuePath(issue.path)) : []);
+          const hasError = (item: FormElementLayout): boolean =>
+            invalid.has(idOf(item) || '') || Boolean(item.children?.some(hasError));
+          return <details key={key} style={style} open={!options.initiallyCollapsed || (invalid.size > 0 && hasError(node))}>
+            <summary style={{ cursor: 'pointer', fontWeight: 600 }}>{title}</summary>
+            <div style={{ marginTop: '.75rem' }}>{actions}{body}</div>
+          </details>;
+        }
+        return <section key={key} style={style}>
+          {framed && title && <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
+            <h3 style={{ margin: 0 }}>{title}</h3>{actions}
+          </div>}
+          {body}
+        </section>;
+      };
 
       if (node.type === 'container' && node.repeatable === true && id) {
         const descriptor = groupById.get(id);
@@ -1523,12 +1568,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
         // change for any existing form.
         if (node.displayMode === 'table') {
           const columns = collectTableColumns(node);
-          return (
-            <section key={key} style={{ border: '1px solid #e2e8f0', borderRadius: '8px', padding: '1rem', marginBottom: '1rem' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
-                <h3 style={{ margin: 0 }}>{node.label || id}</h3>
-                <ExtensionSlot name="form:group:actions" context={{ groupId: id, label: node.label, readOnly: groupDisabled }} />
-              </div>
+          return groupSection(<>
               <div style={{ overflowX: 'auto' }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                   <thead>
@@ -1561,16 +1601,10 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
               </div>
               <div style={{ marginTop: '0.75rem' }}>{addRowButton}</div>
               {groupIssuesFooter}
-            </section>
-          );
+            </>, groupDisabled);
         }
 
-        return (
-          <section key={key} style={{ border: '1px solid #e2e8f0', borderRadius: '8px', padding: '1rem', marginBottom: '1rem' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
-              <h3 style={{ margin: 0 }}>{node.label || id}</h3>
-              <ExtensionSlot name="form:group:actions" context={{ groupId: id, label: node.label, readOnly: groupDisabled }} />
-            </div>
+        return groupSection(<>
             {rows.map((row, index) => (
               <div key={rowKeys[index]} style={{ border: '1px solid #e2e8f0', borderRadius: '8px', padding: '1rem', marginBottom: '0.75rem', background: '#f8fafc' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
@@ -1587,16 +1621,10 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
             ))}
             {addRowButton}
             {groupIssuesFooter}
-          </section>
-        );
+          </>, groupDisabled);
       }
 
-      return (
-        <section key={key} style={{ border: decorated ? '1px solid #e2e8f0' : undefined, borderRadius: decorated ? '8px' : undefined, padding: decorated ? '1rem' : undefined, marginBottom: '1rem' }}>
-          {decorated && node.label && <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}><h3 style={{ margin: 0 }}>{node.label}</h3>{node.type === 'container' && <ExtensionSlot name="form:group:actions" context={{ groupId: componentId, label: node.label, readOnly }} />}</div>}
-          {node.children?.map((child, index) => renderNode(child, `${key}-${index}`, groupContext))}
-        </section>
-      );
+      return groupSection(node.children?.map((child, index) => renderNode(child, `${key}-${index}`, groupContext)));
     }
     return renderField(node, groupContext);
   };

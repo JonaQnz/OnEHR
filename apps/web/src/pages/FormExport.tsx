@@ -3,6 +3,7 @@ import { useParams } from 'react-router-dom';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { API_BASE_URL } from '../integration/apiBaseUrl';
 import { bundleFileName, type FormBundle } from '../integration/formBundle';
+import { HubSubmission } from '../components/HubSubmission';
 import { BundleContentsList } from '../components/FormBundleViews';
 import { GitBranch, Package, Tag } from 'lucide-react';
 import './studio.css';
@@ -21,11 +22,45 @@ function downloadJson(data: any, filename: string) {
   URL.revokeObjectURL(href);
 }
 
+function ExportCard({ url, title, filename, backup = false }: {
+  url: string; title: string; filename: string; backup?: boolean;
+}) {
+  const [data, setData] = useState<unknown>();
+  const [error, setError] = useState('');
+  useEffect(() => {
+    const controller = new AbortController();
+    async function load() {
+      const response = await fetch(url, { signal: controller.signal });
+      const body = await response.json().catch(() => null);
+      if (!response.ok || !body || body.error) {
+        throw new Error(body?.error || body?.message || `Export fehlgeschlagen (HTTP ${response.status})`);
+      }
+      if (!controller.signal.aborted) setData(body);
+    }
+    void load().catch(reason => {
+      if (!controller.signal.aborted) setError(reason.message || 'Export fehlgeschlagen.');
+    });
+    return () => controller.abort();
+  }, [url]);
+  return <section className="card">
+    <h3>{title}</h3>
+    {backup && <p>Enthält Layout, Plugin-Konfiguration, Skripte und Einstellungen für den Import in eine andere Umgebung.</p>}
+    <button className="btn btn-secondary" disabled={!data} onClick={() => downloadJson(data, filename)}>
+      {backup ? 'Sicherung herunterladen' : 'Herunterladen'}
+    </button>
+    {error ? <p role="alert" className="studio-error">{error}</p> : data
+      ? <details><summary>JSON-Vorschau</summary><pre>{JSON.stringify(data, null, 2)}</pre></details>
+      : <p role="status">Wird geladen …</p>}
+  </section>;
+}
+
 export default function FormExport() {
   const { id } = useParams();
-  const [cambio, setCambio] = useState<any>(null);
-  const [mappings, setMappings] = useState<any>(null);
-  const [fullExport, setFullExport] = useState<any>(null);
+  return <FormExports key={id} id={id!} />;
+}
+
+function FormExports({ id }: { id: string }) {
+  const base = `${API_BASE_URL}/forms/${id}/export`;
   const [bundle, setBundle] = useState<FormBundle | null>(null);
   const [bundleError, setBundleError] = useState('');
   const [formName, setFormName] = useState<string>('Form');
@@ -38,66 +73,22 @@ export default function FormExport() {
       .then(data => setFormName(data.name || 'Form'))
       .catch(() => {});
 
-    fetch(`${API_BASE_URL}/forms/${id}/export/cambio`)
-      .then(async res => {
-        if (!res.ok) {
-          const errText = await res.text();
-          try {
-            return JSON.parse(errText);
-          } catch {
-            return { error: errText || `Export failed with status ${res.status}` };
-          }
-        }
-        return res.json();
-      })
-      .then(data => setCambio(data))
-      .catch(err => setCambio({ error: err.message }));
-      
-    fetch(`${API_BASE_URL}/forms/${id}/export/mappings`)
-      .then(async res => {
-        if (!res.ok) {
-          const errText = await res.text();
-          try {
-            return JSON.parse(errText);
-          } catch {
-            return { error: errText || `Export failed with status ${res.status}` };
-          }
-        }
-        return res.json();
-      })
-      .then(data => setMappings(data))
-      .catch(err => setMappings({ error: err.message }));
-
     setBundle(null);
     setBundleError('');
     fetch(`${API_BASE_URL}/forms/${id}/export/bundle`)
       .then(async res => {
         const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.error || `Paket-Export fehlgeschlagen (Status ${res.status})`);
+        if (!res.ok || !data?.manifest?.items) throw new Error(data?.error || `Paket-Export fehlgeschlagen (Status ${res.status})`);
         return data as FormBundle;
       })
       .then(data => setBundle(data))
       .catch(err => setBundleError(err.message));
 
-    fetch(`${API_BASE_URL}/forms/${id}/export/full`)
-      .then(async res => {
-        if (!res.ok) {
-          const errText = await res.text();
-          try {
-            return JSON.parse(errText);
-          } catch {
-            return { error: errText || `Export failed with status ${res.status}` };
-          }
-        }
-        return res.json();
-      })
-      .then(data => setFullExport(data))
-      .catch(err => setFullExport({ error: err.message }));
   }, [id]);
 
   return (
-    <div>
-      <h1>Export Form</h1>
+    <div className="export-page">
+      <h1>Formular exportieren</h1>
 
       <div className="studio-page" style={{ margin: '0 0 2rem', maxWidth: 'none' }}>
         <section className="studio-panel" aria-label="Komplett-Paket">
@@ -124,6 +115,7 @@ export default function FormExport() {
             {!bundle && !bundleError && <div className="studio-empty">Paket wird zusammengestellt …</div>}
             {bundle && (
               <>
+                <HubSubmission key={bundle.manifest.bundleId} bundle={bundle} download={downloadJson} />
                 <div className="studio-kpis">
                   <div className="studio-kpi"><div className="studio-kpi-icon"><Package size={18} /></div><div><strong>{bundle.manifest.items.length}</strong><span>Bestandteile</span></div></div>
                   <div className="studio-kpi"><div className="studio-kpi-icon is-blue"><GitBranch size={18} /></div><div><strong>{bundle.manifest.dependencies.length}</strong><span>Abhängigkeiten</span></div></div>
@@ -136,7 +128,7 @@ export default function FormExport() {
                 )}
                 <BundleContentsList items={bundle.manifest.items} />
                 <div className="studio-muted" style={{ fontSize: '.78rem' }}>
-                  Import über „Import Form“ auf der Seite „Formulare“ – vor dem Import wird eine Vorschau angezeigt.
+                  Import über „Importieren“ auf der Seite „Formulare“ – vor dem Import wird eine Vorschau angezeigt.
                 </div>
               </>
             )}
@@ -144,59 +136,10 @@ export default function FormExport() {
         </section>
       </div>
 
-      <div style={{ display: 'flex', gap: '2rem' }}>
-        <div className="card" style={{ flex: 1 }}>
-          <h3 style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            CambioForm.v1.1 JSON
-            <button
-              style={{ fontSize: '0.75rem', padding: '0.4rem 0.8rem', background: '#0ea5e9', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 600 }}
-              onClick={() => downloadJson(cambio, `${formName}_CambioForm.json`)}
-              disabled={!cambio}
-            >
-              ⬇ Download
-            </button>
-          </h3>
-          <pre style={{ background: '#f1f5f9', padding: '1rem', fontSize: '0.8rem', overflowX: 'auto', maxHeight: '600px' }}>
-            {cambio ? JSON.stringify(cambio, null, 2) : 'Loading...'}
-          </pre>
-        </div>
-        
-        <div className="card" style={{ flex: 1 }}>
-          <h3 style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            openEHR Mapping JSON
-            <button
-              style={{ fontSize: '0.75rem', padding: '0.4rem 0.8rem', background: '#0ea5e9', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 600 }}
-              onClick={() => downloadJson(mappings, `${formName}_openEHR_Mappings.json`)}
-              disabled={!mappings}
-            >
-              ⬇ Download
-            </button>
-          </h3>
-          <pre style={{ background: '#f1f5f9', padding: '1rem', fontSize: '0.8rem', overflowX: 'auto', maxHeight: '600px' }}>
-            {mappings ? JSON.stringify(mappings, null, 2) : 'Loading...'}
-          </pre>
-        </div>
-      </div>
-      
-      <div style={{ display: 'flex', gap: '2rem', marginTop: '2rem' }}>
-        <div className="card" style={{ flex: 1 }}>
-          <h3 style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            Full Form Export (1:1)
-            <button
-              style={{ fontSize: '0.75rem', padding: '0.4rem 0.8rem', background: '#10b981', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 600 }}
-              onClick={() => downloadJson(fullExport, `${formName}_FullExport.json`)}
-              disabled={!fullExport}
-            >
-              ⬇ Download 1:1 Backup
-            </button>
-          </h3>
-          <p style={{ fontSize: '0.85rem', color: '#64748b', marginBottom: '1rem' }}>
-            Contains layout, plugin configuration, logic scripts, and form settings. Use this file to import the form into another environment.
-          </p>
-          <pre style={{ background: '#f1f5f9', padding: '1rem', fontSize: '0.8rem', overflowX: 'auto', maxHeight: '600px' }}>
-            {fullExport ? JSON.stringify(fullExport, null, 2) : 'Loading...'}
-          </pre>
-        </div>
+      <div className="export-options">
+        <ExportCard url={base + '/full'} title="Formularsicherung (1:1)" filename={formName + '_FullExport.json'} backup />
+        <ExportCard url={base + '/cambio'} title="CambioForm.v1.1 JSON" filename={formName + '_CambioForm.json'} />
+        <ExportCard url={base + '/mappings'} title="openEHR Mapping JSON" filename={formName + '_openEHR_Mappings.json'} />
       </div>
     </div>
   );

@@ -15,7 +15,7 @@ type Selection = { kind: Tab; templateId: string } | null;
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const response = await fetch(`${API_BASE_URL}${path}`, { ...options, credentials: 'include', headers: { ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...(options.headers || {}) } });
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body.error || body.message || `Request failed (${response.status})`);
+  if (!response.ok) throw new Error(body.error || body.message || `Anfrage fehlgeschlagen (${response.status})`);
   return body as T;
 }
 const fieldCount = (template: LocalTemplate) => {
@@ -193,7 +193,7 @@ export default function Templates() {
           <div className="tpl-section-title"><h3>Verwendet in</h3></div>
           {usedBy.length ? <div style={{ display: 'flex', flexWrap: 'wrap', gap: '.35rem' }}>{usedBy.map((form) => {
             const composition = Boolean(form.canonical_json?.extensions?.['watehr.composition']);
-            return <Link key={form.id} className="studio-chip" to="/forms" title={composition ? 'Formular' : 'Form Section'}>{composition ? <LayoutPanelTop size={12} /> : <Layers size={12} />}{form.name}<small>v{form.version}</small><span className={`studio-status ${statusClass(form.status)}`}>{statusText[form.status] || form.status}</span></Link>;
+            return <Link key={form.id} className="studio-chip" to="/forms" title={composition ? 'Formular' : 'Baustein'}>{composition ? <LayoutPanelTop size={12} /> : <Layers size={12} />}{form.name}<small>v{form.version}</small><span className={`studio-status ${statusClass(form.status)}`}>{statusText[form.status] || form.status}</span></Link>;
           })}</div> : <div className="studio-muted" style={{ fontSize: '.82rem' }}>{selectedLocal ? 'Noch in keinem Formular verwendet.' : 'Erst nach dem Import verwendbar.'}</div>}
 
           {selectedLocal && <>

@@ -512,11 +512,11 @@ async function publishViaDashboard(
   await page.goto('/forms');
   await expect(page.getByRole('heading', { name: 'Formulare', level: 1 }), 'Dashboard (Formulare) did not load').toBeVisible();
   // The default 'Formulare' tab lists only compositions (Dashboard.tsx);
-  // Form Sections live under the 'Form Sections' tab, so switch before searching.
-  await page.getByRole('button', { name: kind === 'form' ? 'Form Sections' : 'Formulare', exact: true }).click();
+  // Form Sections live under the 'Bausteine' tab, so switch before searching.
+  await page.getByRole('button', { name: kind === 'form' ? 'Bausteine' : 'Formulare', exact: true }).click();
   const row = formRow(page, formName);
   await expect(row, `Form row for "${formName}" not found in Bibliothek`).toBeVisible();
-  const publishButton = row.getByTitle('Publish Form');
+  const publishButton = row.getByTitle('Veröffentlichen');
   await expect(publishButton, `Form "${formName}" has no Publish button in Bibliothek`).toBeVisible();
 
   const dialogs: string[] = [];
@@ -527,8 +527,9 @@ async function publishViaDashboard(
   page.on('dialog', onDialog);
   try {
     await publishButton.click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Veröffentlichen' }).click();
     await expect(
-      row.getByText('published', { exact: true }).first(),
+      row.getByText('Veröffentlicht', { exact: true }).first(),
       `Form "${formName}" was not shown as published in Bibliothek (dialogs: ${JSON.stringify(dialogs)})`,
     ).toBeVisible();
   } finally {

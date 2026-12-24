@@ -118,7 +118,7 @@ a.studio-chip:hover { border-color: #c5bfff; color: var(--primary-hover); backgr
   .tpl-layout { grid-template-columns: minmax(0, 1fr); }
   .tpl-list { max-height: 320px; }
   .tpl-field { grid-template-columns: minmax(0, 1fr) auto; }
-  .tpl-field code { display: none; }
+  .tpl-field code { grid-column: 1 / -1; overflow-wrap: anywhere; white-space: normal; }
 }
 
 /* ---------- Formular-Pakete (Export-Vorschau, Import-Dry-Run) ---------- */
@@ -143,3 +143,9 @@ a.studio-chip:hover { border-color: #c5bfff; color: var(--primary-hover); backgr
 .bundle-dialog-foot { display: flex; align-items: center; justify-content: flex-end; gap: .6rem; padding: .85rem 1.1rem; border-top: 1px solid var(--border); }
 .bundle-dialog-foot .studio-error { margin-right: auto; padding: .4rem .7rem; }
 .bundle-dialog h2 { margin: 0; font-size: 1.05rem; font-weight: 680; }
+
+.live-card, .tpl-layout, .studio-page.hub { overflow-wrap: anywhere; }
+.live-card-actions { flex-wrap: wrap; }
+@media (max-width: 1100px) {
+  .live-card-actions { padding-left: 0 !important; }
+}

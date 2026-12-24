@@ -28,6 +28,7 @@ export interface EhrbaseConnectionAuthPlugin {
 }
 
 const tokenCache = new Map<string, { token: string; expiresAt: number }>();
+export function clearConnectionTokens() { tokenCache.clear(); }
 
 function cleanUrl(value: string): string {
   const url = value.trim().replace(/\/$/, '');

@@ -267,7 +267,7 @@ export function canonicalToFormBuilder(form: CanonicalForm): any[] {
     if (node.type === 'form') {
       if (node.children) {
         node.children.forEach(child => {
-          if (child.type === 'container' && child.children) {
+          if (child.type === 'container' && !child.id && !child.label && !child.repeatable && child.children) {
             child.children.forEach(subChild => traverseLayout(subChild, parentId, undefined));
           } else {
             traverseLayout(child, parentId, undefined);
@@ -444,6 +444,13 @@ export function canonicalToFormBuilder(form: CanonicalForm): any[] {
 }
 
 
+export function orderedGroupChildren(items: any[], group: any): any[] {
+  const positions = new Map<string, number>();
+  group.childItems?.forEach((id: string, index: number) => { if (id) positions.set(id, index); });
+  return items.filter(child => child.parentId === group.id)
+    .sort((a, b) => (positions.get(a.id) ?? a.col ?? Infinity) - (positions.get(b.id) ?? b.col ?? Infinity));
+}
+
 export function formBuilderToCanonical(items: any[], originalForm: CanonicalForm): CanonicalForm {
   // Map an item (flat React Form Builder element) to a layout element.
   function mapLeafItemToLayoutNode(item: any): FormElementLayout {
@@ -593,9 +600,7 @@ export function formBuilderToCanonical(items: any[], originalForm: CanonicalForm
     const nextAncestors = new Set(ancestors);
     nextAncestors.add(itemId);
     if (item.element === 'FieldSet') {
-      const children = items
-        .filter(child => child.parentId === item.id)
-        .sort((a, b) => (a.col ?? 0) - (b.col ?? 0))
+      const children = orderedGroupChildren(items, item)
         .map(child => mapItemOrRowToLayoutNode(child, nextAncestors));
       const meta = item.custom_metadata || {};
       const result: FormElementLayout = {

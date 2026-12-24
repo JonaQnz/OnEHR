@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useBlocker } from 'react-router-dom';
 
-type Draft = { save: () => Promise<void>; busy: boolean };
+type Draft = { save?: () => Promise<void>; busy: boolean };
 type Registry = {
   drafts: Set<Draft>;
   leave: (action: () => void) => void;
@@ -19,6 +19,7 @@ export function DraftNavigation({ children }: { children: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const blocker = useBlocker(useCallback(() => drafts.size > 0, [drafts]));
   const blocked = blocker.state === 'blocked';
+  const canSave = [...drafts].every(draft => draft.save);
   const open = blocked || Boolean(pending);
   useLayoutEffect(() => {
     if (open) dialog.current?.showModal?.();
@@ -42,7 +43,7 @@ export function DraftNavigation({ children }: { children: ReactNode }) {
     if (save) {
       setSaving(true);
       try {
-        for (const draft of [...drafts]) await draft.save();
+        for (const draft of [...drafts]) await draft.save?.();
       } catch (reason) {
         setError(reason instanceof Error ? reason.message : 'Speichern fehlgeschlagen.');
         return;
@@ -58,9 +59,9 @@ export function DraftNavigation({ children }: { children: ReactNode }) {
     {open && <dialog ref={dialog} aria-label="Ungespeicherte Änderungen" className="draft-navigation"
       onCancel={event => { event.preventDefault(); if (!saving) cancel(); }}>
       <h3>Ungespeicherte Änderungen</h3>
-      <p>Möchten Sie die offenen Entwürfe vor dem Verlassen speichern?</p>
+      <p>{canSave ? 'Möchten Sie die offenen Entwürfe vor dem Verlassen speichern?' : 'Beim Wechsel gehen Ihre ungespeicherten Änderungen verloren.'}</p>
       {error && <p role="alert">{error}</p>}
-      <button className="btn btn-primary" disabled={saving} onClick={() => void leave(true)}>Entwürfe speichern und verlassen</button>
+      {canSave && <button className="btn btn-primary" disabled={saving} onClick={() => void leave(true)}>Entwürfe speichern und verlassen</button>}
       <button className="btn btn-secondary" disabled={saving} onClick={cancel}>Weiter bearbeiten</button>
       <button className="btn" disabled={saving} onClick={() => void leave(false)}>Änderungen verwerfen und verlassen</button>
     </dialog>}

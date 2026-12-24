@@ -166,3 +166,13 @@ test('a draft save cannot publish or change the server-assigned version', async 
   assert.equal(result.canonical_json.version, '1.0.0');
   assert.equal(result.canonical_json.status, 'draft');
 });
+
+test('save does not hand a later writer’s revision to the first client', async t => {
+  let revision = 3;
+  const original = [prisma.form.findUnique, prisma.form.updateMany];
+  t.after(() => { [prisma.form.findUnique, prisma.form.updateMany] = original; });
+  t.mock.method(pluginRegistry, 'runHook', async (_, context) => context);
+  prisma.form.findUnique = async () => formRow(canonical({ revision }));
+  prisma.form.updateMany = async () => { revision = 5; return { count: 1 }; };
+  await assert.rejects(saveDraft(FORM_ID, savePayload(), 3), { status: 412 });
+});

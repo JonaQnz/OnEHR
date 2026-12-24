@@ -102,10 +102,10 @@ export class FhirClient {
     });
   }
 
-  private handleTransportError(error: unknown, describe: string): never {
+  private handleTransportError(error: unknown, method: 'GET' | 'POST' | 'PUT'): never {
     if (isAxiosError(error) && !error.response) {
-      this.logger.warn(`[hapi-terminology] ${describe} unreachable`, { message: error.message });
-      throw new HapiUnreachableError(`${describe}: ${error.message}`);
+      this.logger.warn('[hapi-terminology] Server unreachable', { method });
+      throw new HapiUnreachableError('Terminologieserver nicht erreichbar.');
     }
     throw error;
   }
@@ -115,7 +115,7 @@ export class FhirClient {
       const response = await this.http.get(path);
       return { status: response.status, body: response.data, etag: response.headers?.etag };
     } catch (error) {
-      this.handleTransportError(error, `GET ${path}`);
+      this.handleTransportError(error, 'GET');
     }
   }
 
@@ -124,7 +124,7 @@ export class FhirClient {
       const response = await this.http.post(path, body);
       return { status: response.status, body: response.data, etag: response.headers?.etag };
     } catch (error) {
-      this.handleTransportError(error, `POST ${path}`);
+      this.handleTransportError(error, 'POST');
     }
   }
 
@@ -146,7 +146,7 @@ export class FhirClient {
       return { status: response.status, body: response.data, etag: response.headers?.etag };
     } catch (error) {
       if (error instanceof HapiRevisionConflictError) throw error;
-      this.handleTransportError(error, `PUT ${path}`);
+      this.handleTransportError(error, 'PUT');
     }
   }
 

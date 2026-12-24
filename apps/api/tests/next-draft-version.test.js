@@ -50,3 +50,9 @@ test('a lineage with no version-like strings at all falls back to 0.1.0-draft', 
     assert.equal(await nextDraftVersion('parent-1'), '0.1.0-draft');
   });
 });
+
+test('a copy made before the first publication reserves a separate release', async () => {
+  await withForms(['0.1.0-draft'], async () => {
+    assert.equal(await nextDraftVersion('parent-1'), '1.1.0-draft');
+  });
+});

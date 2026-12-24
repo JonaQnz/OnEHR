@@ -1,0 +1,27 @@
+# Overlay for docker-compose.ehrbase-test.yml. Disposable tests on loopback only.
+services:
+  ehrbase-test:
+    environment:
+      SECURITY_AUTHTYPE: NONE
+    ports: !override
+      - "127.0.0.1:18082:8080"
+  hub-db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: hub_test
+      POSTGRES_HOST_AUTH_METHOD: trust
+    ports:
+      - "127.0.0.1:15482:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+  hub-fhir:
+    profiles: [terminology]
+    image: hapiproject/hapi:v8.8.0-1
+    ports:
+      - "127.0.0.1:18083:8080"
+    environment:
+      - spring.jpa.properties.hibernate.search.enabled=true
+      - spring.jpa.properties.hibernate.search.backend.type=lucene
+      - spring.jpa.properties.hibernate.search.backend.analysis.configurer=ca.uhn.fhir.jpa.search.HapiHSearchAnalysisConfigurers$$HapiLuceneAnalysisConfigurer
+      - spring.jpa.properties.hibernate.search.backend.directory.type=local-filesystem
+      - spring.jpa.properties.hibernate.search.backend.directory.root=/tmp/onehr-index

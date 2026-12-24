@@ -1,47 +1,41 @@
-import React, { useEffect } from 'react';
+import React, { useContext, useEffect } from 'react';
 import { useDrag } from 'react-dnd';
 import { getEmptyImage } from 'react-dnd-html5-backend';
 import ItemTypes from '../ItemTypes';
+import { CanvasDrop } from '../canvas-drop';
 
-const style = {
-  cursor: 'move',
-};
-
-const DragHandle = (props) => {
-  const { data, index, onDestroy, setAsChild, getDataById } = props;
-
-  const [, dragRef, dragPreviewRef] = useDrag({
+export default function DragHandle({ data, index }) {
+  const canvas = useContext(CanvasDrop);
+  const [, drag, preview] = useDrag({
     type: ItemTypes.BOX,
-    item: () => ({
-      itemType: ItemTypes.BOX,
-      index: data.parentId ? -1 : index,
-      parentIndex: data.parentIndex,
-      id: data.id,
-      col: data.col,
-      onDestroy,
-      setAsChild,
-      getDataById,
-      data,
-    }),
-    collect: (monitor) => ({
-      isDragging: monitor.isDragging(),
-    }),
+    canDrag: () => !data.custom_metadata?.protectedRoot,
+    item: () => ({ itemType: ItemTypes.BOX, id: data.id, index: data.parentId ? -1 : index, data }),
   });
+  useEffect(() => { preview(getEmptyImage()); }, [preview]);
 
-  // Use empty image as drag preview
-  useEffect(() => {
-    dragPreviewRef(getEmptyImage(), {
-      // IE fallback: specify that we'd rather screenshot the node
-      // when it already knows it's being dragged so we can hide it with CSS.
-      captureDraggingState: true,
+  function move(event) {
+    if (!canvas || !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const parent = canvas.byId.get(data.parentId);
+    const siblings = parent ? parent.childItems.filter(Boolean)
+      : Array.from(canvas.byId.values()).filter(item => !item.parentId).map(item => item.id);
+    const after = event.key === 'ArrowDown';
+    const anchorId = siblings[siblings.indexOf(data.id) + (after ? 1 : -1)];
+    if (!anchorId) return;
+    const root = event.currentTarget.closest('.react-form-builder-preview');
+    canvas.commit({ id: data.id, data }, { anchorId, after });
+    requestAnimationFrame(() => {
+      const handles = root?.querySelectorAll('[data-drag-id]') || [];
+      Array.from(handles).find(handle => handle.dataset.dragId === String(data.id))?.focus();
     });
-  }, [dragPreviewRef]);
+  }
 
   return (
-    <div ref={dragRef} className="btn is-isolated" style={style}>
-      <i className="is-isolated fas fa-grip-vertical"></i>
-    </div>
+    <button type="button" ref={drag} className="btn is-isolated drag-handle" data-drag-id={data.id}
+      title="Ziehen oder mit ↑ und ↓ verschieben" aria-label={`${data.label || data.text || 'Element'} verschieben`}
+      aria-keyshortcuts="ArrowUp ArrowDown" onKeyDown={move} onClick={event => event.stopPropagation()}>
+      <i aria-hidden="true" className="is-isolated fas fa-grip-vertical" />
+    </button>
   );
-};
-
-export default DragHandle;
+}

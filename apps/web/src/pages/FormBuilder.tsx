@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import FormBuilders, { ReactFormBuilder } from 'react-form-builder2';
+import { getEmptyImage } from 'react-dnd-html5-backend';
 import { useDrag } from 'react-dnd';
 import 'react-form-builder2/dist/app.css';
 import '../styles/builder-theme.css';
 import '../styles/workbench.css';
-import { getElementText, hydrateCustomBuilderElements, numericWidgetType } from '../adapters/formBuilderAdapter';
-import { adoptAppliedTemplate, canvasToCanonical, canonicalToCanvas, normalizeCanvasItems, readCanvasLayout } from '../designer/formCanvasAdapter';
+import { orderedGroupChildren, getElementText, hydrateCustomBuilderElements, numericWidgetType } from '../adapters/formBuilderAdapter';
+import { createFieldMatcher, templateGroupKey, adoptAppliedTemplate, canvasToCanonical, canonicalToCanvas, normalizeCanvasItems, readCanvasLayout } from '../designer/formCanvasAdapter';
 import { canvasStore } from '../designer/formCanvasStore';
 import { hasCanonicalDefinition } from '../designer/formRecord';
 import { useCanvasBridge } from '../designer/useCanvasBridge';
@@ -23,6 +24,8 @@ import { API_BASE_URL } from '../integration/apiBaseUrl';
 import {
   closeFormSaveCoordinator,
   ensureFormSaveCoordinator,
+  FormRevisionConflict,
+  revisionHeaders,
   type FormSaveCoordinator,
   type FormSaveResult,
   type FormSaveStatus,
@@ -391,8 +394,7 @@ function CanvasUnmountBoundary({ onUnmount, children }: { onUnmount: () => void;
   return <>{children}</>;
 }
 
-// Draggable node for openEHR Template tree fields
-function DraggableFieldNode({ field, inForm }: { field: any; inForm: boolean }) {
+export function templateDrag(field: any, usedNames?: Set<string>) {
   const rm = field.rmType || '';
   
   let element = 'TextInput';
@@ -412,62 +414,68 @@ function DraggableFieldNode({ field, inForm }: { field: any; inForm: boolean }) 
     customType = 'input-text';
   }
 
-  const [{ isDragging }, drag] = useDrag({
-    type: 'card',
-    item: () => ({
-      id: 'field_' + Math.random().toString(36).substr(2, 9),
-      index: -1,
-      data: {
-        key: field.fieldName,
-        element: element,
-        name: field.label,
-        label: field.label,
-        field_name: field.fieldName + '_',
-        custom_metadata: {
-          type: customType,
-          proportionType: field.constraints?.proportionType,
-          // The field's full openEHR identity, straight from the parser
-          // (see webTemplateParser.ts) - not just path/rmType. Carries
-          // archetypeNodeId/archetypeId/rmVersion/templateId through from
-          // the moment a field is dropped onto the canvas, matching what
-          // formBuilderToCanonical now writes back into node.binding.
-          binding: fieldBinding(field),
-          unitOptions: (field.constraints?.unitOptions && field.constraints.unitOptions.length > 0)
-            ? field.constraints.unitOptions
-            : (field.rmType === 'DV_QUANTITY' ? [{ unit: 'cm' }] : undefined),
-        }
-      },
-      onCreate: (data: any) => {
-        const isChoice = ['Dropdown', 'Checkboxes', 'RadioButtons', 'Tags'].includes(data.element);
-        const isDateTime = field.rmType === 'DV_DATE_TIME';
-        const isTime = field.rmType === 'DV_TIME';
-        return {
-          id: 'field_' + Math.random().toString(36).substr(2, 9),
-          element: data.element,
-          text: getElementText(data.element, data.label),
-          label: data.label,
-          field_name: getUniqueFieldName(field.technicalName || field.fieldName),
-          custom_metadata: data.custom_metadata,
-          required: field.required || false,
-          dateFormat: data.element === 'DatePicker' ? 'dd.MM.yyyy' : undefined,
-          timeFormat: data.element === 'DatePicker' ? 'HH:mm' : undefined,
-          showTimeSelect: isDateTime || isTime ? true : undefined,
-          showTimeSelectOnly: isTime ? true : undefined,
-          options: isChoice ? ((field.options?.map((opt: any) => ({
-            value: opt.value,
-            text: opt.text,
-            key: opt.key || `opt_${Math.random().toString(36).substr(2, 9)}`
-          }))) || [
-            { value: 'option_1', text: 'Option 1', key: `opt_${Math.random().toString(36).substr(2, 9)}` },
-            { value: 'option_2', text: 'Option 2', key: `opt_${Math.random().toString(36).substr(2, 9)}` }
-          ]) : undefined
-        };
+  return {
+    id: 'field_' + Math.random().toString(36).substr(2, 9),
+    customPreview: true,
+    index: -1,
+    data: {
+      key: field.fieldName,
+      element: element,
+      name: field.label,
+      label: field.label,
+      field_name: field.fieldName + '_',
+      custom_metadata: {
+        type: customType,
+        proportionType: field.constraints?.proportionType,
+        // The field's full openEHR identity, straight from the parser
+        // (see webTemplateParser.ts) - not just path/rmType. Carries
+        // archetypeNodeId/archetypeId/rmVersion/templateId through from
+        // the moment a field is dropped onto the canvas, matching what
+        // formBuilderToCanonical now writes back into node.binding.
+        binding: fieldBinding(field),
+        unitOptions: (field.constraints?.unitOptions && field.constraints.unitOptions.length > 0)
+          ? field.constraints.unitOptions
+          : (field.rmType === 'DV_QUANTITY' ? [{ unit: 'cm' }] : undefined),
       }
-    }),
+    },
+    onCreate: (data: any) => {
+      const isChoice = ['Dropdown', 'Checkboxes', 'RadioButtons', 'Tags'].includes(data.element);
+      const isDateTime = field.rmType === 'DV_DATE_TIME';
+      const isTime = field.rmType === 'DV_TIME';
+      return {
+        id: 'field_' + Math.random().toString(36).substr(2, 9),
+        element: data.element,
+        text: getElementText(data.element, data.label),
+        label: data.label,
+        field_name: getUniqueFieldName(field.technicalName || field.fieldName, usedNames),
+        custom_metadata: data.custom_metadata,
+        required: field.required || false,
+        dateFormat: data.element === 'DatePicker' ? 'dd.MM.yyyy' : undefined,
+        timeFormat: data.element === 'DatePicker' ? 'HH:mm' : undefined,
+        showTimeSelect: isDateTime || isTime ? true : undefined,
+        showTimeSelectOnly: isTime ? true : undefined,
+        options: isChoice ? ((field.options?.map((opt: any) => ({
+          ...opt,
+          key: opt.key || `opt_${Math.random().toString(36).substr(2, 9)}`
+        }))) || [
+          { value: 'option_1', text: 'Option 1', key: `opt_${Math.random().toString(36).substr(2, 9)}` },
+          { value: 'option_2', text: 'Option 2', key: `opt_${Math.random().toString(36).substr(2, 9)}` }
+        ]) : undefined
+      };
+    }
+  };
+}
+
+// Draggable node for openEHR Template tree fields
+function DraggableFieldNode({ field, inForm }: { field: any; inForm: boolean }) {
+  const [{ isDragging }, drag, preview] = useDrag({
+    type: 'card',
+    item: () => templateDrag(field),
     collect: (monitor) => ({
       isDragging: monitor.isDragging(),
     }),
   });
+  useEffect(() => { preview(getEmptyImage()); }, [preview]);
   return (
     <div
       ref={drag}
@@ -521,138 +529,47 @@ function DraggableFieldNode({ field, inForm }: { field: any; inForm: boolean }) 
 }
 
 // Draggable folder header to drag entire groups into form canvas
-function DraggableFolderHeader({ 
-  groupName, 
-  repeatableContainers, 
-  groupedTree, 
-  isExpanded, 
-  onClick,
-  onSave
-}: { 
-  groupName: string; 
-  repeatableContainers: Record<string, any>; 
-  groupedTree: Record<string, any[]>; 
-  isExpanded: boolean; 
-  onClick: () => void; 
-  onSave?: (data: any[]) => void;
+function DraggableFolderHeader({
+  groupName, repeatMeta, childFields, isExpanded, onClick,
+}: {
+  groupName: string;
+  repeatMeta?: { repeatMin?: number; repeatMax?: number };
+  childFields: any[];
+  isExpanded: boolean;
+  onClick: () => void;
 }) {
-  const [{ isDragging }, drag] = useDrag({
+  const [{ isDragging }, drag, preview] = useDrag({
     type: 'card',
     item: () => {
       const containerId = 'container_' + Math.random().toString(36).substr(2, 9);
-      const childFields = groupedTree[groupName] || [];
       const parentTechName = childFields[0]?.parentTechnicalName || groupName;
       return {
         id: containerId,
+        customPreview: true,
         index: -1,
+        count: childFields.length,
         data: {
           element: 'FieldSet',
           text: getElementText('FieldSet', groupName),
           label: groupName,
           isContainer: true,
           custom_metadata: {
-            repeatable: repeatableContainers[groupName] ? true : false,
-            repeatMin: repeatableContainers[groupName]?.repeatMin ?? 0,
-            repeatMax: repeatableContainers[groupName]?.repeatMax ?? -1,
+            repeatable: !!repeatMeta,
+            repeatMin: repeatMeta?.repeatMin ?? 0,
+            repeatMax: repeatMeta?.repeatMax ?? -1,
             technicalName: parentTechName
           }
         },
         onCreate: (data: any) => {
-          const parentId = 'container_' + Math.random().toString(36).substr(2, 9);
-          
-          setTimeout(() => {
-            console.log('DRAG DROP FOLDER:', groupName);
-            console.log('DRAG DROP FOLDER: childFields count:', childFields.length);
-            console.log('DRAG DROP FOLDER: canvasStore data count:', canvasStore.getData().length);
-
-            const newItems: any[] = [];
-            const usedNames = new Set<string>();
-
-            childFields.forEach((field: any) => {
-              const childId = 'field_' + Math.random().toString(36).substr(2, 9);
-              let childElement = 'TextInput';
-              let childCustomType = 'input-text';
-              const rm = field.rmType || '';
-
-              if (rm === 'DV_QUANTITY' || rm === 'DV_PROPORTION' || rm === 'DV_COUNT' || rm.includes('INTEGER')) {
-                childElement = 'NumberInput';
-                childCustomType = numericWidgetType(rm);
-              } else if (rm === 'DV_CODED_TEXT' || rm === 'DV_ORDINAL' || rm === 'CODE_PHRASE') {
-                childElement = 'Dropdown';
-                childCustomType = 'input-select';
-              } else if (rm === 'DV_DATE_TIME' || rm === 'DV_DATE' || rm === 'DV_TIME') {
-                childElement = 'DatePicker';
-                childCustomType = 'input-text';
-              } else if (rm === 'DV_BOOLEAN') {
-                childElement = 'Checkboxes';
-                childCustomType = 'input-text';
-              }
-
-              const isChoice = ['Dropdown', 'Checkboxes', 'RadioButtons', 'Tags'].includes(childElement);
-              const isDateTime = field.rmType === 'DV_DATE_TIME';
-              const isTime = field.rmType === 'DV_TIME';
-
-              const childItem = {
-                id: childId,
-                parentId: parentId,
-                element: childElement,
-                text: getElementText(childElement, field.label),
-                label: field.label,
-                field_name: getUniqueFieldName(field.technicalName || field.fieldName, usedNames),
-                required: field.required || false,
-                dateFormat: childElement === 'DatePicker' ? 'dd.MM.yyyy' : undefined,
-                timeFormat: childElement === 'DatePicker' ? 'HH:mm' : undefined,
-                showTimeSelect: isDateTime || isTime ? true : undefined,
-                showTimeSelectOnly: isTime ? true : undefined,
-                custom_metadata: {
-                  type: childCustomType,
-                  proportionType: field.constraints?.proportionType,
-                  // Same full binding shape as the single-field drag path
-                  // (DraggableFieldNode above) - previously this omitted
-                  // templateAlias/archetypeNodeId/archetypeId/rmVersion/
-                  // templateId that the other path already carried.
-                  binding: fieldBinding(field),
-                },
-                options: isChoice ? ((field.options?.map((opt: any) => ({
-                  value: opt.value,
-                  text: opt.text,
-                  key: opt.key || `opt_${Math.random().toString(36).substr(2, 9)}`
-                }))) || [
-                  { value: 'option_1', text: 'Option 1', key: `opt_${Math.random().toString(36).substr(2, 9)}` },
-                  { value: 'option_2', text: 'Option 2', key: `opt_${Math.random().toString(36).substr(2, 9)}` }
-                ]) : undefined
-              };
-
-              newItems.push(childItem);
-            });
-
-            console.log('DRAG DROP FOLDER: newItems count:', newItems.length);
-
-            if (newItems.length > 0) {
-              const childIds = newItems.map(item => item.id);
-              const updatedData = canvasStore.getData().map((item: any) => {
-                if (item.id === parentId) {
-                  return { ...item, childItems: childIds };
-                }
-                return item;
-              });
-              const finalData = [...updatedData, ...newItems];
-              canvasStore.setData(finalData, true);
-              if (onSave) {
-                onSave(finalData);
-              }
-            }
-          }, 100);
-
-          return {
-            id: parentId,
-            element: 'FieldSet',
-            text: data.text,
-            label: data.label,
-            isContainer: true,
-            custom_metadata: data.custom_metadata || {},
-            childItems: []
-          };
+          const usedNames = new Set<string>();
+          const children = childFields.map((field: any, col: number) => {
+            const drag = templateDrag(field, usedNames);
+            return { ...drag.onCreate(drag.data), parentId: containerId, col };
+          });
+          return [
+            { ...data, id: containerId, childItems: [...children.map(child => child.id), null] },
+            ...children,
+          ];
         }
       };
     },
@@ -660,8 +577,7 @@ function DraggableFolderHeader({
       isDragging: monitor.isDragging(),
     })
   });
-
-  const repeatMeta = repeatableContainers[groupName];
+  useEffect(() => { preview(getEmptyImage()); }, [preview]);
 
   return (
     <div
@@ -698,10 +614,11 @@ function DraggableFolderHeader({
 
 // Draggable node for visual/layout items
 function DraggableLayoutNode({ item }: { item: any }) {
-  const [{ isDragging }, drag] = useDrag({
+  const [{ isDragging }, drag, preview] = useDrag({
     type: 'card',
     item: () => ({
       id: 'layout_' + Math.random().toString(36).substr(2, 9),
+      customPreview: true,
       index: -1,
       data: item,
       onCreate: (data: any) => {
@@ -726,6 +643,7 @@ function DraggableLayoutNode({ item }: { item: any }) {
       isDragging: monitor.isDragging(),
     }),
   });
+  useEffect(() => { preview(getEmptyImage()); }, [preview]);
 
   return (
     <div
@@ -1562,82 +1480,6 @@ function FormBuilderContent() {
       .catch(() => setLocalTemplatesForVersion([]));
   }, [id]);
 
-  useEffect(() => {
-    // 1. Intercept dragstart events to restrict dragging to ONLY the grip handle button.
-    // We track the clicked target in mousedown/touchstart because the dragstart target is
-    // the draggable wrapper container itself (which always contains the grip handle).
-    let wasLastClickOnDragHandle = false;
-
-    const checkDragHandle = (target: HTMLElement) => {
-      wasLastClickOnDragHandle =
-        target.classList.contains('fa-grip-vertical') ||
-        target.classList.contains('fa-arrows-alt') ||
-        target.closest('.fa-grip-vertical') !== null ||
-        target.closest('.fa-arrows-alt') !== null ||
-        target.closest('.drag-handle') !== null ||
-        (target.classList.contains('btn') && target.innerHTML.includes('fa-grip-vertical'));
-    };
-
-    const handleMouseDown = (e: MouseEvent) => {
-      checkDragHandle(e.target as HTMLElement);
-    };
-
-    const handleTouchStart = (e: TouchEvent) => {
-      if (e.touches.length > 0) {
-        checkDragHandle(e.touches[0].target as HTMLElement);
-      }
-    };
-
-    const handleDragStart = (e: DragEvent) => {
-      const target = e.target as HTMLElement;
-      // If we are inside a preview container and the drag was not initiated from a drag handle click, cancel it!
-      if (target.closest('.react-form-builder-preview') && !wasLastClickOnDragHandle) {
-        e.stopPropagation();
-        e.preventDefault();
-        return;
-      }
-      (window as any).isCurrentlyDragging = true;
-    };
-
-    const handleDragEnd = () => {
-      (window as any).isCurrentlyDragging = false;
-    };
-
-    window.addEventListener('mousedown', handleMouseDown, true);
-    window.addEventListener('touchstart', handleTouchStart, true);
-    window.addEventListener('dragstart', handleDragStart, true);
-    window.addEventListener('dragend', handleDragEnd, true);
-    window.addEventListener('drop', handleDragEnd, true);
-    window.addEventListener('mouseup', handleDragEnd, true);
-    window.addEventListener('touchend', handleDragEnd, true);
-
-    // 2. Scan DOM to tag FieldSet (Group Container) cards with a helper class for CSS styling.
-    // This runs periodically when builder items list changes.
-    const timer = setTimeout(() => {
-      const rfbItems = document.querySelectorAll('.react-form-builder-preview .rfb-item');
-      rfbItems.forEach(item => {
-        const innerRow = item.querySelector('.row');
-        // If a row contains col-md-12, it is a FieldSet (Group Container)
-        if (innerRow && innerRow.querySelector('.col-md-12')) {
-          item.classList.add('group-fieldset-container');
-        }
-      });
-    }, 150);
-
-    return () => {
-      window.removeEventListener('mousedown', handleMouseDown, true);
-      window.removeEventListener('touchstart', handleTouchStart, true);
-      window.removeEventListener('dragstart', handleDragStart, true);
-      window.removeEventListener('dragend', handleDragEnd, true);
-      window.removeEventListener('drop', handleDragEnd, true);
-      window.removeEventListener('mouseup', handleDragEnd, true);
-      window.removeEventListener('touchend', handleDragEnd, true);
-      clearTimeout(timer);
-    };
-  }, [builderItems]);
-
-
-
   const handleSave = (postData: any) => {
     if (!formRef.current) return;
     if (exclusiveActionRef.current || idRef.current !== String(id)) return;
@@ -1646,7 +1488,7 @@ function FormBuilderContent() {
 
     const changed = normalizeCanvasItems(items);
 
-    if (changed && !(window as any).isCurrentlyDragging) {
+    if (changed) {
       // Dispatch setData back to the store so the canvas UI remains perfectly in sync.
       // We pass false to prevent triggers that would loop back into handleSave.
       canvasStore.setData([...items], false);
@@ -1759,6 +1601,8 @@ function FormBuilderContent() {
   };
 
   const selectTemplate = async (templateId: string) => {
+    if (exclusiveActionRef.current || idRef.current !== String(id)) return;
+    const coordinator = ensureSaveCoordinator();
     setLoadingTemplate(true);
     // The template POST owns the definition: drop any debounced JSON snapshot
     // instead of letting it fire after the new revision was published.
@@ -1771,7 +1615,7 @@ function FormBuilderContent() {
       const importData = await importRes.json();
       if (!importData.template) throw new Error('Vorlage konnte nicht importiert werden.');
 
-      const coordinator = ensureSaveCoordinator();
+      if (coordinator.isClosed || saveCoordinatorRef.current !== coordinator || idRef.current !== String(id)) return;
       // apply-template changes the revision on the server. Run it through the
       // coordinator so it waits for an open PUT, blocks competing saves while
       // the POST owns the definition, and publishes the new revision before
@@ -1780,10 +1624,13 @@ function FormBuilderContent() {
       const result = await coordinator.runExclusive(async () => {
         const response = await fetch(`${API_BASE_URL}/forms/${id}/apply-template`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', ...revisionHeaders(coordinator.getConfirmedRevision()) },
           body: JSON.stringify({ templateId: importData.template.id }),
         });
         const body = await response.json().catch(() => ({}));
+        if (response.status === 412 || response.status === 409) {
+          throw new FormRevisionConflict('Das Formular wurde inzwischen geändert. Bitte prüfe die aktuelle Version, bevor du die Vorlage anwendest.');
+        }
         if (!response.ok) throw new Error(body.error || body.message || `Vorlage konnte nicht angewendet werden (HTTP ${response.status}).`);
         return body;
       });
@@ -1819,6 +1666,8 @@ function FormBuilderContent() {
     }
   };
 
+  const fieldIsPlaced = React.useMemo(() => createFieldMatcher(builderItems), [builderItems]);
+
   // Group fields by parent Observation / Section from their parentName
   const groupFieldsByParent = (fields: any[]) => {
     const groups: Record<string, any[]> = {};
@@ -1827,12 +1676,12 @@ function FormBuilderContent() {
         return;
       }
       // Hide fields that are already placed in the form if they are restricted to at most one occurrence
-      const inForm = builderItems.some(i => i.field_name?.startsWith(field.fieldName));
+      const inForm = fieldIsPlaced(field);
       if (field.maxOccurrences === 1 && inForm) {
         return;
       }
 
-      const parentName = field.parentName || 'Other';
+      const parentName = templateGroupKey(field);
       if (!groups[parentName]) {
         groups[parentName] = [];
       }
@@ -2038,7 +1887,7 @@ function FormBuilderContent() {
       }
 
       // Check if it is currently in form
-      const inForm = builderItems.some(i => i.field_name?.startsWith(field.fieldName));
+      const inForm = fieldIsPlaced(field);
 
       // 2. Required Only
       if (filterRequired && !field.required) {
@@ -2064,7 +1913,7 @@ function FormBuilderContent() {
 
   // Statistics Calculations
   const totalFields = templateFields.length;
-  const fieldsInForm = templateFields.filter(f => builderItems.some(i => i.field_name?.startsWith(f.fieldName))).length;
+  const fieldsInForm = templateFields.filter(f => fieldIsPlaced(f)).length;
 
   // Validation Engine
   const warnings: string[] = [];
@@ -2465,12 +2314,16 @@ function FormBuilderContent() {
                       {Object.keys(groupedTree).length === 0 ? (
                         <div className="no-fields-matched">No fields match selected filters.</div>
                       ) : (
-                        Object.keys(groupedTree).map(groupName => {
-                          const isExpanded = expandedGroups[groupName] ?? true;
-                          const repeatMeta = repeatableContainers[groupName];
+                        Object.entries(groupedTree).map(([groupKey, childFields]) => {
+                          const first = childFields[0];
+                          const groupName = first.parentName || 'Other';
+                          const isExpanded = expandedGroups[groupKey] ?? true;
+                          const repeatMeta = first.parentRepeatable
+                            ? { repeatMin: first.parentRepeatMin, repeatMax: first.parentRepeatMax }
+                            : repeatableContainers[groupName];
                           return (
                             <div 
-                              key={groupName} 
+                              key={groupKey}
                               className="tree-folder" 
                               style={{ 
                                 borderLeft: repeatMeta ? '3px solid #0891b2' : 'none', 
@@ -2479,16 +2332,15 @@ function FormBuilderContent() {
                             >
                               <DraggableFolderHeader
                                 groupName={groupName}
-                                repeatableContainers={repeatableContainers}
-                                groupedTree={groupedTree}
+                                repeatMeta={repeatMeta}
+                                childFields={childFields}
                                 isExpanded={isExpanded}
-                                onClick={() => setExpandedGroups({ ...expandedGroups, [groupName]: !isExpanded })}
-                                onSave={handleSave}
+                                onClick={() => setExpandedGroups({ ...expandedGroups, [groupKey]: !isExpanded })}
                               />
                               {isExpanded && (
                                 <div className="tree-folder-children">
-                                  {groupedTree[groupName].map((field, idx) => {
-                                    const inForm = builderItems.some(i => i.field_name?.startsWith(field.fieldName));
+                                  {childFields.map((field, idx) => {
+                                    const inForm = fieldIsPlaced(field);
                                     return (
                                       <DraggableFieldNode
                                         key={`${field.fieldName}_${idx}`}
@@ -3615,7 +3467,7 @@ function FormBuilderContent() {
                       }
 
                       if (item.element === 'FieldSet') {
-                        const children = builderItems.filter(x => x.parentId === item.id);
+                        const children = orderedGroupChildren(builderItems, item);
                         const isRootContainer = !item.parentId;
                         const meta = item.custom_metadata || {};
                         const isRepeatable = meta.repeatable === true;

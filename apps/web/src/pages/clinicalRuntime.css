@@ -98,32 +98,6 @@
 }
 
 @media (max-width: 820px) {
-  .app-container:has(.clinical-patient, .clinical-composition) {
-    flex-direction: column;
-    height: 100dvh;
-  }
-
-  .app-container:has(.clinical-patient, .clinical-composition) .sidebar {
-    flex-direction: row;
-    align-items: center;
-    width: auto;
-    padding: .5rem;
-    gap: .75rem;
-    overflow-x: auto;
-    border-bottom: 1px solid var(--border);
-  }
-
-  .app-container:has(.clinical-patient, .clinical-composition) .sidebar-header { min-width: 88px; }
-  .app-container:has(.clinical-patient, .clinical-composition) .sidebar-nav { flex-direction: row; }
-  .app-container:has(.clinical-patient, .clinical-composition) .sidebar-nav a { padding: .5rem; }
-  .app-container:has(.clinical-patient, .clinical-composition) .sidebar > div:last-child {
-    display: flex;
-    align-items: center;
-    gap: .75rem;
-    white-space: nowrap;
-    padding: 0 !important;
-    border: 0 !important;
-  }
   .main-content:has(.clinical-patient, .clinical-composition) { padding: .75rem; }
   .main-content > .clinical-composition { padding: 0 !important; }
   .clinical-patient h1 { font-size: 1.35rem; overflow-wrap: anywhere; }
@@ -214,3 +188,15 @@
 .draft-navigation h3 { margin: 0; }
 .draft-navigation button { width: 100%; margin-top: .5rem; justify-content: center; }
 .draft-navigation [role=alert], .draft-navigation button:last-child { color: var(--danger); }
+
+.clinical-group {
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: 10px;
+  padding: 1rem;
+}
+.clinical-group > h3 { margin: 0 0 .85rem; font-size: 1rem; }
+.clinical-slot { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.clinical-slot > * { min-width: 0; }
+@container (max-width: 680px) {
+  .clinical-composition .clinical-slot:empty { display: none; }
+}

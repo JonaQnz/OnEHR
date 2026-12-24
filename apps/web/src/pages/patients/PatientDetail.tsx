@@ -1334,9 +1334,9 @@ export default function PatientDetail() {
             <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '0.5rem' }}>
               <h1 style={{ margin: 0 }}>{patient.firstName} {patient.lastName}</h1>
               {patient.origin === 'imported' ? (
-                <span className="badge" style={{ background: '#fffbeb', color: '#a16207', borderColor: '#fde68a' }} title="Auf EHRbase gefunden, noch kein Formular in Forms erfasst">Importiert</span>
+                <span className="badge" style={{ background: '#fffbeb', color: '#a16207', borderColor: '#fde68a' }} title="Auf EHRbase gefunden, noch kein Formular in OnEHR erfasst">Importiert</span>
               ) : (
-                <span className="badge" style={{ background: '#f0fdf4', color: '#15803d', borderColor: '#bbf7d0' }} title="In Forms angelegt bzw. bereits dokumentiert">Nativ</span>
+                <span className="badge" style={{ background: '#f0fdf4', color: '#15803d', borderColor: '#bbf7d0' }} title="In OnEHR angelegt oder dokumentiert">Lokal erfasst</span>
               )}
               {!patient.hasPersonArchetype && (
                 <span className="badge" style={{ background: '#fef2f2', color: '#b91c1c', borderColor: '#fecaca' }} title="Kein Person-Archetyp (vg_Person) auf EHRbase gefunden - Name/Geburtsdatum ggf. nur vorläufig">Kein Person-Archetyp</span>
@@ -1351,9 +1351,9 @@ export default function PatientDetail() {
               EHR: {patient.ehrId || 'Nicht hinterlegt'}
             </div>
           </div>
-          <button className="btn" onClick={() => setShowFormModal(true)}>
+          {canExecuteForms && <button className="btn" onClick={() => setShowFormModal(true)}>
             <Plus size={18} /> Neues Formular
-          </button>
+          </button>}
         </div>
       </div>
 

@@ -1,0 +1,15 @@
+{
+  "source": "Mitgeliefert",
+  "packageId": "org.onehr.schlaf",
+  "name": "Schlafprotokoll",
+  "description": "Schlaf über Mitternacht dokumentieren, Wachphasen abziehen und die Erholung vergleichen. Eine eigene Codeliste erfasst Einflussfaktoren.",
+  "category": "Verlauf",
+  "language": "DE",
+  "license": "Projektbeispiel · siehe Repository",
+  "author": "onEHR",
+  "version": "1.0.0",
+  "lineage": "8d52e984-87c3-4783-9242-b39c7d1302f1",
+  "rootHash": "sha256:e8673f9de4094b9c627e608058ed1656c3bb74a32c1bc07fec6d4aba5b1c7b15",
+  "sha256": "1e862f2c6befd4a148e14a19c872650ccdff46b38a71da23e2b5aadcdf07452f",
+  "file": ""
+}

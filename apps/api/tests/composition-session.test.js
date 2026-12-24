@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 
 const prisma = require('../dist/db/prisma').default;
+require('./support/transactionLock').installTransactionLock();
 const patients = require('../dist/services/patientService');
 const formSessions = require('../dist/services/formSessionService');
 const compositions = require('../dist/services/compositionSessionService');

@@ -5,7 +5,7 @@ const methods = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'HE
 const scopes = new Set([
   'auth', 'health', 'form-sessions', 'composition-sessions', 'form-launches', 'data-providers',
   'patients', 'script-connectors', 'functions', 'widgets', 'terminology', 'admin', 'forms',
-  'templates', 'plugins', 'config', 'ehrbase',
+  'templates', 'hub', 'plugins', 'config', 'ehrbase',
 ]);
 
 export function safeMethod(value: unknown) {
@@ -28,10 +28,19 @@ export const requestDiagnostics: RequestHandler = (req, res, next) => {
   const scope = requestScope(req);
   res.locals.requestId = requestId;
   res.setHeader('X-Request-Id', requestId);
-  res.once('finish', () => {
-    const status = safeStatus(res.statusCode);
-    const category = status === 401 || status === 403 ? 'access_denied' : res.locals.failureCategory;
-    console.info('[API]', JSON.stringify({ requestId, scope, method: safeMethod(req.method), status, category }));
-  });
+  const start = performance.now();
+  function record(aborted: boolean) {
+    res.off('finish', finish);
+    res.off('close', close);
+    const status = aborted ? 0 : safeStatus(res.statusCode);
+    const category = aborted ? 'connection_closed'
+      : status === 401 || status === 403 ? 'access_denied' : res.locals.failureCategory;
+    const durationMs = Math.round(performance.now() - start);
+    console.info('[API]', JSON.stringify({ requestId, scope, method: safeMethod(req.method), status, category, durationMs }));
+  }
+  const finish = () => record(false);
+  const close = () => record(!res.writableFinished);
+  res.once('finish', finish);
+  res.once('close', close);
   next();
 };

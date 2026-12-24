@@ -1,3 +1,5 @@
+import { withTransactionLock } from '../db/transactionLock';
+import { randomUUID } from 'node:crypto';
 import prisma from '../db/prisma';
 import type { Prisma } from '@prisma/client';
 import {
@@ -384,6 +386,7 @@ export async function createFormSession(input: CreateSessionInput, actor: Sessio
   // resolveSessionAlwaysNew), itself defaulting to 'reuse' - unchanged
   // behavior for every form that sets nothing.
   const alwaysNew = resolveSessionAlwaysNew(getOpenEhrFormOptions(form.canonical_json as unknown as CanonicalForm).storageStrategy, getConfig().sessionReuseDefault);
+  let findReusable: ((db: Prisma.TransactionClient) => Promise<FormSessionRow | undefined>) | undefined;
   if ((mode === 'edit' || mode === 'prefill') && !input.forceNew && !alwaysNew) {
     if (input.compositionContext?.compositionSessionId && input.compositionContext?.blockId) {
       // A Form-Section-as-block launch (compositionContext present) must
@@ -416,28 +419,41 @@ export async function createFormSession(input: CreateSessionInput, actor: Sessio
       // different composition's session for the same Form Section.
     } else {
       const targetCompositionUid = compositionUidFromReference(input.providerReference);
-      const candidates = await prisma.formSession.findMany({
-        where: {
-          formId,
-          patientId: patient.patientId,
-          patientNamespace: patient.patientNamespace || null,
-          userId: actor.userId,
-          mode,
-          status: { notIn: ['submitted', 'cancelled'] },
-        },
-        orderBy: { updatedAt: 'desc' },
-      });
-      const reusable = targetCompositionUid
-        ? candidates.find((candidate) => {
-          const candidateUid = compositionUidFromReference(candidate.providerReference) || compositionUidFromReference(candidate.draftReference);
-          return candidateUid === targetCompositionUid;
-        })
-        : candidates[0];
+      findReusable = async db => {
+        const candidates = await db.formSession.findMany({
+          where: {
+            formId,
+            patientId: patient.patientId,
+            patientNamespace: patient.patientNamespace || null,
+            userId: actor.userId,
+            mode,
+            status: { notIn: ['submitted', 'cancelled'] },
+          },
+          orderBy: { updatedAt: 'desc' },
+        });
+        return targetCompositionUid
+          ? candidates.find((candidate) => {
+            const candidateUid = compositionUidFromReference(candidate.providerReference) || compositionUidFromReference(candidate.draftReference);
+            return candidateUid === targetCompositionUid;
+          })
+          : candidates[0];
+      };
+      const reusable = await findReusable(prisma);
       if (reusable) return publicSession(reusable, undefined, patient);
     }
   }
 
-  const record = await prisma.formSession.create({ data: {
+  // Prepare external data outside the transaction. Recheck after acquiring
+  // the lock so concurrent launches only see a fully initialized session.
+  const id = randomUUID();
+  const definition = migrateCanonicalFormToV1({ ...(form.canonical_json as Record<string, unknown>), id: form.id }, form.id);
+  const context = providerContext(patient, id, actor, mode);
+  const loadedContext = await buildSessionRuntimeContext(
+    { id: form.id, version: form.version, definition },
+    context,
+  );
+  const create = (db: Prisma.TransactionClient) => db.formSession.create({ data: {
+    id,
     formId,
     formVersion: form.version,
     mode,
@@ -451,22 +467,17 @@ export async function createFormSession(input: CreateSessionInput, actor: Sessio
     ...(mode === 'create' ? { baseValues: startValues as unknown as Prisma.InputJsonValue } : {}),
     ...(taken ? { sourceReference: taken.reference } : {}),
     validation: [] as unknown as Prisma.InputJsonValue,
-    runtimeContext: { aql: {}, codeFunctions: [] } as unknown as Prisma.InputJsonValue,
+    runtimeContext: loadedContext as unknown as Prisma.InputJsonValue,
     revision: 0,
     providerId: input.providerId || null,
     providerReference: input.providerReference || null,
   } });
-  const definition = migrateCanonicalFormToV1({ ...(form.canonical_json as Record<string, unknown>), id: form.id }, form.id);
-  const context = providerContext(patient, record.id, actor, mode);
-  const loadedContext = await buildSessionRuntimeContext(
-    { id: form.id, version: form.version, definition },
-    context,
-  );
-  const updated = await prisma.formSession.update({
-    where: { id: record.id },
-    data: { runtimeContext: loadedContext as unknown as Prisma.InputJsonValue },
-  });
-  return publicSession(updated, undefined, patient);
+  const lookup = findReusable;
+  const record = lookup
+    ? await withTransactionLock(JSON.stringify(['session', formId, patient.patientId, patient.patientNamespace || null, actor.userId, mode]),
+        async tx => (await lookup(tx)) ?? create(tx))
+    : await create(prisma);
+  return publicSession(record, undefined, patient);
 }
 
 export async function getFormSession(id: string, actor: SessionActor): Promise<FormSession> {

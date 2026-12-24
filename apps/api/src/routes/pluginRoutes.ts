@@ -1,3 +1,4 @@
+import { validSettingsUrl } from '../services/settingsValidation';
 import { Router } from 'express';
 import type { PluginActionContext } from 'plugin-api';
 import { pluginRegistry } from '../plugins/pluginRegistry';
@@ -136,6 +137,14 @@ router.post('/settings/:pluginId', requirePermission('plugin.configure'), (req, 
   const allowedKeys = declaredSettingsKeys(contribution);
   const updates = req.body as Record<string, unknown>;
   if (allowedKeys && Object.keys(updates).some((key) => !allowedKeys.includes(key))) return res.status(400).json({ error: 'Unknown plugin setting' });
+  if (pluginId === 'hapi-terminology') {
+    for (const key of ['baseUrl', 'customTerminologyCanonicalBase']) {
+      const value = updates[key];
+      if (value !== undefined && value !== '' && (typeof value !== 'string' || !validSettingsUrl(value))) {
+        return res.status(400).json({ error: 'Bitte eine HTTP- oder HTTPS-Adresse ohne Zugangsdaten angeben.' });
+      }
+    }
+  }
   savePluginSettings(pluginId, updates);
   return res.json({
     pluginId,

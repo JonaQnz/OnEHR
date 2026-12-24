@@ -93,7 +93,9 @@ router.get('/', asyncHandler(async (req, res) => {
   if (!summary) { res.json(forms); return; }
   res.json(forms.map((form) => {
     const canonical = form.canonical_json as { extensions?: Record<string, unknown> } | null;
+    const origin = canonical?.extensions?.['onehr.bundleOrigin'] as Record<string, unknown> | undefined;
     return {
+      ...(origin && { bundleOrigin: { lineage: origin.sourceLineageId, version: origin.sourceVersion, checksum: origin.checksum } }),
       id: form.id,
       parent_id: form.parent_id,
       name: form.name,
@@ -115,7 +117,7 @@ router.post('/', asyncHandler(async (req, res) => {
 router.post('/:id/apply-template', asyncHandler(async (req, res) => {
   const formId = requireNonEmptyString(req.params.id, 'id');
   const templateId = requireNonEmptyString(req.body?.templateId, 'templateId');
-  const form = await applyTemplateToDraft(formId, templateId);
+  const form = await applyTemplateToDraft(formId, templateId, ifMatchRevision(req.get('If-Match')));
   res.json({ message: 'Template applied', form });
 }));
 
@@ -372,31 +374,31 @@ export { nextDraftVersion, nextPublishedVersion } from '../services/formLifecycl
 
 router.post('/:id/publish', requirePermission('form.publish'), asyncHandler(async (req, res) => {
   const formId = requireNonEmptyString(req.params.id, 'id');
-  const form = await publishFormVersion(formId);
+  const form = await publishFormVersion(formId, ifMatchRevision(req.get('If-Match')));
   res.json({ message: 'Form published', form });
 }));
 
 router.post('/:id/create-draft', asyncHandler(async (req, res) => {
   const formId = requireNonEmptyString(req.params.id, 'id');
-  const draft = await createDraftFromVersion(formId);
+  const draft = await createDraftFromVersion(formId, ifMatchRevision(req.get('If-Match')));
   res.status(201).json({ message: 'Draft created', form: draft });
 }));
 
 router.post('/:id/restore', requirePermission('form.publish'), asyncHandler(async (req, res) => {
   const formId = requireNonEmptyString(req.params.id, 'id');
-  const restoredDraft = await restoreVersionAsDraft(formId);
+  const restoredDraft = await restoreVersionAsDraft(formId, ifMatchRevision(req.get('If-Match')));
   res.status(201).json({ message: 'Restored as new draft', form: restoredDraft });
 }));
 
 router.post('/:id/archive', requirePermission('form.publish'), asyncHandler(async (req, res) => {
   const formId = requireNonEmptyString(req.params.id, 'id');
-  const archived = await setFormVersionStatus(formId, 'archived');
+  const archived = await setFormVersionStatus(formId, 'archived', ifMatchRevision(req.get('If-Match')));
   res.json({ message: 'Form archived', form: archived });
 }));
 
 router.post('/:id/delete', requirePermission('form.publish'), asyncHandler(async (req, res) => {
   const formId = requireNonEmptyString(req.params.id, 'id');
-  const deleted = await setFormVersionStatus(formId, 'deleted');
+  const deleted = await setFormVersionStatus(formId, 'deleted', ifMatchRevision(req.get('If-Match')));
   res.json({ message: 'Form deleted', form: deleted });
 }));
 

@@ -91,7 +91,10 @@ function installFormStore(initialRows) {
   };
   prisma.form.update = async ({ where, data }) => {
     const index = table.findIndex((row) => row.id === where.id);
-    if (index === -1) throw new Error(`Form ${where.id} not found`);
+    if (index === -1 || !matches(table[index], where) ||
+        !require('node:util').isDeepStrictEqual(table[index].canonical_json, where.canonical_json.equals)) {
+      throw Object.assign(new Error('Lost update'), { code: 'P2025' });
+    }
     table[index] = { ...table[index], ...structuredClone(data), updatedAt: new Date() };
     return structuredClone(table[index]);
   };
@@ -104,7 +107,7 @@ function installFormStore(initialRows) {
     table.push(row);
     return structuredClone(row);
   };
-  prisma.$transaction = async (operations) => Promise.all(operations);
+  prisma.$transaction = async (work) => work({ form: prisma.form, $executeRaw: async () => 1 });
   return {
     get: (id) => structuredClone(table.find((row) => row.id === id)),
     all: () => structuredClone(table),
@@ -250,4 +253,60 @@ test('create-draft takes its version from nextDraftVersion and parents it to the
   } finally {
     store.restore();
   }
+});
+
+test('form summaries expose only the import identity needed for Hub updates', async () => {
+  const origin = { sourceLineageId: LINEAGE_ID, sourceVersion: '1.2.0', checksum: 'sha256:example', sourceInstance: 'internal' };
+  const store = installFormStore([formRow(DRAFT_ID, canonical({ extensions: { 'onehr.bundleOrigin': origin } }))]);
+  try {
+    await withServer(auth => auth.asUser(['form.execute', 'form.design']), async server => {
+      const result = await fetch(server.baseUrl + '/api/forms?summary=true');
+      assert.equal(result.status, 200);
+      const [row] = await result.json();
+      assert.deepEqual(row.bundleOrigin, { lineage: LINEAGE_ID, version: '1.2.0', checksum: 'sha256:example' });
+      assert.equal(row.canonical_json, undefined);
+    });
+  } finally {
+    store.restore();
+  }
+});
+
+test('all version actions reject a stale dashboard revision and archive invalidates the previous tag', async t => {
+  const store = installFormStore([formRow(DRAFT_ID, canonical({ revision: 3 }))]);
+  t.after(() => store.restore());
+  await withServer(auth => auth.asAdmin(), async server => {
+    const send = (op, rev) => fetch(`${server.baseUrl}/api/forms/${DRAFT_ID}/${op}`, {
+      method: 'POST', headers: { 'If-Match': `"rev-${rev}"`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ templateId: 'missing' }),
+    });
+    for (const op of ['publish', 'restore', 'create-draft', 'archive', 'delete', 'apply-template']) {
+      assert.equal((await send(op, 2)).status, 412, op);
+    }
+    assert.equal(store.get(DRAFT_ID).status, 'draft');
+    assert.equal((await send('archive', 3)).status, 200);
+    assert.equal(store.get(DRAFT_ID).canonical_json.revision, 4);
+    assert.equal((await send('delete', 3)).status, 412);
+    assert.equal(store.get(DRAFT_ID).status, 'archived');
+  });
+});
+
+test('publication leaves a newer sibling active if it appeared during preparation', async t => {
+  const store = installFormStore([formRow(DRAFT_ID, canonical())]);
+  t.after(() => store.restore());
+  const read = prisma.form.findMany;
+  let observed = false;
+  prisma.form.findMany = async args => {
+    const rows = await read(args);
+    if (!observed && args.where.status === 'published') {
+      observed = true;
+      await prisma.form.create({ data: formRow(PUBLISHED_ID,
+        canonical({ id: PUBLISHED_ID, status: 'published', version: '1.0.0' }), { status: 'published' }) });
+    }
+    return rows;
+  };
+  await withServer(auth => auth.asAdmin(), async server => {
+    assert.equal((await post(server, `/${DRAFT_ID}/publish`)).status, 409);
+    assert.equal(store.get(DRAFT_ID).status, 'draft');
+    assert.equal(store.get(PUBLISHED_ID).status, 'published');
+  });
 });

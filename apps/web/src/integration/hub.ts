@@ -1,0 +1,112 @@
+import drink from '../../../../examples/bundles/trinken/card.json';
+import sleep from '../../../../examples/bundles/schlaf/card.json';
+import { API_BASE_URL } from './apiBaseUrl';
+import { isFormBundle, type FormBundle } from './formBundle';
+
+export interface HubEntry {
+  packageId: string; name: string; version: string; description: string; author: string;
+  category: string; language: string; license: string; lineage: string; rootHash: string;
+  source: string; file: string; sha256: string; screenshot?: string;
+}
+export interface HubSource { name: string; url: string }
+export interface Installed { bundleOrigin?: { lineage: string; version: string; checksum: string } }
+
+export const example: HubEntry = {
+  source: 'Mitgeliefert', packageId: 'org.onehr.mobilitaet', name: 'Mobilitätsverlauf',
+  category: 'Rehabilitation', language: 'DE', version: '1.0.0', license: 'Projektbeispiel · siehe Repository',
+  author: 'onEHR', description: 'Gehstrecke, Unterstützung und Pausen dokumentieren. Frühere Einheiten im Diagramm vergleichen und das nächste Ziel festhalten.',
+  lineage: '8d52e984-87c3-4783-9242-b39c7d1300f1', file: '',
+  rootHash: 'sha256:d46bfd1dd4c6cf39eb9202fa15b7d2322a8174ca0c9220e6bb705bc4ee04648f',
+  sha256: 'c5ed48bc3cc7b9c7e8d19dcc7b9103fbdb76fd54c9ef9f7254dd57a443c74e43',
+};
+
+export const starters: HubEntry[] = [example, drink, sleep];
+export type LocalEntry = HubEntry & {
+  id:string; mine:boolean; reason?:string; status:'pending'|'approved'|'rejected'; submittedAt:string;
+};
+export interface LocalHub { items: LocalEntry[]; canReview: boolean }
+export async function localHub(): Promise<LocalHub> {
+  const response = await fetch(API_BASE_URL + '/hub');
+  if (!response.ok) throw Error('Lokale Einreichungen sind nicht verfügbar.');
+  const result = await response.json();
+  if (!Array.isArray(result.items)) throw Error('Ungültige Einreichungsliste.');
+  return { canReview:result.canReview, items:result.items.map((item:LocalEntry) =>
+    ({ ...item, source:'Lokaler Hub', file:'' })) };
+}
+export function installState(entry: HubEntry, forms: Installed[]) {
+  const versions = forms.map(f => f.bundleOrigin).filter(v => v?.lineage === entry.lineage && typeof v.version === 'string');
+  if (versions.some(v => v?.checksum === entry.rootHash && v.version === entry.version)) return 'Installiert';
+  if (!versions.length) return 'Verfügbar';
+  const latest = versions.map(v => v!.version).sort((a,b) => a.localeCompare(b, 'en', { numeric: true })).at(-1)!;
+  return entry.version.localeCompare(latest, 'en', { numeric: true }) > 0 ? 'Update verfügbar' : 'Andere Version';
+}
+
+async function download(url: string, limit: number) {
+  const response = await fetch(url, { credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer',
+    signal: AbortSignal.timeout(20000), cache: 'no-cache' });
+  if (!response.ok || !response.body) throw new Error('Download fehlgeschlagen');
+  const reader = response.body.getReader(), decoder = new TextDecoder();
+  let text = '', size = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) return text + decoder.decode();
+    size += value.byteLength;
+    if (size > limit) { await reader.cancel(); throw new Error('Datei ist zu groß'); }
+    text += decoder.decode(value, { stream: true });
+  }
+}
+
+export type HubConfig = { sources: HubSource[]; submissionRepository: string };
+export async function hubConfig(): Promise<HubConfig> {
+  const response = await fetch(API_BASE_URL + '/config/hub', { credentials: 'include', cache: 'no-store' });
+  if (!response.ok && response.status !== 404) throw new Error('Hub-Konfiguration nicht verfügbar');
+  const override = response.ok ? await response.json() : null;
+  return override ?? fileHubConfig();
+}
+
+export async function fileHubConfig(): Promise<HubConfig> {
+  const config = JSON.parse(await download('/hub.json', 65536));
+  if (!Array.isArray(config.sources) || config.sources.some((s: HubSource) =>
+    !s || typeof s.name !== 'string' || typeof s.url !== 'string') ||
+    (config.submissionRepository && !/^[\w.-]+\/[\w.-]+$/.test(config.submissionRepository))) throw new Error('Ungültige Hub-Konfiguration');
+  return config;
+}
+
+export async function catalogue(source: HubSource): Promise<HubEntry[]> {
+  const url = new URL(source.url, location.origin);
+  if ((url.protocol !== 'https:' && url.origin !== location.origin) || url.username || url.password) throw new Error('Unsichere Quelle');
+  const data = JSON.parse(await download(url.href, 2 * 1024 ** 2));
+  if (data.schema !== 1 || !Array.isArray(data.packages)) throw new Error('Unbekannter Katalog');
+  const ids = new Set<string>();
+  return data.packages.map((p: HubEntry) => {
+    if (!['packageId','name','version','description','author','category','language','license','lineage','rootHash','sha256','file']
+      .every(key => typeof p?.[key as keyof HubEntry] === 'string' && p[key as keyof HubEntry]) ||
+      ids.has(p.packageId) || !/^[a-f0-9]{64}$/.test(p.sha256) || p.file !== p.sha256 + '.json' ||
+      (p.screenshot !== undefined && (typeof p.screenshot !== 'string' || !/^[a-f0-9]{64}\.png$/.test(p.screenshot)))) throw new Error('Ungültiger Katalogeintrag');
+    ids.add(p.packageId);
+    return { ...p, source: source.name, file: new URL(p.file, url).href,
+      screenshot: p.screenshot && new URL(p.screenshot, url).href };
+  });
+}
+
+export async function loadPackage(entry: HubEntry): Promise<FormBundle> {
+  let raw: string;
+  if (entry.file) raw = await download(entry.file, 50 * 1024 ** 2);
+  else if (entry === example) raw = (await import('../../../../examples/bundles/mobilitaet/mobilitaet.json?raw')).default;
+  else if (entry === drink) raw = (await import('../../../../examples/bundles/trinken/trinken.json?raw')).default;
+  else if (entry === sleep) raw = (await import('../../../../examples/bundles/schlaf/schlaf.json?raw')).default;
+  else throw Error('Unbekanntes Starterpaket.');
+  if (entry.file) {
+    if (!crypto.subtle) throw new Error('Für externe Pakete ist HTTPS erforderlich.');
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw));
+    if (Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('') !== entry.sha256)
+      throw new Error('Paket stimmt nicht mit der Prüfsumme im Katalog überein.');
+  }
+  const b = JSON.parse(raw);
+  if (!isFormBundle(b) || !Array.isArray(b.manifest?.items) ||
+    !b.manifest.items.every(i => i && typeof i.name === 'string' && typeof i.key === 'string' && typeof i.version === 'string') ||
+    !Array.isArray(b.warnings) || !b.warnings.every(w => typeof w === 'string') || b.manifest?.version !== entry.version || b.manifest.name !== entry.name ||
+    b.manifest.source.lineageId !== entry.lineage || b.manifest.items.find(i => i.key === b.manifest.root)?.checksum !== entry.rootHash)
+    throw new Error('Formular und Katalogeintrag stimmen nicht überein.');
+  return b;
+}

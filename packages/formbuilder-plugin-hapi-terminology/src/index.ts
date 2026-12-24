@@ -75,7 +75,7 @@ const plugin: FormBuilderPlugin = {
       propertySchema: {
         type: 'object',
         properties: {
-          baseUrl: { type: 'string', title: 'HAPI FHIR Basis-URL', format: 'uri', default: 'http://terminology:8080/fhir', description: 'Docker: http://terminology:8080/fhir (Compose-Servicename); lokal: http://localhost:8081/fhir' },
+          baseUrl: { type: 'string', title: 'HAPI FHIR Basis-URL', format: 'uri', description: 'Leer lassen, um die Servervorgabe zu verwenden. Ohne Vorgabe gilt http://terminology:8080/fhir.' },
           customTerminologyCanonicalBase: { type: 'string', title: 'Canonical-Base für eigene Terminologien', format: 'uri', description: 'z. B. https://forms.ihre-organisation.de/terminology - erzeugt stabile <base>/CodeSystem/<id>-Canonicals. Leer lassen für einen lokalen urn:formbuilder:custom:-Fallback (nur für Entwicklung geeignet).' },
         },
       },

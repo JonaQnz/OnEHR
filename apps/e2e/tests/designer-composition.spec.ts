@@ -345,13 +345,13 @@ async function publishInLibrary(
 ): Promise<void> {
   await page.goto('/forms');
   await expect(page.getByRole('heading', { name: 'Formulare', level: 1 }), 'Dashboard (Formulare) did not load').toBeVisible();
-  const tab = page.getByRole('button', { name: kind === 'form' ? 'Form Sections' : 'Formulare', exact: true });
-  await expect(tab, `Dashboard has no "${kind === 'form' ? 'Form Sections' : 'Formulare'}" tab`).toBeVisible();
+  const tab = page.getByRole('button', { name: kind === 'form' ? 'Bausteine' : 'Formulare', exact: true });
+  await expect(tab, `Dashboard has no "${kind === 'form' ? 'Bausteine' : 'Formulare'}" tab`).toBeVisible();
   await tab.click();
 
   const row = page.locator('li').filter({ hasText: formName }).first();
   await expect(row, `Row for "${formName}" not found in Bibliothek`).toBeVisible();
-  const publishButton = row.getByTitle('Publish Form');
+  const publishButton = row.getByTitle('Veröffentlichen');
   await expect(publishButton, `"${formName}" has no Publish button in Bibliothek`).toBeVisible();
 
   const dialogs: string[] = [];
@@ -362,8 +362,9 @@ async function publishInLibrary(
   page.on('dialog', onDialog);
   try {
     await publishButton.click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Veröffentlichen' }).click();
     await expect(
-      row.getByText('published', { exact: true }).first(),
+      row.getByText('Veröffentlicht', { exact: true }).first(),
       `"${formName}" was not shown as published in Bibliothek (dialogs: ${JSON.stringify(dialogs)})`,
     ).toBeVisible();
   } finally {

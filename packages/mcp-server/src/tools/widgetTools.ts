@@ -11,7 +11,15 @@ import { toResult } from '../toolResult.js';
  * widgets, so these tools cover both. Unlike form fields, a widget never
  * writes anything back; it only ever queries EHRbase for an existing
  * patient's ehrId. */
-export function registerWidgetTools(server: McpServer, api: FormbuilderApiClient): void {
+/** Stored queries are permanent on EHRbase and shared with everyone using that server. When a
+ * namespace is configured, an agent may only create and version queries inside it. */
+export function assertAqlNamespace(packageName: string, allowed: string | undefined): void {
+  if (allowed && packageName !== allowed) {
+    throw new Error(`Nothing was saved: this agent may only create or change AQL queries in packageName "${allowed}", not "${packageName}". To adapt another query, create a copy in "${allowed}".`);
+  }
+}
+
+export function registerWidgetTools(server: McpServer, api: FormbuilderApiClient, aqlNamespace = process.env.FORMBUILDER_MCP_AQL_NAMESPACE?.trim() || undefined): void {
   server.registerTool('list_aql_functions', {
     title: 'List saved AQL functions (queries)',
     description: 'Lists every AQL "Query" widgets/plugins can bind to. These are real queries stored on EHRbase\'s own Query Service (/definition/query), not free text in Forms\' database - this list is loaded live from there (any query already defined on EHRbase shows up here too, even one Forms never created) and merged with the local description/parameters/autoload metadata EHRbase\'s model doesn\'t have. `ehrbaseVersion` is the latest version EHRbase reports for that name. Distinct from run_aql_query\'s one-off ad-hoc queries, which are never persisted anywhere.',
@@ -28,7 +36,10 @@ export function registerWidgetTools(server: McpServer, api: FormbuilderApiClient
       query: z.string().describe('An AQL SELECT query with named `AS alias` result columns and :paramName placeholders.'),
       enabled: z.boolean().optional(),
     },
-  }, (input) => toResult(() => api.post('/api/functions/aql', input)));
+  }, (input) => toResult(async () => {
+    assertAqlNamespace(input.packageName, aqlNamespace);
+    return api.post('/api/functions/aql', input);
+  }));
 
   server.registerTool('update_aql_function', {
     title: 'Update a saved AQL function (query)',
@@ -41,7 +52,10 @@ export function registerWidgetTools(server: McpServer, api: FormbuilderApiClient
       query: z.string(),
       enabled: z.boolean().optional(),
     },
-  }, ({ id, ...body }) => toResult(() => api.put(`/api/functions/aql/${encodeURIComponent(id)}`, body)));
+  }, ({ id, ...body }) => toResult(async () => {
+    assertAqlNamespace(body.packageName, aqlNamespace);
+    return api.put(`/api/functions/aql/${encodeURIComponent(id)}`, body);
+  }));
 
   server.registerTool('delete_aql_function', {
     title: 'Remove a saved AQL function (query) from Forms',

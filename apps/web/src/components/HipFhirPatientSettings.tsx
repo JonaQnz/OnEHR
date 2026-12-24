@@ -16,10 +16,9 @@ export interface HipFhirPatientMappingDraft {
   country?: string;
 }
 
-interface HipConnectionDraft {
+export interface HipConnectionDraft {
   id: string;
   fhirBaseUrl?: string;
-  mappingServiceBaseUrl?: string;
   fhirPatientProfile?: string;
   fhirPatientFormId?: string;
   fhirPatientMapping?: HipFhirPatientMappingDraft;
@@ -68,7 +67,8 @@ export default function HipFhirPatientSettings({ connection, onChange }: {
   useEffect(() => {
     let active = true;
     const formId = connection.fhirPatientFormId?.trim();
-    if (!formId) { setFields([]); return () => { active = false; }; }
+    setFields([]);
+    if (!formId) { return () => { active = false; }; }
     setFieldError('');
     fetch(`${API_BASE_URL}/forms/parent/${encodeURIComponent(formId)}/latest-published`, { credentials: 'include' })
       .then(async (response) => {
@@ -104,12 +104,13 @@ export default function HipFhirPatientSettings({ connection, onChange }: {
   return <fieldset style={{ gridColumn: '1 / -1', border: '1px solid var(--border)', borderRadius: 8, padding: '1rem' }}>
     <legend style={{ padding: '0 .4rem', fontWeight: 700 }}>HIP APIs und FHIR-Patientenanlage</legend>
     <p style={{ color: 'var(--text-muted)', marginTop: 0 }}>Diese APIs verwenden denselben serverseitigen Keycloak-Token wie EHRbase. Ist HIP aktiv, wird „Patient anlegen“ ausschließlich über dieses FHIR-Mapping ausgeführt.</p>
-    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-      <div style={{ gridColumn: '1 / -1' }}><label className="form-label">FHIR API</label><input className="form-input" type="url" value={connection.fhirBaseUrl || ''} onChange={(event) => onChange('fhirBaseUrl', event.target.value)} placeholder="https://… (Forms ergänzt /fhir/R4/Patient)" required /></div>
-      <div style={{ gridColumn: '1 / -1' }}><label className="form-label">Mapping Service API (optional)</label><input className="form-input" type="url" value={connection.mappingServiceBaseUrl || ''} onChange={(event) => onChange('mappingServiceBaseUrl', event.target.value)} placeholder="https://…/mapping-service-api" /></div>
-      <div style={{ gridColumn: '1 / -1' }}><label className="form-label">ISiK Patient Profile</label><input className="form-input" type="url" value={connection.fhirPatientProfile || 'https://gematik.de/fhir/isik/StructureDefinition/ISiKPatient'} onChange={(event) => onChange('fhirPatientProfile', event.target.value)} /></div>
-      <div style={{ gridColumn: '1 / -1' }}><label className="form-label">Person-Formular</label><select className="form-input" value={connection.fhirPatientFormId || ''} onChange={(event) => { onChange('fhirPatientFormId', event.target.value); onChange('fhirPatientMapping', {}); }} required><option value="">Veröffentlichtes Formular auswählen…</option>{formOptions.map((form) => <option key={form.parent_id || form.id} value={form.parent_id || form.id}>{form.name} · {form.version}</option>)}</select></div>
-      {TARGETS.map((target) => <div key={target.key}><label className="form-label">{target.label}{target.required ? ' *' : ''}</label><select className="form-input" value={mapping[target.key] || ''} onChange={(event) => updateMapping(target.key, event.target.value)} required={target.required}><option value="">Nicht zugeordnet</option>{fields.map((field) => <option key={`${target.key}:${field.path}`} value={field.path}>{field.label}</option>)}</select></div>)}
+    {(!connection.fhirBaseUrl || !connection.fhirPatientFormId || !mapping.firstName || !mapping.lastName) &&
+      <p role="status">Für die Patientenanlage fehlen noch Angaben. Benötigt werden die FHIR-URL, ein Person-Formular und die Zuordnung von Vor- und Nachname.</p>}
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: '1rem' }}>
+      <div style={{ gridColumn: '1 / -1' }}><label className="form-label">FHIR API</label><input className="form-input" type="url" value={connection.fhirBaseUrl || ''} onChange={(event) => onChange('fhirBaseUrl', event.target.value)} placeholder="https://… (Forms ergänzt /fhir/R4/Patient)" /></div>
+      <div style={{ gridColumn: '1 / -1' }}><label className="form-label">ISiK-Patientenprofil</label><input className="form-input" type="url" placeholder="https://gematik.de/fhir/isik/StructureDefinition/ISiKPatient" value={connection.fhirPatientProfile || ''} onChange={(event) => onChange('fhirPatientProfile', event.target.value)} /></div>
+      <div style={{ gridColumn: '1 / -1' }}><label className="form-label">Person-Formular</label><select className="form-input" value={connection.fhirPatientFormId || ''} onChange={(event) => { onChange('fhirPatientFormId', event.target.value); onChange('fhirPatientMapping', {}); }}><option value="">Veröffentlichtes Formular auswählen…</option>{formOptions.map((form) => <option key={form.parent_id || form.id} value={form.parent_id || form.id}>{form.name} · {form.version}</option>)}</select></div>
+      {TARGETS.map((target) => <div key={target.key}><label className="form-label">{target.label}{target.required ? ' *' : ''}</label><select className="form-input" value={mapping[target.key] || ''} onChange={(event) => updateMapping(target.key, event.target.value)} aria-required={target.required}><option value="">Nicht zugeordnet</option>{fields.map((field) => <option key={`${target.key}:${field.path}`} value={field.path}>{field.label}</option>)}</select></div>)}
     </div>
     {fieldError && <p style={{ color: 'var(--danger-hover)', marginBottom: 0 }}>{fieldError}</p>}
     <p style={{ color: 'var(--text-muted)', fontSize: '.82rem', marginBottom: 0 }}>Die Versicherungsart muss im Formular den Code <code>GKV</code> oder <code>PKV</code> liefern. Ohne Länderfeld wird <code>DE</code> verwendet.</p>

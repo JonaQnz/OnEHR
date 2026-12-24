@@ -77,3 +77,59 @@ docker compose -f docker-compose.ehrbase-test.yml down -v
 > Debug-Daten, und `./scripts/debug-ehrbase.sh reset` löscht die Daten dieses
 > Integrationstests. Nur aufräumen, wenn beide Seiten ihre Daten nicht mehr
 > brauchen.
+
+## Mobilitätsverlauf im Hub
+
+Der separate Test verwendet nur die beiden fest eingetragenen Loopback-Ports 15482 (PostgreSQL)
+und 18082 (EHRbase). Ausschließlich auf einem isolierten Entwicklungsrechner betreiben.
+Die Wegwerf-Datenbanken sind für diesen Test ohne lokale Anmeldung erreichbar.
+Das Projekt darf keine anderen Daten enthalten. Vorab die API einschließlich ihrer Pakete bauen.
+
+```bash
+docker compose -p onehr-hub-check -f docker-compose.ehrbase-test.yml -f tests/fixtures/hub-stack.yml up -d
+DATABASE_URL=postgresql://postgres@127.0.0.1:15482/hub_test node_modules/.bin/prisma migrate deploy --schema apps/api/prisma/schema.prisma
+# Nach Bereitschaft der EHRbase
+HUB_TEST=1 HUB_FRESH=1 HUB_TRANSFER=write node --test apps/api/tests/integration/mobilitaet-bundle.test.js
+```
+
+Der Test importiert das mitgelieferte Paket, veröffentlicht die beiden Formulare, importiert erneut
+und exportiert die installierte Fassung nach `node_modules/.cache/mobility-transfer.json`. Zwei
+synthetische Einheiten werden gespeichert, per Widget abgerufen und die neueste als Formular geladen.
+Ein anderes EHR muss für beide Abfragen leer bleiben.
+
+Für den Transfer auf eine leere Zielinstanz ausschließlich das temporäre Testprojekt nach diesem Lauf
+mit `docker compose -p onehr-hub-check -f docker-compose.ehrbase-test.yml -f tests/fixtures/hub-stack.yml down -v`
+entfernen. Start und Migration wiederholen und beim zweiten Testlauf `HUB_TRANSFER=read` setzen.
+Dadurch wird der erste Export durch den Registry-Prüfer geschickt und als Eingabe für den zweiten
+Durchlauf verwendet. Anschließend den Teststack wieder entfernen.
+
+## Trink- und Schlafprotokoll mit HAPI FHIR
+
+Für diese beiden Pakete den oben beschriebenen leeren Hub-Teststack mit zusätzlichem
+`--profile terminology` vor `up -d` starten. Dieselbe Migration ausführen. Sobald EHRbase und
+`http://127.0.0.1:18083/fhir/metadata` antworten, im Projektstamm
+`HUB_DIARIES=1 node --test apps/api/tests/integration/diary-bundles.test.js` ausführen.
+Der Test legt eigene CodeSystems und ValueSets an, prüft Wiedereinfuhr, Skriptquelltext,
+HTTP-Einreichung und Freigabe, speichert je einen synthetischen Datensatz und vergleicht
+Einheiten, TERM_MAPPING und die vier AQL-Resultate mit den erwarteten Werten. Die Berechnung
+selbst wird separat mit dem echten Skript-Worker in den Webtests geprüft.
+Beim Entfernen dieses Teststacks ebenfalls `--profile terminology` vor `down -v` angeben.
+
+## Gleichzeitige Formularbearbeitung
+
+Der Test startet die HTTP-API mit zwei simulierten Benutzerkonten. Er legt synthetische
+Formulare und Sitzungen an und entfernt sie nach dem Lauf. Er benötigt nur den isolierten
+PostgreSQL-Dienst des Hub-Teststacks. Port 15482 muss frei sein. Nach dem Paketbuild
+und mit installiertem Prisma-Client im Projektverzeichnis ausführen.
+
+```bash
+docker compose -p onehr-concurrency-check -f docker-compose.ehrbase-test.yml -f tests/fixtures/hub-stack.yml up -d --wait hub-db
+DATABASE_URL=postgresql://postgres@127.0.0.1:15482/hub_test node_modules/.bin/prisma migrate deploy --schema apps/api/prisma/schema.prisma
+npm run build --workspace=api
+FORM_CONCURRENCY_TEST=1 node --test apps/api/tests/integration/form-concurrency.test.js
+docker compose -p onehr-concurrency-check -f docker-compose.ehrbase-test.yml -f tests/fixtures/hub-stack.yml down -v
+```
+
+Geprüft werden konkurrierende Änderungen, Versionsvergabe bei Paketupdates und
+Wiederherstellung, Veröffentlichung, veraltete Aktionen, Wiederaufnahme und
+Zugriffstrennung. Die Datenbanktests laufen separat von den regulären Unit-Tests.
