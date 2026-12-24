@@ -143,12 +143,16 @@ it('offers the diagnosis sections and marks ICD-10-GM as something to supply lat
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     if (url.endsWith('/config/hub')) return Response.json(null);
     if (url === '/hub.json') return Response.json({ sources: [] });
+    if (url.endsWith('/terminology/providers')) return Response.json([{ id: 'hapi-terminology' }]);
+    if (url.includes('/terminology/bindings/')) return Response.json(null);
     return Response.json([]);
   }));
   render(<MemoryRouter><Hub/></MemoryRouter>);
   fireEvent.change(screen.getByLabelText('Pakete suchen'), {target:{value:'Diagnosen'}});
   fireEvent.click(await screen.findByText('Details'));
   expect(screen.getByText('Formularteile in eigene Formulare einbinden')).toBeInTheDocument();
-  for (const name of ['Hauptdiagnose','Nebendiagnose','Verdachtsdiagnose','Dauerdiagnose','ICD-10-GM','später ladbar'])
+  for (const name of ['Hauptdiagnose','Nebendiagnose','Verdachtsdiagnose','Dauerdiagnose','später ladbar','EHRbase','HAPI-Terminologie-Plugin'])
     expect(await screen.findByText(name)).toBeInTheDocument();
+  expect(await screen.findByText('Vorhanden')).toBeInTheDocument();
+  expect(await screen.findByText('Nach dem Import hochladen')).toHaveAttribute('href', '/terminology');
 });

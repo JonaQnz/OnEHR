@@ -163,3 +163,10 @@ vorhanden sind (`GET /api/terminology/references`). Gelesen werden ein FHIR-Code
 Spalten „code“ und „text“ und die Codetabelle des BfArM (`…_kodes.txt`). Gespeichert wird unter der Adresse, die die
 Formulare verwenden (`POST /api/terminology/import`, Rechte `terminology.manage` und `terminology.publish`, höchstens
 200.000 Codes). Eine vorhandene Version wird nie ersetzt. Felder ohne feste Version verwenden die neueste.
+
+**Abhängigkeiten im Hub:** Die Paketdetails zeigen alles, was ein Paket außer seinem Inhalt braucht (EHRbase,
+Terminologie-Anbieter, externe Terminologien, Script-Connectoren), ob es erforderlich oder optional ist und ob es hier
+schon vorhanden ist. Die Angaben kommen aus dem Paket selbst.
+
+**Plugin oder Terminologie?** Das Plugin ist die Verbindung zum Terminologieserver. ICD-10-GM, OPS usw. sind Inhalte auf
+diesem Server. Sie bekommen kein eigenes Plugin, so bleiben neue Jahrgänge ein reiner Upload.

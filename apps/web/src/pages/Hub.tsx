@@ -6,16 +6,17 @@ import { API_BASE_URL } from '../integration/apiBaseUrl';
 import { catalogue, example, starters, localHub, type LocalHub, type LocalEntry, hubConfig, installState, loadPackage, type HubEntry, type Installed } from '../integration/hub';
 import type { BundlePlan, FormBundle } from '../integration/formBundle';
 import { HubSubmission } from '../components/HubSubmission';
+import { PackageRequirements } from '../components/PackageRequirements';
 import { BundleContentsList, BundleImportDialog } from '../components/FormBundleViews';
 import './studio.css';
 import './hub.css';
 
 const [, drink, sleep, diagnoses] = starters;
-const DEMO = 'Erfordert HAPI-Terminologie mit Verwaltungsrechten und EHRbase. Demo ohne klinische Freigabe.';
+const DEMO = 'Demo ohne klinische Freigabe.';
 const STARTER_HINTS = new Map([
   [drink, { title: 'Trinkmenge berechnen', text: 'Wasser auswählen und zweimal 150 mL eintragen. Das Formular berechnet 300 mL. „Besonderheit“ macht die Notiz zum Pflichtfeld.', note: DEMO }],
   [sleep, { title: 'Schlaf über Mitternacht testen', text: '22 Uhr bis 6 Uhr am Folgetag erfassen. Mit 30 Minuten Wachzeit ergeben sich 450 Minuten Schlaf.', note: DEMO }],
-  [diagnoses, { title: 'Formularteile in eigene Formulare einbinden', text: 'Nach dem Import im eigenen Formular „Ganzes Formular“ hinzufügen und z. B. „Hauptdiagnose“ auswählen. ICD-10-GM ist optional. Die Datei lässt sich jederzeit unter „Terminologien“ hochladen, bis dahin werden Codes von Hand eingetragen.', note: 'Erfordert EHRbase. Die ICD-10-GM selbst ist nicht enthalten.' }],
+  [diagnoses, { title: 'Formularteile in eigene Formulare einbinden', text: 'Nach dem Import im eigenen Formular „Ganzes Formular“ hinzufügen und z. B. „Hauptdiagnose“ auswählen.', note: 'Was das Paket voraussetzt, steht unter „Abhängigkeiten“.' }],
 ]);
 
 export default function Hub() {
@@ -223,6 +224,7 @@ export default function Hub() {
       {error && !plan && <div role="alert" className="studio-error">{error}</div>}
       {!bundle && !error && <p>Paket wird geprüft …</p>}
       {bundle && <>
+        <h3>Abhängigkeiten</h3><PackageRequirements bundle={bundle}/>
         <h3>Paketinhalt</h3><BundleContentsList items={bundle.manifest.items}/>
         {bundle.warnings?.map((w,i)=><div key={i}>{w}</div>)}
         <p>Pakete können ausführbare Skripte und Abfragen enthalten. Prüfe Quelle und Inhalt. Beim Import können auch Templates und Abfragen in EHRbase angelegt werden.</p>

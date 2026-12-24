@@ -25,6 +25,17 @@ export interface BundleManifestItem {
   embedded: boolean;
 }
 
+export interface BundleTerminologyReference {
+  key: string;
+  providerId: string;
+  label: string;
+  bindingId?: string;
+  bindingVersion?: string;
+  namespace?: string;
+  namespaceVersion?: string;
+  optional?: boolean;
+}
+
 export interface FormBundle {
   bundleVersion: '2.0';
   manifest: {
@@ -38,6 +49,8 @@ export interface FormBundle {
     items: BundleManifestItem[];
     dependencies: Array<{ from: string; to: string }>;
   };
+  /** Only what the package details show of it. */
+  content?: { terminologies?: Array<{ providerId: string }>; terminologyReferences?: BundleTerminologyReference[] };
   warnings: string[];
 }
 
