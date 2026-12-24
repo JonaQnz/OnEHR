@@ -20,16 +20,33 @@ The app image checks `GET /api/health/ready` on its internal `PORT`. The probe r
 | --- | --- | --- |
 | `IMAGE` | Image tag to run | `onehr:dev` |
 | `HOST_PORT` | Loopback host port for the app (**required**) | - |
-| `APP_ENV` | Environment label (`test`/`production`) | `test` |
+| `APP_ENV` | Environment (`test`/`production`, **required**). `test` creates the known account `admin`/`admin` on an empty database and uses the TEST EHRbase | - |
 | `ONEHR_DB_PASSWORD` | Postgres password for the app and db service | `onehr-internal` |
 | `WEB_ORIGIN` | Allowed browser origin (CORS) | empty |
+| `TRUST_PROXY` | Number of reverse proxies in front of the app. The login brake counts the visitor's address, which only the proxies know | `1` |
+| `SESSION_COOKIE_SECURE` | `true`: the session cookie always requires HTTPS. `false`: never | empty: required as soon as the browser signs in over HTTPS |
+| `SESSION_LIFETIME_MINUTES` | Length of a session | empty (480) |
+| `USER_AUTH_MODE` | `local` or `hip` | empty (`local`) |
 | `EHRBASE_URL` | EHRbase base URL | empty |
+| `EHRBASE_USER`, `EHRBASE_PASS` | Account for EHRbase (the password is a secret) | empty |
 | `FORMS_BOOTSTRAP_ADMIN_USERNAME` | Initial admin username | `admin` |
 | `FORMS_BOOTSTRAP_ADMIN_PASSWORD` | Initial admin password (secret) | empty (TEST only: `admin`; PROD requires 12+ characters) |
+| `FORMS_BOOTSTRAP_ADMIN_DISPLAY_NAME`, `FORMS_BOOTSTRAP_ADMIN_EMAIL` | Name and contact address of the initial admin | empty |
+| `FORM_BUILDER_PLUGINS` | Plugin packages that are on after every start, comma-separated | empty |
+| `TERMINOLOGY_SERVER_URL` | FHIR terminology server, unless set in the plugin's settings | empty |
+| `FORM_SCRIPT_AI_BASE_URL`, `FORM_SCRIPT_AI_MODEL`, `FORM_SCRIPT_AI_API_KEY` | AI assistant for form scripts (the key is a secret) | empty |
 | `AID_NOTIFY_TOKEN` | AI Dev Home notification token (secret) | empty |
 | `OPENROUTER_API_KEY` | OpenRouter key for app LLM calls (secret) | empty |
 
 Credentials come from the CI/CD environment only; never commit them.
+
+Values saved in **Einstellungen** win over the variables for the session
+length, the sign-in method, the EHRbase connection and the AI assistant's
+address and model.
+
+In production, put HTTPS in front of the app. If someone signs in over plain
+HTTP, the session cookie cannot be protected and the app writes a warning to
+its log.
 
 ## TEST/PROD isolation
 

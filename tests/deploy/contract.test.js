@@ -171,7 +171,7 @@ test('compose.yaml: ehrbase and ehrbase-db are TEST-only and internal', () => {
 
   for (const [name, service] of [['ehrbase', ehrbase], ['ehrbase-db', ehrbaseDb]]) {
     assert.equal(service.ports, undefined, `${name} must not publish ports`);
-    assert.equal(service.environment.APP_ENV, '${APP_ENV:-test}');
+    assert.equal(service.environment.APP_ENV, '${APP_ENV:?APP_ENV required}');
     const command = Array.isArray(service.command) ? service.command.join('\n') : String(service.command);
     assert.ok(command.includes('"$$APP_ENV" != "test"'), `${name} command gates on APP_ENV`);
     assert.ok(command.includes('tail -f /dev/null'), `${name} command idles outside TEST`);
@@ -185,6 +185,25 @@ test('compose.yaml: ehrbase and ehrbase-db are TEST-only and internal', () => {
   assert.equal(compose.services.app.depends_on.ehrbase.condition, 'service_healthy');
   assert.equal(compose.services.app.environment.ONEHR_TEST_EHRBASE_URL, 'http://ehrbase:8080');
   assert.equal(compose.services.app.environment.EHRBASE_URL, '${EHRBASE_URL:-}');
+});
+
+test('compose.yaml: a forgotten APP_ENV stops the start instead of opening a TEST system', () => {
+  assert.equal(loadYaml('compose.yaml').services.app.environment.APP_ENV, '${APP_ENV:?APP_ENV required}');
+  assert.ok(!read('compose.yaml').includes('APP_ENV:-'), 'APP_ENV has no default');
+});
+
+test('compose.yaml hands the app what the documentation offers', () => {
+  const { environment } = loadYaml('compose.yaml').services.app;
+  const table = read('docs/deployment.md').split('## Environment variables')[1].split('\n## ')[0];
+  const documented = table.split('\n').filter((line) => line.startsWith('| `')).flatMap((line) => line.split('|')[1].match(/[A-Z][A-Z_]+/g));
+  const passed = Object.keys(environment);
+  // Used by compose itself, or fixed in the file.
+  const notForTheApp = ['IMAGE', 'HOST_PORT', 'ONEHR_DB_PASSWORD'];
+  const fixed = ['DATABASE_URL', 'ONEHR_TEST_EHRBASE_URL'];
+  assert.deepEqual(documented.filter((name) => !passed.includes(name) && !notForTheApp.includes(name)), []);
+  assert.deepEqual(passed.filter((name) => !documented.includes(name) && !fixed.includes(name)), []);
+  assert.equal(environment.TRUST_PROXY, '${TRUST_PROXY:-1}');
+  assert.equal(environment.SESSION_COOKIE_SECURE, '${SESSION_COOKIE_SECURE:-}');
 });
 
 test('compose.yaml: no admin password literal', () => {

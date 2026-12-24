@@ -11,6 +11,9 @@
 # CI/CD environment to override it. Never publish db ports here: the
 # platform policy (and tests/deploy/contract.test.js) rejects that.
 #
+# APP_ENV has no default on purpose: "test" brings a known admin password and
+# the TEST EHRbase, so a forgotten variable must stop the start instead.
+#
 # EHRbase and its DB are TEST-only: gated by APP_ENV they run in TEST and
 # stay idle (and healthy) in production. PROD keeps using an external
 # EHRbase via EHRBASE_URL. Both services are reachable only on the compose
@@ -22,13 +25,27 @@ services:
     ports:
       - "127.0.0.1:${HOST_PORT:?HOST_PORT required}:3001"
     environment:
-      APP_ENV: ${APP_ENV:-test}
+      APP_ENV: ${APP_ENV:?APP_ENV required}
       DATABASE_URL: postgresql://onehr:${ONEHR_DB_PASSWORD:-onehr-internal}@db:5432/onehr?schema=public
       WEB_ORIGIN: ${WEB_ORIGIN:-}
+      # The port is bound to loopback, so one proxy always stands in front.
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-}
+      SESSION_LIFETIME_MINUTES: ${SESSION_LIFETIME_MINUTES:-}
+      USER_AUTH_MODE: ${USER_AUTH_MODE:-}
       EHRBASE_URL: ${EHRBASE_URL:-}
+      EHRBASE_USER: ${EHRBASE_USER:-}
+      EHRBASE_PASS: ${EHRBASE_PASS:-}
       ONEHR_TEST_EHRBASE_URL: http://ehrbase:8080
       FORMS_BOOTSTRAP_ADMIN_USERNAME: ${FORMS_BOOTSTRAP_ADMIN_USERNAME:-admin}
       FORMS_BOOTSTRAP_ADMIN_PASSWORD: ${FORMS_BOOTSTRAP_ADMIN_PASSWORD:-}
+      FORMS_BOOTSTRAP_ADMIN_DISPLAY_NAME: ${FORMS_BOOTSTRAP_ADMIN_DISPLAY_NAME:-}
+      FORMS_BOOTSTRAP_ADMIN_EMAIL: ${FORMS_BOOTSTRAP_ADMIN_EMAIL:-}
+      FORM_BUILDER_PLUGINS: ${FORM_BUILDER_PLUGINS:-}
+      TERMINOLOGY_SERVER_URL: ${TERMINOLOGY_SERVER_URL:-}
+      FORM_SCRIPT_AI_BASE_URL: ${FORM_SCRIPT_AI_BASE_URL:-}
+      FORM_SCRIPT_AI_MODEL: ${FORM_SCRIPT_AI_MODEL:-}
+      FORM_SCRIPT_AI_API_KEY: ${FORM_SCRIPT_AI_API_KEY:-}
       AID_NOTIFY_TOKEN: ${AID_NOTIFY_TOKEN:-}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
     volumes:
@@ -56,7 +73,7 @@ services:
     image: ehrbase/ehrbase-v2-postgres:16.2
     restart: unless-stopped
     environment:
-      APP_ENV: ${APP_ENV:-test}
+      APP_ENV: ${APP_ENV:?APP_ENV required}
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${ONEHR_EHRBASE_DB_PASSWORD:-ehrbase-internal}
       EHRBASE_USER_ADMIN: ehrbase
@@ -82,7 +99,7 @@ services:
       ehrbase-db:
         condition: service_healthy
     environment:
-      APP_ENV: ${APP_ENV:-test}
+      APP_ENV: ${APP_ENV:?APP_ENV required}
       DB_URL: jdbc:postgresql://ehrbase-db:5432/ehrbase
       DB_USER_ADMIN: ehrbase
       DB_PASS_ADMIN: ${ONEHR_EHRBASE_DB_PASSWORD:-ehrbase-internal}
