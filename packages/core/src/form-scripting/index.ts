@@ -255,6 +255,14 @@ export interface FormScriptSchemaIds {
   alerts: string[];
 }
 
+/** The fields a form script calculates with `form.computed("id", ...)`. Read
+ * from the source, because the script itself only ever runs in the browser. */
+export function computedFieldIds(script: { source?: unknown } | null | undefined): Set<string> {
+  const source = typeof script?.source === 'string' ? script.source : '';
+  const code = source.replace(/\/\*[\s\S]*?\*\/|(^|\s)\/\/[^\n]*/g, '$1');
+  return new Set([...code.matchAll(/\bform\s*\.\s*computed\s*\(\s*(["'`])([^"'`\n]+)\1/g)].map((match) => match[2]!));
+}
+
 export function collectFormScriptSchemaIds(form: Pick<CanonicalForm, 'layout'>): FormScriptSchemaIds {
   const result: FormScriptSchemaIds = {
     fields: [],

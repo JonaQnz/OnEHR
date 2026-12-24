@@ -57,6 +57,11 @@ test('an entirely empty interval writes nothing at all', () => {
   assert.deepEqual(Object.keys(flat).filter((k) => k.startsWith(PATH)), []);
 });
 
+test('a bound with only its preselected unit is not written', () => {
+  const flat = toOpenEhrFlatComposition(definitionFor(), { dose_range: { lower: { magnitude: null, unit: 'mg' }, upper: { magnitude: 5, unit: 'mg' } } });
+  assert.deepEqual(Object.keys(flat).filter((k) => k.startsWith(PATH)).sort(), [`${PATH}/upper|magnitude`, `${PATH}/upper|unit`]);
+});
+
 test('round-trips: write then read back reconstructs {lower, upper} exactly', () => {
   const definition = definitionFor([{ unit: 'mg' }]);
   const flat = toOpenEhrFlatComposition(definition, {

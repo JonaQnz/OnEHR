@@ -94,8 +94,10 @@ function setFlatValue(output: Record<string, unknown>, path: string, binding: Fi
   const key = indexedPath(path, index);
   const source = isRecord(value) ? value : codeMappedText(binding, value);
   if (rmType === 'DV_QUANTITY') {
-    const magnitude = source?.magnitude ?? value;
-    if (!isEmpty(magnitude)) output[`${key}|magnitude`] = typeof magnitude === 'string' && magnitude.trim() ? Number(magnitude) : magnitude;
+    // A record without a number is an unanswered field with its unit preselected.
+    const magnitude = isRecord(value) ? value.magnitude : value;
+    if (isEmpty(magnitude)) return;
+    output[`${key}|magnitude`] = typeof magnitude === 'string' && magnitude.trim() ? Number(magnitude) : magnitude;
     if (!isEmpty(source?.unit)) output[`${key}|unit`] = source?.unit;
     return;
   }
@@ -108,6 +110,7 @@ function setFlatValue(output: Record<string, unknown>, path: string, binding: Fi
     return;
   }
   if (rmType === 'DV_PROPORTION') {
+    if (isRecord(value) && isEmpty(value.numerator)) return;
     const { numerator, denominator, type } = proportionParts(value, path, binding.proportionType, binding.proportionKinds);
     output[`${key}|numerator`] = numerator;
     output[`${key}|denominator`] = denominator;
@@ -134,17 +137,16 @@ function setFlatValue(output: Record<string, unknown>, path: string, binding: Fi
     // module comment on codeMappings/FLAT), so this branch mainly matters
     // for the draft-autosave FLAT path, same caveat already documented for
     // codeMappings' own writeCodeMappingsFlat.
-    if (!isEmpty(source?.lower)) {
-      const lower = isRecord(source?.lower) ? source.lower : undefined;
-      const magnitude = lower?.magnitude ?? source?.lower;
-      if (!isEmpty(magnitude)) output[`${key}/lower|magnitude`] = typeof magnitude === 'string' && magnitude.trim() ? Number(magnitude) : magnitude;
-      if (!isEmpty(lower?.unit)) output[`${key}/lower|unit`] = lower?.unit;
+    const magnitudeOf = (bound: unknown) => (isRecord(bound) ? bound.magnitude : bound);
+    const lowerMagnitude = magnitudeOf(source?.lower);
+    const upperMagnitude = magnitudeOf(source?.upper);
+    if (!isEmpty(lowerMagnitude)) {
+      output[`${key}/lower|magnitude`] = typeof lowerMagnitude === 'string' && lowerMagnitude.trim() ? Number(lowerMagnitude) : lowerMagnitude;
+      if (isRecord(source?.lower) && !isEmpty(source.lower.unit)) output[`${key}/lower|unit`] = source.lower.unit;
     }
-    if (!isEmpty(source?.upper)) {
-      const upper = isRecord(source?.upper) ? source.upper : undefined;
-      const magnitude = upper?.magnitude ?? source?.upper;
-      if (!isEmpty(magnitude)) output[`${key}/upper|magnitude`] = typeof magnitude === 'string' && magnitude.trim() ? Number(magnitude) : magnitude;
-      if (!isEmpty(upper?.unit)) output[`${key}/upper|unit`] = upper?.unit;
+    if (!isEmpty(upperMagnitude)) {
+      output[`${key}/upper|magnitude`] = typeof upperMagnitude === 'string' && upperMagnitude.trim() ? Number(upperMagnitude) : upperMagnitude;
+      if (isRecord(source?.upper) && !isEmpty(source.upper.unit)) output[`${key}/upper|unit`] = source.upper.unit;
     }
     return;
   }

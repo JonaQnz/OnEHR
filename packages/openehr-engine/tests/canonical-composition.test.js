@@ -127,6 +127,16 @@ test('builds a canonical Composition with category/context defaults, a leaf, a r
   assert.equal(medClusters[1].items.find((item) => item.archetype_node_id === 'at0006'), undefined);
 });
 
+test('a quantity with only its preselected unit is left out, in both formats', () => {
+  for (const magnitude of [null, '', undefined]) {
+    const composition = buildCanonicalComposition(definition, { notes: 'note', weight: { magnitude, unit: 'kg' }, medication: [{ substance: 'Ibuprofen', dose: { magnitude, unit: 'mg' } }] }, webTemplateTree, { time: '2026-08-26T10:00:00.000Z' });
+    assert.equal(JSON.stringify(composition).includes('DV_QUANTITY'), false);
+    const { toOpenEhrFlatComposition } = require('../dist');
+    const flat = toOpenEhrFlatComposition(definition, { notes: 'note', weight: { magnitude, unit: 'kg' } });
+    assert.deepEqual(Object.keys(flat).filter((key) => key.includes('at0002')), []);
+  }
+});
+
 // Regression: RM data_types.quantity 6.2.8 defines DV_QUANTITY's mandatory
 // (1..1) unit attribute as `units` (plural) - this app previously wrote
 // `unit` (singular, not a real RM attribute) into the canonical composition

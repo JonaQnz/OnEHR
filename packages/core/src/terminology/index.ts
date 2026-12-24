@@ -99,6 +99,24 @@ export type TerminologyValidationOutcome =
  */
 export type TerminologyValidationPolicy = 'required' | 'best-effort' | 'none';
 
+/** What a checked code means for the form under the field's policy; undefined
+ * when there is nothing to say. Used below the field while typing and by the
+ * server before a document is saved, so both judge and speak alike. */
+export function terminologyCodeIssue(outcome: TerminologyValidationOutcome, policy: TerminologyValidationPolicy = 'required'): { message: string; severity: 'error' | 'warning' } | undefined {
+  if (outcome.status === 'valid' || policy === 'none') return undefined;
+  if (outcome.status === 'unreachable' || outcome.status === 'provider-error') {
+    return { message: 'Terminologie-Server aktuell nicht erreichbar - Code konnte nicht geprüft werden.', severity: policy === 'best-effort' ? 'warning' : 'error' };
+  }
+  if (outcome.status !== 'invalid-code' && policy === 'best-effort') {
+    return { message: 'Die Terminologie ist hier noch nicht hinterlegt. Der Code wird ungeprüft gespeichert.', severity: 'warning' };
+  }
+  const reason = outcome.status === 'unknown-namespace' ? 'Terminologie unbekannt'
+    : outcome.status === 'unknown-binding' ? 'Auswahlliste unbekannt'
+    : outcome.status === 'unknown-version' ? 'Version unbekannt'
+    : 'Code nicht gefunden';
+  return { message: `Ungültiger Code (${reason}).`, severity: 'error' };
+}
+
 /** Something a field can be bound to - a named, versioned set of concepts
  * (a FHIR ValueSet, in the HAPI plugin's translation). Named "binding", not
  * "ValueSet", so a non-FHIR provider can implement this without adopting
@@ -181,6 +199,8 @@ export interface TerminologySource {
   readonly terms: { label: string; url: string };
   /** Where a person can get the file, and which one, if the download is not possible. */
   readonly manual: { url: string; hint: string };
+  /** The publisher offers no download without sign-in (e.g. LOINC); the file is always uploaded. */
+  readonly uploadOnly?: boolean;
   listVersions(): Promise<TerminologySourceVersion[]>;
   download(version: string): Promise<TerminologySourceContent>;
   read(file: Uint8Array): Promise<TerminologySourceContent>;

@@ -184,7 +184,8 @@ function buildLeafDvValue(rmType: string | undefined, field: RuntimeFieldDescrip
     // unaffected - EHRbase's FLAT suffix convention for this is genuinely
     // `|unit` (singular), a different, correct convention from the
     // structured JSON attribute name used here.
-    const magnitude = source?.magnitude ?? value;
+    // A record without a number is an unanswered field with its unit preselected.
+    const magnitude = isRecord(value) ? value.magnitude : value;
     if (isEmpty(magnitude)) return undefined;
     return { _type: 'DV_QUANTITY', magnitude: typeof magnitude === 'string' ? Number(magnitude) : magnitude, units: source?.unit ?? '1' };
   }
@@ -295,6 +296,7 @@ function buildLeafDvValue(rmType: string | undefined, field: RuntimeFieldDescrip
     return { _type: 'DV_TEXT', value: String(value) };
   }
   if (rmType === 'DV_PROPORTION') {
+    if (isRecord(value) && isEmpty(value.numerator)) return undefined;
     return { _type: 'DV_PROPORTION', ...proportionParts(value, field?.label || node?.id || rmType, field?.proportionType, wtProportionKinds(node)) };
   }
   if (rmType === 'DV_INTERVAL<DV_QUANTITY>') {
