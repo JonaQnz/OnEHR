@@ -1,0 +1,20 @@
+{
+  "name": "formbuilder-plugin-icd10gm",
+  "version": "1.0.0",
+  "displayName": "ICD-10-GM-Import (BfArM)",
+  "description": "Lädt die ICD-10-GM vom BfArM (ClaML/XML), prüft sie gegen das mitgelieferte Schema und spielt sie in den Terminologieserver ein.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "test": "npm run build --workspace=core && npm run build --workspace=plugin-api && npm run build && node --test tests/*.test.js"
+  },
+  "license": "ISC",
+  "dependencies": {
+    "plugin-api": "*",
+    "saxes": "^6.0.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.3"
+  }
+}

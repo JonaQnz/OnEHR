@@ -1,3 +1,4 @@
+import fs from 'fs';
 import path from 'path';
 import { FormBuilderPlugin, PluginLogger, PluginManifest, PluginRegistry } from 'plugin-api';
 import { getConfig, getPluginSettings } from '../services/configService';
@@ -14,6 +15,10 @@ export interface PluginPackageStatus {
   enabled: boolean;
   manifest?: PluginManifest;
   error?: string;
+  /** From package.json, for packages that are installed but switched off. */
+  label?: string;
+  description?: string;
+  version?: string;
 }
 
 // Wires each plugin's `context.getSettings()` to this app's own persisted
@@ -119,12 +124,30 @@ export function unloadPluginPackage(packageName: string): boolean {
   return pluginRegistry.unregister(pluginId);
 }
 
+/** Packages next to this app that are built for the plugin API, switched on or not. */
+function installedPluginPackages(): Map<string, Pick<PluginPackageStatus, 'label' | 'description' | 'version'>> {
+  const found = new Map<string, Pick<PluginPackageStatus, 'label' | 'description' | 'version'>>();
+  for (const folder of require.resolve.paths('plugin-api') || []) {
+    let names: string[];
+    try { names = fs.readdirSync(folder); } catch { continue; }
+    for (const name of names) {
+      if (!name.startsWith('formbuilder-') || found.has(name)) continue;
+      try {
+        const info = JSON.parse(fs.readFileSync(path.join(folder, name, 'package.json'), 'utf8'));
+        if (info.name === name && (info.dependencies?.['plugin-api'] || info.peerDependencies?.['plugin-api'])) found.set(name, { label: info.displayName, description: info.description, version: info.version });
+      } catch { /* not a package */ }
+    }
+  }
+  return found;
+}
+
 export function getPluginPackageStatuses(): PluginPackageStatus[] {
   const manifests = pluginRegistry.getManifests();
-  return getConfiguredPluginPackages().map((packageName) => {
+  const installed = installedPluginPackages();
+  return Array.from(new Set([...getConfiguredPluginPackages(), ...[...installed.keys()].sort()])).map((packageName) => {
     const pluginId = loadedPackages.get(packageName);
     const manifest = manifests.find((entry) => entry.id === pluginId);
-    return { packageName, enabled: Boolean(manifest), manifest, error: manifest ? undefined : failedPackages.get(packageName) };
+    return { ...installed.get(packageName), packageName, enabled: Boolean(manifest), manifest, error: manifest ? undefined : failedPackages.get(packageName) };
   });
 }
 

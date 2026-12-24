@@ -90,5 +90,6 @@ export function terminologyImportFrom(body: unknown): TerminologyImport {
     return { code, ...(typeof concept.display === 'string' && concept.display.trim() ? { display: concept.display.trim() } : {}), ...(concept.active === false ? { active: false } : {}) };
   });
   const bindingId = text('bindingId', false);
-  return { namespace: text('namespace')!, ...(bindingId ? { bindingId } : {}), label: text('label')!, version, concepts: checked };
+  const copyright = text('copyright', false);
+  return { namespace: text('namespace')!, ...(bindingId ? { bindingId } : {}), label: text('label')!, version, ...(copyright ? { copyright } : {}), concepts: checked };
 }

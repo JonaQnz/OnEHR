@@ -104,6 +104,7 @@ Plugins are ordinary TypeScript/JavaScript npm packages using the shared `plugin
 ### Included plugins
 
 - **`formbuilder-plugin-hapi-terminology`** — A full `TerminologyProvider` implementation backed by a HAPI FHIR terminology server: search/autocomplete, code validation, and versioned custom-terminology authoring. AQL prefill and per-field terminology binding are core platform capabilities (see the Form Scripting Engine and Terminology Binding sections above) rather than plugins — this is the one provider plugin that backs the latter.
+- **`formbuilder-plugin-icd10gm`** — Fetches ICD-10-GM from BfArM (ClaML/XML), checks it against the schema shipped with it and loads it into the terminology server; see [docs/icd10gm-import.md](docs/icd10gm-import.md).
 - **`formbuilder-plugin-iframe`** — A frontend custom field plugin that embeds an iframe anywhere in a form; demonstrates custom layout fields and runtime renderers.
 - **`formbuilder-plugin-clinical-scores`** — Ships reusable clinical calculation functions (e.g. BMI, NEWS2) usable from any form's scripting engine.
 - **`formbuilder-plugin-postal-lookup`** — Looks up city/state from a German/Austrian/Swiss/Liechtenstein postal code via the open-source OpenPLZ API.
@@ -116,7 +117,7 @@ The SDK supports powerful UI injections:
 - **`registerField`** — Inject entirely new drag-and-drop components into the Form Builder's *Layout Elements* toolbox.
 - **`registerRenderer`** — Provide native React implementations for those custom fields when executed inside `FormRuntime` (Live Mode / Preview).
 
-To enable plugins, install them in the repository and list them in your environment variables or local, untracked `data/config.json` (template: `apps/data/config.example.json`):
+Installed plugins are listed under *Plugins* and can be switched on and off there. To enable them for a deployment, list them in your environment variables or local, untracked `data/config.json` (template: `apps/data/config.example.json`):
 ```json
 "pluginPackages": [
   "formbuilder-plugin-hapi-terminology",
@@ -168,6 +169,7 @@ onehr/
 │   ├── mcp-server/                      # formbuilder-mcp-server (Forms app as MCP tools)
 │   ├── openehr-architect-mcp/           # Direct EHRbase Definitions API as MCP tools
 │   ├── formbuilder-plugin-hapi-terminology/ # HAPI FHIR-backed TerminologyProvider
+│   ├── formbuilder-plugin-icd10gm/      # ICD-10-GM import from BfArM
 │   ├── formbuilder-plugin-iframe/       # Custom iframe field implementation
 │   ├── formbuilder-plugin-clinical-scores/ # Clinical calculation functions (BMI, NEWS2, ...)
 │   ├── postal-lookup-plugin/            # Postal code lookup plugin

@@ -1,7 +1,8 @@
-import { Router, type Request, type Response } from 'express';
-import { isTerminologyManageError, type TerminologyConcept } from 'core';
+import express, { Router, type Request, type Response } from 'express';
+import { isTerminologyManageError, type TerminologyConcept, type TerminologySource } from 'core';
 import { requirePermission } from '../middleware/auth';
 import { asyncHandler, HttpError } from '../middleware/errorHandler';
+import { pluginRegistry } from '../plugins/pluginRegistry';
 import { terminologyProviderRegistry } from '../services/terminologyProviderRegistry';
 import { writeAuditEvent } from '../services/auditService';
 import { listTerminologyReferences, terminologyImportFrom } from '../services/terminologyReferenceService';
@@ -136,6 +137,54 @@ router.post('/import', requirePermission('terminology.manage'), requirePermissio
   await writeAuditEvent({ actorUserId: req.principal?.userId, action: 'terminology.imported', resourceType: 'terminology', resourceId: input.bindingId || input.namespace, metadata: { provider: provider.id, version: input.version, conceptCount: result.conceptCount } });
   res.status(201).json({ ...result, version: input.version });
 }));
+
+// Catalogues from plugins (ICD-10-GM, ...). Without such a plugin the list is empty.
+router.get('/sources', requirePermission('terminology.manage'), (_req, res) => {
+  res.json({
+    sources: pluginRegistry.listTerminologySources().map(({ id, label, description, terms, manual }) => ({ id, label, description, terms, manual })),
+    providers: terminologyProviderRegistry.list().filter((provider) => provider.capabilities.includes('import')),
+  });
+});
+
+function resolveSource(req: Request): TerminologySource {
+  const source = pluginRegistry.getTerminologySource(String(req.params.id));
+  if (!source) throw new HttpError(404, 'Dieser Katalog ist nicht verfügbar. Ist das Plugin eingeschaltet?', { code: 'unknown-source' });
+  return source;
+}
+
+/** A source explains itself (publisher unreachable, wrong file, ...); that text is for the person. */
+async function callSource<T>(status: number, promise: Promise<T>): Promise<T> {
+  try { return await promise; } catch (error) { throw new HttpError(status, error instanceof Error ? error.message : 'Der Katalog konnte nicht gelesen werden.', { code: 'source-failed' }); }
+}
+
+router.get('/sources/:id/versions', requirePermission('terminology.manage'), asyncHandler(async (req, res) => {
+  const source = resolveSource(req);
+  const provider = resolveProvider(req, 'import');
+  const versions = await callSource(502, source.listVersions());
+  res.json(await Promise.all(versions.map(async (entry) => ({
+    ...entry,
+    stored: Boolean(source.bindingId && await provider.discover?.getBinding(source.bindingId, entry.version).catch(() => undefined)),
+  }))));
+}));
+
+/** Body: `{ version, acceptTerms: true }` to download it, or the file itself. */
+router.post('/sources/:id/import', requirePermission('terminology.manage'), requirePermission('terminology.publish'),
+  express.raw({ type: 'application/octet-stream', limit: '100mb' }), asyncHandler(async (req, res) => {
+    const source = resolveSource(req);
+    const provider = resolveProvider(req, 'import');
+    const uploaded = Buffer.isBuffer(req.body);
+    const version = typeof req.body?.version === 'string' ? req.body.version : '';
+    if (!uploaded && !version) throw new HttpError(400, 'Bitte eine Version auswählen.');
+    if (!uploaded && req.body.acceptTerms !== true) throw new HttpError(400, `Bitte zuerst zustimmen: ${source.terms.label}.`, { code: 'terms-not-accepted' });
+    const content = await (uploaded ? callSource(400, source.read(req.body)) : callSource(502, source.download(version)));
+    const input = terminologyImportFrom({ ...content, namespace: source.namespace, bindingId: source.bindingId, label: source.label });
+    const result = await callManage(provider.import!(input));
+    await writeAuditEvent({
+      actorUserId: req.principal?.userId, action: 'terminology.imported', resourceType: 'terminology', resourceId: input.bindingId || input.namespace,
+      metadata: { provider: provider.id, source: source.id, version: input.version, conceptCount: result.conceptCount, ...(uploaded ? { uploaded } : { acceptedTerms: source.terms.url }) },
+    });
+    res.status(201).json({ ...result, version: input.version, notes: content.notes });
+  }));
 
 router.get('/manage/terminologies', requirePermission('terminology.manage'), asyncHandler(async (req, res) => {
   const provider = resolveProvider(req, 'manage');

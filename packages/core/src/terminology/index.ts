@@ -151,7 +151,39 @@ export interface TerminologyImport {
   bindingId?: string;
   label: string;
   version: string;
+  /** Credit the publisher asks for; stored with the terminology. */
+  copyright?: string;
   concepts: Array<Pick<TerminologyConcept, 'code' | 'display' | 'active'>>;
+}
+
+export interface TerminologySourceVersion {
+  version: string;
+  label: string;
+  /** What the publisher says about the file, e.g. "17 MB, Stand 12.09.2025". */
+  detail?: string;
+}
+export interface TerminologySourceContent extends Pick<TerminologyImport, 'version' | 'concepts' | 'copyright'> {
+  /** What a person should know before using it, e.g. "preliminary". */
+  notes: string[];
+}
+/**
+ * A published catalogue (ICD-10-GM, ...) a plugin knows how to fetch and read.
+ * It only delivers codes; storing them is up to a `TerminologyProvider` with
+ * the `import` capability, so neither knows about the other.
+ */
+export interface TerminologySource {
+  readonly id: string;
+  readonly label: string;
+  readonly description?: string;
+  readonly namespace: string;
+  readonly bindingId?: string;
+  /** The publisher's terms. `download` is only called for a person who accepted them. */
+  readonly terms: { label: string; url: string };
+  /** Where a person can get the file, and which one, if the download is not possible. */
+  readonly manual: { url: string; hint: string };
+  listVersions(): Promise<TerminologySourceVersion[]>;
+  download(version: string): Promise<TerminologySourceContent>;
+  read(file: Uint8Array): Promise<TerminologySourceContent>;
 }
 
 export interface TerminologyProvider {

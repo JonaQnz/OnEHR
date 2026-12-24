@@ -17,6 +17,9 @@ interface PluginPackageStatus {
   enabled: boolean;
   manifest?: PluginManifest;
   error?: string;
+  label?: string;
+  description?: string;
+  version?: string;
 }
 
 interface PluginContribution {
@@ -40,7 +43,7 @@ const API = `${API_BASE_URL}/plugins`;
 
 export default function Plugins() {
   useDocumentTitle('Plugins');
-  const [packageName, setPackageName] = useState('formbuilder-example-vitals-plugin');
+  const [packageName, setPackageName] = useState('');
   const [data, setData] = useState<PluginResponse>({ packages: [], contributions: [] });
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState('');
@@ -64,9 +67,7 @@ export default function Plugins() {
 
   const enabledCount = useMemo(() => data.packages.filter((item) => item.enabled).length, [data.packages]);
 
-  const loadPackage = (event: React.FormEvent) => {
-    event.preventDefault();
-    const requested = packageName.trim();
+  const loadPackage = (requested: string) => {
     if (!requested) return;
     setBusy(requested);
     setMessage('');
@@ -83,14 +84,14 @@ export default function Plugins() {
         return body;
       })
       .then((body) => {
-        setMessage(`${body.manifest.name} wurde geladen.`);
+        setMessage(`${body.manifest.name} wurde eingeschaltet.`);
         setData({ host: body.host, packages: body.packages, contributions: body.contributions });
       })
       .catch((reason: Error) => setError(reason.message))
       .finally(() => setBusy(''));
   };
 
-  const unloadPackage = (name: string) => {
+  const unloadPackage = (name: string, label: string) => {
     setBusy(name);
     setMessage('');
     setError('');
@@ -106,7 +107,7 @@ export default function Plugins() {
         return body;
       })
       .then((body) => {
-        setMessage(`${name} wurde deaktiviert.`);
+        setMessage(`${label} wurde ausgeschaltet.`);
         setData({ host: body.host, packages: body.packages, contributions: body.contributions });
       })
       .catch((reason: Error) => setError(reason.message))
@@ -130,31 +131,26 @@ export default function Plugins() {
       {error && <div role="alert" className="card" style={{ color: 'var(--danger-hover)', background: 'var(--danger-light)', display: 'flex', gap: '0.5rem', alignItems: 'center' }}><AlertCircle size={18} />{error}</div>}
 
       <div className="card">
-        <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>Plugin laden</h2>
-        <p style={{ color: 'var(--text-muted)', marginTop: 0 }}>Gib den npm-Paketnamen eines im Selfhosted-Deployment installierten Plugins ein.</p>
-        <form onSubmit={loadPackage} style={{ display: 'flex', gap: '0.75rem' }}>
-          <input className="form-input" value={packageName} onChange={(event) => setPackageName(event.target.value)} placeholder="formbuilder-example-vitals-plugin" />
-          <button className="btn" type="submit" disabled={Boolean(busy)}><Package size={16} /> Laden</button>
-        </form>
-      </div>
-
-      <div className="card">
-        <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>Verfügbare Plugin-Pakete ({enabledCount} aktiv)</h2>
+        <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>Installierte Plugins ({enabledCount} von {data.packages.length} aktiv)</h2>
         {loading && <p>Plugins werden geladen…</p>}
-        {!loading && data.packages.length === 0 && <p style={{ color: 'var(--text-muted)' }}>Noch kein Plugin konfiguriert.</p>}
+        {!loading && data.packages.length === 0 && <p style={{ color: 'var(--text-muted)' }}>Auf dem Server sind keine Plugins installiert.</p>}
         <div style={{ display: 'grid', gap: '1rem' }}>
           {data.packages.map((item) => {
             const contributions = data.contributions.filter((entry) => entry.pluginId === item.manifest?.id);
             return <div key={item.packageName} style={{ border: '1px solid var(--border)', borderRadius: '10px', padding: '1rem' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', alignItems: 'flex-start' }}>
-                <div>
-                  <strong>{item.manifest?.name || item.packageName}</strong>
-                  <div style={{ color: 'var(--text-muted)', fontSize: '0.8rem', marginTop: '0.25rem' }}>{item.packageName}{item.manifest ? ` · ${item.manifest.version}` : ''}</div>
-                  {item.manifest?.description && <p style={{ margin: '0.6rem 0 0', color: 'var(--text-muted)' }}>{item.manifest.description}</p>}
+                <div style={{ flex: '1 1 16rem' }}>
+                  <strong>{item.manifest?.name || item.label || item.packageName}</strong>
+                  <div style={{ color: 'var(--text-muted)', fontSize: '0.8rem', marginTop: '0.25rem' }}>{item.packageName}{item.manifest || item.version ? ` · ${item.manifest?.version || item.version}` : ''}</div>
+                  {(item.manifest?.description || item.description) && <p style={{ margin: '0.6rem 0 0', color: 'var(--text-muted)' }}>{item.manifest?.description || item.description}</p>}
                   {item.error && <p style={{ margin: '0.6rem 0 0', color: 'var(--danger-hover)' }}>Fehler: {item.error}</p>}
                 </div>
-                <span className="badge">{item.enabled ? 'Aktiv' : 'Inaktiv'}</span>
-                <button className="btn btn-secondary" type="button" onClick={() => unloadPackage(item.packageName)} disabled={!item.enabled || Boolean(busy)}><Power size={15} /> Deaktivieren</button>
+                <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'center', flexShrink: 0 }}>
+                  <span className="badge">{item.enabled ? 'Aktiv' : 'Aus'}</span>
+                  {item.enabled
+                    ? <button className="btn btn-secondary" type="button" onClick={() => unloadPackage(item.packageName, item.manifest?.name || item.packageName)} disabled={Boolean(busy)}><Power size={15} /> Ausschalten</button>
+                    : <button className="btn" type="button" onClick={() => loadPackage(item.packageName)} disabled={Boolean(busy)}><Power size={15} /> Einschalten</button>}
+                </div>
               </div>
               {item.manifest && <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', marginTop: '0.8rem' }}>{item.manifest.extensionPoints.map((point) => <span key={point} className="badge badge-draft">{point}</span>)}</div>}
               {contributions.length > 0 && <div style={{ marginTop: '0.8rem', fontSize: '0.85rem' }}><strong>Registrierungen:</strong> {contributions.map((entry) => `${entry.extensionPoint}:${entry.key}`).join(', ')}</div>}
@@ -162,6 +158,15 @@ export default function Plugins() {
             </div>;
           })}
         </div>
+      </div>
+
+      <div className="card">
+        <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>Weiteres Paket laden</h2>
+        <p style={{ color: 'var(--text-muted)', marginTop: 0 }}>Für Pakete, die oben nicht stehen: den npm-Namen eines auf dem Server installierten Plugins eingeben.</p>
+        <form onSubmit={(event) => { event.preventDefault(); loadPackage(packageName.trim()); }} style={{ display: 'flex', gap: '0.75rem' }}>
+          <input className="form-input" value={packageName} onChange={(event) => setPackageName(event.target.value)} placeholder="formbuilder-example-vitals-plugin" />
+          <button className="btn" type="submit" disabled={Boolean(busy)}><Package size={16} /> Laden</button>
+        </form>
       </div>
     </div>
   );

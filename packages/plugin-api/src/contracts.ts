@@ -6,11 +6,12 @@ import type {
   ValidationIssue as CoreValidationIssue,
   FormDataProvider,
   TerminologyProvider,
+  TerminologySource,
 } from 'core';
 import type { Principal } from 'core';
 import type { PLUGIN_API_VERSION, PluginHostInfo, PluginManifest, PluginPermission } from './manifest';
 
-export type { FormDataProvider, TerminologyProvider } from 'core';
+export type { FormDataProvider, TerminologyProvider, TerminologySource, TerminologySourceContent, TerminologySourceVersion } from 'core';
 
 export type JsonPrimitive = CoreJsonPrimitive;
 export type JsonValue = CoreJsonValue;
@@ -154,6 +155,14 @@ export interface TerminologyProviderContribution {
   capabilities: readonly ('search' | 'lookup' | 'validate' | 'discover' | 'manage' | 'import')[];
 }
 
+/** A catalogue that can be loaded into a terminology provider. */
+export interface TerminologySourceContribution {
+  extensionPoint: 'terminology';
+  key: string;
+  sourceId: string;
+  label: string;
+}
+
 export interface WorkflowContribution {
   extensionPoint: 'workflow';
   key: string;
@@ -184,6 +193,7 @@ export type PluginContribution =
   | ScriptingOperationContribution
   | DataProviderContribution
   | TerminologyProviderContribution
+  | TerminologySourceContribution
   | WorkflowContribution
   | UIExtensionContribution
   | WidgetPackageContribution;
@@ -328,6 +338,8 @@ export interface PluginActivationContext {
    * the reference implementation.
    */
   registerTerminologyProvider(provider: TerminologyProvider): void;
+  /** Offers a published catalogue, e.g. ICD-10-GM, for loading into a terminology provider. */
+  registerTerminologySource(source: TerminologySource): void;
   registerWidgetPackage(contribution: Omit<WidgetPackageContribution, 'extensionPoint'>): void;
   registerWorkflow(contribution: Omit<WorkflowContribution, 'extensionPoint'>): void;
   registerUIExtension(contribution: Omit<UIExtensionContribution, 'extensionPoint'>): void;

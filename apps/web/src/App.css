@@ -322,7 +322,6 @@
 .library-page [role=status] { padding: .8rem; background: var(--bg-card); border-radius: .6rem; }
 .patient-list > div:first-child, .patient-list a { flex-wrap: wrap; gap: 1rem; }
 .patient-list .btn { white-space: normal; }
-.plugins-page .badge { margin-left: auto; }
 .export-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 1rem; }
 .export-options h3 { margin-top: 0; font-size: 1rem; }
 .export-options details { margin-top: 1rem; font-size: .85rem; }

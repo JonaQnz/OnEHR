@@ -280,3 +280,68 @@ test('external terminologies: shows what is missing and takes a large upload fro
     await server.close();
   }
 });
+
+test('catalogues from plugins: listed, only downloaded after consent, stored through the provider', async () => {
+  const { pluginRegistry } = require('../../dist/plugins/pluginRegistry');
+  const server = await startTestServer();
+  const auth = installTestAuth();
+  const writeAuditEvent = auditService.writeAuditEvent;
+  const audits = []; const stored = []; const downloads = [];
+  auditService.writeAuditEvent = async (event) => { audits.push(event); };
+  const content = (version) => ({ version, concepts: [{ code: 'I10.90', display: 'Hypertonie' }], copyright: 'BfArM', notes: ['Hinweis'] });
+  const source = {
+    id: 'icd', label: 'ICD', namespace: 'urn:icd', bindingId: 'vs:icd', terms: { label: 'Bedingungen', url: 'https://example.org/terms' }, manual: { url: 'https://example.org', hint: 'ICD (ZIP)' },
+    listVersions: async () => [{ version: '2026', label: '2026' }, { version: '2025', label: '2025' }],
+    download: async (version) => { downloads.push(version); if (version === '1999') throw new Error('Das BfArM ist nicht erreichbar.'); return content(version); },
+    read: async (file) => { if (Buffer.from(file).toString() !== 'PK-Datei') throw new Error('Keine ZIP-Datei.'); return content('2024'); },
+  };
+  await pluginRegistry.register({ manifest: { id: 'test.icd', version: '1.0.0', apiVersion: '1.0', name: 'ICD', extensionPoints: ['terminology'] }, activate: (context) => context.registerTerminologySource(source) });
+  const provider = fakeProvider({
+    capabilities: ['search', 'discover', 'import'],
+    discover: { searchBindings: async () => [], getBinding: async (_id, version) => (version === '2025' ? { bindingId: 'vs:icd', label: 'ICD', bindingVersion: '2025' } : undefined) },
+    import: async (input) => { stored.push(input); return { conceptCount: input.concepts.length }; },
+  });
+  const base = `${server.baseUrl}/api/terminology/sources`;
+  const post = (body, type = 'application/json') => fetch(`${base}/icd/import?provider=fake-terminology`, { method: 'POST', headers: { 'Content-Type': type }, body });
+  try {
+    await withProvider(provider, async () => {
+      auth.asUser(['terminology.read']);
+      assert.equal((await fetch(base)).status, 403);
+      auth.asUser(['terminology.manage']);
+      const list = await (await fetch(base)).json();
+      assert.deepEqual(list.sources, [{ id: 'icd', label: 'ICD', terms: source.terms, manual: source.manual }]);
+      assert.deepEqual(list.providers.map(({ id }) => id), ['fake-terminology']);
+      assert.deepEqual(await (await fetch(`${base}/icd/versions?provider=fake-terminology`)).json(), [{ version: '2026', label: '2026', stored: false }, { version: '2025', label: '2025', stored: true }]);
+      assert.equal((await fetch(`${base}/ops/versions?provider=fake-terminology`)).status, 404);
+      assert.equal((await post(JSON.stringify({ version: '2026', acceptTerms: true }))).status, 403);
+
+      auth.asUser(['terminology.manage', 'terminology.publish']);
+      for (const body of [{ version: '2026' }, { version: '2026', acceptTerms: 'true' }, { acceptTerms: true }]) assert.equal((await post(JSON.stringify(body))).status, 400);
+      assert.deepEqual(downloads, []);
+
+      const done = await post(JSON.stringify({ version: '2026', acceptTerms: true }));
+      assert.equal(done.status, 201);
+      assert.deepEqual(await done.json(), { conceptCount: 1, version: '2026', notes: ['Hinweis'] });
+      assert.deepEqual(stored, [{ namespace: 'urn:icd', bindingId: 'vs:icd', label: 'ICD', version: '2026', copyright: 'BfArM', concepts: [{ code: 'I10.90', display: 'Hypertonie' }] }]);
+      assert.equal(audits[0].metadata.acceptedTerms, 'https://example.org/terms');
+
+      const failed = await post(JSON.stringify({ version: '1999', acceptTerms: true }));
+      assert.deepEqual([failed.status, (await failed.json()).error], [502, 'Das BfArM ist nicht erreichbar.']);
+
+      // A file someone fetched themselves needs no consent here: they gave it at the publisher.
+      assert.equal((await post('PK-Datei', 'application/octet-stream')).status, 201);
+      assert.deepEqual([stored[1].version, audits[1].metadata.uploaded], ['2024', true]);
+      const wrong = await post('etwas anderes', 'application/octet-stream');
+      assert.deepEqual([wrong.status, (await wrong.json()).error], [400, 'Keine ZIP-Datei.']);
+
+      pluginRegistry.unregister('test.icd');
+      assert.deepEqual((await (await fetch(base)).json()).sources, []);
+      assert.equal((await post(JSON.stringify({ version: '2026', acceptTerms: true }))).status, 404);
+    });
+  } finally {
+    pluginRegistry.unregister('test.icd');
+    auditService.writeAuditEvent = writeAuditEvent;
+    auth.restore();
+    await server.close();
+  }
+});

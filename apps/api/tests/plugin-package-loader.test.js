@@ -63,3 +63,18 @@ test('keeps a missing configured package visible as an error', async () => {
   assert.equal(status.enabled, false);
   assert.match(status.error, /Unable to load plugin/);
 });
+
+test('lists installed plugins that are switched off, so they can be switched on', async () => {
+  const entry = () => getPluginPackageStatuses().find((item) => item.packageName === 'formbuilder-plugin-icd10gm');
+  assert.deepEqual([entry().enabled, entry().label, entry().version], [false, 'ICD-10-GM-Import (BfArM)', '1.0.0']);
+  const names = getPluginPackageStatuses().map((item) => item.packageName);
+  assert.equal(new Set(names).size, names.length);
+  assert.ok(!names.includes('formbuilder-mcp-server'));
+
+  await loadPluginPackage('formbuilder-plugin-icd10gm');
+  assert.equal(entry().enabled, true);
+  assert.equal(pluginRegistry.listTerminologySources().length, 1);
+  assert.equal(unloadPluginPackage('formbuilder-plugin-icd10gm'), true);
+  assert.equal(entry().enabled, false);
+  assert.equal(pluginRegistry.listTerminologySources().length, 0);
+});

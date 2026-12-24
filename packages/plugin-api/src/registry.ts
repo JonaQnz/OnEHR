@@ -16,6 +16,7 @@ import type {
   PluginValidationError,
   RegisteredContribution,
   TerminologyProvider,
+  TerminologySource,
 } from './contracts';
 import { PLUGIN_API_VERSION, PLUGIN_EXTENSION_POINTS, PLUGIN_HOST_INFO, PLUGIN_PERMISSIONS } from './manifest';
 import type { PluginManifest } from './manifest';
@@ -117,6 +118,7 @@ export class PluginRegistry {
   private readonly actions = new Map<string, { pluginId: string; handler: PluginAction }>();
   private readonly dataProviders = new Map<string, { pluginId: string; provider: FormDataProvider }>();
   private readonly terminologyProviders = new Map<string, { pluginId: string; provider: TerminologyProvider }>();
+  private readonly terminologySources = new Map<string, { pluginId: string; source: TerminologySource }>();
 
   public constructor(
     private readonly logger: PluginLogger = console,
@@ -138,6 +140,7 @@ export class PluginRegistry {
     const pendingActions: Array<{ actionId: string; handler: PluginAction }> = [];
     const pendingDataProviders: FormDataProvider[] = [];
     const pendingTerminologyProviders: TerminologyProvider[] = [];
+    const pendingTerminologySources: TerminologySource[] = [];
     const context: PluginActivationContext = {
       manifest: plugin.manifest,
       host: PLUGIN_HOST_INFO,
@@ -218,6 +221,15 @@ export class PluginRegistry {
         });
         pendingTerminologyProviders.push(provider);
       },
+      registerTerminologySource: (source) => {
+        if (!source || typeof source.id !== 'string' || !source.id) throw new Error(`Plugin ${plugin.manifest.id} registered a terminology source with no id`);
+        if (typeof source.listVersions !== 'function' || typeof source.download !== 'function' || typeof source.read !== 'function') {
+          throw new Error(`Plugin ${plugin.manifest.id} terminology source ${source.id} must implement listVersions(), download() and read()`);
+        }
+        if (this.terminologySources.has(source.id) || pendingTerminologySources.some((existing) => existing.id === source.id)) throw new Error(`Terminology source ${source.id} is already registered`);
+        context.registerContribution({ extensionPoint: 'terminology', key: `source.${source.id}`, sourceId: source.id, label: source.label });
+        pendingTerminologySources.push(source);
+      },
       registerWidgetPackage: (contribution) => context.registerContribution({ ...contribution, extensionPoint: 'widget' }),
       registerWorkflow: (contribution) => context.registerContribution({ ...contribution, extensionPoint: 'workflow' }),
       registerUIExtension: (contribution) => context.registerContribution({ ...contribution, extensionPoint: 'ui' }),
@@ -272,6 +284,7 @@ export class PluginRegistry {
     for (const provider of pendingTerminologyProviders) {
       this.terminologyProviders.set(provider.id, { pluginId: plugin.manifest.id, provider });
     }
+    for (const source of pendingTerminologySources) this.terminologySources.set(source.id, { pluginId: plugin.manifest.id, source });
   }
 
   public getDataProvider(id: string): FormDataProvider | undefined {
@@ -290,6 +303,14 @@ export class PluginRegistry {
     return Array.from(this.terminologyProviders.values(), (entry) => entry.provider);
   }
 
+  public getTerminologySource(id: string): TerminologySource | undefined {
+    return this.terminologySources.get(id)?.source;
+  }
+
+  public listTerminologySources(): TerminologySource[] {
+    return Array.from(this.terminologySources.values(), (entry) => entry.source);
+  }
+
   public unregister(pluginId: string): boolean {
     if (!this.plugins.delete(pluginId)) return false;
     for (const [id, entry] of this.dataProviders.entries()) {
@@ -297,6 +318,9 @@ export class PluginRegistry {
     }
     for (const [id, entry] of this.terminologyProviders.entries()) {
       if (entry.pluginId === pluginId) this.terminologyProviders.delete(id);
+    }
+    for (const [id, entry] of this.terminologySources.entries()) {
+      if (entry.pluginId === pluginId) this.terminologySources.delete(id);
     }
     for (const [key, contribution] of this.contributions.entries()) {
       if (contribution.pluginId === pluginId) this.contributions.delete(key);

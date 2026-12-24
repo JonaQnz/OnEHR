@@ -17,6 +17,7 @@ COPY packages/formbuilder-plugin-iframe/package.json ./packages/formbuilder-plug
 COPY packages/postal-lookup-plugin/package.json ./packages/postal-lookup-plugin/
 COPY packages/formbuilder-plugin-clinical-scores/package.json ./packages/formbuilder-plugin-clinical-scores/
 COPY packages/formbuilder-plugin-hapi-terminology/package.json ./packages/formbuilder-plugin-hapi-terminology/
+COPY packages/formbuilder-plugin-icd10gm/package.json ./packages/formbuilder-plugin-icd10gm/
 COPY apps/api/package.json ./apps/api/
 COPY apps/web/package.json ./apps/web/
 
@@ -55,6 +56,7 @@ COPY --from=build /app/packages/formbuilder-plugin-iframe ./packages/formbuilder
 COPY --from=build /app/packages/postal-lookup-plugin ./packages/postal-lookup-plugin
 COPY --from=build /app/packages/formbuilder-plugin-clinical-scores ./packages/formbuilder-plugin-clinical-scores
 COPY --from=build /app/packages/formbuilder-plugin-hapi-terminology ./packages/formbuilder-plugin-hapi-terminology
+COPY --from=build /app/packages/formbuilder-plugin-icd10gm ./packages/formbuilder-plugin-icd10gm
 COPY --from=build /app/package.json ./
 
 EXPOSE 3001
