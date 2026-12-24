@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, ArrowLeft, CheckCircle2, ChevronDown, ListChecks, FileText, LayoutGrid, Loader2, Maximize2, Minimize2, Plus, Rows3, RefreshCw, Save, X } from 'lucide-react';
 import { COMPOSITION_SCRIPTING_EXTENSION_KEY, getCompositionDefinition, isReadOnlySection, sectionBehavior, normalizeCompositionScript, summarizeRuntimeValues, type CompositionBlock, type CompositionDataBlock, type CompositionDefinition, type CompositionPage, type DocumentCandidate, type FormDefinitionV1, type RuntimeValues, type WidgetAction } from 'core';
 import './clinicalRuntime.css';
+import { focusFirstInvalid } from '../components/FieldBody';
 import { FormLaunchError, launchEmbeddedForm } from '../integration/formLaunch';
 import { DocumentChoice } from '../components/DocumentChoice';
 import { LiveSession, type SectionHandle } from './LiveForm';
@@ -584,6 +585,12 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
     const title = block?.title || childForms[child.formId]?.name || 'Formularteil';
     return child.instanceIndex ? `${title} #${child.instanceIndex}` : title;
   };
+  // With several parts on the page a message has to say which one it means.
+  const withSection = ({ path, message }: { path?: string; message: string }) => {
+    const children = session?.children || [];
+    const child = children.length > 1 ? children.find(item => item.blockId === path) : undefined;
+    return child ? `${sectionName(child)}: ${message}` : message;
+  };
   const instanceKey = (child: Child) => child.sessionId && (child.manualAdd || session?.childSessionGroups?.[child.blockId]?.includes(child.sessionId))
     ? `${child.blockId}:${child.sessionId}` : child.blockId;
 
@@ -639,6 +646,8 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
     }
   };
   const editingArea = useRef<HTMLDivElement>(null);
+  // The section could not take the focus while everything was locked for the check.
+  useEffect(() => { if (transactionError) focusFirstInvalid(editingArea.current); }, [transactionError]);
   const processing = checking || committing;
 
   // Persist every mounted instance before the server reads its session.
@@ -763,7 +772,7 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
       const err = reason instanceof RequestError ? reason : undefined;
       revealBlock(err?.messages?.[0]?.path);
       startConflict(err?.messages?.filter((item) => item.code === 'COMPOSITION_VERSION_CONFLICT').map((item) => item.sessionId) || []);
-      setTransactionError(err?.messages?.length ? err.messages.map((item) => item.message).join(' · ') : (reason instanceof Error ? reason.message : 'Speichern fehlgeschlagen.'));
+      setTransactionError(err?.messages?.length ? err.messages.map(withSection).join(' · ') : (reason instanceof Error ? reason.message : 'Speichern fehlgeschlagen.'));
       return false;
     } finally {
       setCommitting(false);
@@ -992,6 +1001,11 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
     return <CompositionPageLayout page={{ ...target, blocks: mounted }} renderBlock={renderBlock} />;
   };
 
+  const canSave = Boolean(session && session.progress.total > 0 && mode !== 'view' && !complete);
+  // After saving, a log like "Trinkprotokoll" is usually due again for the same patient.
+  const savedHere = !canSave && Boolean(notice) && suppliedContext && !embedded && mode === 'create';
+  const fillInAgain = () => navigate(`/compositions/${encodeURIComponent(record.id)}?${new URLSearchParams({
+    patientId, ...(namespace ? { patientNamespace: namespace } : {}), ehrId, ...(encounterId ? { encounterId } : {}), returnUrl, forceNew: 'true' })}`);
   return <div className="clinical-composition" style={{ maxWidth: embedded ? '100%' : 1280, margin: '0 auto', padding: embedded ? 0 : '1.5rem' }}>
     {!embedded && <a href={returnUrl} onClick={(event) => { event.preventDefault(); if (routerGuard) navigate(returnUrl); else guardedNavigate(() => navigate(returnUrl)); }} style={{ display: 'inline-flex', gap: '.4rem', alignItems: 'center', color: 'var(--text-muted)', textDecoration: 'none', marginBottom: '1rem', cursor: 'pointer' }}><ArrowLeft size={16} /> Zurück zur Patientenakte</a>}
     <header className="clinical-heading">
@@ -1062,17 +1076,26 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
       </>
     )}
     </div>
-    {transactionError && <p role="alert" style={{ color: 'var(--danger)' }}>{transactionError}</p>}
-    {notice && <p role="status">{notice}</p>}
-    {session && session.progress.total > 0 && mode !== 'view' && !complete && (
+    {/* The bar stays in sight, so what became of a click is said there and not below it. */}
+    {(canSave || transactionError || notice) && (
       <footer className="clinical-actions">
-        <span role="status">{anyDirty ? 'Ungespeicherte Änderungen' : ''}</span>
-        <button className="btn btn-secondary" onClick={() => void validateAll()} disabled={processing}>
-          <CheckCircle2 size={16} /> {checking ? 'Prüft…' : 'Alle prüfen'}
-        </button>
-        <button className="btn btn-primary" onClick={() => void finalizeAll()} disabled={processing}>
-          {committing ? <Loader2 size={16} /> : <Save size={16} />} {committing ? 'Speichert…' : 'Alle finalisieren'}
-        </button>
+        <div className="clinical-outcome">
+          {transactionError && <p role="alert">{transactionError}</p>}
+          {notice && <p role="status">{notice}</p>}
+          {canSave && !transactionError && !notice && <span role="status">{anyDirty ? 'Ungespeicherte Änderungen' : ''}</span>}
+        </div>
+        {canSave && <>
+          <button className="btn btn-secondary" onClick={() => void validateAll()} disabled={processing}>
+            <CheckCircle2 size={16} /> {checking ? 'Prüft…' : 'Alle prüfen'}
+          </button>
+          <button className="btn btn-primary" onClick={() => void finalizeAll()} disabled={processing}>
+            {committing ? <Loader2 size={16} /> : <Save size={16} />} {committing ? 'Speichert…' : 'Alle finalisieren'}
+          </button>
+        </>}
+        {savedHere && <>
+          <button type="button" className="btn btn-secondary" onClick={fillInAgain}><Plus size={16} /> Erneut ausfüllen</button>
+          <button type="button" className="btn btn-primary" onClick={() => navigate(returnUrl)}>{returnUrl.startsWith('/patients/') ? 'Zur Patientenakte' : 'Fertig'}</button>
+        </>}
       </footer>
     )}
     {session && debugMode && !embedded && auth.permissions.includes('system.configure') && (

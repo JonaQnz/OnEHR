@@ -81,6 +81,15 @@ export function adoptAppliedTemplate(value: any): { form: any; items: any[] } {
   return { form, items: canonicalToCanvas(form.canonical_json) };
 }
 
+// A package may use a different local alias than the WebTemplate parser.
+// Only rebind fields from the exact template requested for this palette.
+export function paletteFields<T extends { templateId?: string; templateAlias?: string }>(
+  fields: T[], source: { id: string; alias?: string },
+): T[] {
+  return fields.map(field => source.alias && (!field.templateId || field.templateId === source.id)
+    ? { ...field, templateAlias: source.alias } : field);
+}
+
 // Template bindings survive renaming. Legacy unbound fields require an exact name.
 export function createFieldMatcher(items: any[]) {
   const paths = new Set<string>();

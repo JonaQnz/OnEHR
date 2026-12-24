@@ -1,6 +1,7 @@
 import {
   forwardRef,
   useEffect,
+  useId,
   useImperativeHandle,
   useMemo,
   useRef,
@@ -26,7 +27,9 @@ import * as CoreRuntime from 'core';
 import { isBlockingIssue } from 'core';
 import { API_BASE_URL } from '../integration/apiBaseUrl';
 import { dateInputValue } from '../utils/dateInput';
+import { openIssuesText } from '../utils/openIssuesText';
 import { ExtensionSlot, ExtensionWrapperSlot, useFrontendPlugins } from './FrontendPluginRegistry';
+import { FieldBody, focusFirstInvalid } from './FieldBody';
 import './layout/formRows.css';
 import {
   FormScriptClient,
@@ -97,6 +100,8 @@ export interface FormRuntimeProps {
    * form - a Composition block's card header, e.g. - should pass false to
    * avoid a second, redundant heading right above the first. */
   showHeader?: boolean;
+  /** Where codes are looked up. A patient link has its own address, limited to this form. */
+  terminologyUrl?: string;
   /** Drops the outer white bordered card this component normally draws
    * around itself. Default false. A host that already provides its own
    * bordered container - again, a Composition block's card - should pass
@@ -381,27 +386,30 @@ function AutocompleteInput({
  * place. */
 const TERMINOLOGY_MISSING = 'Hier noch nicht hinterlegt. Bitte den Code von Hand eingeben.';
 
-async function fetchTerminologySearch(terminology: CodeMappingTerminologyOption, query: string, signal: AbortSignal): Promise<TerminologyConcept[]> {
+/** Up to this many codes are offered without typing. */
+const SHORT_LIST = 20;
+
+async function fetchTerminologySearch(url: string, terminology: CodeMappingTerminologyOption, query: string, signal: AbortSignal): Promise<TerminologyConcept[]> {
   const params = new URLSearchParams({ provider: terminology.providerId || '', query });
   if (terminology.bindingId) params.set('bindingId', terminology.bindingId);
   if (terminology.bindingVersion) params.set('bindingVersion', terminology.bindingVersion);
   if (terminology.namespace) params.set('namespace', terminology.namespace);
   if (terminology.namespaceVersion) params.set('namespaceVersion', terminology.namespaceVersion);
-  params.set('limit', '20');
-  const response = await fetch(`${API_BASE_URL}/terminology/search?${params.toString()}`, { signal });
+  params.set('limit', String(SHORT_LIST + 1));
+  const response = await fetch(`${url}/search?${params.toString()}`, { signal });
   if (response.status === 404) throw new Error(TERMINOLOGY_MISSING);
   if (!response.ok) throw new Error('Terminologie-Suche fehlgeschlagen.');
   return response.json();
 }
 
-async function fetchTerminologyValidate(terminology: CodeMappingTerminologyOption, code: string): Promise<TerminologyValidationOutcome> {
+async function fetchTerminologyValidate(url: string, terminology: CodeMappingTerminologyOption, code: string): Promise<TerminologyValidationOutcome> {
   const params = new URLSearchParams({ provider: terminology.providerId || '', code });
   if (terminology.bindingId) params.set('bindingId', terminology.bindingId);
   if (terminology.bindingVersion) params.set('bindingVersion', terminology.bindingVersion);
   if (terminology.namespace) params.set('namespace', terminology.namespace);
   if (terminology.namespaceVersion) params.set('namespaceVersion', terminology.namespaceVersion);
   try {
-    const response = await fetch(`${API_BASE_URL}/terminology/validate?${params.toString()}`);
+    const response = await fetch(`${url}/validate?${params.toString()}`);
     // A non-2xx here (network error already thrown below; this covers HTTP-
     // level failures like an unregistered/uninstalled provider, 404'd by
     // terminologyRoutes.ts) is deliberately folded into 'unreachable', not
@@ -416,28 +424,6 @@ async function fetchTerminologyValidate(terminology: CodeMappingTerminologyOptio
   }
 }
 
-/** Turns a resolved `TerminologyValidationOutcome` into a field issue per
- * the mapping's `validationPolicy` (packages/core/terminology's
- * TerminologyValidationPolicy doc comment has the full three-level
- * semantics) - `null` means "no issue, clear whatever was there before".
- * `policy==='none'` never even reaches this (no validate() call is made at
- * all - see TerminologyCodeInput's blur handler). */
-function issueForValidationOutcome(outcome: TerminologyValidationOutcome, policy: 'required' | 'best-effort' | 'none'): { message: string; severity: 'error' | 'warning' } | null {
-  if (outcome.status === 'valid') return null;
-  if (outcome.status === 'unreachable' || outcome.status === 'provider-error') {
-    const message = 'Terminologie-Server aktuell nicht erreichbar - Code konnte nicht geprüft werden.';
-    return policy === 'best-effort' ? { message, severity: 'warning' } : { message, severity: 'error' };
-  }
-  if (outcome.status !== 'invalid-code' && policy === 'best-effort') {
-    return { message: 'Die Terminologie ist hier noch nicht hinterlegt. Der Code wird ungeprüft gespeichert.', severity: 'warning' };
-  }
-  const reason = outcome.status === 'unknown-namespace' ? 'Terminologie unbekannt'
-    : outcome.status === 'unknown-binding' ? 'Auswahlliste unbekannt'
-    : outcome.status === 'unknown-version' ? 'Version unbekannt'
-    : 'Code nicht gefunden';
-  return { message: `Ungültiger Code (${reason}).`, severity: 'error' };
-}
-
 /**
  * The `mapping.code` input for a `codeMappings` terminology entry once it
  * carries a `providerId` (search-while-typing against a real terminology
@@ -448,8 +434,9 @@ function issueForValidationOutcome(outcome: TerminologyValidationOutcome, policy
  * branch in `fieldInput` below) exactly as before this feature existed.
  */
 function TerminologyCodeInput({
-  terminology, mapping, disabled, onChange, onValidation,
+  url, terminology, mapping, disabled, onChange, onValidation,
 }: {
+  url: string;
   terminology: CodeMappingTerminologyOption;
   mapping: CodeMappingValue;
   disabled: boolean;
@@ -464,6 +451,8 @@ function TerminologyCodeInput({
   const containerRef = useRef<HTMLDivElement>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const abortRef = useRef<AbortController | undefined>(undefined);
+  // Unknown until the field is used for the first time.
+  const [isShort, setIsShort] = useState<boolean | undefined>(undefined);
 
   useEffect(() => {
     function onOutsideClick(event: MouseEvent) {
@@ -475,13 +464,20 @@ function TerminologyCodeInput({
 
   const runSearch = (query: string) => {
     abortRef.current?.abort();
-    if (query.trim().length < 2) { setResults([]); setLoading(false); setSearchError(null); return; }
+    const browse = query.trim().length < 2;
+    if (browse && isShort === false) { setResults([]); setLoading(false); setSearchError(null); return; }
     const controller = new AbortController();
     abortRef.current = controller;
     setLoading(true);
     setSearchError(null);
-    fetchTerminologySearch(terminology, query, controller.signal)
-      .then((concepts) => { if (!controller.signal.aborted) { setResults(concepts); setLoading(false); } })
+    const listing = browse && !(isShort && query.trim());
+    fetchTerminologySearch(url, terminology, listing ? '' : query, controller.signal)
+      .then((concepts) => {
+        if (controller.signal.aborted) return;
+        if (listing) setIsShort(concepts.length <= SHORT_LIST);
+        setResults(listing && concepts.length > SHORT_LIST ? [] : concepts.slice(0, SHORT_LIST));
+        setLoading(false);
+      })
       .catch((error) => {
         if (controller.signal.aborted) return;
         setLoading(false);
@@ -506,7 +502,7 @@ function TerminologyCodeInput({
     setOpen(false);
     const policy = terminology.validationPolicy || 'required';
     if (policy === 'none' || !mapping.code.trim()) { onValidation(null); return; }
-    void fetchTerminologyValidate(terminology, mapping.code).then((outcome) => onValidation(issueForValidationOutcome(outcome, policy)));
+    void fetchTerminologyValidate(url, terminology, mapping.code).then((outcome) => onValidation(CoreRuntime.terminologyCodeIssue(outcome, policy) ?? null));
   };
 
   const style = inputStyle(false, disabled);
@@ -518,11 +514,12 @@ function TerminologyCodeInput({
     // entfernen" button after it get pushed past the visible card edge,
     // making the remove button unreachable. Classic flexbox overflow
     // gotcha, not specific to this component's own width.
-    <div ref={containerRef} style={{ position: 'relative', flex: 1, minWidth: 0 }}>
+    <div ref={containerRef} style={{ position: 'relative', flex: '1 1 8rem', minWidth: 0 }}>
       <input
         // border-box: otherwise the padding covers the remove button beside it.
         style={{ ...style, padding: '0.4rem 0.6rem', boxSizing: 'border-box' }}
         type="text"
+        data-part={`Code ${terminology.label || ''}`.trim()}
         role="combobox"
         aria-expanded={open}
         aria-autocomplete="list"
@@ -530,7 +527,7 @@ function TerminologyCodeInput({
         disabled={disabled}
         value={mapping.code}
         placeholder="Code suchen oder eingeben …"
-        onFocus={() => setOpen(true)}
+        onFocus={() => { setOpen(true); if (!mapping.code.trim()) runSearch(''); }}
         onChange={(event) => {
           const code = event.target.value;
           onChange({ ...mapping, code, version: undefined, display: undefined });
@@ -555,7 +552,8 @@ function TerminologyCodeInput({
         >
           {loading && <li style={{ padding: '0.4rem 0.6rem', color: '#64748b', fontSize: '0.85rem' }}>Suche …</li>}
           {!loading && searchError && <li style={{ padding: '0.4rem 0.6rem', color: searchError === TERMINOLOGY_MISSING ? '#64748b' : '#b91c1c', fontSize: '0.85rem' }}>{searchError}</li>}
-          {!loading && !searchError && mapping.code.trim().length >= 2 && results.length === 0 && <li style={{ padding: '0.4rem 0.6rem', color: '#64748b', fontSize: '0.85rem' }}>Keine Treffer</li>}
+          {!loading && !searchError && isShort === false && mapping.code.trim().length < 2 && <li style={{ padding: '0.4rem 0.6rem', color: '#64748b', fontSize: '0.85rem' }}>Mindestens zwei Zeichen eingeben, Code oder Text.</li>}
+          {!loading && !searchError && (isShort || mapping.code.trim().length >= 2) && results.length === 0 && <li style={{ padding: '0.4rem 0.6rem', color: '#64748b', fontSize: '0.85rem' }}>Keine Treffer</li>}
           {!loading && !searchError && results.map((concept, index) => (
             <li
               key={`${concept.code}-${index}`}
@@ -595,6 +593,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
   onSubmit,
   mode = 'preview',
   showHeader = true,
+  terminologyUrl = `${API_BASE_URL}/terminology`,
   chromeless = false,
   alwaysShowValidation = false,
 }, ref) {
@@ -651,9 +650,12 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
   // call is suspended until resolvePrefillConflicts() answers every one
   // of these by requestId.
   const [pendingPrefillConflicts, setPendingPrefillConflicts] = useState<PrefillConflictItem[]>([]);
+  const instanceId = useId();
+  const formElement = useRef<HTMLFormElement>(null);
   const valuesRef = useRef(values);
   const nonPersistedIdsRef = useRef(new Set<string>());
   const shownDefinitionRef = useRef(definition);
+  const appliedInitialRef = useRef(initialRuntimeValues);
   // Stable per-row React keys for repeatable groups (P0.2 audit, 2026-09-05).
   // Rows themselves carry no identity beyond array position (neither
   // openEHR's own repeating-structural-node RM shape nor this app's
@@ -732,6 +734,10 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
   }, [values]);
 
   useEffect(() => {
+    // The first render already starts from these values. Setting them again
+    // would drop what someone typed before this effect ran (slow devices).
+    if (appliedInitialRef.current === initialRuntimeValues) return;
+    appliedInitialRef.current = initialRuntimeValues;
     // Values a script computes only for display are not part of what the host
     // hands over. They stay until the script computes them anew.
     if (shownDefinitionRef.current !== definition) nonPersistedIdsRef.current.clear();
@@ -903,7 +909,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
           issues.push({
             path,
             code: 'required',
-            message: `${dynamic.label || field.label} is required.`,
+            message: `${dynamic.label || field.label} ist ein Pflichtfeld.`,
           });
         }
         if (dynamic?.options && !isEmpty(value)) {
@@ -915,7 +921,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
             issues.push({
               path,
               code: 'option',
-              message: `${dynamic.label || field.label} contains an unsupported option.`,
+              message: `${dynamic.label || field.label}: Diese Auswahl gibt es hier nicht.`,
             });
           }
         }
@@ -1083,7 +1089,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
     if (node.type === 'input-boolean' || node.uiElement === 'Checkbox') return <label style={{ display: 'flex', gap: '0.55rem', alignItems: 'center' }}><input type="checkbox" disabled={disabled} checked={value === true} onChange={(event) => onChange(event.target.checked)} />Ja</label>;
     if (node.type === 'input-quantity') {
       const quantity = value && typeof value === 'object' ? value as Record<string, unknown> : {};
-      return <div style={{ display: 'flex', gap: '0.5rem' }}><input style={{ ...style, flex: 1 }} type="number" disabled={disabled} value={String(quantity.magnitude ?? '')} onChange={(event) => onChange({ ...quantity, magnitude: event.target.value === '' ? null : Number(event.target.value) })} />{field.unitOptions.length > 0 ? <select style={{ ...style, maxWidth: '10rem' }} disabled={disabled} value={String(quantity.unit || '')} onChange={(event) => onChange({ ...quantity, unit: event.target.value })}><option value="">Einheit</option>{field.unitOptions.map((option) => <option key={option.unit} value={option.unit}>{option.unit}</option>)}</select> : null}</div>;
+      return <div style={{ display: 'flex', gap: '0.5rem' }}><input style={{ ...style, flex: 1 }} type="number" disabled={disabled} value={String(quantity.magnitude ?? '')} onChange={(event) => onChange({ ...quantity, magnitude: event.target.value === '' ? null : Number(event.target.value) })} />{field.unitOptions.length > 0 ? <select data-part="Einheit" style={{ ...style, maxWidth: '10rem' }} disabled={disabled} value={String(quantity.unit || '')} onChange={(event) => onChange({ ...quantity, unit: event.target.value })}><option value="">Einheit</option>{field.unitOptions.map((option) => <option key={option.unit} value={option.unit}>{option.unit}</option>)}</select> : null}</div>;
     }
     if (node.type === 'input-proportion') {
       // DV_PROPORTION runtime value: {numerator, denominator?} - mirrors
@@ -1140,6 +1146,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
           <input style={{ ...style, flex: 1 }} type="number" placeholder="bis" disabled={disabled} value={String(upper.magnitude ?? '')} onChange={(event) => setBound('upper', { magnitude: event.target.value === '' ? null : Number(event.target.value), unit: upper.unit ?? unit })} />
           {field.unitOptions.length > 0 ? (
             <select
+              data-part="Einheit"
               style={{ ...style, maxWidth: '10rem' }}
               disabled={disabled}
               value={unit}
@@ -1215,9 +1222,9 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
           {mappings.map((mapping, index) => {
             const terminology = terminologies.find((candidate) => candidate.id === mapping.terminologyId);
             return (
-              <div key={index} style={{ display: 'flex', gap: '0.4rem', alignItems: 'center', paddingLeft: '0.6rem', borderLeft: '2px solid #e2e8f0' }}>
+              <div key={index} style={{ display: 'flex', flexWrap: 'wrap', gap: '0.25rem 0.4rem', alignItems: 'center', paddingLeft: '0.6rem', borderLeft: '2px solid #e2e8f0' }}>
                 {terminologies.length > 1 ? (
-                  <select disabled={disabled} value={mapping.terminologyId} onChange={(event) => commitMappings(mappings.map((item, i) => i === index ? { terminologyId: event.target.value, code: item.code, match: terminologies.find((candidate) => candidate.id === event.target.value)?.match } : item))} style={{ ...style, width: 'auto', flexShrink: 0, padding: '0.4rem 0.5rem' }}>
+                  <select data-part="Codesystem" disabled={disabled} value={mapping.terminologyId} onChange={(event) => commitMappings(mappings.map((item, i) => i === index ? { terminologyId: event.target.value, code: item.code, match: terminologies.find((candidate) => candidate.id === event.target.value)?.match } : item))} style={{ ...style, width: 'auto', flexShrink: 0, padding: '0.4rem 0.5rem' }}>
                     {terminologies.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.label}</option>)}
                   </select>
                 ) : (
@@ -1225,6 +1232,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
                 )}
                 {terminology?.providerId ? (
                   <TerminologyCodeInput
+                    url={terminologyUrl}
                     terminology={terminology}
                     mapping={mapping}
                     disabled={disabled}
@@ -1233,7 +1241,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
                     onValidation={(issue) => setMappingIssue(`${issuePath}[${index}]`, issue)}
                   />
                 ) : (
-                  <input style={{ ...style, flex: 1, padding: '0.4rem 0.6rem' }} type="text" autoComplete="off" disabled={disabled} value={mapping.code} placeholder="Code" onChange={(event) => commitMappings(mappings.map((item, i) => i === index ? { ...item, code: event.target.value } : item))} />
+                  <input style={{ ...style, flex: '1 1 8rem', minWidth: 0, padding: '0.4rem 0.6rem' }} type="text" autoComplete="off" disabled={disabled} value={mapping.code} placeholder="Code" onChange={(event) => commitMappings(mappings.map((item, i) => i === index ? { ...item, code: event.target.value } : item))} />
                 )}
                 <button type="button" disabled={disabled} title="Zuordnung entfernen" onClick={() => { setMappingIssue(`${issuePath}[${index}]`, null); commitMappings(mappings.filter((_item, i) => i !== index)); }} style={{ border: 0, background: 'transparent', color: '#64748b', cursor: 'pointer', padding: '0.3rem' }}>×</button>
               </div>
@@ -1336,11 +1344,14 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
       : repeated;
 
     const thisFieldProvenance = groupContext ? undefined : fieldProvenance[id];
+    // The same form may be on the page twice, every id only once.
+    const domId = `${instanceId}-${basePath}`.replace(/\s+/g, '_');
     const body = (
-      <>
+      <FieldBody id={domId} label={compact ? `${effectiveField.label}${groupContext ? `, Zeile ${groupContext.index + 1}` : ''}` : undefined}
+        description={!compact && Boolean(effectiveField.description)} issues={visibleIssues.length > 0} invalid={visibleIssues.some(isBlockingIssue)} required={effectiveField.required}>
         {effectiveField.repeatable ? <>{displayValues.map((item, index) => renderSingle(item, index))}<button type="button" disabled={readOnly || groupContext?.disabled || (effectiveField.repeatMax !== -1 && repeated.length >= effectiveField.repeatMax)} onClick={() => commit([...repeated, undefined])} style={{ border: '1px dashed #94a3b8', background: 'transparent', borderRadius: '6px', padding: '0.45rem 0.75rem', color: '#475569', cursor: 'pointer' }}>+ {effectiveField.label}</button></> : renderSingle(fieldValue)}
         {visibleIssues.length > 0 && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', marginTop: '0.35rem' }}>
+          <div id={`${domId}-issues`} style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', marginTop: '0.35rem' }}>
             {visibleIssues.map((issue, index) => {
               const tone = issueTone(issue);
               return (
@@ -1359,16 +1370,16 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
             })}
           </div>
         )}
-      </>
+      </FieldBody>
     );
     if (compact) return <div key={basePath}>{body}</div>;
     return (
       <div key={basePath} style={{ marginBottom: '1.15rem' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
-          <label style={{ fontWeight: 600, margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+          <label id={`${domId}-label`} style={{ fontWeight: 600, margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
             <span>
               {effectiveField.label}
-              {effectiveField.required && <span style={{ color: '#dc2626' }}> *</span>}
+              {effectiveField.required && <span aria-hidden="true" style={{ color: '#dc2626' }}> *</span>}
             </span>
             {thisFieldProvenance && (
               <span
@@ -1381,7 +1392,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
           </label>
           <ExtensionSlot name="form:field:actions" context={{ fieldId: id, groupId: groupContext?.groupId, rowIndex: groupContext?.index, readOnly }} />
         </div>
-        {effectiveField.description && <div style={{ color: '#64748b', fontSize: '0.85rem', marginBottom: '0.4rem' }}>{effectiveField.description}</div>}
+        {effectiveField.description && <div id={`${domId}-description`} style={{ color: '#64748b', fontSize: '0.85rem', marginBottom: '0.4rem' }}>{effectiveField.description}</div>}
         {body}
       </div>
     );
@@ -1440,6 +1451,13 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
         const framed = decorated || node.repeatable;
         const style = { border: framed ? '1px solid #e2e8f0' : undefined, borderRadius: framed ? '8px' : undefined, padding: framed ? '1rem' : undefined, marginBottom: '1rem' };
         if (node.type === 'container' && options.collapsible && title) {
+          // A disabled detail group must not leave an empty disclosure in the live form.
+          const excluded = (item: FormElementLayout): boolean => {
+            if (item.children?.length) return item.children.every(excluded);
+            const field = fieldById.get(idOf(item) || '');
+            return !!field && !field.required && hiddenFieldIds.includes(field.id);
+          };
+          if (!node.repeatable && hiddenFieldIds.length && excluded(node)) return null;
           const invalid = new Set((submitted || alwaysShowValidation) ? validation.issues.filter(isBlockingIssue).map(issue => fieldIdFromIssuePath(issue.path)) : []);
           const hasError = (item: FormElementLayout): boolean =>
             invalid.has(idOf(item) || '') || Boolean(item.children?.some(hasError));
@@ -1641,6 +1659,16 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
   // external submissions and sections outside the selected tab.
   async function check(finalize: boolean) {
     setSubmitted(true);
+    try {
+      await checkAll(finalize);
+    } catch (error) {
+      // After the errors are on the page.
+      setTimeout(() => focusFirstInvalid(formElement.current));
+      throw error;
+    }
+  }
+
+  async function checkAll(finalize: boolean) {
     const client = scriptClientRef.current;
     if (formScript?.compiled.trim() && !client) throw new Error('Form Script ist noch nicht bereit.');
     if (client) {
@@ -1687,13 +1715,13 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
     // clinical documentation tool that's a real risk of a clinician
     // unknowingly submitting stale/wrong data - never something to leave to
     // browser heuristics.
-    <form id={formElementId} autoComplete="off" noValidate onSubmit={(event) => void submit(event)} style={{ maxWidth: chromeless ? '100%' : '960px', margin: chromeless ? 0 : '0 auto' }}>
+    <form ref={formElement} id={formElementId} autoComplete="off" noValidate onSubmit={(event) => void submit(event)} style={{ maxWidth: chromeless ? '100%' : '960px', margin: chromeless ? 0 : '0 auto' }}>
       <div style={chromeless ? { padding: 0 } : { background: 'white', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '1.5rem' }}>
         {toast && <div role={toast.level === 'error' ? 'alert' : 'status'} style={{ marginBottom: '1rem', padding: '0.75rem 1rem', borderRadius: '8px', background: toast.level === 'error' ? '#fef2f2' : toast.level === 'success' ? '#f0fdf4' : '#eff6ff', color: toast.level === 'error' ? '#b91c1c' : toast.level === 'success' ? '#15803d' : '#1d4ed8', display: 'flex', justifyContent: 'space-between', gap: '1rem' }}><span>{toast.message}</span><button type="button" aria-label="Meldung schließen" onClick={() => setToast(null)} style={{ border: 0, background: 'transparent', cursor: 'pointer' }}>×</button></div>}
         {showHeader && definition.name && <header style={{ marginBottom: '1.5rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}><div><h1 style={{ margin: 0 }}>{definition.name}</h1><div style={{ color: '#64748b', fontSize: '0.85rem' }}>Version {definition.version}</div></div><ExtensionSlot name="form:header:actions" context={{ readOnly }} /></header>}
         {renderNode(definition.layout, 'root')}
         {showSubmit && !readOnly && <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: '1rem', display: 'flex', justifyContent: 'flex-end' }}><button type="submit" className="btn" disabled={busy || (submitted && !validation.valid)}>{submitLabel}</button></div>}
-        {submitted && !validation.valid && <div role="alert" style={{ color: '#b91c1c', marginTop: '0.75rem' }}>{validation.issues.filter(isBlockingIssue).length} Validierungsfehler müssen korrigiert werden.</div>}
+        {submitted && !validation.valid && <div role="alert" style={{ color: '#b91c1c', marginTop: '0.75rem' }}>{openIssuesText(validation.issues.filter(isBlockingIssue).length)}</div>}
       </div>
       <ExtensionSlot name="form:overlay" context={{ readOnly }} />
     </form>

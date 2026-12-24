@@ -58,3 +58,33 @@ test('templates are collected through nested compositions', () => {
   assert.deepEqual(outer.templates.map((t) => t.templateId), ['vg_Diagnosis.v1.2.0']);
   assert.deepEqual(overview.forms.find((form) => form.id === 'inner').usedBy.map((form) => form.id), ['outer']);
 });
+
+test('unpublished parts: embedded blocks and forms opened by widgets, innermost first, each once', () => {
+  const { unpublishedParts } = require('../dist/services/liveFormOverviewService');
+  const composition = (...blocks) => ({ extensions: { 'watehr.composition': { pages: [{ blocks }] } } });
+  const embed = (formId) => ({ type: 'form', formId });
+  const forms = [
+    { id: 'top', name: 'Diagnosen', status: 'draft', canonical_json: composition(embed('inner'), embed('done'), { type: 'data', widgetId: 'w' }) },
+    { id: 'inner', name: 'Innen', status: 'draft', canonical_json: composition(embed('leaf'), embed('top')) },
+    { id: 'leaf', name: 'Blatt', status: 'draft', canonical_json: {} },
+    { id: 'done', name: 'Fertig', status: 'published', canonical_json: {} },
+    { id: 'edit', name: 'Basisdiagnose', status: 'draft', canonical_json: {} },
+  ];
+  assert.deepEqual(unpublishedParts('top', forms, [{ id: 'w', configuration: { actions: { formId: 'edit', take: { formId: 'leaf' } } } }]).map((part) => part.id), ['leaf', 'inner', 'edit']);
+  assert.deepEqual(unpublishedParts('unknown', forms, []), []);
+});
+
+test('a document counts as finished when its sections are, although its own row only says it was started', async (t) => {
+  const prisma = require('../dist/db/prisma').default;
+  const { currentStatuses } = require('../dist/services/compositionSessionService');
+  const original = prisma.clinicalTransaction.findMany;
+  t.after(() => { prisma.clinicalTransaction.findMany = original; });
+  prisma.clinicalTransaction.findMany = async () => [{ compositionSessionId: 'skipped', skipped: [{ blockId: 'b', formSessionId: 's-open', revision: 3 }] }];
+  const blocks = [{ id: 'a', type: 'form', formId: 'sec-1', title: 'A' }, { id: 'b', type: 'form', formId: 'sec-1', title: 'B', optional: true }];
+  const row = (id, childSessions, extra = {}) => ({ id, compositionFormId: 'comp', status: 'in_progress', mode: 'create', childSessions, childSessionGroups: {}, ...extra });
+  const statuses = await currentStatuses([
+    row('done', { a: 's-1', b: 's-2' }), row('half', { a: 's-1', b: 's-open' }), row('skipped', { a: 's-1', b: 's-open' }),
+    row('cancelled', { a: 's-1', b: 's-2' }, { status: 'cancelled' }), row('gone', { a: 's-1' }, { compositionFormId: 'deleted' }),
+  ], new Map([['comp', { canonical_json: { extensions: { 'watehr.composition': { schemaVersion: '1.0', pages: [{ id: 'p', title: 'P', blocks }] } } } }]]), [{ id: 's-1', status: 'submitted', revision: 1 }, { id: 's-2', status: 'submitted', revision: 1 }, { id: 's-open', status: 'in_progress', revision: 3 }]);
+  assert.deepEqual(Object.fromEntries(statuses), { done: 'submitted', half: 'in_progress', skipped: 'submitted', cancelled: 'cancelled', gone: 'in_progress' });
+});

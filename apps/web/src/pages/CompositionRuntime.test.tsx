@@ -355,7 +355,7 @@ describe('CompositionRuntime data cache wiring', () => {
 
     response.resolve(jsonResponse({ blockId: 'block-labor', rows: [{ analyt: 'Hb', wert: 13.2, recordedAt: '2026-08-21T08:00:00Z' }] }));
 
-    await waitFor(() => expect(screen.getByText('13.2')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('13,2')).toBeInTheDocument());
     // Replaced, not merged: the cached-only row and the old Hb value are gone.
     expect(screen.queryByText('OnlyCached')).not.toBeInTheDocument();
     expect(screen.queryByText('14')).not.toBeInTheDocument();
@@ -376,7 +376,7 @@ describe('CompositionRuntime data cache wiring', () => {
       </MemoryRouter>,
     );
 
-    await waitFor(() => expect(screen.getByText('14.2')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('14,2')).toBeInTheDocument());
     expect(screen.queryByText('14')).not.toBeInTheDocument();
     expect(loadCachedBlockData(blockContext)?.rows).toEqual([{ analyt: 'Hb', wert: 14.2, recordedAt }]);
   });
@@ -565,7 +565,7 @@ describe('CompositionRuntime manualAdd (repeatable) blocks', () => {
     renderWithAuth(<MemoryRouter><CompositionRuntime formId={MANUAL_FORM_ID}
       initialPatientId="p1" initialEhrId="ehr1" embedded /></MemoryRouter>);
     await screen.findByDisplayValue('Erste');
-    await screen.findByText('13.2');
+    await screen.findByText('13,2');
     expect(screen.getByText('Entlassungsnotiz')).toBeInTheDocument();
     expect(document.querySelector('iframe')).toBeNull();
     expect(launchCalls).toHaveLength(0);
@@ -865,7 +865,7 @@ describe('CompositionRuntime manualAdd (repeatable) blocks', () => {
   });
 
   // One section with its own data behaviour; `respond` answers what the case is about.
-  function stubSection(block: Record<string, unknown>, session: Record<string, unknown>, respond: (url: string, body?: any) => unknown) {
+  function stubSection(block: Record<string, unknown>, session: Record<string, unknown>, respond: (url: string, body?: any) => unknown, morePages: Array<Record<string, unknown>> = []) {
     const calls: Array<{ path: string; body?: any }> = [];
     stubBackendWithManualBlock(session);
     const previous = vi.mocked(fetch).getMockImplementation()!;
@@ -879,6 +879,7 @@ describe('CompositionRuntime manualAdd (repeatable) blocks', () => {
       const result = await (await previous(input, init)).json();
       if (url.endsWith(`/forms/${MANUAL_FORM_ID}`)) {
         result.canonical_json.extensions['watehr.composition'].pages[0].blocks = [{ id: 'diagnosis', type: 'form', formId: 'diagnosis-form', title: 'Diagnose', ...block }];
+        result.canonical_json.extensions['watehr.composition'].pages.push(...morePages);
       }
       return jsonResponse(result);
     });
@@ -919,6 +920,22 @@ describe('CompositionRuntime manualAdd (repeatable) blocks', () => {
     expect(calls.filter((call) => call.path.endsWith('form-launches')).map((call) => call.body.mode)).toEqual(['view']);
     expect(screen.getByText('Nur Anzeige')).toBeInTheDocument();
     expect(calls.some((call) => call.path.startsWith('PATCH'))).toBe(false);
+  });
+
+  it('changes the page after saving without complaining, even if the server stored something else', async () => {
+    const child = { blockId: 'diagnosis', formId: 'diagnosis-form', sessionId: 'one', status: 'in_progress' };
+    let saved = false;
+    stubSection({}, { childSessions: { diagnosis: 'one' }, children: [child], progress: { total: 1, started: 1, ready: 0, submitted: 0 } }, (url) => {
+      if (url.endsWith('/form-sessions/one')) return { id: 'one', patientId: 'p1', formId: 'diagnosis-form', mode: 'create', status: saved ? 'submitted' : 'in_progress', revision: saved ? 3 : 1, values: { notes: saved ? 'Vom Server ergänzt' : 'Erste' }, runtimeContext: { aql: {} } };
+      if (url.endsWith('/transaction')) return { id: 'group' };
+      if (url.endsWith('/group/commit')) { saved = true; return { status: 'committed', operations: [{ status: 'committed' }] }; }
+    }, [{ id: 'other', title: 'Abschluss', blocks: [] }]);
+    await screen.findByDisplayValue('Erste');
+    fireEvent.click(screen.getByText('Alle finalisieren'));
+    await screen.findByText('1 Dokument wurde gespeichert.');
+    fireEvent.click(screen.getByRole('tab', { name: 'Abschluss' }));
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Abschluss' })).toHaveAttribute('aria-selected', 'true'));
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('settles a document changed elsewhere in the dialog and keeps the own input', async () => {

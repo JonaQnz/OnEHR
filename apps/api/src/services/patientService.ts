@@ -3,7 +3,7 @@ import prisma from '../db/prisma';
 import { HttpError } from '../middleware/errorHandler';
 import { bindAqlParameters } from './aqlFunctionService';
 import { getConfig, getActiveEhrbaseConnection } from './configService';
-import { ehrbaseConnectionAuthPlugins, getEhrbaseRequestConfig } from './ehrbaseConnectionPlugins';
+import { connectionAuthHost, findConnectionAuthProvider, getEhrbaseRequestConfig } from './ehrbaseConnectionPlugins';
 import { rowsFromResultSet } from './ehrbaseService';
 import { logIntegrationCall } from './integrationCallLogService';
 
@@ -16,15 +16,15 @@ export interface PatientCreationConfiguration {
 }
 
 /** Whether patient creation goes through EHRbase's plain /ehr endpoint
- * (every non-HIP connection - unchanged, always "configured") or the FHIR
- * CDR connector (a HIP connection - Patient/EHR-id linkage lives there
- * instead, see ehrbaseConnectionPlugins.createFhirPatient). The 'fhir' mode
+ * (every connection whose method cannot create FHIR patients) or a FHIR
+ * server (a method from a plugin that implements createFhirPatient, i.e.
+ * formbuilder-plugin-hip - Patient/EHR-id linkage lives there). The 'fhir' mode
  * fails closed rather than silently falling back to the EHRbase path, so a
  * half-configured HIP connection surfaces as a clear setup error instead of
  * quietly creating patients nobody meant to create there. */
 export function getPatientCreationConfiguration(): PatientCreationConfiguration {
   const connection = getActiveEhrbaseConnection();
-  if (connection.authPlugin !== 'hip-keycloak') return { mode: 'ehrbase', configured: true };
+  if (typeof findConnectionAuthProvider(connection.authPlugin)?.createFhirPatient !== 'function') return { mode: 'ehrbase', configured: true };
   const missing: string[] = [];
   if (!connection.fhirBaseUrl) missing.push('FHIR-Basis-URL');
   if (!connection.fhirPatientFormId) missing.push('Person-Formular');
@@ -204,7 +204,7 @@ async function createEhrOnEhrbase(connection: ReturnType<typeof getActiveEhrbase
   const requestConfig = await getEhrbaseRequestConfig(connection); const headers = { ...requestConfig.headers, Prefer: 'return=representation' }; const { auth, ehrbaseUrl } = requestConfig;
   try { const response = await axios.get(`${ehrbaseUrl}/ehr`, { headers, auth, params: { subject_id: patientId, subject_namespace: namespace } }); return response.data.ehr_id.value; }
   catch (error: any) {
-    if (error.response?.status !== 404) throw new Error('Failed to create EHR in EHRbase');
+    if (error.response?.status !== 404) throw new Error('Failed to create EHR in EHRbase', { cause: error });
     const status = { _type: 'EHR_STATUS', archetype_node_id: 'openEHR-EHR-EHR_STATUS.generic.v1', name: { value: 'EHR Status' }, subject: { external_ref: { id: { _type: 'GENERIC_ID', value: patientId, scheme: 'id_scheme' }, namespace, type: 'PERSON' } }, is_queryable: true, is_modifiable: true };
     const url = `${ehrbaseUrl}/ehr`;
     try {
@@ -234,17 +234,17 @@ export async function createPatient(input: CreatePatientInput) {
   // catch-all as HTTP 500 - a routine "patient already exists" conflict
   // (e.g. a clinician double-clicking "create patient") looked like a
   // server crash to the frontend instead of a handled 409.
-  if (existing) throw new HttpError(409, `Patient with ID ${input.patientId} already exists in namespace ${namespace}`);
+  if (existing) throw new HttpError(409, `Einen Patienten mit der ID „${input.patientId}“ gibt es bereits${namespace === 'default' ? '' : ` (Bereich ${namespace})`}.`);
 
   const creationConfig = getPatientCreationConfiguration();
   let ehrId: string;
   let fhirPatientId: string | undefined;
   if (creationConfig.mode === 'fhir') {
     if (!creationConfig.configured) throw new HttpError(500, creationConfig.error!);
-    const plugin = ehrbaseConnectionAuthPlugins[connection.authPlugin];
-    if (!plugin.createFhirPatient) throw new HttpError(500, `Connection '${connection.name}' does not support FHIR patient creation`);
+    const plugin = findConnectionAuthProvider(connection.authPlugin);
+    if (!plugin?.createFhirPatient) throw new HttpError(500, `Connection '${connection.name}' does not support FHIR patient creation`);
     if (!input.personFormValues) throw new HttpError(400, 'personFormValues is required when patient creation is routed through the FHIR API (see get_patient_creation_configuration)');
-    const created = await plugin.createFhirPatient(connection, input.personFormValues);
+    const created = await plugin.createFhirPatient(connection as any, input.personFormValues, connectionAuthHost());
     if (!created.ehrId) throw new HttpError(502, `FHIR CDR created Patient ${created.fhirPatientId} but returned no linked openEHR EHR id`);
     ehrId = created.ehrId;
     fhirPatientId = created.fhirPatientId;
@@ -267,7 +267,13 @@ export async function listPatients(sync = true) {
   }
   return prisma.patient.findMany({ orderBy: { createdAt: 'desc' } });
 }
-export async function getPatient(id: string) { return prisma.patient.findUnique({ where: { id } }); }
+/** By internal id or, for links from other systems, by a patient number that only one patient has. */
+export async function getPatient(id: string) {
+  const own = await prisma.patient.findUnique({ where: { id } });
+  if (own) return own;
+  const matches = await prisma.patient.findMany({ where: { patientId: id }, take: 2 });
+  return matches.length === 1 ? matches[0] : null;
+}
 export async function getPatientByIdentifier(identifier: string) { return resolvePatientReference(identifier); }
 export async function resolvePatientReference(identifier: string, namespace?: string) { const exact = await prisma.patient.findFirst({ where: { OR: [{ id: identifier }, { ehrId: identifier }] } }); if (exact) return exact; if (namespace) return prisma.patient.findUnique({ where: { patientNamespace_patientId: { patientNamespace: namespace, patientId: identifier } } }); return prisma.patient.findFirst({ where: { patientId: identifier }, orderBy: { createdAt: 'desc' } }); }
 

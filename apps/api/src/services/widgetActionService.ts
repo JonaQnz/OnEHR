@@ -1,4 +1,4 @@
-import { getCompositionDefinition, migrateCanonicalFormToV1, normalizeWidgetActions, widgetTakeProblems, type CompositionBlock, type FormDefinitionV1, type FormRuntimeMode, type JsonValue, type WidgetActions, type WidgetTake } from 'core';
+import { collectRuntimeFields, getCompositionDefinition, migrateCanonicalFormToV1, normalizeWidgetActions, widgetTakeProblems, type CompositionBlock, type FormDefinitionV1, type FormRuntimeMode, type JsonValue, type WidgetActions, type WidgetTake } from 'core';
 import type { CompositionSession } from '@prisma/client';
 import prisma from '../db/prisma';
 import { HttpError } from '../middleware/errorHandler';
@@ -11,7 +11,7 @@ import { compositionUidFromReference, formLineageId, resolvePublishedVersion } f
  */
 
 /** Actions as the runtime needs them, with the form version to launch. */
-export type ResolvedWidgetActions = WidgetActions & { unavailable?: string; /** Only taking over is locked. */ takeUnavailable?: string };
+export type ResolvedWidgetActions = WidgetActions & { unavailable?: string; /** Only taking over is locked. */ takeUnavailable?: string; /** See optionLabels. */ labels?: Record<string, string> };
 
 type FormRow = { id: string; parent_id: string | null; status: string; canonical_json: unknown };
 
@@ -54,13 +54,31 @@ export async function resolveWidgetTake(actions: WidgetActions & { take: WidgetT
   return { source, target };
 }
 
+/**
+ * How the form words its choices, by the text the template prescribes for the
+ * document. A query returns the latter ("Active"), people chose "Aktiv".
+ * Leaves out what two fields word differently.
+ */
+export function optionLabels(definition: Pick<FormDefinitionV1, 'layout' | 'locales'>): Record<string, string> {
+  const labels = new Map<string, string | undefined>();
+  for (const { options } of collectRuntimeFields(definition)) {
+    for (const { rmValue, text } of options) {
+      if (rmValue && text) labels.set(rmValue, labels.has(rmValue) && labels.get(rmValue) !== text ? undefined : text);
+    }
+  }
+  return Object.fromEntries([...labels].filter((entry): entry is [string, string] => entry[1] !== undefined && entry[1] !== entry[0]));
+}
+
 /** A widget is no release: it always opens the latest published version. */
 export async function resolveWidgetActions(configuration: unknown, caseId?: string): Promise<ResolvedWidgetActions | undefined> {
   const actions = normalizeWidgetActions((configuration as { actions?: unknown } | null)?.actions);
   if (!actions) return undefined;
   const form = await publishedForm(actions.formId);
   if (!form) return { ...actions, unavailable: 'Das Zielformular ist nicht veröffentlicht.' };
-  const resolved = { ...actions, formId: form.id };
+  // Only wording: a definition that cannot be read must not take the widget down.
+  let labels: Record<string, string> = {};
+  try { labels = optionLabels(formDefinition(form)); } catch { /* the stored text is shown instead */ }
+  const resolved = { ...actions, formId: form.id, ...(Object.keys(labels).length ? { labels } : {}) };
   if (!actions.take) return resolved;
   const take = await resolveWidgetTake({ ...actions, take: actions.take }, caseId);
   return {

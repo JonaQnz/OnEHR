@@ -364,6 +364,7 @@ export default function PatientDetail() {
   const [sessions, setSessions] = useState<FormSessionRecord[]>([]);
   const [compositionSessions, setCompositionSessions] = useState<CompositionSessionRecord[]>([]);
   const [clinicalCompositions, setClinicalCompositions] = useState<any[]>([]);
+  const [repositoryError, setRepositoryError] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [showFormModal, setShowFormModal] = useState(false);
@@ -411,13 +412,15 @@ export default function PatientDetail() {
           request<any[]>(
             `/patients/${encodeURIComponent(id)}/compositions`,
             controller.signal,
-          ),
+          ).catch((reason: Error) => { if (reason.name === 'AbortError') throw reason; return reason; }),
         ]);
         setPatient({ ...patientData, namespace: patientData.patientNamespace || patientData.namespace });
         setForms(formData);
         setSessions(sessionData);
         setCompositionSessions(compSessionData);
-        setClinicalCompositions(compSessionData2);
+        // Without the repository the record still opens: drafts and sessions are stored in onEHR itself.
+        setRepositoryError(compSessionData2 instanceof Error ? compSessionData2.message : '');
+        setClinicalCompositions(compSessionData2 instanceof Error ? [] : compSessionData2);
         const firstWithData = sessionData.find((session) => Object.keys(session.values || {}).length > 0);
         setSelectedDataSessionId(firstWithData?.id || '');
       } catch (reason) {
@@ -723,7 +726,8 @@ export default function PatientDetail() {
   if (error) {
     return (
       <div style={{ padding: '2rem', maxWidth: '900px', margin: '0 auto' }}>
-        <div className="card" style={{ color: '#b91c1c' }}>{error}</div>
+        <div role="alert" className="card" style={{ color: '#b91c1c' }}>{error}</div>
+        <p><Link to="/patients">Zur Patientenübersicht</Link></p>
       </div>
     );
   }
@@ -914,7 +918,7 @@ export default function PatientDetail() {
     return (
     <div className="card">
       <h3 style={{ marginTop: 0 }}>Klinische Compositions (aus EHRbase)</h3>
-      {clinicalCompositions.length === 0 ? (
+      {repositoryError ? <span style={{ color: 'var(--danger-hover)' }}>Nicht geladen: {repositoryError}</span> : clinicalCompositions.length === 0 ? (
         <span style={{ color: 'var(--text-muted)' }}>Keine Compositions vorhanden.</span>
       ) : (
         <div style={{ overflowX: 'auto' }}>
@@ -1356,6 +1360,10 @@ export default function PatientDetail() {
           </button>}
         </div>
       </div>
+
+      {repositoryError && <p role="alert" className="card" style={{ margin: '0 0 1rem', color: '#b45309' }}>
+        Dokumente aus EHRbase fehlen gerade in dieser Akte: {repositoryError} In onEHR gespeicherte Entwürfe sind da.
+      </p>}
 
       <div
         role="tablist"

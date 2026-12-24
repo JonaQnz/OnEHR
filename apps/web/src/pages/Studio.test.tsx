@@ -80,8 +80,21 @@ it('requires confirmation before publishing and allows cancellation', async () =
   vi.stubGlobal('fetch', fetcher);
   mount(<Dashboard />);
   fireEvent.click(await screen.findByTitle('Veröffentlichen'));
-  fireEvent.click(screen.getByText('Abbrechen'));
+  fireEvent.click(await screen.findByText('Abbrechen'));
   expect(fetcher.mock.calls.some(([url]) => url.endsWith('/publish'))).toBe(false);
+});
+
+it('publishes the drafts a form is built from together with it, blocks first', async () => {
+  permissions.push('form.design', 'form.publish');
+  const rows = [form('Besuch', 'draft'), { ...form('Block', 'draft'), parent_id: 'Block', canonical_json: {} }];
+  const fetcher = vi.fn(async (url: string) => json(url.endsWith('/forms') ? rows : url.endsWith('/unpublished-parts') ? [{ id: 'Block', name: 'Block' }] : url.endsWith('/publish') ? {} : []));
+  vi.stubGlobal('fetch', fetcher);
+  mount(<Dashboard />);
+  fireEvent.click(await screen.findByTitle('Veröffentlichen'));
+  expect(await screen.findByText(/verwendet einen Baustein, der noch ein Entwurf ist: „Block“/)).toBeInTheDocument();
+  fireEvent.click(document.querySelector('dialog .btn:last-child')!);
+  await screen.findByText(/„Besuch“ ist veröffentlicht/);
+  expect(fetcher.mock.calls.map(([url]) => url).filter(url => url.endsWith('/publish')).map(url => url.split('/').at(-2))).toEqual(['Block', 'Besuch']);
 });
 
 it('retains the function edit when a switch is cancelled', async () => {
@@ -150,4 +163,28 @@ it('checks direct catalog usage on demand and distinguishes providers', async ()
   fireEvent.click(screen.getByText('Verwendung in Formularen prüfen'));
   await screen.findByText('local · v1');
   expect(screen.queryByText('external · v1')).toBeNull();
+});
+
+it('opens the record of a new patient when no master data form is published, else the chosen form', async () => {
+  localStorage.removeItem('defaultPatientFormId');
+  let published: unknown[] = [];
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => json(url.includes('/forms?') ? published : init?.method === 'POST' ? { patient: { id: 'p1', patientId: 'LIVE-1' } } : []));
+  const create = async () => {
+    const router = createMemoryRouter([{ path: '/patients', element: <PatientList /> }, { path: '*', element: <p>Ziel</p> }], { initialEntries: ['/patients'] });
+    const view = render(<RouterProvider router={router} />);
+    if (published.length) {
+      fireEvent.click(await screen.findByTitle('Einstellungen'));
+      await screen.findByText(/Aufnahme \(1\.0\.0\)/);
+      fireEvent.change(screen.getByLabelText('Formular nach dem Anlegen'), { target: { value: 'line' } });
+    }
+    fireEvent.click(await screen.findByText('Patient anlegen'));
+    for (const [label, value] of [['Vorname *', 'Erika'], ['Nachname *', 'Testfrau'], ['Patienten-ID *', 'LIVE-1']]) fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    fireEvent.click(screen.getByText(published.length ? 'Speichern & „Aufnahme“ öffnen' : 'Speichern'));
+    await screen.findByText('Ziel');
+    view.unmount();
+    return router.state.location.pathname;
+  };
+  expect(await create()).toBe('/patients/p1');
+  published = [{ id: 'v2', parent_id: 'line', name: 'Aufnahme', version: '1.0.0', kind: 'composition' }];
+  expect(await create()).toBe('/compositions/v2');
 });

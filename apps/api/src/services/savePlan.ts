@@ -27,6 +27,8 @@ export interface PlannedSection {
   /** Only shows data; never saved. */
   readOnly?: boolean;
   whenMissing?: 'create' | 'none';
+  /** A document opened from a widget, not a part of the form itself. */
+  widget?: boolean;
 }
 
 const isEmpty = (values: unknown): boolean => comparableRuntimeValues(values) === undefined;
@@ -92,10 +94,11 @@ export async function planSections(
   const ids = open.flatMap((section) => section.sessionId ?? []);
   const rows = ids.length ? await prisma.formSession.findMany({ where: { id: { in: ids } } }) : [];
   const sessions = new Map(rows.map((row) => [row.id, row]));
+  const fromWidget = open.some((section) => section.widget);
   // Only sections that may be left out are compared with their start values.
   const comparable = new Set(open.flatMap((section) => {
     const session = section.sessionId ? sessions.get(section.sessionId) : undefined;
-    return session && (section.optional || session.mode === 'edit') ? [session.formId] : [];
+    return session && (section.optional || fromWidget || session.mode === 'edit') ? [session.formId] : [];
   }));
   const definitions = new Map((comparable.size ? await prisma.form.findMany({ where: { id: { in: [...comparable] } } }) : [])
     .map((form) => [form.id, migrateCanonicalFormToV1({ ...(form.canonical_json as Record<string, unknown>), id: form.id }, form.id)]));
@@ -105,6 +108,21 @@ export async function planSections(
     const session = section.sessionId ? sessions.get(section.sessionId) : undefined;
     return planSection(section, session, session && definitions.get(session.formId), Boolean(check));
   });
+
+  // Who only corrects a document opened from a widget is not filling in the
+  // form: as long as nothing was entered in the form itself, its mandatory
+  // parts do not hold that up. The first entry makes all of them count again.
+  const own = sections.flatMap((section, index) => (section.widget || !plans[index] || plans[index]!.operation === 'skip' ? [] : [index]));
+  const notStarted = (index: number): boolean => {
+    const session = sections[index].sessionId ? sessions.get(sections[index].sessionId!) : undefined;
+    if (!session) return true;
+    const definition = definitions.get(session.formId);
+    return !writeReference(session) && !session.sourceReference
+      && (isEmpty(session.values) || (definition !== undefined && isUntouched(definition, session.baseValues, session.values)));
+  };
+  if (sections.some((section, index) => section.widget && plans[index] && plans[index]!.operation !== 'skip') && own.every(notStarted)) {
+    for (const index of own) plans[index] = { state: 'empty', operation: 'skip' };
+  }
 
   const targets = sections.map((section, index) => {
     const session = isWrite(plans[index]) && section.sessionId ? sessions.get(section.sessionId) : undefined;

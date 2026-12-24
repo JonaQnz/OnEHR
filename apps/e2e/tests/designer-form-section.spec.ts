@@ -19,7 +19,7 @@ test.describe('Form Builder + Form Sections (UI)', () => {
       // ── (a) create draft, open builder, pick template ───────────────────
       await page.goto(`/forms/${formId}/builder`);
       await expect(
-        page.getByRole('heading', { name: 'Select a WebTemplate from EHRbase' }),
+        page.getByRole('heading', { name: 'openEHR-Template wählen' }),
         `Empty draft ${formId} did not show the WebTemplate picker`,
       ).toBeVisible();
 
@@ -28,7 +28,7 @@ test.describe('Form Builder + Form Sections (UI)', () => {
         templateRow,
         `Template ${templateId} is not listed in the WebTemplate picker (is it imported in EHRbase?)`,
       ).toBeVisible();
-      await templateRow.getByRole('button', { name: 'Use Template' }).click();
+      await templateRow.getByRole('button', { name: 'Verwenden' }).click();
 
       const workspace = page.locator('[aria-label="Formular-Arbeitsbereich"]');
       await expect(workspace, 'Form builder workspace did not appear after selecting the template').toBeVisible();
@@ -118,7 +118,7 @@ test.describe('Form Builder + Form Sections (UI)', () => {
         await page.reload();
         await expect(workspace, 'Workspace missing after reload at mobile viewport').toBeVisible();
         await expect(
-          page.getByRole('heading', { name: 'Select a WebTemplate from EHRbase' }),
+          page.getByRole('heading', { name: 'openEHR-Template wählen' }),
           'Template selection was not persisted after reload at mobile viewport',
         ).toHaveCount(0);
         const reloadedCanonical = await getForm(request, formId);
@@ -272,7 +272,7 @@ test.describe('Form Builder + Form Sections (UI)', () => {
       await page.reload();
       await expect(workspace, 'Form builder workspace missing after page.reload()').toBeVisible();
       await expect(
-        page.getByRole('heading', { name: 'Select a WebTemplate from EHRbase' }),
+        page.getByRole('heading', { name: 'openEHR-Template wählen' }),
         'Template selection was lost after reload',
       ).toHaveCount(0);
 

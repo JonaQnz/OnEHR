@@ -1,4 +1,5 @@
 import prisma from '../db/prisma';
+import { currentStatuses } from './compositionSessionService';
 
 /**
  * Read model for the "Live-Formulare" start page: which forms are
@@ -43,6 +44,41 @@ function compositionBlocks(canonical: unknown): Array<Record<string, any>> {
 
 const isComposition = (canonical: unknown) => Boolean(record(record(canonical).extensions)['watehr.composition']);
 
+/** Forms opened by a widget's actions belong to the form just like embedded ones. */
+function openedForms(blocks: Array<Record<string, any>>, widgetsById: Map<string, Pick<WidgetRow, 'configuration'>>): string[] {
+  return blocks.flatMap((block) => {
+    const actions = block.type === 'data' ? (widgetsById.get(block.widgetId)?.configuration as any)?.actions : undefined;
+    return [actions?.formId, actions?.take?.formId].filter((id): id is string => typeof id === 'string');
+  });
+}
+
+type PartRow = Pick<FormRow, 'id' | 'name' | 'status' | 'canonical_json'>;
+/** The drafts a form is made of, all the way down and in the order they have to be published. */
+export function unpublishedParts(formId: string, forms: PartRow[], widgets: Pick<WidgetRow, 'id' | 'configuration'>[]): Array<{ id: string; name: string }> {
+  const formsById = new Map(forms.map((form) => [form.id, form]));
+  const widgetsById = new Map(widgets.map((widget) => [widget.id, widget]));
+  const found: Array<{ id: string; name: string }> = [];
+  const visited = new Set<string>();
+  const visit = (id: string) => {
+    const form = formsById.get(id);
+    if (!form || visited.has(id)) return;
+    visited.add(id);
+    const blocks = compositionBlocks(form.canonical_json);
+    for (const part of [...blocks.filter((block) => block.type === 'form').map((block) => block.formId), ...openedForms(blocks, widgetsById)]) visit(part);
+    if (id !== formId && form.status === 'draft') found.push({ id, name: form.name });
+  };
+  visit(formId);
+  return found;
+}
+
+export async function getUnpublishedParts(formId: string) {
+  const [forms, widgets] = await Promise.all([
+    prisma.form.findMany({ where: { status: { not: 'deleted' } }, select: { id: true, name: true, status: true, canonical_json: true } }),
+    prisma.dataWidget.findMany({ select: { id: true, configuration: true } }),
+  ]);
+  return unpublishedParts(formId, forms, widgets);
+}
+
 function sourceTemplates(canonical: unknown): LiveFormTemplate[] {
   const list = record(canonical).sourceTemplates;
   if (!Array.isArray(list)) return [];
@@ -81,11 +117,7 @@ export function buildLiveFormOverview(input: { forms: FormRow[]; widgets: Widget
   const summaries: LiveFormSummary[] = [...live.entries()].map(([line, form]) => {
     const composition = isComposition(form.canonical_json);
     const blocks = composition ? compositionBlocks(form.canonical_json) : [];
-    // Forms opened by a widget's actions belong to the form just like embedded ones.
-    const opened = blocks.flatMap((block): Array<Record<string, any>> => {
-      const actions = block.type === 'data' ? (widgetsById.get(block.widgetId)?.configuration as any)?.actions : undefined;
-      return [actions?.formId, actions?.take?.formId].filter((id): id is string => typeof id === 'string').map((formId) => ({ type: 'form', formId }));
-    });
+    const opened = openedForms(blocks, widgetsById).map((formId): Record<string, any> => ({ type: 'form', formId }));
     const sections = [...blocks, ...opened].filter((block) => block.type === 'form' && typeof block.formId === 'string').map((block) => {
       const section = formsById.get(block.formId);
       return { id: block.formId as string, name: section?.name || (typeof block.title === 'string' ? block.title : 'Unbekannte Section'), version: section?.version || '?', status: section?.status || 'missing', kind: (section && isComposition(section.canonical_json) ? 'composition' : 'section') as 'composition' | 'section' };
@@ -151,14 +183,15 @@ export async function getLiveFormOverview(): Promise<LiveFormOverview> {
     prisma.form.findMany({ where: { status: { not: 'deleted' } }, select: { id: true, parent_id: true, name: true, version: true, status: true, canonical_json: true, createdAt: true, updatedAt: true } }),
     prisma.dataWidget.findMany({ select: { id: true, name: true, aqlFunctionId: true, enabled: true, configuration: true } }),
     prisma.aqlFunction.findMany({ select: { id: true, packageName: true, name: true } }),
-    prisma.formSession.findMany({ select: { formId: true, status: true, patientId: true, updatedAt: true } }),
-    prisma.compositionSession.findMany({ select: { compositionFormId: true, status: true, patientId: true, updatedAt: true } }),
+    prisma.formSession.findMany({ select: { id: true, revision: true, formId: true, status: true, patientId: true, updatedAt: true } }),
+    prisma.compositionSession.findMany({ select: { id: true, compositionFormId: true, status: true, mode: true, childSessions: true, childSessionGroups: true, patientId: true, updatedAt: true } }),
   ]);
+  const statuses = await currentStatuses(compositionSessions, new Map(forms.map((form) => [form.id, form])), formSessions);
   return buildLiveFormOverview({
     forms,
     widgets,
     aqlFunctions,
     formSessions: formSessions.map((row) => ({ ...row, status: String(row.status) })),
-    compositionSessions: compositionSessions.map((row) => ({ formId: row.compositionFormId, status: String(row.status), patientId: row.patientId, updatedAt: row.updatedAt })),
+    compositionSessions: compositionSessions.map((row) => ({ formId: row.compositionFormId, status: statuses.get(row.id)!, patientId: row.patientId, updatedAt: row.updatedAt })),
   });
 }

@@ -64,6 +64,10 @@
 }
 
 .clinical-actions > :first-child { margin-right: auto; }
+.clinical-outcome { flex: 1 1 14rem; min-width: 0; }
+.clinical-outcome p { margin: 0; overflow-wrap: anywhere; max-height: 30vh; overflow-y: auto; }
+.clinical-outcome [role="alert"] { color: var(--danger); }
+.clinical-outcome p[role="status"] { color: var(--success, #15803d); font-weight: 500; }
 .clinical-actions button { min-height: 40px; }
 .clinical-composition { container-type: inline-size; }
 .clinical-composition .clinical-actions { padding-inline: .875rem; }

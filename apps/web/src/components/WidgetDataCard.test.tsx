@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { CompositionDataBlock } from 'core';
-import { WidgetDataCard } from './WidgetDataCard';
+import { shownValue, WidgetDataCard } from './WidgetDataCard';
 
 function matrixBlock(overrides: Partial<CompositionDataBlock> = {}): CompositionDataBlock {
   return {
@@ -59,8 +59,8 @@ describe('WidgetDataCard - matrix display', () => {
     expect(screen.getByText('Leukozyten')).toBeInTheDocument();
     expect(screen.getAllByRole('columnheader')).toHaveLength(3); // "Parameter" + 2 distinct days
     expect(screen.getByText('14')).toBeInTheDocument();
-    expect(screen.getByText('13.5')).toBeInTheDocument();
-    expect(screen.getByText('7.2')).toBeInTheDocument();
+    expect(screen.getByText('13,5')).toBeInTheDocument();
+    expect(screen.getByText('7,2')).toBeInTheDocument();
   });
 
   it('collapses same label+day rows to the later timestamp, not the first one', () => {
@@ -200,5 +200,25 @@ describe('WidgetDataCard actions', () => {
     rerender(<WidgetDataCard block={block} state={{ rows, actions: { ...actions, unavailable: 'Nicht veröffentlicht.' } }} onAction={vi.fn()} />);
     expect(screen.getByText('Nicht veröffentlicht.')).toBeInTheDocument();
     screen.getAllByRole('button').forEach((button) => expect(button).toBeDisabled());
+  });
+});
+
+describe('shownValue', () => {
+  it('writes values of a query the way people read them and leaves everything else alone', () => {
+    const cases: Array<[unknown, string]> = [
+      ['2026-12-24T09:30:00', '24.12.2026, 09:30'], ['2026-12-24', '24.12.2026'], ['2026-12', '12.2026'], [7.5, '7,5'], [1500, '1500'], [true, 'Ja'], [null, '—'], ['', '—'],
+      ['2026', '2026'], ['1234-56', '1234-56'], ['120-80', '120-80'], ['2026-13-45T99:99', '2026-13-45T99:99'], ['Wasser', 'Wasser'],
+    ];
+    for (const [value, text] of cases) expect(shownValue(value)).toBe(text);
+  });
+});
+
+describe('coded values in a list', () => {
+  it('uses the words of the form, but leaves free text alone', () => {
+    const rows = [{ Diagnose: 'Active', Status: 'Active', Sicherheit: null }, { Diagnose: 'COPD', Status: 'Inactive', Sicherheit: 'Confirmed' }];
+    const actions = { formId: 'f', labels: { Active: 'Aktiv', Inactive: 'Inaktiv', Confirmed: 'Bestätigt' } };
+    render(<WidgetDataCard block={{ id: 'b', type: 'data', title: 'Diagnosen', display: 'list', valueColumn: 'Diagnose' }} state={{ rows, actions }} />);
+    expect(screen.getAllByRole('row').slice(1).map((row) => [...row.querySelectorAll('td')].map((cell) => cell.textContent)))
+      .toEqual([['Active', 'Aktiv', '—'], ['COPD', 'Inaktiv', 'Bestätigt']]);
   });
 });

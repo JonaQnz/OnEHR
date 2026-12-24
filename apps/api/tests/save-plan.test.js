@@ -28,7 +28,7 @@ async function plan(t, sessions, options = {}, latest) {
   t.after(() => { repositories.getCompositionRepository = repository; });
   repositories.getCompositionRepository = () => ({ getVersionHistory: latest || (async () => [{ versionUid: DOC, versionNumber: 1 }]) });
   const result = await planSections(rows.map((row, index) => ({
-    blockId: `b${index}`, ...(row ? { sessionId: row.id } : {}), status: row?.status || 'not_started', ...options,
+    blockId: `b${index}`, ...(row ? { sessionId: row.id } : {}), status: row?.status || 'not_started', ...options, ...(options.widgets?.includes(index) ? { widget: true, optional: true } : {}),
   })), options.unchecked ? undefined : { context: { ehrId: 'ehr', patientId: 'p', userId: 'u', authMode: 'local', mode: 'edit' } });
   return result.map((item) => item && `${item.state}/${item.operation}`);
 }
@@ -92,4 +92,17 @@ test('a section that only shows data never saves, an empty one may stay empty', 
   assert.deepEqual(await plan(t, [session({ mode: 'edit', lifecycleState: 'new' })], { whenMissing: 'none' }), ['empty/skip']);
   assert.deepEqual(await plan(t, [undefined], { whenMissing: 'none' }), ['empty/skip']);
   assert.deepEqual(await plan(t, [existing({ name: 'Geändert' })], { whenMissing: 'none' }), ['dirty/modification']);
+});
+
+test('correcting a document from a widget does not require the form itself, until something is entered there', async (t) => {
+  const changed = existing({ name: 'Hypertonie', status: 'inaktiv' });
+  const widgets = [1];
+  // Opened, never opened, and only showing its defaults.
+  for (const own of [session({}), undefined, session({ values: { status: 'aktiv' } })]) {
+    assert.deepEqual(await plan(t, [own, changed], { widgets }), ['empty/skip', 'dirty/modification']);
+  }
+  // One entry anywhere in the form, and all its mandatory parts count again.
+  assert.deepEqual(await plan(t, [session({}), changed, session({ values: { name: 'Asthma' } })], { widgets }), ['empty/creation', 'dirty/modification', 'dirty/creation']);
+  // Opened from the widget, but nothing changed: nothing is excused.
+  assert.deepEqual(await plan(t, [undefined, existing({ name: 'Hypertonie' })], { widgets }), ['empty/blocked', 'unchanged/skip']);
 });

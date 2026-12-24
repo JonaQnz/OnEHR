@@ -15,7 +15,7 @@ import { planSections, type SectionPlan, type SkippedSection } from './savePlan'
 export type CompositionSessionActor = SessionActor;
 type ChildMap = Record<string, string>;
 type ChildGroupMap = Record<string, string[]>;
-type ChildSummary = { revision?: number; blockId: string; sessionId?: string; formId: string; status: string; valid?: boolean; issues?: Array<{ path: string; code: string; message: string }>; manualAdd?: boolean; instanceIndex?: number; optional?: boolean; saveDefaults?: boolean; readOnly?: boolean; whenMissing?: 'create' | 'none'; mode?: string; reference?: string; /** The document version it was taken over from. */ source?: string; plan?: SectionPlan };
+type ChildSummary = { revision?: number; blockId: string; sessionId?: string; formId: string; status: string; valid?: boolean; issues?: Array<{ path: string; code: string; message: string }>; manualAdd?: boolean; instanceIndex?: number; optional?: boolean; saveDefaults?: boolean; readOnly?: boolean; whenMissing?: 'create' | 'none'; widget?: boolean; mode?: string; reference?: string; /** The document version it was taken over from. */ source?: string; plan?: SectionPlan };
 type ExpectedChild = { blockId: string; formId: string; manualAdd: boolean; requireAtLeastOne: boolean; optional: boolean; saveDefaults: boolean; block: CompositionFormBlock; widget?: boolean };
 
 export interface PublicCompositionSession {
@@ -77,10 +77,10 @@ async function childIndex(ids: string[], db: Prisma.TransactionClient = prisma) 
   return new Map(rows.map(row => [row.id, row]));
 }
 
-/** Sections the committed saves of these sessions left out, by session id. */
-async function skippedSections(ids: string[], db: Prisma.TransactionClient = prisma): Promise<Map<string, SkippedSection[]>> {
-  const rows = ids.length ? await db.clinicalTransaction.findMany({
-    where: { compositionSessionId: { in: ids }, status: 'committed' },
+/** Sections the committed saves of these sessions (or, without ids, of all) left out, by session id. */
+async function skippedSections(ids?: string[], db: Prisma.TransactionClient = prisma): Promise<Map<string, SkippedSection[]>> {
+  const rows = !ids || ids.length ? await db.clinicalTransaction.findMany({
+    where: { ...(ids ? { compositionSessionId: { in: ids } } : {}), status: 'committed' },
     select: { compositionSessionId: true, skipped: true },
   }) : [];
   const result = new Map<string, SkippedSection[]>();
@@ -89,6 +89,27 @@ async function skippedSections(ids: string[], db: Prisma.TransactionClient = pri
     result.set(row.compositionSessionId, [...(result.get(row.compositionSessionId) || []), ...(row.skipped as unknown as SkippedSection[])]);
   }
   return result;
+}
+
+/**
+ * How far each of these documents is. The stored status only knows "started";
+ * the real one follows from the sections, exactly as in the patient record.
+ */
+export async function currentStatuses(
+  records: Array<Pick<CompositionSession, 'id' | 'compositionFormId' | 'status' | 'mode' | 'childSessions' | 'childSessionGroups'>>,
+  forms: ReadonlyMap<string, { canonical_json: unknown }>, sections: ReadonlyArray<{ id: string; status: string; revision: number }>,
+): Promise<Map<string, string>> {
+  const rows = new Map(sections.map(row => [row.id, row])) as unknown as Awaited<ReturnType<typeof childIndex>>;
+  const skipped = records.length ? await skippedSections() : new Map<string, SkippedSection[]>();
+  const expected = new Map<string, ExpectedChild[] | undefined>();
+  return new Map(records.map(record => {
+    if (!expected.has(record.compositionFormId)) {
+      const form = forms.get(record.compositionFormId);
+      try { expected.set(record.compositionFormId, form && expectedChildren(form)); } catch { expected.set(record.compositionFormId, undefined); }
+    }
+    const children = expected.get(record.compositionFormId);
+    return [record.id, children ? summarizeSections(record, children, childLinks(record), rows, skipped.get(record.id)).status : String(record.status)];
+  }));
 }
 
 async function publicSession(record: any, actor: CompositionSessionActor): Promise<PublicCompositionSession> {
@@ -100,7 +121,15 @@ async function publicSession(record: any, actor: CompositionSessionActor): Promi
 }
 
 function summarizeSession(record: any, expected: ExpectedChild[], links: ReturnType<typeof childLinks>,
-  rows: Awaited<ReturnType<typeof childIndex>>, skipped: SkippedSection[] = []): PublicCompositionSession {
+  rows: Awaited<ReturnType<typeof childIndex>>, skipped?: SkippedSection[]): PublicCompositionSession {
+  const { childSessions, childSessionGroups } = links;
+  const { children, progress, status } = summarizeSections(record, expected, links, rows, skipped);
+  return { id: record.id, compositionFormId: record.compositionFormId, compositionVersion: record.compositionVersion, patientId: record.patientId, ...(record.patientNamespace ? { patientNamespace: record.patientNamespace } : {}), ...(record.ehrId ? { ehrId: record.ehrId } : {}), mode: record.mode as FormRuntimeMode, status, childSessions, childSessionGroups, children, progress, revision: record.revision, createdAt: record.createdAt.toISOString(), updatedAt: record.updatedAt.toISOString() };
+}
+
+/** The sections of a document and what follows from them. */
+function summarizeSections(record: Pick<CompositionSession, 'mode' | 'status'>, expected: ExpectedChild[], links: ReturnType<typeof childLinks>,
+  rows: Awaited<ReturnType<typeof childIndex>>, skipped: SkippedSection[] = []) {
   const { childSessions, childSessionGroups } = links;
   const summarize = (expectedChild: ExpectedChild, sessionId: string | undefined, instanceIndex?: number): ChildSummary => {
     const session = sessionId ? rows.get(sessionId) : undefined;
@@ -129,6 +158,7 @@ function summarizeSession(record: any, expected: ExpectedChild[], links: ReturnT
       ...(expectedChild.optional ? { optional: true } : {}),
       ...(expectedChild.saveDefaults ? { saveDefaults: true } : {}),
       ...(expectedChild.manualAdd ? { manualAdd: true } : {}),
+      ...(expectedChild.widget ? { widget: true } : {}),
       ...(isReadOnlySection(expectedChild.block, record.mode) ? { readOnly: true } : {}),
       ...(expectedChild.block.whenMissing ? { whenMissing: expectedChild.block.whenMissing } : {}),
       ...(instanceIndex !== undefined ? { instanceIndex } : {}),
@@ -152,7 +182,7 @@ function summarizeSession(record: any, expected: ExpectedChild[], links: ReturnT
   const { progress, status: nextStatus } = summarizeCompositionSession(children);
   // Read models derive current progress without mutating revision or timestamps.
   const status = record.status === 'cancelled' ? 'cancelled' : nextStatus;
-  return { id: record.id, compositionFormId: record.compositionFormId, compositionVersion: record.compositionVersion, patientId: record.patientId, ...(record.patientNamespace ? { patientNamespace: record.patientNamespace } : {}), ...(record.ehrId ? { ehrId: record.ehrId } : {}), mode: record.mode as FormRuntimeMode, status, childSessions, childSessionGroups, children, progress, revision: record.revision, createdAt: record.createdAt.toISOString(), updatedAt: record.updatedAt.toISOString() };
+  return { children, progress, status: status as PublicCompositionSession['status'] };
 }
 
 export async function startCompositionSession(input: { compositionFormId: string; patientId: string; patientNamespace?: string; ehrId?: string; mode?: FormRuntimeMode; forceNew?: boolean }, actor: CompositionSessionActor): Promise<PublicCompositionSession> {

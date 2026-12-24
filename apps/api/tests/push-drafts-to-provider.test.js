@@ -208,6 +208,7 @@ test('afterSubmit observes the confirmed values and cannot rewrite the stored do
       if (name === 'beforeSubmit') context.data.notes = 'confirmed';
       if (name === 'afterSubmit') {
         events.push(store.getSession().status);
+        assert.equal(context.metadata.status, 'submitted');
         context.data.notes = 'too late';
       }
       return context;

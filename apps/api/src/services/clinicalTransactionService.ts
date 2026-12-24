@@ -209,15 +209,15 @@ export async function prepareClinicalTransaction(
         return [{ severity: 'error' as const, code: child.plan.state === 'conflict' ? 'COMPOSITION_VERSION_CONFLICT' : 'SECTION_BLOCKED', path: child.blockId, sessionId: child.sessionId, message: child.plan.message || 'Nicht speicherbar' }];
       }
       if (child.plan?.operation === 'skip') return [];
-      if (!child.sessionId) return [{ severity: 'error' as const, path: child.blockId, message: `${child.formId}: not started yet` }];
+      if (!child.sessionId) return [{ severity: 'error' as const, path: child.blockId, message: 'Dieser Formularteil ist noch nicht ausgefüllt.' }];
       if (child.valid === false) {
-        const issues = child.issues && child.issues.length > 0 ? child.issues : [{ code: undefined, message: 'has validation errors' }];
-        return issues.map((issue) => ({ severity: 'error' as const, code: issue.code, path: child.blockId, message: `${child.formId}: ${issue.message}` }));
+        const issues = child.issues && child.issues.length > 0 ? child.issues : [{ code: undefined, message: 'Bitte die Angaben prüfen.' }];
+        return issues.map((issue) => ({ severity: 'error' as const, code: issue.code, path: child.blockId, message: issue.message }));
       }
       return [];
     });
     const conflict = children.some((child) => child.plan?.state === 'conflict');
-    throw new HttpError(conflict ? 409 : 422, 'Not every child form is valid yet - fix the invalid ones before saving together', {
+    throw new HttpError(conflict ? 409 : 422, 'Noch nicht alle Formularteile sind vollständig. Bitte die markierten Angaben prüfen.', {
       code: conflict ? 'CLINICAL_TRANSACTION_CONFLICT' : 'CLINICAL_TRANSACTION_VALIDATION_FAILED',
       messages,
     });

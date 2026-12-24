@@ -189,14 +189,28 @@ export default function Dashboard() {
         navigate(isComposition ? `/compositions/${data.form.id}/builder` : `/forms/${data.form.id}/builder`);
       } else {
         await fetchForms();
+        return true;
       }
     } catch {
       setMessage('Der Server ist nicht erreichbar.');
     }
+    return false;
   };
 
+  /** A form is only usable with its building blocks and the forms its widgets open, so drafts among them are published along with it. */
   const handlePublish = async (id: string) => {
-    if (await ask('Diese Version veröffentlichen?', 'Veröffentlichen')) return runVersionAction(id, 'publish');
+    const row = forms.find(form => form.id === id);
+    // Without the list the server still refuses to publish an incomplete form and names what is missing.
+    const parts: unknown = await fetch(`${API_BASE_URL}/forms/${id}/unpublished-parts`).then(res => (res.ok ? res.json() : [])).catch(() => []);
+    const drafts = (Array.isArray(parts) ? parts : []) as Array<{ id: string; name: string }>;
+    const names = drafts.map(form => `„${form.name}“`).join(', ');
+    const question = !drafts.length ? `„${row?.name}“ veröffentlichen?`
+      : drafts.length === 1 ? `„${row?.name}“ verwendet einen Baustein, der noch ein Entwurf ist: ${names}. Beide zusammen veröffentlichen?`
+        : `„${row?.name}“ verwendet ${drafts.length} Bausteine, die noch Entwürfe sind: ${names}. Alles zusammen veröffentlichen?`;
+    if (!await ask(question, 'Veröffentlichen')) return;
+    setMessage('');
+    for (const entry of [...drafts, row]) if (!await runVersionAction(entry.id, 'publish')) return;
+    setMessage(`„${row?.name}“ ist veröffentlicht und steht unter „Live-Formulare“ bereit.`);
   };
 
   const handleCreateDraft = (id: string, isComposition: boolean) => runVersionAction(id, 'create-draft', isComposition);
@@ -266,7 +280,7 @@ export default function Dashboard() {
   return (
     <div className="library-page">
       {dialog}
-      {message && <div role="status">{message} <button className="btn btn-secondary" onClick={() => setMessage('')}>Schließen</button></div>}
+      {message && <div role="status" className="studio-note">{message} <button className="btn btn-secondary" onClick={() => setMessage('')}>Schließen</button></div>}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
         <div>
           <h1 style={{ fontSize: '2rem', fontWeight: 700, margin: '0 0 0.5rem 0', letterSpacing: '-0.02em' }}>Formulare</h1>

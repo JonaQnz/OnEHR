@@ -246,3 +246,19 @@ it('groups only attached sessions, keeping independent drafts and repeated secti
   expect(target.searchParams.get('childSessionId')).toBe('three');
   expect(target.searchParams.has('forceNew')).toBe(false);
 });
+
+it('opens the record without EHRbase, and never calls an unread archive empty', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.endsWith('/compositions')) return { ok: false, status: 503, json: async () => ({ error: 'Ein angebundenes System ist gerade nicht erreichbar.' }) } as Response;
+    if (url.endsWith('/patients/pat-1')) return jsonResponse(PATIENT);
+    if (url.endsWith('/forms') || url.includes('-sessions')) return jsonResponse([]);
+    return jsonResponse({});
+  }));
+  renderPage();
+  expect(await screen.findByRole('heading', { name: /Erika Muster/ })).toBeInTheDocument();
+  expect(screen.getByRole('alert')).toHaveTextContent('Dokumente aus EHRbase fehlen gerade');
+  fireEvent.click(screen.getByRole('tab', { name: 'Klinische Compositions' }));
+  expect(screen.getByRole('tabpanel')).toHaveTextContent('Nicht geladen');
+  expect(screen.queryByText('Keine Compositions vorhanden.')).toBeNull();
+});

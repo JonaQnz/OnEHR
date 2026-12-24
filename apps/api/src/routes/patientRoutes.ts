@@ -42,7 +42,7 @@ router.get('/:id', requirePermission('patient.read'), asyncHandler(async (req, r
   const id = requireNonEmptyString(req.params.id, 'id');
   const patient = await getPatient(id);
   if (!patient) {
-    throw new HttpError(404, 'Patient not found');
+    throw new HttpError(404, 'Diesen Patienten gibt es hier nicht.');
   }
   res.json(patient);
 }));

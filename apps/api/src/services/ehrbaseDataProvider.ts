@@ -166,7 +166,7 @@ function baseUrl(config: ProviderConfig): string {
 
 function templateId(form: FormDataProviderForm): string {
   const id = form.definition.sourceTemplates?.[0]?.id;
-  if (!id) throw new EhrbaseProviderError('The form has no openEHR source template', 'FORM_TEMPLATE_REQUIRED', 422);
+  if (!id) throw new EhrbaseProviderError('Das Formular ist mit keinem openEHR-Template verbunden und lässt sich deshalb nicht als Dokument speichern.', 'FORM_TEMPLATE_REQUIRED', 422);
   return id;
 }
 

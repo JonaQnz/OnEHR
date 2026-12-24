@@ -92,6 +92,7 @@ export interface FormSessionRow {
   authMode: string;
   status: unknown;
   values: unknown;
+  baseValues?: unknown;
   validation: unknown;
   runtimeContext: unknown;
   revision: number;

@@ -45,6 +45,8 @@ a.studio-chip:hover { border-color: #c5bfff; color: var(--primary-hover); backgr
 .studio-empty { padding: 2.5rem 1rem; text-align: center; color: var(--text-muted); font-size: .86rem; }
 .studio-empty svg { color: #b4bccb; margin-bottom: .5rem; }
 .studio-error { padding: .7rem .9rem; border-radius: 9px; background: var(--danger-light); color: #991b1b; font-size: .85rem; }
+/* What just happened: a finished import, a published form, a message from the server. */
+.studio-note { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; margin-bottom: 1rem; padding: .7rem .9rem; border: 1px solid var(--border); border-radius: 9px; background: var(--bg-card); }
 .studio-muted { color: var(--text-muted); }
 
 /* ---------- Live-Formulare ---------- */

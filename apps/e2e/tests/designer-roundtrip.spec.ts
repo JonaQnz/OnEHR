@@ -16,7 +16,7 @@ test.describe('Form Builder + Form Sections: UI Export/Import Roundtrip', () => 
     // ── create the section through the UI template picker ─────────────────
     await page.goto(`/forms/${originalId}/builder`);
     await expect(
-      page.getByRole('heading', { name: 'Select a WebTemplate from EHRbase' }),
+      page.getByRole('heading', { name: 'openEHR-Template wählen' }),
       `Empty draft ${originalId} did not show the WebTemplate picker`,
     ).toBeVisible();
     const templateRow = page.locator('li').filter({ hasText: templateId }).first();
@@ -24,7 +24,7 @@ test.describe('Form Builder + Form Sections: UI Export/Import Roundtrip', () => 
       templateRow,
       `Template ${templateId} is not listed in the WebTemplate picker (is it imported in EHRbase?)`,
     ).toBeVisible();
-    await templateRow.getByRole('button', { name: 'Use Template' }).click();
+    await templateRow.getByRole('button', { name: 'Verwenden' }).click();
     await expect(
       page.locator('[aria-label="Formular-Arbeitsbereich"]'),
       `Form section builder did not appear after selecting ${templateId}`,

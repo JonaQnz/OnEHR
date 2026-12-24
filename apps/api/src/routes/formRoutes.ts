@@ -30,7 +30,7 @@ import {
   setFormVersionStatus,
 } from '../services/formLifecycleService';
 import { deriveAuthMode, requirePermission } from '../middleware/auth';
-import { getLiveFormOverview } from '../services/liveFormOverviewService';
+import { getLiveFormOverview, getUnpublishedParts } from '../services/liveFormOverviewService';
 import { buildSessionRuntimeContext, clinicalQueryParameters, executeStoredAqlFunctionRecord } from '../services/aqlFunctionService';
 import { executeDataWidget } from '../services/dataWidgetService';
 import { resolveWidgetPatient } from '../services/patientService';
@@ -371,6 +371,11 @@ router.put('/:id', asyncHandler(async (req, res) => {
 // model implied finer-grained control that didn't actually exist. Stacked
 // on top of (not instead of) the router-level 'form.design' check.
 export { nextDraftVersion, nextPublishedVersion } from '../services/formLifecycleService';
+
+/** Drafts that have to be published together with this form: `[{ id, name }]`, in order. */
+router.get('/:id/unpublished-parts', asyncHandler(async (req, res) => {
+  res.json(await getUnpublishedParts(requireNonEmptyString(req.params.id, 'id')));
+}));
 
 router.post('/:id/publish', requirePermission('form.publish'), asyncHandler(async (req, res) => {
   const formId = requireNonEmptyString(req.params.id, 'id');

@@ -46,7 +46,7 @@ function validateValue(
   const isEmpty = val === undefined || val === null || val === '';
 
   if (node.required && isEmpty) {
-    errors[errorKey] = `Field "${node.label}" is required.`;
+    errors[errorKey] = `${node.label} ist ein Pflichtfeld.`;
     return;
   }
 
@@ -57,7 +57,7 @@ function validateValue(
       const magEmpty = magnitude === undefined || magnitude === null || magnitude === '';
       const unitEmpty = unit === undefined || unit === null || unit === '';
       if (magEmpty || unitEmpty) {
-        errors[errorKey] = `Field "${node.label}" requires both value and unit.`;
+        errors[errorKey] = `${node.label}: Bitte Wert und Einheit angeben.`;
       }
     }
   }
@@ -72,7 +72,7 @@ function validateValue(
   if (node.type === 'input-proportion' && node.required && !isEmpty) {
     const numerator = val?.numerator;
     if (numerator === undefined || numerator === null || numerator === '') {
-      errors[errorKey] = `Field "${node.label}" is required.`;
+      errors[errorKey] = `${node.label} ist ein Pflichtfeld.`;
     }
   }
 
@@ -81,10 +81,10 @@ function validateValue(
     const magnitude = node.type === 'input-quantity' ? Number(val.magnitude) : Number(val?.numerator);
     if (!isNaN(magnitude)) {
       if (node.validation?.min !== undefined && magnitude < node.validation.min) {
-        errors[errorKey] = `Value for "${node.label}" must be at least ${node.validation.min}.`;
+        errors[errorKey] = `${node.label} muss mindestens ${node.validation.min} sein.`;
       }
       if (node.validation?.max !== undefined && magnitude > node.validation.max) {
-        errors[errorKey] = `Value for "${node.label}" must be at most ${node.validation.max}.`;
+        errors[errorKey] = `${node.label} darf höchstens ${node.validation.max} sein.`;
       }
     }
   }

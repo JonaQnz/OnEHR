@@ -7,7 +7,7 @@ import 'react-form-builder2/dist/app.css';
 import '../styles/builder-theme.css';
 import '../styles/workbench.css';
 import { orderedGroupChildren, getElementText, hydrateCustomBuilderElements, numericWidgetType } from '../adapters/formBuilderAdapter';
-import { createFieldMatcher, templateGroupKey, adoptAppliedTemplate, canvasToCanonical, canonicalToCanvas, normalizeCanvasItems, readCanvasLayout } from '../designer/formCanvasAdapter';
+import { paletteFields, createFieldMatcher, templateGroupKey, adoptAppliedTemplate, canvasToCanonical, canonicalToCanvas, normalizeCanvasItems, readCanvasLayout } from '../designer/formCanvasAdapter';
 import { canvasStore } from '../designer/formCanvasStore';
 import { hasCanonicalDefinition } from '../designer/formRecord';
 import { useCanvasBridge } from '../designer/useCanvasBridge';
@@ -686,6 +686,7 @@ function FormBuilderContent() {
   useEffect(() => {
     formRef.current = form;
   }, [form]);
+  const [paletteError, setPaletteError] = useState('');
   const [templateFields, setTemplateFields] = useState<any[]>([]);
   const [builderItems, setBuilderItems] = useState<any[]>([]);
   // One save coordinator per form id. Every save path (canvas, undo/redo,
@@ -1430,15 +1431,22 @@ function FormBuilderContent() {
         initializeRepeatInstances(data.canonical_json);
 
         const sourceTemplate = data.canonical_json.sourceTemplates?.[0];
+        setPaletteError('');
+        setTemplateFields([]);
         if (sourceTemplate) {
-          fetch(`${API_BASE_URL}/templates`)
+          return fetch(`${API_BASE_URL}/templates`)
             .then(res => res.json())
             .then(templates => {
+              if (idRef.current !== requestedFormId) return;
+              if (!Array.isArray(templates)) throw new Error();
               const matched = templates.find((t: any) => t.template_id === sourceTemplate.id);
               if (matched) {
-                fetch(`${API_BASE_URL}/templates/${matched.id}/fields`)
+                return fetch(`${API_BASE_URL}/templates/${matched.id}/fields`)
                   .then(res => res.json())
-                  .then(fields => {
+                  .then(raw => {
+                    if (idRef.current !== requestedFormId) return;
+                    if (!Array.isArray(raw)) throw new Error();
+                    const fields = paletteFields(raw, sourceTemplate);
                     setTemplateFields(fields);
                     // Automatically expand all tree folders by default
                     const groups = groupFieldsByParent(fields);
@@ -1447,19 +1455,24 @@ function FormBuilderContent() {
                     setExpandedGroups(initialExpanded);
                   });
               }
+            }).catch(() => {
+              if (idRef.current === requestedFormId) setPaletteError('Template-Felder konnten nicht geladen werden.');
             });
         }
+      }).catch(() => {
+        if (idRef.current !== requestedFormId) return;
+        setSaveStatus('error');
+        setSaveError('Formular konnte nicht geladen werden. Bitte Verbindung prüfen und erneut laden.');
       });
   };
 
-  useEffect(() => {
-    fetchForm();
-    fetch(`${API_BASE_URL}/templates/remote`)
-      .then(res => {
-        if (!res.ok) {
-          throw new Error(`Server responded with status ${res.status}`);
-        }
-        return res.json();
+  const fetchRemoteTemplates = () => {
+    setRemoteTemplatesError(null);
+    return fetch(`${API_BASE_URL}/templates/remote`)
+      .then(async res => {
+        const body = await res.json().catch(() => null);
+        if (!res.ok) throw new Error(body?.error || `Der Server antwortet mit HTTP ${res.status}.`);
+        return body;
       })
       .then(data => {
         if (Array.isArray(data)) {
@@ -1467,13 +1480,18 @@ function FormBuilderContent() {
           setRemoteTemplatesError(null);
         } else {
           setRemoteTemplates([]);
-          setRemoteTemplatesError("Invalid data format received from server.");
+          setRemoteTemplatesError('Die Antwort des Servers war unbrauchbar.');
         }
       })
       .catch((err) => {
         setRemoteTemplates([]);
-        setRemoteTemplatesError(err.message || "Failed to connect to the server.");
+        setRemoteTemplatesError(err instanceof TypeError ? 'Der Server ist nicht erreichbar.' : err.message);
       });
+  };
+
+  useEffect(() => {
+    fetchForm();
+    void fetchRemoteTemplates();
     fetch(`${API_BASE_URL}/templates`)
       .then(res => res.json())
       .then(data => setLocalTemplatesForVersion(Array.isArray(data) ? data : []))
@@ -1613,7 +1631,7 @@ function FormBuilderContent() {
     try {
       const importRes = await fetch(`${API_BASE_URL}/templates/remote/${encodeURIComponent(templateId)}/import`, { method: 'POST' });
       const importData = await importRes.json();
-      if (!importData.template) throw new Error('Vorlage konnte nicht importiert werden.');
+      if (!importData.template) throw new Error(importData.error || 'Vorlage konnte nicht importiert werden.');
 
       if (coordinator.isClosed || saveCoordinatorRef.current !== coordinator || idRef.current !== String(id)) return;
       // apply-template changes the revision on the server. Run it through the
@@ -1753,27 +1771,30 @@ function FormBuilderContent() {
     return (
       <div style={{ maxWidth: '800px', margin: '2rem auto', height: 'calc(100vh - 4rem)', display: 'flex', flexDirection: 'column' }}>
         <div style={{ marginBottom: '1.5rem' }}>
-          <h2 style={{ fontSize: '1.75rem', fontWeight: 700, margin: '0 0 0.5rem 0' }}>Select a WebTemplate from EHRbase</h2>
-          <p style={{ color: 'var(--text-muted)', margin: 0 }}>Before you can build the form "{form.name}", you must select a base template.</p>
+          <h2 style={{ fontSize: '1.75rem', fontWeight: 700, margin: '0 0 0.5rem 0' }}>openEHR-Template wählen</h2>
+          <p style={{ color: 'var(--text-muted)', margin: 0 }}>Das Formular „{form.name}“ braucht ein Template aus EHRbase als Grundlage.</p>
+          <Link to="/forms" style={{ display: 'inline-block', marginTop: '0.75rem' }}>Zurück zu den Formularen</Link>
+          {saveError && !loadingTemplate && <p role="alert" style={{ color: '#dc2626', margin: '0.75rem 0 0' }}>{saveError}</p>}
         </div>
 
         {loadingTemplate ? (
           <div className="card" style={{ display: 'flex', justifyContent: 'center', padding: '3rem' }}>
-            <p style={{ color: 'var(--primary)', fontWeight: 500 }}>Importing template and generating form layout... Please wait.</p>
+            <p style={{ color: 'var(--primary)', fontWeight: 500 }}>Das Template wird importiert und das Formular angelegt …</p>
           </div>
         ) : (
           <div className="card" style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', padding: 0 }}>
             <div style={{ padding: '1.25rem 1.5rem', borderBottom: '1px solid var(--border)', backgroundColor: 'var(--bg-sidebar)' }}>
-              <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 600 }}>Available Templates</h3>
+              <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 600 }}>Verfügbare Templates</h3>
             </div>
             <div style={{ flex: 1, overflowY: 'auto', padding: '0 1.5rem 1.5rem 1.5rem' }}>
               {remoteTemplatesError ? (
-                <div style={{ padding: '3rem', textAlign: 'center', color: '#dc2626' }}>
-                  <p style={{ fontWeight: 600, marginBottom: '0.5rem' }}>Error loading templates</p>
+                <div role="alert" style={{ padding: '3rem', textAlign: 'center', color: '#dc2626' }}>
+                  <p style={{ fontWeight: 600, marginBottom: '0.5rem' }}>Die Templates konnten nicht geladen werden</p>
                   <p>{remoteTemplatesError}</p>
+                  <button type="button" className="btn btn-secondary" style={{ marginTop: '1rem' }} onClick={() => void fetchRemoteTemplates()}>Erneut laden</button>
                 </div>
               ) : remoteTemplates.length === 0 ? (
-                <div style={{ padding: '3rem', textAlign: 'center', color: 'var(--text-muted)' }}>No templates found in EHRbase or failed to connect.</div>
+                <div style={{ padding: '3rem', textAlign: 'center', color: 'var(--text-muted)' }}>In EHRbase liegt noch kein Template.</div>
               ) : (
                 <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
                   {remoteTemplates.map((t: any) => {
@@ -1799,7 +1820,7 @@ function FormBuilderContent() {
                       </div>
                       <div style={{ paddingRight: '0.5rem' }}>
                         <button className="btn" onClick={() => selectTemplate(t.template_id)}>
-                          Use Template
+                          Verwenden
                         </button>
                       </div>
                     </li>
@@ -2312,7 +2333,7 @@ function FormBuilderContent() {
 
                     <div className="tree-container" style={{ flex: 1, overflowY: 'auto' }}>
                       {Object.keys(groupedTree).length === 0 ? (
-                        <div className="no-fields-matched">No fields match selected filters.</div>
+                        <div className="no-fields-matched">{paletteError || 'Keine Felder für die gewählten Filter.'}</div>
                       ) : (
                         Object.entries(groupedTree).map(([groupKey, childFields]) => {
                           const first = childFields[0];
@@ -2686,11 +2707,11 @@ function FormBuilderContent() {
                              {activeEditElement.element === 'CustomElement' && activeEditElement.custom_metadata?.type === 'IframeField' && (
                                <div className="inspector-section" style={{ marginTop: '0.25rem' }}>
                                  <div className="inspector-section-title">
-                                   <span className="section-emoji">🌐</span> Iframe Options
+                                   <span className="section-emoji">🌐</span> Webseite
                                  </div>
                                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
                                    <div className="inspector-field-group">
-                                     <label>Iframe URL</label>
+                                     <label>Adresse</label>
                                      <input
                                        type="text"
                                        className="inspector-input"
@@ -2707,11 +2728,11 @@ function FormBuilderContent() {
                                      />
                                    </div>
                                    <div className="inspector-field-group">
-                                     <label>Height</label>
+                                     <label>Höhe</label>
                                      <input
                                        type="text"
                                        className="inspector-input"
-                                       placeholder="e.g. 400px, 100%, 100vh"
+                                       placeholder="z. B. 400px"
                                        value={activeEditElement.props?.height || ''}
                                        onChange={(e) => {
                                          const updated = {
@@ -2736,7 +2757,7 @@ function FormBuilderContent() {
                                          setActiveEditElement(updated);
                                        }}
                                      />
-                                     <span className="inspector-checkbox-label">Show Border</span>
+                                     <span className="inspector-checkbox-label">Rahmen anzeigen</span>
                                    </label>
                                  </div>
                                </div>

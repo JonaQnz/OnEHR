@@ -66,3 +66,13 @@ test('a widget opens the published version of its form', async () => {
   assert.match((await resolveWidgetActions({ actions: { ...actions, formId: 'draft' } })).unavailable, /nicht veröffentlicht/);
   assert.equal(await resolveWidgetActions({}), undefined);
 });
+
+test('the words of the form for coded values leave out what two fields word differently', () => {
+  const { optionLabels } = require('../dist/services/widgetActionService');
+  const select = (id, options) => ({ type: 'input-select', id, label: id, options });
+  const layout = { type: 'form', children: [
+    select('status', [{ value: 'at1', text: 'Aktiv', rmValue: 'Active' }, { value: 'at2', text: 'Neu', rmValue: 'New' }, { value: 'at3', text: 'Gleich', rmValue: 'Gleich' }]),
+    select('episode', [{ value: 'at4', text: 'Erstmalig', rmValue: 'New' }, { value: 'at5', text: 'Aktiv', rmValue: 'Active' }, { value: 'at6', text: 'Ohne Vorlage' }]),
+  ] };
+  assert.deepEqual(optionLabels({ layout, locales: {} }), { Active: 'Aktiv' });
+});

@@ -5,7 +5,7 @@ import { ReactFormBuilder } from 'react-form-builder2';
 import { templateDrag } from '../pages/FormBuilder';
 import { DesignerShell } from './DesignerShell';
 import { canvasStore } from './formCanvasStore';
-import { canvasToCanonical, createFieldMatcher, templateGroupKey } from './formCanvasAdapter';
+import { canvasToCanonical, paletteFields, createFieldMatcher, templateGroupKey } from './formCanvasAdapter';
 import { orderedGroupChildren } from '../adapters/formBuilderAdapter';
 
 const Canvas = ReactFormBuilder as any;
@@ -225,4 +225,15 @@ it('does not evaluate unrelated drop targets at pickup', () => {
   expect(check).toHaveBeenCalled();
   fireEvent.dragEnd(handle('X'), { dataTransfer });
   check.mockRestore();
+});
+
+it('uses the package alias for placement without claiming another template’s identical path', () => {
+  const field = { templateId: 'onehr_mobilitaet.v1', templateAlias: 'mobilitätsverlauf', openehrPath: '/zeit' };
+  const [local, other] = paletteFields([field, { ...field, templateId: 'other' }], {
+    id: 'onehr_mobilitaet.v1', alias: 'mobilitaet',
+  });
+  const matches = createFieldMatcher([{ custom_metadata: { binding: { templateAlias: 'mobilitaet', path: '/zeit' } } }]);
+  expect(matches(local)).toBe(true);
+  expect(matches(other)).toBe(false);
+  expect(field.templateAlias).toBe('mobilitätsverlauf');
 });

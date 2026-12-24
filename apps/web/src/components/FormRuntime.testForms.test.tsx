@@ -109,9 +109,12 @@ describe('test forms', () => {
     const { onSubmit } = await show('diagnose');
     enter('Diagnose', 'Vorhofflimmern');
     send();
-    await screen.findAllByText(/Diagnose requires a code/);
+    await screen.findAllByText(/Diagnose: Bitte auch einen Code auswählen/);
     expect(onSubmit).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText(/\+ Code hinzufügen/i));
+    // A short list can be read without knowing what to type.
+    fireEvent.focus(controls('Diagnose')[2]);
+    expect(await screen.findAllByRole('option', { name: new RegExp(CONCEPTS.map((item) => item.code).join('|')) })).toHaveLength(CONCEPTS.length);
     await code('Diagnose', 'Vorhofflimmern', 2);
     fireEvent.click(screen.getByText(/\+ Code hinzufügen/i));
     await shows('Kommentar', 'Kodiert: I48.9');
@@ -132,7 +135,12 @@ describe('test forms', () => {
     enter('Aufnahmeart', 'at0005');
     await shows('Schmerzskala', '');
     send();
-    await screen.findAllByText(/Schmerzskala is required/);
+    await screen.findAllByText(/Schmerzskala ist ein Pflichtfeld/);
+    // Named, marked and in focus: also for those who can't see the red border.
+    const pain = screen.getByRole('combobox', { name: 'Schmerzskala' });
+    expect(pain).toBeInvalid();
+    expect(pain).toHaveAccessibleDescription(/Schmerzskala ist ein Pflichtfeld/);
+    await waitFor(() => expect(pain).toHaveFocus());
     enter('Schmerzskala', 'at0010');
     enter('Aufnahmezeitpunkt', '2999-01-01T00:00');
     await waitFor(() => expect(screen.getAllByText(/liegt in der Zukunft/).length).toBeGreaterThan(0));
@@ -164,6 +172,23 @@ describe('test forms', () => {
     send();
     await waitFor(() => expect(onSubmit).toHaveBeenCalled());
     expect(onSubmit.mock.calls[0][0]).toEqual(stored);
+  });
+
+  it('calculates a quantity that so far has nothing but its unit', async () => {
+    // As a patient link stores it: the result is missing, optional inputs were never touched.
+    const quantity = (id: string, label: string, readOnly = false) => ({ type: 'input-quantity', id, name: id, label, readOnly, unitOptions: [{ unit: 'min' }] });
+    const definition = {
+      id: 'schlaf', name: 'Schlaf', version: '1.0.0', schemaVersion: '1.0', revision: 0, status: 'published', bindings: {}, locales: {}, settings: {}, extensions: {}, sourceTemplates: [],
+      layout: { type: 'form', children: [quantity('liegezeit', 'Liegezeit'), quantity('wach', 'Wach'), { type: 'input-text', id: 'grund', name: 'grund', label: 'Grund' }, quantity('dauer', 'Schlafdauer', true)] },
+      formScript: { language: 'typescript', compiled: '', generatedTypes: '', diagnostics: [], source: `import { defineFormScript } from "@formbuilder/runtime";
+        export default defineFormScript(({ form }) => {
+          form.computed("dauer", { dependsOn: ["liegezeit", "wach", "grund"], calculate: ({ liegezeit, wach }) => liegezeit?.magnitude == null ? null : { magnitude: liegezeit.magnitude - (wach?.magnitude ?? 0), unit: "min" } });
+        });` },
+    } as any;
+    const compiled = compileFormDefinitionScript(definition);
+    const empty = { magnitude: null, unit: 'min' };
+    render(<FormRuntime definition={{ ...definition, formScript: compiled.document }} initialValues={{ liegezeit: { magnitude: 410, unit: 'min' }, wach: empty, dauer: empty } as any} onSubmit={vi.fn()} />);
+    await waitFor(() => expect(controls('Schlafdauer')[0]?.value).toBe('410'), { timeout: 20_000 });
   });
 
   it('keeps a stored result when the document does not contain its inputs', async () => {
@@ -248,3 +273,22 @@ it('Schlafprotokoll calculates across midnight and subtracts awake minutes', asy
   fireEvent.click(controls('Unterbrochen')[0]);
   await shows('Schlafdauer','480');
 },15000);
+
+it('keeps history details optional and validates the sequence of dates', async () => {
+  const submit = openDiary('allergien');
+  const group = screen.getByText('Exposition und Verlauf').closest('details')!;
+  expect(group.open).toBe(false);
+  group.querySelector('summary')!.click();
+  enter('Auslöser / Substanz', 'Latex');
+  enter('Erfasst am', '2026-03-02T15:00');
+  enter('Beobachtete Reaktion oder Angabe zur Unklarheit', 'Hautrötung');
+  enter('Beginn der Reaktion', '2026-03-02T12:00');
+  enter('Abklingen', '2026-03-02T11:00');
+  send();
+  expect(await screen.findAllByText(/Das Ende liegt vor dem Beginn/, {}, {timeout: 6000})).not.toHaveLength(0);
+  expect(submit).not.toHaveBeenCalled();
+  enter('Abklingen', '2026-03-02T13:00');
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Formular absenden' })).toBeEnabled());
+  send();
+  await waitFor(() => expect(submit).toHaveBeenCalledOnce());
+}, 15000);

@@ -44,6 +44,7 @@ import type { ResolvedSessionPatient } from './formSessionRecord';
 
 import { migrateCanonicalFormToV1 } from 'core';
 import { getOpenEhrFormOptions } from 'openehr-engine';
+import { checkCodes } from './codeCheckService';
 import { getDataProvider } from './dataProviderRegistry';
 import { commitSubmission, mapProviderError, pushDraftToProvider, withdrawComposition } from './formSessionCdrWriter';
 import { hasPinnedSections, compositionUidFromReference } from './formIdentity';
@@ -604,6 +605,10 @@ export async function patchFormSession(id: string, input: FormSessionPatchInput,
   return publicSession(updated, [...beforeSave.messages, ...afterSave.messages], patient);
 }
 
+/** The stored document this session changes, as far as known. A new document has none. */
+const documentValues = (session: Pick<FormSessionRow, 'mode' | 'baseValues'>) => (
+  session.mode === 'edit' && isObject(session.baseValues) ? session.baseValues as unknown as RuntimeValues : undefined);
+
 export async function validateFormSession(id: string, actor: SessionActor, expectedRevision?: number): Promise<{ session: FormSession; valid: boolean; issues: SessionValidationIssue[] }> {
   const sessionId = requiredText(id, 'id');
   const record = await prisma.formSession.findUnique({ where: { id: sessionId } });
@@ -622,8 +627,9 @@ export async function validateFormSession(id: string, actor: SessionActor, expec
   const finalValues = isObject(after.data) ? after.data : beforeValidate.data;
   // A plugin can change data in place and return the same object.
   const checked = validateRuntimeValues(form, finalValues as unknown as RuntimeValues, { mode: 'final' });
-  const issues = [...(checked.issues as SessionValidationIssue[]), ...pluginIssues];
-  const valid = checked.valid && pluginIssues.length === 0;
+  const codeIssues = await checkCodes(form, finalValues as unknown as RuntimeValues, documentValues(record));
+  const issues = [...(checked.issues as SessionValidationIssue[]), ...(codeIssues as SessionValidationIssue[]), ...pluginIssues];
+  const valid = checked.valid && pluginIssues.length === 0 && !codeIssues.some(isBlockingIssue);
   const status = transitionStatus(currentStatus, valid ? 'ready' : 'in_progress');
   const updated = await prisma.formSession.update({ where: { id: sessionId, revision: record.revision }, data: { values: finalValues as unknown as Prisma.InputJsonValue, validation: issues as unknown as Prisma.InputJsonValue, status, revision: { increment: 1 } } }).catch(handleWriteConflict);
   const patient = await resolveSessionPatient(record.patientId, record.patientNamespace);
@@ -940,9 +946,11 @@ export async function prepareSubmission(
     patientId: session.patientId, sessionId: session.id, actor, metadata: { providerId },
   });
   const checked = validateRuntimeValues(form, result.data as RuntimeValues, { mode: 'final' });
-  if (!checked.valid) throw new HttpError(422, 'Die endgültigen Formularwerte sind ungültig.', {
+  // The session's own codes were checked before; only a hook can bring in others.
+  const issues = [...checked.issues, ...await checkCodes(form, result.data as RuntimeValues, sessionValues(session.values) as unknown as RuntimeValues)];
+  if (issues.some(isBlockingIssue)) throw new HttpError(422, 'Die endgültigen Formularwerte sind ungültig.', {
     code: 'SUBMISSION_VALIDATION_FAILED',
-    messages: checked.issues.map(issue => ({ severity: issue.severity || 'error', path: issue.path, code: issue.code, message: issue.message })),
+    messages: issues.map(issue => ({ severity: issue.severity || 'error', path: issue.path, code: issue.code, message: issue.message })),
   });
   return result;
 }
@@ -955,7 +963,7 @@ export async function notifySuccessfulSubmission(
     const result = await runBestEffortHook({
       name: 'afterSubmit', formId: session.formId, form: definition ?? await formForSession(session),
       data: structuredClone(sessionValues(session.values)), patientId: session.patientId, sessionId: session.id, actor,
-      metadata: { providerId, providerReference: reference, ...(provider ? { provider } : {}) },
+      metadata: { providerId, providerReference: reference, status: 'submitted', ...(provider ? { provider } : {}) },
     });
     return result.messages;
   } catch {

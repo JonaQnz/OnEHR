@@ -21,7 +21,7 @@ test('creating a patient that already exists in the namespace rejects with HttpE
       (error) => {
         assert.ok(error instanceof HttpError, `expected an HttpError, got ${error?.constructor?.name}: ${error?.message}`);
         assert.equal(error.status, 409);
-        assert.match(error.message, /already exists/);
+        assert.match(error.message, /gibt es bereits/);
         return true;
       },
     );
@@ -29,4 +29,17 @@ test('creating a patient that already exists in the namespace rejects with HttpE
     prisma.patient.findUnique = originalFindUnique;
     configService.getActiveEhrbaseConnection = originalGetActiveEhrbaseConnection;
   }
+});
+
+test('a patient opens by number as well, as long as only one has it', async (t) => {
+  const { getPatient } = require('../dist/services/patientService');
+  const rows = [{ id: 'u1', patientId: 'P-1' }, { id: 'u2', patientId: 'P-2', patientNamespace: 'a' }, { id: 'u3', patientId: 'P-2', patientNamespace: 'b' }];
+  const original = { findUnique: prisma.patient.findUnique, findMany: prisma.patient.findMany };
+  t.after(() => Object.assign(prisma.patient, original));
+  prisma.patient.findUnique = async ({ where }) => rows.find((row) => row.id === where.id) || null;
+  prisma.patient.findMany = async ({ where, take }) => rows.filter((row) => row.patientId === where.patientId).slice(0, take);
+  assert.equal((await getPatient('u2')).id, 'u2');
+  assert.equal((await getPatient('P-1')).id, 'u1', 'the link in a notification mail');
+  assert.equal(await getPatient('P-2'), null, 'never one of two');
+  assert.equal(await getPatient('P-9'), null);
 });

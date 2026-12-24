@@ -263,7 +263,7 @@ async function createPublishedSection(
 
   await page.goto(`/forms/${formId}/builder`);
   await expect(
-    page.getByRole('heading', { name: 'Select a WebTemplate from EHRbase' }),
+    page.getByRole('heading', { name: 'openEHR-Template wählen' }),
     `Empty draft ${formId} did not show the WebTemplate picker`,
   ).toBeVisible();
   const templateRow = page.locator('li').filter({ hasText: templateId }).first();
@@ -271,7 +271,7 @@ async function createPublishedSection(
     templateRow,
     `Template ${templateId} is not listed in the WebTemplate picker (is it imported in EHRbase?)`,
   ).toBeVisible();
-  await templateRow.getByRole('button', { name: 'Use Template' }).click();
+  await templateRow.getByRole('button', { name: 'Verwenden' }).click();
 
   const workspace = page.locator('[aria-label="Formular-Arbeitsbereich"]');
   await expect(

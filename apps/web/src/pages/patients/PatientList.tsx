@@ -6,6 +6,10 @@ import { API_BASE_URL } from '../../integration/apiBaseUrl';
 
 const API = API_BASE_URL;
 
+type PublishedForm = { id: string; parent_id?: string | null; name: string; version: string; kind: 'composition' | 'form' };
+/** "Patientenstammdaten" of the first installations; used there until somebody chooses a form. */
+const LEGACY_FORM_ID = 'ec58ae10-a36b-463d-86d0-c02016505912';
+
 export default function PatientList() {
   useDocumentTitle('Patienten');
   const [patients, setPatients] = useState<any[]>([]);
@@ -18,59 +22,31 @@ export default function PatientList() {
   const navigate = useNavigate();
 
   const [showSettings, setShowSettings] = useState(false);
-  // Falls back to the published Stammdaten form bound to the vg_Person
-  // template (parent id, so /live/ always resolves the latest version) -
-  // used both for "Patient anlegen" and for "Stammdaten erfassen" on a
-  // patient whose EHR has no Person composition yet.
-  //
-  // Confirmed live (2026-09-02): the old default here (237bacbe-...,
-  // "Patientenaufnahme") is a bare Form Section, not a Form/Composition -
-  // and archived on top of that. Navigating to it directly always hit
-  // "This is a Form Section, not a Form. Form Sections cannot be launched
-  // directly for a patient" - the "Stammdaten erfassen" quick-action (and
-  // the auto-navigate after "Patient anlegen") were both silently dead.
-  // Replaced with "Patientenstammdaten", a minimal published Composition
-  // that wraps the modern "Person (Basis)" Form Section as its one block -
-  // same pattern as every other Composition in the app (see Anamnese/
-  // Arztbrief/Entlassung), built specifically to be a working target here.
-  const [defaultFormId, setDefaultFormId] = useState(() => localStorage.getItem('defaultPatientFormId') || 'ec58ae10-a36b-463d-86d0-c02016505912');
-
-  const saveSettings = (newFormId: string) => {
-    setDefaultFormId(newFormId);
-    localStorage.setItem('defaultPatientFormId', newFormId);
-  };
-
-  // A Composition (kind "composition" - what the rest of the app calls a
-  // "Form") only ever renders correctly under /compositions/:id
-  // (CompositionRuntime, which reads extensions["watehr.composition"]).
-  // /live/:id (LiveForm -> FormRuntime) only knows how to render a plain
-  // Form Section's own canonical_json.layout - for a Composition that
-  // layout is an intentionally-empty wrapper, so /live/ silently renders a
-  // blank page with no fields at all instead of erroring. Confirmed live
-  // (2026-09-02) against "Patientenstammdaten" after fixing the dead-link
-  // bug above: the page loaded, created a session, but showed zero fields.
-  // PatientDetail.tsx already has this exact same distinction (see its
-  // isCompositionForm/patientFormUrl) - mirrored here for defaultFormId,
-  // which is user-configurable via Settings and so can't be assumed to be
-  // either kind.
-  const [defaultFormIsComposition, setDefaultFormIsComposition] = useState(false);
+  // The form for a new patient's master data, chosen in the settings below (id of its first
+  // version, so that a new version keeps the choice). Only a form that is published on this
+  // server counts: without one, a new patient's record opens instead of a dead link.
+  const [chosenForm, setChosenForm] = useState(() => localStorage.getItem('defaultPatientFormId') ?? LEGACY_FORM_ID);
+  const [published, setPublished] = useState<PublishedForm[]>([]);
   useEffect(() => {
     let cancelled = false;
-    fetch(`${API}/forms/${encodeURIComponent(defaultFormId)}`)
-      .then(res => (res.ok ? res.json() : null))
-      .then(data => {
-        if (!cancelled) setDefaultFormIsComposition(Boolean(data?.canonical_json?.extensions?.['watehr.composition']));
-      })
-      .catch(() => { if (!cancelled) setDefaultFormIsComposition(false); });
+    fetch(`${API}/forms?status=published&summary=true`)
+      .then(res => (res.ok ? res.json() : []))
+      .then(data => { if (!cancelled && Array.isArray(data)) setPublished(data); })
+      .catch(() => undefined);
     return () => { cancelled = true; };
-  }, [defaultFormId]);
+  }, []);
+  const masterForm = published.find(form => (form.parent_id || form.id) === chosenForm || form.id === chosenForm);
+  const chooseForm = (id: string) => {
+    setChosenForm(id);
+    localStorage.setItem('defaultPatientFormId', id);
+  };
 
-  const defaultFormUrl = (patientIdValue: string, returnUrl: string, extra?: { patientNamespace?: string; ehrId?: string }) => {
+  // A composition only renders under /compositions/:id, a single building block only under /live/:parentId.
+  const masterFormUrl = (form: PublishedForm, patientIdValue: string, returnUrl: string, extra?: { patientNamespace?: string; ehrId?: string }) => {
     const params = new URLSearchParams({ patientId: patientIdValue, returnUrl });
     if (extra?.patientNamespace) params.set('patientNamespace', extra.patientNamespace);
     if (extra?.ehrId) params.set('ehrId', extra.ehrId);
-    const base = defaultFormIsComposition ? '/compositions' : '/live';
-    return `${base}/${defaultFormId}?${params.toString()}`;
+    return `${form.kind === 'composition' ? `/compositions/${form.id}` : `/live/${form.parent_id || form.id}`}?${params}`;
   };
   const [patientId, setPatientId] = useState('');
   const [firstName, setFirstName] = useState('');
@@ -130,8 +106,8 @@ export default function PatientList() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || data.message || 'Fehler beim Erstellen');
       
-      // Auto-navigate to the default Stammdaten form/Composition
-      navigate(defaultFormUrl(data.patient.patientId, `/patients/${data.patient.id}`));
+      const record = `/patients/${data.patient.id}`;
+      navigate(masterForm ? masterFormUrl(masterForm, data.patient.patientId, record) : record);
     } catch (err: any) {
       setCreateError(err.message);
       setCreateBusy(false);
@@ -190,16 +166,13 @@ export default function PatientList() {
         <div className="card" style={{ marginBottom: '1.5rem', padding: '1.5rem', backgroundColor: 'var(--bg-sidebar)' }}>
           <h3 style={{ marginTop: 0, marginBottom: '1rem' }}>Einstellungen</h3>
           <div>
-            <label className="form-label">Standard-Formular-ID für Patienten</label>
-            <input
-              type="text"
-              className="form-input"
-              value={defaultFormId}
-              onChange={e => saveSettings(e.target.value)}
-              placeholder="UUID des Formulars (z.B. 237bacbe-3583-...)"
-            />
+            <label className="form-label" htmlFor="patient-form">Formular nach dem Anlegen</label>
+            <select id="patient-form" className="form-input" value={masterForm ? masterForm.parent_id || masterForm.id : ''} onChange={e => chooseForm(e.target.value)}>
+              <option value="">Keines, direkt zur Akte</option>
+              {published.map(form => <option key={form.id} value={form.parent_id || form.id}>{form.name} ({form.version}){form.kind === 'form' ? ' · Baustein' : ''}</option>)}
+            </select>
             <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '0.5rem', marginBottom: 0 }}>
-              Dieses Formular wird automatisch aufgerufen, wenn ein neuer Patient angelegt wird.
+              Öffnet sich für jeden neuen Patienten, z. B. für Stammdaten oder die Aufnahme. Gilt in diesem Browser. Auswählbar sind veröffentlichte Formulare.
             </p>
           </div>
         </div>
@@ -223,28 +196,28 @@ export default function PatientList() {
       {isCreating && (
         <div className="card" style={{ marginBottom: '1.5rem', padding: '1.5rem', border: '1px solid var(--primary)' }}>
           <h3 style={{ marginTop: 0, marginBottom: '1rem' }}>Neuen Patienten anlegen</h3>
-          {createError && <div style={{ color: '#b91c1c', marginBottom: '1rem' }}>{createError}</div>}
+          {createError && <div role="alert" style={{ color: '#b91c1c', marginBottom: '1rem' }}>{createError}</div>}
           <form onSubmit={handleCreateSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 20rem), 1fr))', gap: '1rem' }}>
               <div>
-                <label className="form-label">Vorname *</label>
-                <input required className="form-input" value={firstName} onChange={e => setFirstName(e.target.value)} />
+                <label className="form-label" htmlFor="patient-first-name">Vorname *</label>
+                <input id="patient-first-name" required className="form-input" value={firstName} onChange={e => setFirstName(e.target.value)} />
               </div>
               <div>
-                <label className="form-label">Nachname *</label>
-                <input required className="form-input" value={lastName} onChange={e => setLastName(e.target.value)} />
+                <label className="form-label" htmlFor="patient-last-name">Nachname *</label>
+                <input id="patient-last-name" required className="form-input" value={lastName} onChange={e => setLastName(e.target.value)} />
               </div>
               <div>
-                <label className="form-label">Patienten-ID *</label>
-                <input required className="form-input" value={patientId} onChange={e => setPatientId(e.target.value)} placeholder="z.B. PAT-1234" />
+                <label className="form-label" htmlFor="patient-id">Patienten-ID *</label>
+                <input id="patient-id" required className="form-input" value={patientId} onChange={e => setPatientId(e.target.value)} placeholder="z.B. PAT-1234" />
               </div>
               <div>
-                <label className="form-label">Geburtsdatum</label>
-                <input type="date" className="form-input" value={birthDate} onChange={e => setBirthDate(e.target.value)} />
+                <label className="form-label" htmlFor="patient-birth-date">Geburtsdatum</label>
+                <input id="patient-birth-date" type="date" className="form-input" value={birthDate} onChange={e => setBirthDate(e.target.value)} />
               </div>
               <div>
-                <label className="form-label">Administratives Geschlecht</label>
-                <select className="form-input" value={gender} onChange={e => setGender(e.target.value)}>
+                <label className="form-label" htmlFor="patient-gender">Administratives Geschlecht</label>
+                <select id="patient-gender" className="form-input" value={gender} onChange={e => setGender(e.target.value)}>
                   <option value="">Auswählen...</option>
                   <option value="male">Männlich</option>
                   <option value="female">Weiblich</option>
@@ -255,7 +228,7 @@ export default function PatientList() {
             </div>
             <div style={{ display: 'flex', gap: '1rem', marginTop: '0.5rem' }}>
               <button type="button" className="btn btn-secondary" onClick={() => setIsCreating(false)} disabled={createBusy}>Abbrechen</button>
-              <button type="submit" className="btn" disabled={createBusy}>{createBusy ? 'Speichere...' : 'Speichern & Stammdaten erfassen'}</button>
+              <button type="submit" className="btn" disabled={createBusy}>{createBusy ? 'Speichere …' : masterForm ? `Speichern & „${masterForm.name}“ öffnen` : 'Speichern'}</button>
             </div>
           </form>
         </div>
@@ -300,14 +273,14 @@ export default function PatientList() {
                 <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
                   {needsAssignment.map(p => (
                     <PatientRow key={p.id} p={p}>
-                      <Link
-                        to={defaultFormUrl(p.patientId, `/patients/${p.id}`, { patientNamespace: p.patientNamespace, ehrId: p.ehrId })}
+                      {masterForm && <Link
+                        to={masterFormUrl(masterForm, p.patientId, `/patients/${p.id}`, { patientNamespace: p.patientNamespace, ehrId: p.ehrId })}
                         onClick={(e) => e.stopPropagation()}
                         className="btn btn-secondary"
                         style={{ fontSize: '0.8rem', padding: '0.4rem 0.75rem', whiteSpace: 'nowrap' }}
                       >
-                        <FileEdit size={14} /> Stammdaten erfassen
-                      </Link>
+                        <FileEdit size={14} /> {masterForm.name}
+                      </Link>}
                     </PatientRow>
                   ))}
                 </ul>

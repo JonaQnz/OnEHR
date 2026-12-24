@@ -14,7 +14,7 @@ export function FormSubmissionSection({
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
       <h4>Submission Routing</h4>
       <p style={{ color: '#64748b', fontSize: '0.82rem', margin: 0 }}>
-        Standardmäßig sendet die Runtime direkt an EHRbase. n8n kann einzelne Lade-, Speicher- und Validierungsphasen synchron erweitern; der Submit-Webhook ist optional und wird nur bei aktivierter Submit-Route verwendet.
+        Standardmäßig sendet die Runtime direkt an EHRbase. Ein Workflow-Plugin kann einzelne Lade-, Speicher- und Validierungsphasen erweitern; seine Submit-Route gilt nur, wenn sie aktiviert ist.
       </p>
       <div className="inspector-read-only-box">
         <div className="inspector-read-only-row">

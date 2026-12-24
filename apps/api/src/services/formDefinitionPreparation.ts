@@ -119,9 +119,10 @@ export async function assertCompositionDependencies(definition: ReturnType<typeo
     .map((block) => block.formId);
   if (formIds.includes(compositionId)) throw new HttpError(422, 'A Composition cannot include itself');
   if (formIds.length > 0) {
-    const forms = await prisma.form.findMany({ where: { id: { in: [...new Set(formIds)] } }, select: { id: true, status: true } });
-    const unavailable = formIds.filter((id) => !forms.some((form) => form.id === id && form.status === 'published'));
-    if (unavailable.length > 0) throw new HttpError(422, 'A Composition can only include published forms', { code: 'COMPOSITION_FORM_UNAVAILABLE', messages: unavailable.map((id) => ({ severity: 'error', path: 'extensions.watehr.composition', message: `Embedded form ${id} is not published` })) });
+    const forms = await prisma.form.findMany({ where: { id: { in: [...new Set(formIds)] } }, select: { id: true, name: true, status: true } });
+    const unavailable = [...new Set(formIds)].filter((id) => !forms.some((form) => form.id === id && form.status === 'published'));
+    const nameOf = (id: string) => `„${forms.find((form) => form.id === id)?.name || id}“`;
+    if (unavailable.length > 0) throw new HttpError(422, `Das Formular verwendet Bausteine, die nicht veröffentlicht sind: ${unavailable.map(nameOf).join(', ')}.`, { code: 'COMPOSITION_FORM_UNAVAILABLE', messages: unavailable.map((id) => ({ severity: 'error', path: 'extensions.watehr.composition', message: `Der Baustein ${nameOf(id)} ist nicht veröffentlicht.` })) });
   }
   const widgetIds = composition.pages.flatMap((page) => page.blocks)
     .filter((block): block is Extract<typeof block, { type: 'data' }> => block.type === 'data')
