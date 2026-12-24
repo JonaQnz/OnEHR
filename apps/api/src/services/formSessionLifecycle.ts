@@ -74,7 +74,7 @@ export function submitChangeType(lifecycleState: unknown, requested: unknown, st
 }
 
 export function assertOwner(record: { userId: string }, actor: SessionActor): void {
-  if (record.userId !== actor.userId && actor.userId !== 'anonymous') throw new HttpError(403, 'You do not have access to this form session');
+  if (record.userId !== actor.userId) throw new HttpError(403, 'You do not have access to this form session');
 }
 
 export function assertWritableMode(mode: unknown): void {

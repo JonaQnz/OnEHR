@@ -299,7 +299,7 @@ async function assertFormSectionLaunchAllowed(
   }
   const parent = await prisma.compositionSession.findUnique({ where: { id: compositionContext.compositionSessionId } });
   if (!parent) throw new HttpError(404, 'Referenced composition session not found');
-  if (parent.userId !== actor.userId && actor.userId !== 'anonymous') {
+  if (parent.userId !== actor.userId) {
     throw new HttpError(403, 'You do not have access to this composition session');
   }
   if ((parent.patientId && parent.patientId !== patient.patientId)
@@ -527,7 +527,7 @@ export async function listFormSessions(actor: SessionActor, patientId?: string, 
   const resolvedPatientId = selected?.patientId || patientId;
   const records = await prisma.formSession.findMany({
     where: {
-      ...(actor.userId === 'anonymous' ? {} : { userId: actor.userId }),
+      userId: actor.userId,
       ...(resolvedPatientId ? { patientId: resolvedPatientId } : {}),
       ...(patientNamespace ? { patientNamespace } : {}),
       ...formFilter,

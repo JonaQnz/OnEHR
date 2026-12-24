@@ -76,7 +76,7 @@ function text(value: unknown, field: string): string {
 }
 
 function owner(record: { userId: string }, actor: ClinicalTransactionActor): void {
-  if (record.userId !== actor.userId && actor.userId !== 'anonymous') throw new HttpError(403, 'You do not have access to this transaction');
+  if (record.userId !== actor.userId) throw new HttpError(403, 'You do not have access to this transaction');
 }
 
 function publicOperation(row: any): PublicOperation {
@@ -344,7 +344,7 @@ export async function getClinicalTransaction(id: string, actor: ClinicalTransact
 /** Every save attempt of a composition session, newest first. */
 export async function listClinicalTransactions(compositionSessionId: string, actor: ClinicalTransactionActor): Promise<PublicClinicalTransaction[]> {
   const records = await prisma.clinicalTransaction.findMany({
-    where: { compositionSessionId, ...(actor.userId === 'anonymous' ? {} : { userId: actor.userId }) },
+    where: { compositionSessionId, userId: actor.userId },
     include: { operations: { orderBy: [{ operationIndex: 'asc' }, { createdAt: 'asc' }] } },
     orderBy: { createdAt: 'desc' }, take: 20,
   });

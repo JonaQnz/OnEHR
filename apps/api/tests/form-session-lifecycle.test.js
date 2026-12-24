@@ -57,13 +57,13 @@ test('assertSessionIsEditable rejects submitted, cancelled and deleted sessions'
   assert.doesNotThrow(() => assertSessionIsEditable('draft', 'incomplete'));
 });
 
-test('assertOwner rejects another user with 403 but allows anonymous', () => {
+test('assertOwner rejects everyone else with 403, also a user called anonymous', () => {
   assert.throws(
     () => assertOwner({ userId: 'user-1' }, { userId: 'user-2', authMode: 'local' }),
     throwsWithStatus(403),
   );
   assert.doesNotThrow(() => assertOwner({ userId: 'user-1' }, { userId: 'user-1', authMode: 'local' }));
-  assert.doesNotThrow(() => assertOwner({ userId: 'user-1' }, { userId: 'anonymous', authMode: 'local' }));
+  assert.throws(() => assertOwner({ userId: 'user-1' }, { userId: 'anonymous', authMode: 'local' }), throwsWithStatus(403));
 });
 
 test('persistedLifecycleState maps legacy null/unknown values to new', () => {
