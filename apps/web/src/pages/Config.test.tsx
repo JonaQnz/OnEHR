@@ -94,6 +94,18 @@ describe('Systemeinstellungen', () => {
     await screen.findByText('Systemeinstellungen gespeichert.');
     expect(posts).toEqual([{ hub: { sources: [], submissionRepository: 'org/forms' } }]);
   });
+
+  it('keeps the plugin hub apart from the form hub', async () => {
+    const posts = await setup({ pluginHub: { sources: [], submissionRepository: '' } });
+    fireEvent.click(button('Plugin-Hub'));
+    expect(screen.getByText(/Der lokale Plugin-Hub funktioniert ohne weitere Angaben/)).toBeInTheDocument();
+    const target = screen.getAllByLabelText(/GitHub-Ziel/).at(-1)!;
+    expect(target).toHaveValue('');
+    fireEvent.change(target, { target: { value: 'org/plugins' } });
+    fireEvent.click(button('System speichern'));
+    await screen.findByText('Systemeinstellungen gespeichert.');
+    expect(posts).toEqual([{ pluginHub: { sources: [], submissionRepository: 'org/plugins' } }]);
+  });
 });
 
 it.skipIf(!process.env.LAYOUT_BROWSER_TEST)('keeps all settings within phone and desktop widths', async () => {

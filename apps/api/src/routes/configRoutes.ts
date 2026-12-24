@@ -37,6 +37,10 @@ router.get('/hub', requirePermission('form.design'), (_req, res) => {
   res.set('Cache-Control', 'no-store').json(getConfig().hub ?? null);
 });
 
+router.get('/plugin-hub', requirePermission('plugin.configure'), (_req, res) => {
+  res.set('Cache-Control', 'no-store').json(getConfig().pluginHub);
+});
+
 router.post('/check/:service', requirePermission('system.configure'), async (req, res) => {
   const result = await checkSetting(req.params.service);
   if (!result) return res.status(404).json({ error: 'Unbekannter Dienst.' });

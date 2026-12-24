@@ -39,6 +39,9 @@ test('hub sources support local paths, HTTPS and explicit reset, reject unsafe o
   assert.ok(check('/a','/a'));
   for (const url of ['//example.org/a','/\\evil','http://example.org','https://user@example.org','data:text/plain,x']) assert.ok(check(url));
   assert.ok(validateSettings({ hub: { sources: [], submissionRepository: '../x' } }, current));
+  assert.equal(validateSettings({ pluginHub: { sources: [], submissionRepository: 'team/plugins' } }, current), undefined);
+  assert.ok(validateSettings({ pluginHub: { sources: [], submissionRepository: '../x' } }, current));
+  assert.ok(validateSettings({ pluginHub: null }, current));
 });
 
 test('connection tests inspect saved endpoints with bounded reads and no raw failure details', async t => {

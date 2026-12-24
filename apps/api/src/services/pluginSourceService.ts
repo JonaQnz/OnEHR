@@ -1,19 +1,41 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { HttpError } from '../middleware/errorHandler';
+import type { PluginRequirement } from '../plugins/pluginRegistry';
 
-/** One plugin as the hub on GitHub takes it. Checked again there (registry-kit/plugin.mjs). */
+/** One plugin as a hub takes it, here or on GitHub. */
 export interface PluginSource {
   format: 'onehr.plugin';
   formatVersion: 1;
   files: { path: string; content: string }[];
 }
 
+/** What a hub lists about a plugin. */
+export interface PluginEntry {
+  packageName: string; name: string; version: string; description: string; category: string;
+  permissions: string[]; requires: PluginRequirement[]; services: string[];
+  author: string; license: string; language: string; sha256: string; file: string;
+}
+
+// The check the hub on GitHub runs as well. It lives there, because that folder becomes its own repository.
+const kit = require(path.resolve(__dirname, '../../../../registry-kit/plugin.cjs')) as {
+  validatePluginSource(plugin: unknown): unknown;
+  validatePlugin(submission: { metadata: unknown; plugin: unknown }): PluginEntry;
+};
+
+function checked<T>(check: () => T): T {
+  try { return check(); } catch (error) { throw new HttpError(422, error instanceof Error ? error.message : 'Ungültiges Plugin.'); }
+}
+
+/** Checks a submission without running it and drops whatever does not belong into the file. */
+export function checkPluginSubmission({ metadata, plugin }: { metadata: any; plugin: any }): { entry: PluginEntry; plugin: PluginSource } {
+  const clean = { format: plugin?.format, formatVersion: plugin?.formatVersion,
+    files: Array.isArray(plugin?.files) ? plugin.files.map((file: any) => ({ path: file?.path, content: file?.content })) : [] } as PluginSource;
+  return { entry: checked(() => kit.validatePlugin({ metadata, plugin: clean })), plugin: clean };
+}
+
 const MAX_FILES = 200;
 const MAX_BYTES = 5 * 1024 ** 2;
-// Same rule as in registry-kit/plugin.mjs. Checked here as well, because a public pull request is visible before anybody reviews it.
-const SECRET = /(?:password|accessToken|apiKey|clientSecret|authorization)["']?\s*[:=]\s*["'`][^"'`]+["'`]/i;
-const TEST_SECRET = /(?:password|accessToken|apiKey|clientSecret|authorization)["']?\s*[:=]\s*["'`][^"'`]{16,}["'`]/i;
 const SKIPPED = new Set(['node_modules', 'dist', 'package-lock.json']);
 
 /** Collects the source files of a package. Build output, hidden files (.env, .npmrc) and links stay out. */
@@ -30,7 +52,6 @@ export function exportPluginSource(folder: string): PluginSource {
       const raw = fs.readFileSync(file);
       const content = raw.toString('utf8');
       if (!Buffer.from(content).equals(raw) || content.includes('\0')) throw new HttpError(422, `${name} ist keine Textdatei. Der Hub nimmt nur lesbaren Quelltext.`);
-      if ((name.startsWith('tests/') ? TEST_SECRET : SECRET).test(content)) throw new HttpError(422, `Mögliche Zugangsdaten in ${name}. Bitte vor dem Teilen entfernen.`);
       bytes += raw.length;
       files.push({ path: name, content });
       if (files.length > MAX_FILES || bytes > MAX_BYTES) throw new HttpError(422, 'Das Plugin ist für den Hub zu groß (höchstens 200 Dateien und 5 MB).');
@@ -38,5 +59,8 @@ export function exportPluginSource(folder: string): PluginSource {
   };
   collect(folder);
   if (!files.some((file) => file.path.startsWith('src/'))) throw new HttpError(422, 'Zu diesem Plugin liegt hier kein Quelltext.');
-  return { format: 'onehr.plugin', formatVersion: 1, files };
+  const source: PluginSource = { format: 'onehr.plugin', formatVersion: 1, files };
+  // Before it leaves this server: a public pull request is visible before anybody reviews it.
+  checked(() => kit.validatePluginSource(source));
+  return source;
 }

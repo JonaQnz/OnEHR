@@ -1,29 +1,29 @@
 import { useState, type FormEvent } from 'react';
-import { API_BASE_URL } from '../integration/apiBaseUrl';
-import { hubConfig } from '../integration/hub';
-import { saveFile, type PluginPackage } from '../integration/plugins';
+import { pluginHubConfig, pluginSource, saveFile, submitPlugin, type PluginPackage } from '../integration/plugins';
 import '../pages/hub.css';
 
-/** Prepares the file for the hub on GitHub, like HubSubmission does for forms. Uploads nothing. */
-export function PluginSubmission({ plugin }: { plugin: PluginPackage }) {
+/** Submits to the hub of this server or prepares the file for one on GitHub, like HubSubmission does for forms. */
+export function PluginSubmission({ plugin, onSubmitted }: { plugin: PluginPackage; onSubmitted: () => void }) {
   const [message, setMessage] = useState('');
   const [link, setLink] = useState('');
   const [busy, setBusy] = useState(false);
   async function prepare(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const submitLocal = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') !== 'download';
     const data = new FormData(event.currentTarget);
     setLink(''); setMessage(''); setBusy(true);
     try {
       const metadata = Object.fromEntries(['author', 'license', 'language'].map((key) => [key, String(data.get(key) || '').trim()]));
       if (Object.values(metadata).some((value) => !value)) throw Error('Bitte alle Angaben ausfüllen.');
-      const response = await fetch(`${API_BASE_URL}/plugins/packages/${encodeURIComponent(plugin.packageName)}/source`, { credentials: 'include' });
-      const source = await response.json().catch(() => ({}));
-      if (!response.ok) throw Error(source.error || 'Der Quelltext konnte nicht gelesen werden.');
-      saveFile(JSON.stringify({ metadata, plugin: source }), `${plugin.packageName}-${plugin.version}.json`);
+      if (submitLocal) {
+        await submitPlugin({ metadata, packageName: plugin.packageName });
+        onSubmitted();
+        return;
+      }
+      saveFile(JSON.stringify({ metadata, plugin: await pluginSource(plugin.packageName) }), `${plugin.packageName}-${plugin.version}-einreichung.json`);
       setMessage('Einreichung heruntergeladen. Die Datei wurde nicht hochgeladen.');
-      const config = await hubConfig().catch(() => undefined);
+      const config = await pluginHubConfig().catch(() => undefined);
       if (config?.submissionRepository) setLink('https://github.com/' + config.submissionRepository + '/upload/main/submissions');
-      else setMessage('Einreichung heruntergeladen. Unter „Einstellungen“ ist noch kein GitHub-Ziel für Einreichungen eingetragen.');
     } catch (reason) { setMessage(reason instanceof Error ? reason.message : 'Vorbereiten fehlgeschlagen.'); }
     finally { setBusy(false); }
   }
@@ -37,7 +37,10 @@ export function PluginSubmission({ plugin }: { plugin: PluginPackage }) {
       </div>
       <small>Die Datei enthält den Quelltext des Plugins. Name, Version, Beschreibung und Rechte stammen aus seiner package.json.</small>
       <label className="hub-check"><input type="checkbox" required/> Ich habe den Quelltext auf Zugangsdaten, interne Adressen, Patientendaten und Weitergaberechte geprüft.</label>
-      <div className="studio-actions"><button className="btn btn-secondary" disabled={busy}>Einreichung herunterladen</button></div>
+      <div className="studio-actions">
+        <button className="btn" value="local" disabled={busy}>Im lokalen Hub einreichen</button>
+        <button className="btn btn-secondary" value="download" disabled={busy}>Einreichung herunterladen</button>
+      </div>
       {message && <div role="status">{message}</div>}
       {link && <a href={link} target="_blank" rel="noopener noreferrer">Datei auf GitHub einreichen ↗</a>}
     </form>

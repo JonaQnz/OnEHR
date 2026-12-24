@@ -57,6 +57,7 @@ COPY --from=build /app/packages/postal-lookup-plugin ./packages/postal-lookup-pl
 COPY --from=build /app/packages/formbuilder-plugin-clinical-scores ./packages/formbuilder-plugin-clinical-scores
 COPY --from=build /app/packages/formbuilder-plugin-hapi-terminology ./packages/formbuilder-plugin-hapi-terminology
 COPY --from=build /app/packages/formbuilder-plugin-icd10gm ./packages/formbuilder-plugin-icd10gm
+COPY --from=build /app/registry-kit ./registry-kit
 COPY --from=build /app/package.json ./
 
 EXPOSE 3001

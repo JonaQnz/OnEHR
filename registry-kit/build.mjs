@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, writeFileSync, lstatSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { join } from 'node:path';
-import { validatePlugin } from './plugin.mjs';
+import { validatePlugin } from './plugin.cjs';
 
 const hash = data => createHash('sha256').update(data).digest('hex');
 const stable = data => JSON.stringify(data, (_, v) => v && typeof v === 'object' && !Array.isArray(v)

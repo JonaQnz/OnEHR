@@ -1,11 +1,11 @@
 # Plugin-Store
 
-**Administration → Plugins** zeigt die Plugins auf diesem Server und die aus den eingetragenen Hub-Katalogen. Nötig ist das Recht
+**Administration → Plugins** zeigt die Plugins auf diesem Server und die freigegebenen aus dem Hub. Nötig ist das Recht
 `plugin.configure`.
 
-Der Hub ist derselbe wie für Formulare: ein GitHub-Repository mit einem statischen Katalog. Ein Unterschied bleibt: Ein Formular ist
-ein Datenpaket und wird im Betrieb importiert. Ein Plugin ist Servercode. **onEHR lädt keinen Plugin-Code im laufenden Betrieb nach.**
-Neue Plugins kommen über das Quellprojekt in das nächste Image.
+Der Hub läuft lokal auf dem Server, wie bei den Formularen ohne GitHub-Ziel. GitHub ist dafür nicht nötig. Ein Unterschied bleibt: Ein
+Formular ist ein Datenpaket und wird im Betrieb importiert. Ein Plugin ist Servercode. **onEHR lädt keinen Plugin-Code aus dem Hub im
+laufenden Betrieb.** Neue Plugins kommen über das Quellprojekt in das nächste Image.
 
 ## Einschalten
 
@@ -38,27 +38,26 @@ Sie stehen dort und nicht nur im Manifest, damit der Store sie zeigen kann, ohne
 `permissions` muss dem Manifest entsprechen. `requires` nennt eine Fähigkeit, `plugin` ist nur ein Vorschlag, wer sie liefert.
 `openAt` ist die Seite für „Einrichten und benutzen“.
 
-## GitHub-Hub einrichten (einmalig, von Hand)
+## Einreichen
 
-Gibt es schon einen Hub für Formulare, dessen `build.mjs` ersetzen und `plugin.mjs` ergänzen. Sonst:
+- **Plugin auf diesem Server:** in den Details „Für den Hub vorbereiten“ öffnen, Autor, Lizenz und Sprache angeben, „Im lokalen Hub
+  einreichen“.
+- **Plugin von einem anderen onEHR:** dort „Einreichung herunterladen“, hier unter **Einreichungen** als „Vorbereitete Datei“ auswählen.
 
-1. Auf GitHub ein eigenes Repository mit dem Standardbranch `main` anlegen und den Inhalt von `registry-kit/` samt `.github` übernehmen.
-2. **Settings → Pages**: als Quelle „GitHub Actions“ wählen.
-3. `main` schützen: Pull Request, Freigabe durch eine zuständige Person und den Check `validate` verlangen.
-4. In onEHR unter **Einstellungen** beim Hub die Katalog-URL `https://OWNER.github.io/REPO/registry.json` als Quelle und `OWNER/REPO` als
-   GitHub-Ziel für Einreichungen eintragen. „Katalog prüfen“ nennt die Zahl der Pakete und Plugins.
+Die Einreichung enthält den Quelltext ohne `dist`, `node_modules`, versteckte Dateien und Verknüpfungen. Geprüft werden Aufbau, Angaben,
+Dateinamen, Installationsskripte, Herkunft der Abhängigkeiten und einfache Muster für Zugangsdaten. Der Code wird nicht ausgeführt.
 
-Mehr dazu in [registry-kit/README.md](../registry-kit/README.md).
+## Prüfen
 
-## Ein Plugin einreichen
+Unter **Einreichungen** „Ansehen“ öffnen, den ganzen Quelltext und die Abhängigkeiten lesen, dann freigeben oder mit Begründung
+zurückgeben. Dafür braucht es zusätzlich das Recht `system.configure`. **Ob der Code vertrauenswürdig ist, entscheidet nur die Person, die
+ihn liest.**
 
-1. In den Plugin-Details „Für den Hub vorbereiten“ öffnen, Autor, Lizenz und Sprache angeben, „Einreichung herunterladen“. Die Datei
-   enthält den Quelltext ohne `dist`, `node_modules`, versteckte Dateien und Verknüpfungen. onEHR lädt nichts hoch.
-2. „Datei auf GitHub einreichen“ öffnet den Ordner `submissions/`. Datei hochladen und Pull Request anlegen. In einem öffentlichen
-   Repository ist sie sofort sichtbar, also vorher prüfen.
-3. GitHub prüft Aufbau, Angaben, Dateinamen, Installationsskripte, Herkunft der Abhängigkeiten und einfache Muster für Zugangsdaten. Es führt den Code nicht aus.
-   **Ob der Code vertrauenswürdig ist, entscheidet nur die Person, die ihn liest und freigibt.**
-4. Nach dem Merge steht die höchste Version im Katalog. Jede Version hat eine eigene Nummer.
+- Eine Freigabe zeigt das Plugin im Katalog. Sie installiert nichts und schaltet nichts ein.
+- Eine Entscheidung ist endgültig. Eine zurückgegebene Version kann neu eingereicht werden, eine freigegebene braucht eine neue Nummer.
+- Der Katalog zeigt die höchste freigegebene Version.
+
+Einreichungen und Entscheidungen liegen unter `DATA_DIR/plugin-hub`. Der Ordner gehört in die Datensicherung.
 
 ## Ein Plugin aus dem Hub aufnehmen
 
@@ -79,10 +78,25 @@ Ordner wird dabei ersetzt. Danach:
 5. Bringt das Plugin eigene Oberfläche mit (`./frontend`), es in `apps/web/src/plugins/frontendPluginCatalog.ts` eintragen.
 6. Tests ausführen und den üblichen Weg über Pull Request und Freigabe gehen. Nach dem Ausrollen ist das Plugin da und ausgeschaltet.
 
+## Später: eigenes GitHub-Repository
+
+Optional. Plugins bekommen ein eigenes Repository, getrennt vom Quellprojekt und vom Hub der Formulare. Dafür gibt es die eigene, leere
+Einstellung **Einstellungen → Plugin-Hub**. Von Hand einzurichten:
+
+1. Repository mit dem Standardbranch `main` anlegen und den Inhalt von `registry-kit/` samt `.github` übernehmen.
+2. **Settings → Pages**: als Quelle „GitHub Actions“ wählen.
+3. `main` schützen: Pull Request, Freigabe durch eine zuständige Person und den Check `validate` verlangen.
+4. In onEHR unter **Einstellungen → Plugin-Hub** `https://OWNER.github.io/REPO/registry.json` als Quelle und `OWNER/REPO` als GitHub-Ziel
+   eintragen.
+
+Danach erscheint beim Einreichen zusätzlich „Datei auf GitHub einreichen“. Der Link öffnet nur den Ordner `submissions/`; onEHR lädt nichts
+hoch. In einem öffentlichen Repository ist die Datei sofort sichtbar, schon vor der Freigabe. Mehr dazu in
+[registry-kit/README.md](../registry-kit/README.md).
+
 ## Grenzen
 
 - Die Prüfsumme belegt, dass die Datei zum Katalog passt, nicht wer sie geschrieben hat. Signaturen gibt es noch nicht.
-- Der lokale Hub (Einreichung ohne GitHub) gilt nur für Formulare.
+- Der lokale Hub gehört zu einem Server. Andere onEHR sehen ihn nicht.
 
-Code: `registry-kit/plugin.mjs` (Prüfung), `scripts/add-plugin.mjs`, `apps/api/src/plugins/pluginRegistry.ts`,
-`apps/api/src/services/pluginSourceService.ts`, `apps/web/src/pages/Plugins.tsx`.
+Code: `registry-kit/plugin.cjs` (Prüfung), `scripts/add-plugin.mjs`, `apps/api/src/routes/pluginHubRoutes.ts`,
+`apps/api/src/services/{hubStore,pluginSourceService}.ts`, `apps/api/src/plugins/pluginRegistry.ts`, `apps/web/src/pages/Plugins.tsx`.

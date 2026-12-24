@@ -1,16 +1,18 @@
-import { createHash } from 'node:crypto';
+const { createHash } = require('node:crypto');
+
+// CommonJS, because the onEHR server uses the same check (apps/api/src/services/pluginSourceService.ts).
 
 const check = (ok, message) => { if (!ok) throw new Error(message); };
 const filled = (value, max) => typeof value === 'string' && value.trim() && value.length <= max;
 const PERMISSIONS = ['form:read', 'form:write', 'patient:read', 'ehrbase:read', 'ehrbase:write', 'network:request'];
 // npm runs these on its own, before anybody switched the plugin on.
 const INSTALL_SCRIPTS = ['preinstall', 'install', 'postinstall', 'prepublish', 'preprepare', 'prepare', 'postprepare'];
-// Short values in tests/ are made up ('test-key'); real keys are long. Same rule in apps/api/src/services/pluginSourceService.ts.
+// Short values in tests/ are made up ('test-key'); real keys are long.
 const SECRET = /(?:password|accessToken|apiKey|clientSecret|authorization)["']?\s*[:=]\s*["'`][^"'`]+["'`]/i;
 const TEST_SECRET = /(?:password|accessToken|apiKey|clientSecret|authorization)["']?\s*[:=]\s*["'`][^"'`]{16,}["'`]/i;
 
 /** Checks one plugin file as it is published: { format, formatVersion, files }. Never runs its code. */
-export function validatePluginSource(plugin) {
+function validatePluginSource(plugin) {
   check(plugin?.format === 'onehr.plugin' && plugin.formatVersion === 1, 'Plugin-Format 1 erwartet');
   check(Array.isArray(plugin.files) && plugin.files.length > 0 && plugin.files.length <= 200, 'Keine oder zu viele Dateien');
   check(Buffer.byteLength(JSON.stringify(plugin)) < 10 * 1024 ** 2, 'Plugin zu groß');
@@ -54,9 +56,11 @@ export function validatePluginSource(plugin) {
 }
 
 /** A submission as the app prepares it: { metadata, plugin }. Returns its catalogue entry. */
-export function validatePlugin({ metadata, plugin }) {
+function validatePlugin({ metadata, plugin }) {
   const entry = validatePluginSource(plugin);
   for (const field of ['author', 'license', 'language']) check(filled(metadata?.[field], 150), 'Metadaten fehlen: ' + field);
   const sha256 = createHash('sha256').update(JSON.stringify(plugin)).digest('hex');
   return { ...entry, author: metadata.author, license: metadata.license, language: metadata.language, sha256, file: sha256 + '.json' };
 }
+
+module.exports = { validatePlugin, validatePluginSource };

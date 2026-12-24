@@ -3,6 +3,7 @@ import express, { type Express } from 'express';
 import cors from 'cors';
 import path from 'path';
 import hubRoutes from './routes/hubRoutes';
+import pluginHubRoutes from './routes/pluginHubRoutes';
 import formRoutes from './routes/formRoutes';
 import templateRoutes from './routes/templateRoutes';
 import configRoutes from './routes/configRoutes';
@@ -46,6 +47,7 @@ export function createApp(): Express {
   // Form bundles carry WebTemplates and OPTs, a terminology all its codes - far beyond the 100 kB default.
   app.use(['/api/forms/import/bundle', '/api/forms/import/bundle/plan', '/api/terminology/import'], express.json({ limit: '50mb' }));
   app.use('/api/hub', hubRoutes);
+  app.use('/api/plugin-hub', pluginHubRoutes);
   app.use(express.json());
 
   app.use('/api/auth', authRoutes);

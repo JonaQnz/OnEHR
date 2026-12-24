@@ -28,7 +28,7 @@ test('the hub publishes the newest plugin next to the form packages', async (t) 
 });
 
 test('the hub rejects plugins that hide something or run on install', async () => {
-  const { validatePlugin } = await import('../../registry-kit/plugin.mjs');
+  const { validatePlugin } = await import('../../registry-kit/plugin.cjs');
   assert.equal(validatePlugin(submission()).packageName, 'formbuilder-plugin-labor');
   const cases = [
     [submission({ scripts: { postinstall: 'node x.js' } }), /Installationsskripte/],

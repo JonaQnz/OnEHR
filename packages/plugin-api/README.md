@@ -61,7 +61,7 @@ FORM_BUILDER_PLUGINS=@acme/formbuilder-vitals,@acme/formbuilder-signature
 
 The self-hosted application also exposes a Plugins page and the `POST /api/plugins/load` and `POST /api/plugins/unload` endpoints. Switching a plugin on there persists it in the application configuration and loads it into the server. Only installed packages named `formbuilder-*` that depend on `plugin-api` qualify, plus those listed in `FORM_BUILDER_PLUGINS`; the browser never installs or executes arbitrary code.
 
-`displayName`, `description` and an `onehr` block in `package.json` tell the store what a plugin does, which permissions it uses and what it depends on. A plugin whose manifest asks for permissions the block does not announce is refused. See `docs/plugin-store.md`, also for sharing plugins through a hub on GitHub.
+`displayName`, `description` and an `onehr` block in `package.json` tell the store what a plugin does, which permissions it uses and what it depends on. A plugin whose manifest asks for permissions the block does not announce is refused. See `docs/plugin-store.md`, also for submitting and reviewing plugins in the local hub.
 
 `GET /api/plugins` returns the current manifests, package status, and serializable contributions so an administrator can inspect what is active.
 

@@ -117,7 +117,7 @@ The SDK supports powerful UI injections:
 - **`registerField`** — Inject entirely new drag-and-drop components into the Form Builder's *Layout Elements* toolbox.
 - **`registerRenderer`** — Provide native React implementations for those custom fields when executed inside `FormRuntime` (Live Mode / Preview).
 
-Installed plugins are listed under *Plugins* with their permissions and dependencies and can be switched on and off there. The page also lists plugins from a hub on GitHub (see [docs/plugin-store.md](docs/plugin-store.md)). To enable them for a deployment, list them in your environment variables or local, untracked `data/config.json` (template: `apps/data/config.example.json`):
+Installed plugins are listed under *Plugins* with their permissions and dependencies and can be switched on and off there. The page also has a local hub for submitting and reviewing plugins (see [docs/plugin-store.md](docs/plugin-store.md)). To enable them for a deployment, list them in your environment variables or local, untracked `data/config.json` (template: `apps/data/config.example.json`):
 ```json
 "pluginPackages": [
   "formbuilder-plugin-hapi-terminology",

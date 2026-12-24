@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Boxes, Calculator, FormInput, Power, Puzzle, RefreshCw, Search, Tags } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { API_BASE_URL } from '../integration/apiBaseUrl';
-import { hubConfig } from '../integration/hub';
-import { isMet, loadPluginFile, newer, PERMISSIONS, pluginCatalogue, requirementName, saveFile, type HubPlugin, type PluginPackage, type PluginResponse } from '../integration/plugins';
+import { decidePlugin, isMet, loadPluginFile, localPluginHub, newer, PERMISSIONS, pluginCatalogue, pluginHubConfig, requirementName, saveFile, submitPlugin,
+  type HubPlugin, type LocalPlugin, type LocalPluginHub, type PluginPackage, type PluginResponse } from '../integration/plugins';
 import { PluginSubmission } from '../components/PluginSubmission';
 import './studio.css';
 import './hub.css';
@@ -13,7 +13,8 @@ const API = `${API_BASE_URL}/plugins`;
 const ICONS: Record<string, typeof Puzzle> = { Terminologie: Tags, Berechnung: Calculator, Formularfeld: FormInput, Beispiel: Boxes };
 
 /** One card: a plugin on this server, one offered in a hub, or both. */
-interface Entry { id: string; name: string; description: string; version?: string; category: string; source: string; local?: PluginPackage; hub?: HubPlugin }
+interface Entry { id: string; name: string; description: string; version?: string; category: string; source: string; local?: PluginPackage; hub?: HubPlugin; submission?: LocalPlugin }
+const STATUS = { pending: 'In Prüfung', approved: 'Freigegeben', rejected: 'Zurückgegeben' };
 
 function entriesOf(packages: PluginPackage[], offers: HubPlugin[]): Entry[] {
   const best = new Map<string, HubPlugin>();
@@ -23,36 +24,46 @@ function entriesOf(packages: PluginPackage[], offers: HubPlugin[]): Entry[] {
   }
   const local = packages.map((item): Entry => ({
     id: item.packageName, name: item.label || item.manifest?.name || item.packageName, description: item.description || item.manifest?.description || '',
-    version: item.version || item.manifest?.version, category: item.category || 'Ohne Kategorie', source: 'Auf diesem Server', local: item, hub: best.get(item.packageName),
+    version: item.version || item.manifest?.version, category: item.category || 'Ohne Kategorie', source: ['Auf diesem Server', best.get(item.packageName)?.source].filter(Boolean).join(' · '), local: item, hub: best.get(item.packageName),
   }));
   const known = new Set(packages.map((item) => item.packageName));
   return [...local, ...[...best.values()].filter((offer) => !known.has(offer.packageName))
-    .map((offer): Entry => ({ id: offer.packageName, name: offer.name, description: offer.description, version: offer.version, category: offer.category, source: offer.source, hub: offer }))];
+    .map(offered)];
 }
+const offered = (offer: HubPlugin): Entry => ({ id: offer.packageName, name: offer.name, description: offer.description, version: offer.version, category: offer.category, source: offer.source, hub: offer });
 
 const update = ({ version, hub }: Entry) => hub && version && newer(hub.version, version) ? hub : undefined;
 
-function state({ local }: Entry): [string, string] {
+function state({ local, submission }: Entry): [string, string] {
+  if (submission) return [{ pending: 'is-draft', approved: 'is-live', rejected: 'is-muted' }[submission.status], STATUS[submission.status]];
   if (!local) return ['is-info', 'Im Hub'];
   if (local.builtIn) return ['is-muted', 'Fest eingebaut'];
   if (local.enabled) return ['is-live', 'Aktiv'];
   return local.error ? ['is-danger', 'Fehler'] : ['is-muted', 'Aus'];
 }
 
-function Offer({ offer, replaces, onError }: { offer: HubPlugin; replaces: boolean; onError: (message: string) => void }) {
-  const [busy, setBusy] = useState(false);
+/** The file of a hub plugin: its source to read, and how it gets into onEHR. */
+function HubFile({ offer, replaces, usable }: { offer: HubPlugin; replaces: boolean; usable: boolean }) {
+  const [raw, setRaw] = useState('');
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let active = true;
+    loadPluginFile(offer).then((text) => { if (active) setRaw(text); })
+      .catch((reason: unknown) => { if (active) setError(reason instanceof Error ? reason.message : 'Download fehlgeschlagen.'); });
+    return () => { active = false; };
+  }, [offer]);
+  const files: { path: string; content: string }[] = useMemo(() => (raw && JSON.parse(raw).files) || [], [raw]);
   const file = `${offer.packageName}-${offer.version}.json`;
-  async function save() {
-    setBusy(true); onError('');
-    try { saveFile(await loadPluginFile(offer), file); }
-    catch (reason) { onError(reason instanceof Error ? reason.message : 'Download fehlgeschlagen.'); }
-    finally { setBusy(false); }
-  }
   return <>
-    <h3>{replaces ? `Version ${offer.version} im Hub` : 'Aufnehmen'}</h3>
-    <p>onEHR lädt keinen Plugin-Code im laufenden Betrieb nach. {replaces ? 'Die neue Version' : 'Dieses Plugin'} kommt mit dem nächsten Image: Datei herunterladen, im Quellprojekt aufnehmen, prüfen und neu bauen.</p>
-    <pre className="hub-code">{`node scripts/add-plugin.mjs ${file} --sha256 ${offer.sha256}${replaces ? ' --replace' : ''}`}</pre>
-    <div><button className={replaces ? 'btn btn-secondary' : 'btn'} type="button" disabled={busy} onClick={() => void save()}>Plugin-Datei herunterladen</button></div>
+    <h3>{replaces && usable ? `Version ${offer.version} im Hub` : 'Quelltext'}</h3>
+    {error ? <div role="alert" className="studio-error">{error}</div> : !raw && <p>Datei wird geprüft …</p>}
+    {files.length > 0 && <div>{files.map(({ path, content }) => <details key={path}><summary><code>{path}</code></summary><pre className="hub-code">{content}</pre></details>)}</div>}
+    {raw && usable && <>
+      <h3>Aufnehmen</h3>
+      <p>onEHR lädt keinen Plugin-Code im laufenden Betrieb nach. {replaces ? 'Die neue Version' : 'Dieses Plugin'} kommt mit dem nächsten Image: Datei herunterladen, im Quellprojekt aufnehmen, prüfen und neu bauen.</p>
+      <pre className="hub-code">{`node scripts/add-plugin.mjs ${file} --sha256 ${offer.sha256}${replaces ? ' --replace' : ''}`}</pre>
+      <div><button className={replaces ? 'btn btn-secondary' : 'btn'} type="button" onClick={() => saveFile(raw, file)}>Plugin-Datei herunterladen</button></div>
+    </>}
   </>;
 }
 
@@ -67,6 +78,9 @@ export default function Plugins() {
   const [query, search] = useState('');
   const [category, filter] = useState('');
   const [show, setShow] = useState('');
+  const [hub, setHub] = useState<LocalPluginHub>({ items: [], canReview: false });
+  const [queue, setQueue] = useState(false);
+  const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -80,19 +94,39 @@ export default function Plugins() {
       if (!response.ok) throw new Error(body.error || 'Plugins konnten nicht geladen werden.');
       if (active) setData(body);
     }).catch((reason: Error) => { if (active) setError(reason.message); });
-    const hub = hubConfig().then(({ sources }) => Promise.all(sources.map((source) => pluginCatalogue(source)
+    const inbox = localPluginHub().catch(() => { warnings.push('Lokale Einreichungen sind nicht verfügbar.'); return { items: [], canReview: false }; });
+    const external = pluginHubConfig().then(({ sources }) => Promise.all(sources.map((source) => pluginCatalogue(source)
       .catch(() => { warnings.push('Quelle nicht verfügbar oder ungültig · ' + source.name); return []; }))))
       .catch(() => { warnings.push('Hub-Konfiguration nicht verfügbar.'); return []; });
-    void Promise.all([hub, installed]).then(([groups]) => {
+    void Promise.all([external, inbox, installed]).then(([groups, submissions]) => {
       if (!active) return;
-      setOffers(groups.flat()); setIssues(warnings); setLoading(false);
+      setHub(submissions);
+      setOffers([...submissions.items.filter((item) => item.status === 'approved'), ...groups.flat()]); setIssues(warnings); setLoading(false);
     });
     return () => { active = false; };
   }, [revision]);
 
   const entries = entriesOf(data.packages, offers);
-  const current = entries.find((entry) => entry.id === selected);
-  const open = (id: string) => { setSelected(id); setError(''); setMessage(''); };
+  // The id of a submission is a checksum, so it never collides with a package name.
+  const submission = hub.items.find((item) => item.id === selected);
+  const current: Entry | undefined = submission ? { ...offered(submission), submission } : entries.find((entry) => entry.id === selected);
+  const open = (id: string) => { setSelected(id); setReason(''); setError(''); setMessage(''); };
+  const visible = hub.items.filter((item) => hub.canReview || item.mine);
+
+  async function act(work: () => Promise<unknown>, done: string) {
+    setBusy(true); setError(''); setMessage('');
+    try { await work(); setSelected(''); setQueue(true); setMessage(done); refresh((n) => n + 1); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : 'Das hat nicht geklappt.'); }
+    finally { setBusy(false); }
+  }
+  const submitFile = (file: File) => act(async () => {
+    let data;
+    try { data = JSON.parse(await file.text()); } catch { throw new Error('Das ist keine vorbereitete Einreichung.'); }
+    if (!data?.metadata || !data.plugin) throw new Error('Das ist keine vorbereitete Einreichung. Gebraucht wird die Datei aus „Einreichung herunterladen“.');
+    await submitPlugin({ metadata: data.metadata, plugin: data.plugin });
+  }, 'Plugin zur Prüfung eingereicht.');
+  const decide = (item: LocalPlugin, status: 'approved' | 'rejected') => act(() => decidePlugin(item.id, status, reason),
+    status === 'approved' ? `${item.name} ${item.version} steht jetzt im lokalen Hub. Eingeschaltet oder installiert wurde nichts.` : 'Einreichung zurückgegeben.');
 
   async function turn(entry: Entry, on: boolean) {
     setBusy(true); setMessage(''); setError('');
@@ -119,6 +153,7 @@ export default function Plugins() {
     const permissions = about.permissions ?? local?.manifest?.permissions;
     const [tone, label] = state(entry);
     const offer = local ? update(entry) : entry.hub;
+    const review = entry.submission;
     const canSwitch = local && !local.builtIn;
     return <section className="studio-panel hub-detail">
       <small>{entry.source} · {entry.category}</small>
@@ -153,8 +188,17 @@ export default function Plugins() {
       </div>}
       {local?.fromEnvironment && <p>In der Serverumgebung fest eingetragen (FORM_BUILDER_PLUGINS). Nach einem Neustart ist es wieder an.</p>}
       {local?.builtIn && <p>Teil der Anwendung, immer verfügbar.</p>}
-      {offer && <Offer offer={offer} replaces={Boolean(local)} onError={setError}/>}
-      {canSwitch && <PluginSubmission key={entry.id} plugin={local}/>}
+      {review?.reason && <p>Rückmeldung · {review.reason}</p>}
+      {offer && <HubFile key={offer.sha256} offer={offer} replaces={data.packages.some((item) => item.packageName === offer.packageName)} usable={!review || review.status === 'approved'}/>}
+      {review?.status === 'pending' && hub.canReview && <div className="hub-review">
+        <p>Vor der Freigabe den ganzen Quelltext und die Abhängigkeiten lesen. Die automatische Prüfung erkennt keinen schädlichen Code.</p>
+        <label>Rückmeldung<textarea rows={3} maxLength={500} value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Bei Rückgabe bitte den Grund nennen"/></label>
+        <div className="studio-actions">
+          <button className="btn" type="button" disabled={busy} onClick={() => void decide(review, 'approved')}>Für lokalen Hub freigeben</button>
+          <button className="btn btn-secondary" type="button" disabled={busy || !reason.trim()} onClick={() => void decide(review, 'rejected')}>Zurückgeben</button>
+        </div>
+      </div>}
+      {canSwitch && <PluginSubmission key={entry.id} plugin={local} onSubmitted={() => { setSelected(''); setQueue(true); setError(''); setMessage('Plugin zur Prüfung eingereicht.'); refresh((n) => n + 1); }}/>}
     </section>;
   }
 
@@ -168,7 +212,26 @@ export default function Plugins() {
     {issues.map((issue) => <div key={issue} role="alert">{issue}</div>)}
     {message && <div role="status" className="studio-panel studio-panel-body">{message}</div>}
     {error && <div role="alert" className="studio-error">{error}</div>}
-    {current ? details(current) : <>
+    {!current && <div className="studio-actions">
+      <button type="button" aria-pressed={!queue} className={queue ? 'btn btn-secondary' : 'btn'} onClick={() => { setQueue(false); setError(''); setMessage(''); }}>Katalog</button>
+      <button type="button" aria-pressed={queue} className={queue ? 'btn' : 'btn btn-secondary'} onClick={() => { setQueue(true); setError(''); setMessage(''); }}>Einreichungen ({hub.items.filter((item) => item.status === 'pending').length})</button>
+    </div>}
+    {current ? details(current) : queue ? <section className="studio-panel hub-detail">
+      <h2>{hub.canReview ? 'Einreichungen prüfen' : 'Meine Einreichungen'}</h2>
+      <p>Alles bleibt auf diesem Server. Eine Freigabe zeigt das Plugin im Katalog. Sie installiert nichts und schaltet nichts ein.</p>
+      {!loading && !visible.length && <p>Noch keine Einreichungen.</p>}
+      {visible.map((item) => <div key={item.id} className="hub-request">
+        <div><strong>{item.name} · v{item.version}</strong><p>{item.author} · {new Date(item.submittedAt).toLocaleDateString('de-DE')}</p></div>
+        <span>{STATUS[item.status]}</span>
+        <button className="btn btn-secondary" type="button" onClick={() => open(item.id)}>Ansehen</button>
+      </div>)}
+      <aside className="hub-help"><div><strong>Plugin einreichen</strong>
+        <p>Ein Plugin auf diesem Server: in seinen Details „Für den Hub vorbereiten“ öffnen. Ein Plugin von einem anderen onEHR: dort die Einreichung herunterladen und hier auswählen.</p>
+        <label>Vorbereitete Datei <input type="file" accept="application/json,.json" disabled={busy} onChange={(event) => {
+          const file = event.target.files?.[0]; event.target.value = '';
+          if (file) void submitFile(file);
+        }}/></label></div></aside>
+    </section> : <>
       <div className="hub-filters">
         <label><Search size={17}/><input aria-label="Plugins suchen" placeholder="Name oder Beschreibung suchen" value={query} onChange={(event) => search(event.target.value)}/></label>
         <select aria-label="Kategorie" value={category} onChange={(event) => filter(event.target.value)}><option value="">Alle Kategorien</option>

@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import Plugins from './Plugins';
 
@@ -13,11 +13,19 @@ const scores = { packageName: 'formbuilder-plugin-clinical-scores', label: 'Klin
 function server({ plugins = [] as object[], file = '', repository = '' } = {}) {
   const on = new Set<string>();
   const sent: string[] = [];
+  let submission: Record<string, unknown> | undefined;
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
-    if (url.endsWith('/config/hub')) return Response.json({ sources: plugins.length ? [{ name: 'Klinik', url: 'https://example.org/hub/registry.json' }] : [], submissionRepository: repository });
+    if (url.endsWith('/config/plugin-hub')) return Response.json({ sources: plugins.length ? [{ name: 'Klinik', url: 'https://example.org/hub/registry.json' }] : [], submissionRepository: repository });
     if (url.endsWith('/registry.json')) return Response.json({ schema: 1, packages: [], plugins });
     if (url.startsWith('https://example.org/hub/')) return new Response(file);
     if (url.endsWith('/source')) return Response.json({ format: 'onehr.plugin', formatVersion: 1, files: [{ path: 'package.json', content: '{}' }] });
+    if (url.includes('/plugin-hub')) {
+      const body = init?.body && JSON.parse(String(init.body));
+      if (url.endsWith('/decision')) { submission = { ...submission, ...body }; sent.push(`decision ${body.status}`); return Response.json({ status: body.status }); }
+      if (body) { submission = { ...offer({}), id: 'a1', mine: true, status: 'pending', submittedAt: '2026-12-24T10:00:00Z', sha256: 'f00' }; sent.push('submit ' + (body.packageName || body.plugin.format)); return Response.json({ id: 'a1' }, { status: 201 }); }
+      if (url.endsWith('/a1')) return Response.json({ plugin: { files: [{ path: 'src/index.ts', content: 'export const labor = 1;' }] } });
+      return Response.json({ canReview: true, items: submission ? [submission] : [] });
+    }
     if (init?.method === 'POST') {
       const { packageName } = JSON.parse(String(init.body));
       if (url.endsWith('/load')) on.add(packageName); else on.delete(packageName);
@@ -69,7 +77,7 @@ const offer = (over: object) => ({ packageName: 'formbuilder-plugin-labor', name
 it('lists hub plugins and updates, hands out the checked file and never installs it', async () => {
   const { webcrypto, createHash } = await import('node:crypto');
   vi.stubGlobal('crypto', webcrypto);
-  const file = '{"format":"onehr.plugin"}';
+  const file = '{"format":"onehr.plugin","files":[]}';
   const hash = (text: string) => { const sha256 = createHash('sha256').update(text).digest('hex'); return { sha256, file: sha256 + '.json' }; };
   URL.createObjectURL = vi.fn(() => 'blob:x'); URL.revokeObjectURL = vi.fn();
   const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
@@ -78,17 +86,15 @@ it('lists hub plugins and updates, hands out the checked file and never installs
   expect((await card(icd.label)).getByText('Version 1.10.0 im Hub')).toBeInTheDocument();
   fireEvent.click((await card('Laborwerte')).getByText('Details'));
   expect(screen.getByText('Daten aus EHRbase lesen')).toBeInTheDocument();
-  expect(screen.getByText(/add-plugin.mjs formbuilder-plugin-labor-1.2.0.json --sha256/)).toBeInTheDocument();
+  expect(await screen.findByText(/add-plugin.mjs formbuilder-plugin-labor-1.2.0.json --sha256/)).toBeInTheDocument();
   expect(screen.queryByText(/einschalten$/i)).toBeNull();
-  fireEvent.click(screen.getByText('Plugin-Datei herunterladen'));
-  await waitFor(() => expect(click).toHaveBeenCalledOnce());
+  fireEvent.click(await screen.findByText('Plugin-Datei herunterladen'));
+  expect(click).toHaveBeenCalledOnce();
 
   fireEvent.click(screen.getByText('Zurück'));
   fireEvent.click((await card(icd.label)).getByText('Einschalten …'));
-  expect(screen.getByText(/ --replace$/)).toBeInTheDocument();
-  fireEvent.click(screen.getByText('Plugin-Datei herunterladen'));
   expect(await screen.findByText(/stimmt nicht mit der Prüfsumme/)).toBeInTheDocument();
-  expect(click).toHaveBeenCalledOnce();
+  expect(screen.queryByText('Plugin-Datei herunterladen')).toBeNull();
   expect(sent).toEqual([]);
 });
 
@@ -110,4 +116,41 @@ it('prepares a submission as a file and links to the GitHub folder', async () =>
   expect(await screen.findByText('Datei auf GitHub einreichen ↗')).toHaveAttribute('href', 'https://github.com/klinik/hub/upload/main/submissions');
   const blob = vi.mocked(URL.createObjectURL).mock.calls[0][0] as Blob;
   expect(JSON.parse(await blob.text())).toMatchObject({ metadata: { author: 'Test', license: 'Test', language: 'DE' }, plugin: { format: 'onehr.plugin' } });
+});
+
+it('submits, reviews and lists a plugin on this server without GitHub', async () => {
+  const sent = server();
+  fireEvent.click((await card(icd.label)).getByText('Einschalten …'));
+  fireEvent.click(screen.getByText('Für den Hub vorbereiten'));
+  for (const label of ['Autor oder Organisation', 'Lizenz']) fireEvent.change(screen.getByLabelText(label), { target: { value: 'Test' } });
+  fireEvent.click(screen.getByRole('checkbox'));
+  fireEvent.click(screen.getByText('Im lokalen Hub einreichen'));
+  expect(await screen.findByText('Plugin zur Prüfung eingereicht.')).toBeInTheDocument();
+
+  fireEvent.click(await screen.findByText('Ansehen'));
+  expect(await screen.findByText('export const labor = 1;')).toBeInTheDocument();
+  expect(screen.queryByText('Plugin-Datei herunterladen')).toBeNull();
+  expect(screen.getByText('Zurückgeben')).toBeDisabled();
+  fireEvent.click(screen.getByText('Für lokalen Hub freigeben'));
+  expect(await screen.findByText(/steht jetzt im lokalen Hub/)).toBeInTheDocument();
+
+  fireEvent.click(screen.getByText('Katalog'));
+  const entry = await card('Laborwerte');
+  expect(entry.getByText('Lokaler Hub · Klinik')).toBeInTheDocument();
+  fireEvent.click(entry.getByText('Details'));
+  expect(await screen.findByText('Plugin-Datei herunterladen')).toBeInTheDocument();
+  expect(screen.queryByText(/einschalten$/i)).toBeNull();
+  expect(sent).toEqual([`submit ${icd.packageName}`, 'decision approved']);
+});
+
+it('takes a prepared file from another server and nothing else', async () => {
+  const sent = server();
+  fireEvent.click(await screen.findByText(/^Einreichungen/));
+  const input = screen.getByLabelText('Vorbereitete Datei');
+  const choose = (content: string) => fireEvent.change(input, { target: { files: [new File([content], 'x.json')] } });
+  choose('{"format":"onehr.plugin"}');
+  expect(await screen.findByText(/keine vorbereitete Einreichung/)).toBeInTheDocument();
+  choose(JSON.stringify({ metadata: {}, plugin: { format: 'onehr.plugin' } }));
+  expect(await screen.findByText('Plugin zur Prüfung eingereicht.')).toBeInTheDocument();
+  expect(sent).toEqual(['submit onehr.plugin']);
 });

@@ -12,7 +12,7 @@ import './settings/settings.css';
 const sections = {
   overview: ['Übersicht', Activity], connections: ['Verbindungen', Cable], patients: ['Patienten', Users],
   forms: ['Formulare', FileStack], terminology: ['Terminologien', Tags], hub: ['Formular-Hub', Store],
-  security: ['Sicherheit', Shield], ai: ['KI & Scripting', Brain], plugins: ['Plugins', Plug],
+  security: ['Sicherheit', Shield], ai: ['KI & Scripting', Brain], plugins: ['Plugins', Plug], pluginHub: ['Plugin-Hub', Store],
 } as const;
 type Section = keyof typeof sections;
 type Settings = {
@@ -21,7 +21,7 @@ type Settings = {
   patientRegistryAql: string; patientCockpitFormParentId: string; patientSyncIntervalSeconds: number;
   autosaveDebounceMsDefault: number; autosaveEnabledByDefault: boolean; pushDraftsToProviderByDefault: boolean;
   sessionReuseDefault: string; requireAtomicCommitByDefault: boolean; scriptAiBaseUrl: string;
-  scriptAiApiKey: string; scriptAiModel: string; hub: HubConfig | null;
+  scriptAiApiKey: string; scriptAiModel: string; hub: HubConfig | null; pluginHub: HubConfig;
 };
 type Summary = { id: string; parent_id?: string; name: string; kind: string; version: string };
 type Result = { state: 'ok' | 'warning' | 'error' | 'pending'; message: string };
@@ -135,7 +135,7 @@ export default function Config() {
             <div className="cfg-probe"><div><strong>Anmeldung</strong><span>{saved.userAuthMode === 'hip' ? 'HIP / Keycloak' : saved.userAuthMode === 'local' ? 'Lokale Konten' : 'Entwicklungsmodus'}</span></div></div>
             <div className="cfg-probe"><div><strong>Formular-Hub</strong><span>{hub ? `Lokal · ${hub.sources.length} ${hub.sources.length === 1 ? 'externe Quelle' : 'externe Quellen'}` : 'Dateivorgaben nicht verfügbar'}</span></div></div>
           </>}
-          <form id="system-settings" hidden={!['connections','patients','forms','security','ai','hub'].includes(section)} noValidate ref={form} onSubmit={event => {
+          <form id="system-settings" hidden={!['connections','patients','forms','security','ai','hub','pluginHub'].includes(section)} noValidate ref={form} onSubmit={event => {
             event.preventDefault(); void save().catch(reason => setError(reason instanceof TypeError ? 'Server nicht erreichbar.' : reason.message));
           }}>
             <fieldset disabled={busy} className="cfg-fields">
@@ -186,6 +186,9 @@ export default function Config() {
               </div>
               <div data-section="hub" hidden={section !== 'hub'}>
                 <HubSettings value={config.hub} defaults={defaults} change={value => change('hub', value)}/>
+              </div>
+              <div data-section="pluginHub" hidden={section !== 'pluginHub'}>
+                {section === 'pluginHub' && <HubSettings plugins value={config.pluginHub} change={value => value && change('pluginHub', value)}/>}
               </div>
               <div data-section="ai" hidden={section !== 'ai'}>
                 <label>KI-Basis-URL<input type="url" className="form-input" value={config.scriptAiBaseUrl || ''} onChange={e => change('scriptAiBaseUrl', e.target.value)}/></label>

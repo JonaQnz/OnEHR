@@ -63,7 +63,7 @@ test('Plugin store: metadata, guarded loading, audit and source export', async t
 });
 
 test('every bundled plugin announces its real permissions and passes the check of the hub', async () => {
-  const { validatePluginSource } = await import('../../../../registry-kit/plugin.mjs');
+  const { validatePluginSource } = require('../../../../registry-kit/plugin.cjs');
   const { exportPluginSource } = require('../../dist/services/pluginSourceService');
   const { pluginPackageFolder } = require('../../dist/plugins/pluginRegistry');
   const names = getPluginPackageStatuses().filter((item) => !item.builtIn && !item.error).map((item) => item.packageName);
@@ -83,11 +83,12 @@ test('source export refuses credentials and unreadable files, and leaves hidden 
   try {
     fs.mkdirSync(path.join(root, 'src'));
     fs.writeFileSync(path.join(root, 'src/index.ts'), 'export {};');
+    fs.copyFileSync(path.resolve(__dirname, '../../../../packages/formbuilder-plugin-icd10gm/package.json'), path.join(root, 'package.json'));
     fs.writeFileSync(path.join(root, '.env'), 'KEY=1');
     fs.symlinkSync('/etc/hosts', path.join(root, 'src/link.ts'));
-    assert.deepEqual(exportPluginSource(root).files.map((file) => file.path), ['src/index.ts']);
+    assert.deepEqual(exportPluginSource(root).files.map((file) => file.path), ['package.json', 'src/index.ts']);
     fs.writeFileSync(path.join(root, 'src/a.ts'), "const password = 'x1';");
-    assert.throws(() => exportPluginSource(root), /Zugangsdaten in src\/a.ts/);
+    assert.throws(() => exportPluginSource(root), /Zugangsdaten entfernen: src\/a.ts/);
     fs.writeFileSync(path.join(root, 'src/a.ts'), Buffer.from([0xff, 0x00]));
     assert.throws(() => exportPluginSource(root), /keine Textdatei/);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }

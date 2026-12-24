@@ -1,4 +1,5 @@
-import { download, readCatalogue, verifyChecksum, type HubSource } from './hub';
+import { API_BASE_URL } from './apiBaseUrl';
+import { download, readCatalogue, verifyChecksum, type HubConfig, type HubSource } from './hub';
 
 export interface PluginRequirement { type: string; capability?: string; plugin?: string }
 
@@ -18,6 +19,29 @@ export interface HubPlugin {
   permissions: string[]; requires: PluginRequirement[]; services: string[];
   author: string; license: string; language: string; source: string; file: string; sha256: string;
 }
+
+/** A submission in the local hub of this server. */
+export interface LocalPlugin extends HubPlugin { id: string; mine: boolean; reason?: string; status: 'pending' | 'approved' | 'rejected'; submittedAt: string }
+export interface LocalPluginHub { items: LocalPlugin[]; canReview: boolean }
+
+async function call(path: string, body?: unknown) {
+  const response = await fetch(API_BASE_URL + path, { credentials: 'include',
+    ...(body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}) });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error || 'Das hat nicht geklappt.');
+  return result;
+}
+
+/** Plugins have sources and a repository of their own, apart from the forms. */
+export const pluginHubConfig = (): Promise<HubConfig> => call('/config/plugin-hub');
+export async function localPluginHub(): Promise<LocalPluginHub> {
+  const { items, canReview } = await call('/plugin-hub');
+  if (!Array.isArray(items)) throw new Error('Ungültige Einreichungsliste.');
+  return { canReview, items: items.map((item: LocalPlugin) => ({ ...item, source: 'Lokaler Hub' })) };
+}
+export const submitPlugin = (body: { metadata: unknown; packageName: string } | { metadata: unknown; plugin: unknown }) => call('/plugin-hub', body);
+export const decidePlugin = (id: string, status: 'approved' | 'rejected', reason: string) => call(`/plugin-hub/${id}/decision`, { status, reason });
+export const pluginSource = (packageName: string) => call(`/plugins/packages/${encodeURIComponent(packageName)}/source`);
 
 export const PERMISSIONS: Record<string, string> = {
   'form:read': 'Formulare lesen',
@@ -61,7 +85,9 @@ export async function pluginCatalogue(source: HubSource): Promise<HubPlugin[]> {
 }
 
 /** The checked plugin file, exactly as published, so its checksum still fits after saving. */
-export async function loadPluginFile(entry: HubPlugin): Promise<string> {
+export async function loadPluginFile(entry: HubPlugin & { id?: string }): Promise<string> {
+  // The server compares the checksum of its own submissions before it answers.
+  if (entry.id) return JSON.stringify((await call(`/plugin-hub/${entry.id}`)).plugin);
   const raw = await download(entry.file, 10 * 1024 ** 2);
   await verifyChecksum(raw, entry.sha256);
   return raw;

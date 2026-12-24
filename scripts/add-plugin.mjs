@@ -6,7 +6,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, wr
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { validatePluginSource } from '../registry-kit/plugin.mjs';
+import { validatePluginSource } from '../registry-kit/plugin.cjs';
 
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 

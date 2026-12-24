@@ -8,7 +8,7 @@ const ranges = {
 const flags = ['requireAtomicCommitByDefault', 'autosaveEnabledByDefault', 'pushDraftsToProviderByDefault'];
 const strings = ['patientRegistryAql', 'patientRegistryPersonTemplateId', 'scriptAiBaseUrl', 'scriptAiModel',
   'patientCockpitFormParentId', 'activeEhrbaseConnectionId', 'localUsername', 'mappingServiceApi'];
-const editable = new Set([...Object.keys(ranges), ...flags, ...strings, 'userAuthMode', 'sessionReuseDefault', 'ehrbaseConnections', 'hub']);
+const editable = new Set([...Object.keys(ranges), ...flags, ...strings, 'userAuthMode', 'sessionReuseDefault', 'ehrbaseConnections', 'hub', 'pluginHub']);
 
 export function validSettingsUrl(value: string, catalogue = false) {
   try {
@@ -35,9 +35,11 @@ export function validateSettings(input: unknown, current: AppConfig): string | u
   if (patch.userAuthMode !== undefined && !['local','hip'].includes(patch.userAuthMode)) return 'Ungültige Anmeldemethode.';
   if (patch.sessionReuseDefault !== undefined && !['reuse','always-new'].includes(patch.sessionReuseDefault)) return 'Ungültiger Sitzungsmodus.';
   if (patch.scriptAiBaseUrl && !validSettingsUrl(patch.scriptAiBaseUrl)) return 'Ungültige KI-Basis-URL.';
-  if (patch.hub != null) {
-    const { sources, submissionRepository } = patch.hub;
-    if (Object.keys(patch.hub).some(key => !['sources','submissionRepository'].includes(key)) ||
+  if (patch.pluginHub === null) return 'Ungültige Einstellungen.';
+  for (const hub of [patch.hub, patch.pluginHub]) {
+    if (hub == null) continue;
+    const { sources, submissionRepository } = hub;
+    if (Object.keys(hub).some(key => !['sources','submissionRepository'].includes(key)) ||
         typeof submissionRepository !== 'string' || (submissionRepository && !/^[\w-]+\/[\w-][\w.-]*$/.test(submissionRepository)))
       return 'Bitte das GitHub-Ziel als Organisation/Repository angeben.';
     if (!Array.isArray(sources) || sources.some(source => !source || Object.keys(source).some(key => !['name','url'].includes(key)) ||

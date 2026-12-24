@@ -61,8 +61,8 @@ export function Connections({ connections, activeId, update }: {
   </>;
 }
 
-export function HubSettings({ value, defaults, change }: {
-  value?: HubConfig | null; defaults?: HubConfig; change: (next: HubConfig | null) => void;
+export function HubSettings({ value, defaults, change, plugins = false }: {
+  value?: HubConfig | null; defaults?: HubConfig; change: (next: HubConfig | null) => void; plugins?: boolean;
 }) {
   const effective = value ?? defaults;
   const [results, setResults] = useState<Record<string, string>>({});
@@ -70,16 +70,17 @@ export function HubSettings({ value, defaults, change }: {
     const report = (message: string) => setResults(previous => ({ ...previous, [source.url]: message }));
     report('Prüfung läuft …');
     try {
-      const count = (await catalogue(source)).length, plugins = (await pluginCatalogue(source)).length;
-      report(`${count} ${count === 1 ? 'Paket' : 'Pakete'}${plugins ? ` und ${plugins} ${plugins === 1 ? 'Plugin' : 'Plugins'}` : ''} im Katalog`);
+      const count = (await (plugins ? pluginCatalogue(source) : catalogue(source))).length;
+      report(`${count} ${plugins ? (count === 1 ? 'Plugin' : 'Plugins') : count === 1 ? 'Paket' : 'Pakete'} im Katalog`);
     }
     catch { report('Katalog nicht erreichbar oder ungültig.'); }
   };
   return <>
-    <p>Gilt für Formulare und Plugins. Mitgelieferte Beispiele und lokale Einreichungen bleiben verfügbar. Externe Kataloge werden im Browser geladen.</p>
-    <div className="cfg-line"><strong>{value ? 'Eigene Konfiguration' : defaults ? 'Vorgaben aus hub.json' : 'Dateivorgaben nicht verfügbar'}</strong>
+    {plugins ? <p>Der lokale Plugin-Hub funktioniert ohne weitere Angaben. Externe Kataloge und ein eigenes Repository für Plugins sind optional.</p>
+      : <p>Mitgelieferte Beispiele und lokale Einreichungen bleiben verfügbar. Externe Kataloge werden im Browser geladen.</p>}
+    {!plugins && <div className="cfg-line"><strong>{value ? 'Eigene Konfiguration' : defaults ? 'Vorgaben aus hub.json' : 'Dateivorgaben nicht verfügbar'}</strong>
       {value ? <button className="btn btn-secondary" type="button" onClick={() => change(null)}>Dateivorgaben verwenden</button>
-        : <button type="button" className="btn btn-secondary" onClick={() => change(defaults ?? { sources: [], submissionRepository: '' })}>Eigene Konfiguration</button>}</div>
+        : <button type="button" className="btn btn-secondary" onClick={() => change(defaults ?? { sources: [], submissionRepository: '' })}>Eigene Konfiguration</button>}</div>}
     {effective && <>
       {effective.sources.map((source, i) => <div key={i} className="cfg-box">
         <div className="cfg-grid">{(['name', 'url'] as const).map(key => <label key={key}>{key === 'name' ? 'Name' : 'Katalog-URL'}
