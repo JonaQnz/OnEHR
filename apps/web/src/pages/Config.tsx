@@ -181,8 +181,8 @@ export default function Config() {
                   {(saved.userAuthMode === 'hip' || saved.connectionAuthMethods?.some(m => m.login)) && <option value="hip">HIP / Keycloak</option>}
                   {saved.userAuthMode === 'disabled-development-only' && <option disabled value={saved.userAuthMode}>Entwicklungsmodus</option>}
                 </select></label>
-                {number('sessionLifetimeMinutes', 'Gültigkeit neuer Sitzungen (Minuten)', 5, 10080)}
-                <p>5 Minuten bis 7 Tage. Bestehende Anmeldungen behalten ihre Laufzeit.</p>
+                {number('sessionLifetimeMinutes', 'Abmelden ohne Aktivität nach (Minuten)', 5, 10080)}
+                <p>5 Minuten bis 7 Tage. Wer arbeitet, bleibt angemeldet, längstens aber 12 Stunden oder so lange wie hier eingestellt. Danach fragt onEHR erneut nach dem Passwort; die Eingaben bleiben dabei erhalten.</p>
                 <div className="cfg-note">Sitzungs-Cookie nur über HTTPS: {config.sessionCookieSecure === undefined ? 'automatisch, sobald onEHR über HTTPS geöffnet wird' : config.sessionCookieSecure ? 'immer' : 'ausgeschaltet'} · über die Umgebung verwaltet</div>
               </div>
               <div data-section="hub" hidden={section !== 'hub'}>

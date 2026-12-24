@@ -52,7 +52,7 @@ describe('Systemeinstellungen', () => {
   it('keeps unsaved values on rejection and exposes invalid hidden controls', async () => {
     const posts = await setup({}, true);
     fireEvent.click(button('Sicherheit'));
-    const input = screen.getByLabelText(/Gültigkeit neuer/);
+    const input = screen.getByLabelText(/Abmelden ohne Aktivität/);
     fireEvent.change(input, { target: { value: '1' } });
     fireEvent.click(button('Übersicht'));
     fireEvent.click(button('System speichern'));

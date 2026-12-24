@@ -4,7 +4,9 @@ import { useDocumentTitle } from './hooks/useDocumentTitle';
 import { Menu, X, Activity, Store, FileStack, LayoutPanelTop, Settings, Puzzle, UserRound, Beaker, UsersRound, LogOut, BarChart3, Bug, Tags, type LucideIcon } from 'lucide-react';
 import { useDebugMode } from './hooks/useDebugMode';
 import React from 'react';
-import Login from './pages/Login';
+import AuthGate from './components/AuthGate';
+import { AuthStateContext, useAuth, type AuthState } from './components/authState';
+import ErrorPage from './pages/ErrorPage';
 // Every other page is route-level code-split: each pulls its own bundle in on
 // first visit instead of all of them loading upfront. FormBuilder and
 // CompositionBuilder in particular drag in react-form-builder2 (draft-js,
@@ -33,13 +35,10 @@ const PatientDetail = React.lazy(() => import('./pages/patients/PatientDetail'))
 import { FrontendPluginProvider } from './components/FrontendPluginRegistry';
 import type { FrontendPluginRegistration } from 'plugin-api';
 import { loadFrontendPluginRegistrations } from './plugins/frontendPluginCatalog';
-import { activateCompositionDataCacheScope, clearCompositionDataCache, compositionSessionScope, purgeLegacyCompositionDataCache } from './integration/compositionDataCache';
+import { clearCompositionDataCache, purgeLegacyCompositionDataCache } from './integration/compositionDataCache';
 import { API_BASE_URL } from './integration/apiBaseUrl';
 import './App.css';
 
-type AuthState = { loading: boolean; authenticated: boolean; mode: 'local' | 'hip' | 'disabled-development-only'; user?: { id: string; displayName: string; authSource: string; email?: string }; roles: string[]; permissions: string[]; reload: () => Promise<void> };
-const AuthStateContext = React.createContext<AuthState | null>(null);
-function useAuth(): AuthState { const state = React.useContext(AuthStateContext); if (!state) throw new Error('Auth state unavailable'); return state; }
 function Can({ permission, children }: { permission: string; children: React.ReactNode }) { return useAuth().permissions.includes(permission) ? <>{children}</> : null; }
 function Protected({ permission, children }: { permission: string; children: React.ReactNode }) { return useAuth().permissions.includes(permission) ? <>{children}</> : <Navigate to="/" replace />; }
 // Exported so a page that embeds another routed page's component directly
@@ -52,27 +51,6 @@ function Protected({ permission, children }: { permission: string; children: Rea
 // provider instead of hitting useAuth()'s "Auth state unavailable" throw.
 export { useAuth, AuthStateContext };
 export type { AuthState };
-
-function AuthGate({ children }: { children: React.ReactNode }) {
-  const [state, setState] = React.useState<Omit<AuthState, 'reload'>>({ loading: true, authenticated: false, mode: 'local', roles: [], permissions: [] });
-  const reload = React.useCallback(async () => {
-    try { const response = await fetch(`${API_BASE_URL}/auth/me`, { credentials: 'include' }); const data = await response.json(); setState({ loading: false, authenticated: Boolean(data.authenticated), mode: data.mode === 'hip' || data.mode === 'disabled-development-only' ? data.mode : 'local', user: data.user || undefined, roles: Array.isArray(data.roles) ? data.roles : [], permissions: Array.isArray(data.permissions) ? data.permissions : [] }); }
-    catch { setState((current) => ({ ...current, loading: false })); }
-  }, []);
-  React.useEffect(() => { void reload(); }, [reload]);
-  // The composition-data cache is volatile and belongs to one authenticated
-  // session only. A different identity drops every cached clinical row;
-  // losing auth clears it outright instead of leaving it available to
-  // whoever logs in next in this tab.
-  React.useEffect(() => {
-    if (state.loading) return;
-    if (!state.authenticated) { clearCompositionDataCache(); return; }
-    activateCompositionDataCacheScope(compositionSessionScope({ authenticated: state.authenticated, mode: state.mode, user: state.user }));
-  }, [state.loading, state.authenticated, state.mode, state.user?.id, state.user?.authSource]);
-  if (state.loading) return <div style={{ padding: '2rem' }}>Wird geladen …</div>;
-  if (!state.authenticated) return <Login mode={state.mode === 'hip' ? 'hip' : 'local'} onAuthenticated={reload} />;
-  return <AuthStateContext.Provider value={{ ...state, reload }}>{children}</AuthStateContext.Provider>;
-}
 
 type NavItem = { to: string; label: string; icon: LucideIcon; permission?: string; match: (path: string) => boolean };
 type NavGroup = { label: string; items: NavItem[] };
@@ -182,6 +160,6 @@ function AppContent() {
 function AppRoutes() { const [frontendPlugins, setFrontendPlugins] = React.useState<FrontendPluginRegistration[]>([]); React.useEffect(() => { purgeLegacyCompositionDataCache(); }, []); React.useEffect(() => { void loadFrontendPluginRegistrations().then(setFrontendPlugins).catch((error: unknown) => console.error('[PLUGIN] Failed to load frontend plugins', error)); }, []); return <DraftNavigation><FrontendPluginProvider plugins={frontendPlugins}><Routes><Route path="/p/:token" element={<React.Suspense fallback={<div style={{ padding: '2rem' }}>Wird geladen …</div>}><PatientLink /></React.Suspense>} /><Route path="*" element={<AuthGate><React.Suspense fallback={<div style={{ padding: '2rem' }}>Wird geladen …</div>}><Routes><Route path="/live/:parentId" element={<LiveForm />} /><Route path="/embed/forms/:parentId" element={<LiveForm />} /><Route path="*" element={<AppContent />} /></Routes></React.Suspense></AuthGate>} /></Routes></FrontendPluginProvider></DraftNavigation>; }
 let router: ReturnType<typeof createBrowserRouter> | undefined;
 export default function App() {
-  router ??= createBrowserRouter([{ path: '*', element: <AppRoutes /> }]);
+  router ??= createBrowserRouter([{ path: '*', element: <AppRoutes />, errorElement: <ErrorPage /> }]);
   return <RouterProvider router={router} />;
 }

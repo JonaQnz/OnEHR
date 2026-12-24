@@ -25,7 +25,7 @@ The app image checks `GET /api/health/ready` on its internal `PORT`. The probe r
 | `WEB_ORIGIN` | Allowed browser origin (CORS) | empty |
 | `TRUST_PROXY` | Number of reverse proxies in front of the app. The login brake counts the visitor's address, which only the proxies know | `1` |
 | `SESSION_COOKIE_SECURE` | `true`: the session cookie always requires HTTPS. `false`: never | empty: required as soon as the browser signs in over HTTPS |
-| `SESSION_LIFETIME_MINUTES` | Length of a session | empty (480) |
+| `SESSION_LIFETIME_MINUTES` | Minutes without activity until a session ends, see [authentication.md](authentication.md) | empty (480) |
 | `USER_AUTH_MODE` | `local` or `hip` | empty (`local`) |
 | `FORMS_HIP_ADMIN_EMAILS` | Who is always administrator when signing in through HIP, see [authentication.md](authentication.md) | empty |
 | `EHRBASE_URL` | EHRbase base URL | empty |
