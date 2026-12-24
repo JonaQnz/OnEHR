@@ -342,8 +342,11 @@ scriptConnectorRegistry.register({
     if (!id) {
       throw new ScriptConnectorError(400, 'SCRIPT_CONNECTOR_INPUT_INVALID', 'A patient id is required.');
     }
-    const { getPatientByIdentifier } = await import('./patientService');
-    const patient = await getPatientByIdentifier(id);
+    const { getPatientByIdentifier, isAmbiguousPatient } = await import('./patientService');
+    const patient = await getPatientByIdentifier(id).catch((error) => {
+      if (isAmbiguousPatient(error)) throw new ScriptConnectorError(409, 'SCRIPT_CONNECTOR_PATIENT_AMBIGUOUS', 'Several patients have this patient number. Use the internal patient id.');
+      throw error;
+    });
     if (!patient) throw new ScriptConnectorError(404, 'SCRIPT_CONNECTOR_NOT_FOUND', 'Patient not found.');
     return patient;
   },

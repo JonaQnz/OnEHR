@@ -53,7 +53,7 @@ import { recordCompositionVersionEvent, recordCompositionVersionEventInTransacti
 import { getConfig, resolveSessionAlwaysNew } from './configService';
 import { pluginRegistry } from '../plugins/pluginRegistry';
 import type { JsonObject, PluginHookName, PluginHookResult } from 'plugin-api';
-import { resolvePatientReference } from './patientService';
+import { isAmbiguousPatient, resolvePatientReference } from './patientService';
 import { recordPostCommitSteps, startPostCommitSteps } from './postCommitSteps';
 import { buildSessionRuntimeContext } from './aqlFunctionService';
 
@@ -204,6 +204,19 @@ async function resolveSessionPatient(
     id: patient.id,
     origin: patient.origin,
   };
+}
+
+/**
+ * The same for showing or keeping a draft. A draft without a namespace whose number
+ * several patients have stays readable, but is linked to none of them; reading from
+ * and writing to the clinical data store go through resolveSessionPatient and stop.
+ */
+async function patientForDisplay(record: Pick<FormSessionRow, 'patientId' | 'patientNamespace'>): Promise<ResolvedSessionPatient> {
+  try { return await resolveSessionPatient(record.patientId, record.patientNamespace); }
+  catch (error) {
+    if (!isAmbiguousPatient(error)) throw error;
+    return { patientId: record.patientId };
+  }
 }
 
 function providerContext(
@@ -486,7 +499,7 @@ export async function getFormSession(id: string, actor: SessionActor): Promise<F
   const record = await prisma.formSession.findUnique({ where: { id: sessionId } });
   if (!record) throw new HttpError(404, 'Form session not found');
   assertOwner(record, actor);
-  const patient = await resolveSessionPatient(record.patientId, record.patientNamespace);
+  const patient = await patientForDisplay(record);
   return publicSession(record, undefined, patient);
 }
 
@@ -530,7 +543,7 @@ export async function listFormSessions(actor: SessionActor, patientId?: string, 
     const key = JSON.stringify([record.patientNamespace, record.patientId]);
     let patient = patients.get(key);
     if (!patient) {
-      patient = resolveSessionPatient(record.patientId, record.patientNamespace);
+      patient = patientForDisplay(record);
       patients.set(key, patient);
     }
     return publicSession(record, undefined, await patient);
@@ -571,7 +584,7 @@ export async function patchFormSession(id: string, input: FormSessionPatchInput,
     const sameValues = input.values === undefined || sameJson(record.values, input.values);
     const sameStatus = input.status === undefined || input.status === record.status;
     if (sameValues && sameStatus && !hasChange) {
-      const patient = await resolveSessionPatient(record.patientId, record.patientNamespace);
+      const patient = await patientForDisplay(record);
       return publicSession(record, undefined, patient);
     }
     throw sessionConflict();
@@ -601,7 +614,7 @@ export async function patchFormSession(id: string, input: FormSessionPatchInput,
   // rely on submitFormSessionToProvider's own fresh re-validation).
   const updated = await prisma.formSession.update({ where: { id: sessionId, revision: record.revision }, data: { ...change, values: values as unknown as Prisma.InputJsonValue, status, revision: { increment: 1 } } }).catch(handleWriteConflict);
   const afterSave = await runBestEffortHook({ name: 'afterSave', formId: record.formId, form, data: (updated.values || {}) as Record<string, unknown>, patientId: record.patientId, sessionId, actor, metadata: { status: updated.status } });
-  const patient = await resolveSessionPatient(record.patientId, record.patientNamespace);
+  const patient = await patientForDisplay(record);
   return publicSession(updated, [...beforeSave.messages, ...afterSave.messages], patient);
 }
 
@@ -632,7 +645,7 @@ export async function validateFormSession(id: string, actor: SessionActor, expec
   const valid = checked.valid && pluginIssues.length === 0 && !codeIssues.some(isBlockingIssue);
   const status = transitionStatus(currentStatus, valid ? 'ready' : 'in_progress');
   const updated = await prisma.formSession.update({ where: { id: sessionId, revision: record.revision }, data: { values: finalValues as unknown as Prisma.InputJsonValue, validation: issues as unknown as Prisma.InputJsonValue, status, revision: { increment: 1 } } }).catch(handleWriteConflict);
-  const patient = await resolveSessionPatient(record.patientId, record.patientNamespace);
+  const patient = await patientForDisplay(record);
   return { session: publicSession(updated, [...beforeValidate.messages, ...afterMessages], patient), valid, issues };
 }
 

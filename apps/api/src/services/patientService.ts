@@ -275,7 +275,23 @@ export async function getPatient(id: string) {
   return matches.length === 1 ? matches[0] : null;
 }
 export async function getPatientByIdentifier(identifier: string) { return resolvePatientReference(identifier); }
-export async function resolvePatientReference(identifier: string, namespace?: string) { const exact = await prisma.patient.findFirst({ where: { OR: [{ id: identifier }, { ehrId: identifier }] } }); if (exact) return exact; if (namespace) return prisma.patient.findUnique({ where: { patientNamespace_patientId: { patientNamespace: namespace, patientId: identifier } } }); return prisma.patient.findFirst({ where: { patientId: identifier }, orderBy: { createdAt: 'desc' } }); }
+const PATIENT_AMBIGUOUS = 'PATIENT_AMBIGUOUS';
+/**
+ * The patient an internal id, an EHR id or a patient number stands for. A number
+ * is only unique within its namespace: without one, a number that several
+ * patients have is refused. Picking one could file a document for the wrong person.
+ */
+export async function resolvePatientReference(identifier: string, namespace?: string) {
+  const exact = await prisma.patient.findFirst({ where: { OR: [{ id: identifier }, { ehrId: identifier }] } });
+  if (exact) return exact;
+  if (namespace) return prisma.patient.findUnique({ where: { patientNamespace_patientId: { patientNamespace: namespace, patientId: identifier } } });
+  const matches = await prisma.patient.findMany({ where: { patientId: identifier }, take: 2 });
+  if (matches.length > 1) {
+    throw new HttpError(409, 'Diese Patientennummer gibt es in mehreren Bereichen. Bitte den Patienten in der Patientenliste auswählen oder den Bereich (Namespace) mitgeben.', { code: PATIENT_AMBIGUOUS });
+  }
+  return matches[0] || null;
+}
+export const isAmbiguousPatient = (error: unknown): boolean => error instanceof HttpError && error.details?.code === PATIENT_AMBIGUOUS;
 
 // Dashboard reads require one unambiguous registry match. Launch metadata and
 // query defaults cannot supply an EHR for an unresolved patient.

@@ -17,7 +17,7 @@ function installSessionStore(t, overrides = {}) {
     status: 'in_progress', lifecycleState: 'new', values: { schmerz: '' }, runtimeContext: {}, validation: [], revision: 3,
     createdAt: new Date('2026-12-24T09:00:00Z'), updatedAt: new Date('2026-12-24T09:00:00Z'), ...overrides,
   };
-  const original = { find: prisma.formSession.findUnique, update: prisma.formSession.update, form: prisma.form.findUnique, patientFirst: prisma.patient.findFirst, patientUnique: prisma.patient.findUnique, audit: prisma.auditEvent.create };
+  const original = { find: prisma.formSession.findUnique, update: prisma.formSession.update, form: prisma.form.findUnique, patientFirst: prisma.patient.findFirst, patientMany: prisma.patient.findMany, patientUnique: prisma.patient.findUnique, audit: prisma.auditEvent.create };
   const audits = [];
   prisma.formSession.findUnique = async ({ where }) => (where.id === row.id ? structuredClone(row) : null);
   prisma.formSession.update = async ({ where, data }) => {
@@ -28,9 +28,10 @@ function installSessionStore(t, overrides = {}) {
   };
   prisma.form.findUnique = async ({ where }) => (where.id === 'f1' ? { id: 'f1', name: form.name, version: '1', canonical_json: form } : null);
   prisma.patient.findFirst = async () => null;
+  prisma.patient.findMany = async () => [];
   prisma.patient.findUnique = async () => null;
   prisma.auditEvent.create = async ({ data }) => { audits.push(data); return data; };
-  t.after(() => Object.assign(prisma.formSession, { findUnique: original.find, update: original.update }) && Object.assign(prisma.form, { findUnique: original.form }) && Object.assign(prisma.patient, { findFirst: original.patientFirst, findUnique: original.patientUnique }) && Object.assign(prisma.auditEvent, { create: original.audit }));
+  t.after(() => Object.assign(prisma.formSession, { findUnique: original.find, update: original.update }) && Object.assign(prisma.form, { findUnique: original.form }) && Object.assign(prisma.patient, { findFirst: original.patientFirst, findMany: original.patientMany, findUnique: original.patientUnique }) && Object.assign(prisma.auditEvent, { create: original.audit }));
   return { row: () => row, audits };
 }
 

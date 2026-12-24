@@ -288,7 +288,7 @@ router.post('/actions/:pluginId/:actionId', requirePermission('form.execute'), a
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unable to execute plugin action';
     console.error('[PluginRoutes] Action failed');
-    return res.status(400).json({ error: message });
+    return res.status(error instanceof HttpError ? error.status : 400).json({ error: message });
   }
 }));
 

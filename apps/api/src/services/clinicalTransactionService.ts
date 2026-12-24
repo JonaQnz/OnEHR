@@ -26,7 +26,7 @@ import { getRemoteWebTemplate } from './ehrbaseService';
 import { buildSessionDocument } from './sessionDocument';
 import { assertWritableMode, writeReference } from './formSessionLifecycle';
 import { sectionOperation, type SkippedSection } from './savePlan';
-import { resolvePatientReference } from './patientService';
+import { isAmbiguousPatient, resolvePatientReference } from './patientService';
 import type { FormSession as SessionRow } from '@prisma/client';
 import type { PublicCompositionSession } from './compositionSessionService';
 import { getConfig } from './configService';
@@ -128,7 +128,10 @@ function matchesPreparedContext(child: SessionRow, parent: PublicCompositionSess
 }
 
 async function currentPatientMatches(parent: PublicCompositionSession): Promise<boolean> {
-  const patient = await resolvePatientReference(parent.patientId, parent.patientNamespace);
+  const patient = await resolvePatientReference(parent.patientId, parent.patientNamespace).catch((error) => {
+    if (isAmbiguousPatient(error)) return null; // not the one patient this save was prepared for
+    throw error;
+  });
   return Boolean(patient?.ehrId && patient.patientId === parent.patientId
     && patient.patientNamespace === parent.patientNamespace && patient.ehrId === parent.ehrId);
 }
