@@ -78,6 +78,8 @@ export class Inbox {
       const patientId = input ? replacedNumber(message, rules) : patientOf(message, rules).patientId;
       const text = input ? `Nummer ${patientId} geht in ${input.patientId} auf. Bitte die Akten prüfen und zusammenführen.` : 'Das KIS hat diesen Patienten gelöscht. Bitte prüfen, ob die Akte hier bleiben muss.';
       await this.change((state) => {
+        // The sender repeats a message when it missed the answer; one entry is enough.
+        if (state.manual.some((entry) => entry.event === message.event && entry.patientId === patientId && entry.text === text)) return state;
         if (state.manual.length >= MAX_MANUAL) throw new Error('Die Liste „Von Hand zu prüfen“ ist voll.');
         return { ...state, manual: [{ id: `${Date.now()}-${this.counter += 1}`, at: new Date().toISOString(), event: message.event, patientId, text }, ...state.manual] };
       });

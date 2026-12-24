@@ -51,7 +51,12 @@ export function xlsx(tables: readonly Table[]): Buffer {
   const names = sheetNames(tables.map((table) => table.title));
   const sheet = (table: Table) => {
     const line = (cells: (Cell | undefined)[], number: number, header = false) => `<row r="${number}">${cells.map((cell, index) => xlsxCell(cell, `${letters(index)}${number}`, header)).join('')}</row>`;
-    const widths = table.columns.map((column, index) => `<col min="${index + 1}" max="${index + 1}" width="${Math.min(40, Math.max(12, column.title.length + 3))}" customWidth="1"/>`).join('');
+    // Wide enough for the title and the first values; a date and time needs 16 characters.
+    const length = (cell: Cell | undefined) => (cell instanceof Date ? 16 : String(cell ?? '').length);
+    const widths = table.columns.map((column, index) => {
+      const longest = Math.max(9, column.title.length, ...table.rows.slice(0, 200).map((row) => length(row.get(column.key))));
+      return `<col min="${index + 1}" max="${index + 1}" width="${Math.min(40, longest + 3)}" customWidth="1"/>`;
+    }).join('');
     return `${HEAD}<worksheet xmlns="${MAIN}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${widths}</cols><sheetData>${line(table.columns.map((column) => column.title), 1, true)}${table.rows.map((row, index) => line(table.columns.map((column) => row.get(column.key)), index + 2)).join('')}</sheetData><autoFilter ref="A1:${letters(table.columns.length - 1)}${table.rows.length + 1}"/></worksheet>`;
   };
   return zip([

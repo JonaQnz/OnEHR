@@ -107,6 +107,8 @@ test('if the message cannot be kept the sender is asked to repeat it, without in
 test('merging and deleting is left to people', async () => {
   const w = world(); const inbox = inboxOf(w);
   assert.match((await send(inbox, adt('A40', PID, { extra: ['MRG|4700^^^HAUS^PI'] })))[1], /AA/);
+  // sent again: still one entry
+  assert.match((await send(inbox, adt('A40', PID, { extra: ['MRG|4700^^^HAUS^PI'] })))[1], /AA/);
   await send(inbox, adt('A29', PID));
   const { manual } = await inbox.status();
   assert.deepEqual(manual.map((entry) => [entry.event, entry.patientId]), [['A29', '4711'], ['A40', '4700']]);

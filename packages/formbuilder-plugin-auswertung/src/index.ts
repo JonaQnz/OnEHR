@@ -107,7 +107,7 @@ export const plugin: FormBuilderPlugin = {
       const loaded = choice && await load(choice, action, format === 'xlsx' ? 'Excel-Export' : 'CSV-Export');
       if (!loaded) return { errors: [{ path: 'plugin:auswertung', message: 'Bitte zuerst ein Formular wählen und „Anzeigen“ klicken.' }] };
       const file = exportFile(format, loaded.name, loaded.tables, new Date().toISOString().slice(0, 10));
-      return { message: `${loaded.tables[0].rows.length} Dokumente ausgegeben${loaded.more ? ' (nicht alle, bitte den Zeitraum verkleinern)' : ''}. Vor einer Weitergabe Freitextfelder auf Namen prüfen.`, download: file };
+      return { message: `${loaded.tables[0].rows.length === 1 ? 'Ein Dokument' : `${loaded.tables[0].rows.length} Dokumente`} ausgegeben${loaded.more ? ' (nicht alle, bitte den Zeitraum verkleinern)' : ''}. Vor einer Weitergabe Freitextfelder auf Namen prüfen.`, download: file };
     };
 
     context.registerView({
