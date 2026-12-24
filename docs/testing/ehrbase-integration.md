@@ -136,3 +136,18 @@ docker compose -p onehr-concurrency-check -f docker-compose.ehrbase-test.yml -f 
 Geprüft werden konkurrierende Änderungen, Versionsvergabe bei Paketupdates und
 Wiederherstellung, Veröffentlichung, veraltete Aktionen, Wiederaufnahme und
 Zugriffstrennung. Die Datenbanktests laufen separat von den regulären Unit-Tests.
+
+## Anamnesepakete und Diagnosen
+
+In der isolierten Testumgebung mit PostgreSQL, EHRbase und dem Profil `terminology` die Variablen
+`FORMS_TEST_DATABASE_URL`, `EHRBASE_TEST_URL` und `TERMINOLOGY_TEST_URL` wie oben setzen.
+Nur eine wegwerfbare Testdatenbank verwenden. Der Diagnosetest entfernt frühere Testimporte.
+
+```sh
+HUB_BASICS=1 node --test --test-concurrency=1 apps/api/tests/integration/basis-bundles.test.js apps/api/tests/integration/basisdiagnosen-bundle.test.js
+```
+
+Der Anamnesetest prüft pro Paket Import, Veröffentlichung, erneuten Import, Export, Code und
+Namensraum des gespeicherten TERM_MAPPING, Detailangaben und die Dokumentreferenz aus der AQL-Abfrage.
+Der Diagnosetest prüft zusätzlich die Übernahme in einen Fall, alle Vorbelegungen und ein Versionsupdate.
+Die Webtests prüfen die abschaltbaren Gruppen und die Zeitvalidierung im Skript-Worker.

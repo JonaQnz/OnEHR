@@ -22,7 +22,6 @@ const REASSESS = `changed - re-assess ${ADR_PATH}`;
 const CANDIDATES = [
   'packages/react-form-builder2',
   'packages/formbuilder-plugin-clinical-scores',
-  'packages/example-n8n-plugin',
   'packages/formbuilder-plugin-hapi-terminology',
   'packages/openehr-architect-mcp',
 ];

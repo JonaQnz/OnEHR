@@ -58,23 +58,6 @@ zunächst im Monorepo. Ein Split setzt drei Dinge voraus:
 - **Neubewertung wenn:** `plugin-api` stabil ist, eigene Tests existieren
   und der Konsum über `dist` statt über den `src`-Alias läuft.
 
-## packages/example-n8n-plugin
-
-- **Nutzerkreis:** Beispiel-/Demonstrationspaket, kein Produktivkonsument.
-- **Verantwortlichkeit:** OnEHR-Team.
-- **Release-Takt:** Kein eigener Takt; Beispielcharakter.
-- **Aufwand:** Mittel - `tsc` + Tests vorhanden, aber Build hängt am
-  Monorepo.
-- **Eigenständiger Build:** Nur innerhalb des Monorepos - `tsc`, aber der
-  Test-Build baut zuerst `core`, `openehr-engine` und `plugin-api`.
-- **Stabiler Einstieg:** Nein - hängt an unveröffentlichtem `plugin-api`
-  sowie `core` und `openehr-engine` (jeweils `*`).
-- **Relative Quellpfade:** Keine direkten; der Konsum läuft über
-  Workspace-Auflösung.
-- **Entscheidung:** Kein Split.
-- **Neubewertung wenn:** ein externer Nutzer dazukommt und die
-  Abhängigkeiten veröffentlicht sind.
-
 ## packages/formbuilder-plugin-hapi-terminology
 
 - **Nutzerkreis:** OnEHR-Terminologie (HAPI-FHIR-Anbindung); kein externer

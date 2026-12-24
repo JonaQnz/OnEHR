@@ -186,3 +186,29 @@ test('current-state.md documents the real CI workflow', () => {
     'current-state.md must not claim there is no CI pipeline',
   );
 });
+
+test('the README product tour points to complete screenshots and the release checklist', () => {
+  const readme = read('README.md');
+  for (const name of ['builder', 'hub', 'live-forms']) {
+    const file = 'docs/assets/' + name + '.png';
+    assert.ok(readme.includes('](' + file + ')'), file);
+    const png = fs.readFileSync(path.join(ROOT, file));
+    assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+    assert.ok(png.readUInt32BE(16) >= 1024 && png.readUInt32BE(20) >= 600, file);
+    assert.equal(png.subarray(-8, -4).toString(), 'IEND');
+  }
+  const checklist = 'docs/testing/release-candidate.md';
+  assert.ok(readme.includes('](' + checklist + ')'));
+  assert.match(read(checklist), /ONEHR_TEST_REQUIRE_POSTGRES=1/);
+  assert.match(read(checklist), /X-Request-Id/);
+});
+
+test('designer toolbar icons ship in the web build without a third-party stylesheet', () => {
+  assert.doesNotMatch(read('apps/web/index.html'), /cdnjs\.cloudflare\.com/i);
+  const entry = read('apps/web/src/main.tsx');
+  for (const style of ['fontawesome', 'regular', 'solid']) {
+    const asset = '@fortawesome/fontawesome-free/css/' + style + '.min.css';
+    assert.ok(entry.includes(asset));
+    assert.ok(require.resolve(asset, { paths: [path.join(ROOT, 'apps/web')] }));
+  }
+});

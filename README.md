@@ -1,28 +1,34 @@
-# onEHR: An openEHR Clinical Form Platform
+# OnEHR
 
 <p align="center">
-  <img src="docs/assets/onehr-logo.png" alt="OnEHR" width="420" />
+  <img src="docs/assets/onehr-logo.png" alt="OnEHR" width="360" />
 </p>
 
-onEHR is an openEHR-first Clinical Form Platform for building, running, and embedding interoperable clinical applications — with authentication, role-based access control, multi-connection EHRbase support, and AI-agent-native tooling built in.
+OnEHR is a visual form builder and clinical runtime for openEHR. Import a WebTemplate, arrange fields on a canvas, then publish a form that writes structured data to EHRbase. Teams can reuse sections, look up codes through FHIR terminology services and show earlier observations through AQL widgets.
 
-It combines a visual drag-and-drop designer, a powerful runtime engine, a typed plugin ecosystem, native openEHR interoperability, and two purpose-built MCP servers so an AI agent can design, wire up, and operate clinical forms directly against a real EHRbase instance.
+[Get started](#getting-started) · [Form packages](docs/form-bundles.md) · [Deployment](docs/deployment.md) · [Release checks](docs/testing/release-candidate.md)
 
-Import WebTemplates, design modern clinical forms, define mappings and business logic, execute forms anywhere, and seamlessly integrate with EHRbase or your own infrastructure.
+## Product tour
 
-Built around clean architecture, portability, and extensibility, onEHR separates clinical semantics from presentation, enabling reusable forms that remain independent of any specific EHR system.
+### Build a reusable section
 
----
+Drag fields from the template tree into rows and groups. The mobility example pairs walking distance with the time of the assessment and records the assistance required.
 
-## Disclaimer
+![OnEHR designer with the mobility WebTemplate and a two-column form](docs/assets/builder.png)
 
-onEHR was developed with extensive AI assistance.
+### Share a complete form
 
-The vision, architecture, product decisions, and technical direction come from a programmer with with over 10 years of professional experience building healthcare software (me). AI was used as a development tool, not as a substitute for software engineering. I wanted to create this project, because i saw a huge gap. But I had no time at hand to do it by hand. I hope this Project will be used and extended by many capable people who believe in the vision but want something, that was validated and extended by human hand.
+The Hub includes [eight example packages](examples/bundles/README.md) covering diagnoses, allergies, medication history, procedures, family history, mobility, fluid intake and sleep. When reusing a section, you can switch off optional groups for that form. Check the dependencies and scripts before importing a package. Imports start as drafts. A team member can submit a package for review in the local catalog.
 
-So: Judge this project by its architecture, code quality, documentation, and usefulness.. not by how the code was written. This project would not exist without Codex and Antigravity. Decide for yourself if this is wrong.
+![OnEHR Hub showing the included form packages](docs/assets/hub.png)
 
----
+### Run published forms
+
+The live overview shows the sections, templates and widgets in each form. Open a published form from here or start a session in the patient record.
+
+![Live forms with synthetic session counts and dependencies](docs/assets/live-forms.png)
+
+*Screenshots show the German interface with example packages and simulated usage. No patient records are shown.*
 
 ## Terminology: Form Section vs. Form
 
@@ -57,14 +63,14 @@ Designing at the Form Section level keeps clinical building blocks small, testab
 
 ### Security & Access Control
 
-- **Application Authentication** — Forms owns its own authentication and opaque server-side session, independent of any EHRbase/HIP connection. Supports local username/password accounts (Argon2id-hashed) or `hip` mode, which authenticates through the active HIP/Keycloak system-connection plugin and creates a local shadow user — the upstream token never reaches the browser.
+- **Application Authentication** — Forms owns its own authentication and opaque server-side session, independent of any EHRbase/HIP connection. Supports local username/password accounts (Argon2id-hashed) or `hip` mode, which authenticates through the active connection's HIP / Keycloak method (plugin `formbuilder-plugin-hip`) and creates a local shadow user — the upstream token never reaches the browser.
 - **Role-Based Access Control** — Granular, permission-based authorization (`ApplicationUser`, `RoleAssignment`) rather than a fixed admin/user split.
 - **Audit Logging** — Authentication events, user administration, and role changes are recorded as structured audit events (`AuditEvent`).
 - **Session Security** — `HttpOnly`, `SameSite=Lax` cookies, configurable session lifetime, and full session revocation on deactivation or password reset.
 
 ### Integration & Data
 
-- **Multi-Connection EHRbase Support** — Configure and switch between multiple EHRbase (or HIP) connections, each with its own pluggable authentication method.
+- **Multi-Connection EHRbase Support** — Configure and switch between multiple EHRbase (or HIP) connections, each with its own authentication method. None and HTTP Basic are built in; HIP / Keycloak comes from `formbuilder-plugin-hip`.
 - **AQL & Code Functions** — Define reusable, versioned AQL queries or sandboxed JavaScript functions (`AqlFunction`, `CodeFunction`) that forms can call at runtime for prefill, validation, or derived values — backed by EHRbase's own stored-query service.
 - **Clinical Data Widgets** — Build read-only "show me patient data" cards (`DataWidget`) driven by AQL functions, independent of any single form.
 - **EHRbase-Native Drafts** — Drafts persist as real EHRbase versions, not just rows in the local database.
@@ -75,27 +81,17 @@ Designing at the Form Section level keeps clinical building blocks small, testab
 ### Platform
 
 - **Plugin SDK** — Extend the platform with custom fields, functions, integrations, workflow hooks, backend services, and frontend components.
-- **AI-Agent-Native Tooling** — Two purpose-built MCP servers let an AI agent design forms, manage templates, and operate the running system directly (see below).
 - **Developer-Focused Architecture** — Modular packages, strong TypeScript typing, clean APIs, and a clear separation between clinical models, runtime, and presentation.
 - **CambioForm v1.1 Export** — Export form structures and mapping definitions in the standard `CambioForm.v1.1` format.
 
 ---
 
-## 🤖 AI-Agent-Native Tooling (MCP Servers)
+## Integration tools
 
-onEHR ships two [Model Context Protocol](https://modelcontextprotocol.io/) servers, so an AI coding agent can act as a real collaborator on both the Forms application and the underlying openEHR templates — not just generate code for them.
+Two optional [Model Context Protocol](https://modelcontextprotocol.io/) servers provide programmatic access.
 
-### `formbuilder-mcp-server`
-
-Exposes onEHR's own Form Builder, Composition Builder, patient, and form-runtime APIs as MCP tools: creating and publishing Form Sections and Forms, managing drafts and versions, launching forms for a patient, creating and querying data widgets, managing AQL/code functions, and driving live form sessions end-to-end (`create_form`, `update_form`, `publish_form`, `launch_form`, `create_patient`, `create_data_widget`, `run_aql_query`, `submit_form_session_to_provider`, and more).
-
-### `openehr-architect-mcp`
-
-Talks directly to EHRbase's own openEHR Definitions REST API — not through the Forms app — so an agent can inspect and author openEHR Operational Templates: list templates, fetch them as WebTemplate JSON or raw OPT XML, upload new ones, and compose document templates. No self-hostable, API-driven template-design tool exists in the ecosystem today, so this server is a thin, direct bridge to EHRbase's own definitions endpoint.
-
-Both servers are registered in `.mcp.json` at the repo root, so any MCP-compatible agent (including Claude Code) gets full tool access out of the box.
-
----
+- **formbuilder-mcp-server** works through the OnEHR API to manage forms, versions, sessions, widgets and queries.
+- **openehr-architect-mcp** connects to the EHRbase Definitions API to inspect WebTemplates and work with Operational Templates.
 
 ## 🔌 Plugin Ecosystem
 
@@ -108,8 +104,11 @@ Plugins are ordinary TypeScript/JavaScript npm packages using the shared `plugin
 - **`formbuilder-plugin-iframe`** — A frontend custom field plugin that embeds an iframe anywhere in a form; demonstrates custom layout fields and runtime renderers.
 - **`formbuilder-plugin-clinical-scores`** — Ships reusable clinical calculation functions (e.g. BMI, NEWS2) usable from any form's scripting engine.
 - **`formbuilder-plugin-postal-lookup`** — Looks up city/state from a German/Austrian/Swiss/Liechtenstein postal code via the open-source OpenPLZ API.
-- **`formbuilder-example-n8n-plugin`** — Demonstrates integration with [n8n](https://n8n.io/) to trigger external orchestration workflows on form events (e.g. `afterSubmit`), and provides the n8n `FormDataProvider`.
-- **`formbuilder-example-vitals-plugin`** — Small example plugin for testing the plugin system itself.
+- **`formbuilder-plugin-hip`** — HIP integration: signs in to a HIP platform's EHRbase through Keycloak, lets users log in with their HIP account and creates patients as ISiK Patient through the HIP FHIR connector. Without it onEHR talks to a plain EHRbase (no authentication or HTTP Basic). It loads automatically while a system connection uses HIP / Keycloak.
+- **`formbuilder-plugin-kataloge`** — Loads OPS and Alpha-ID-SE from BfArM (with the extra digits of the OPS lists) and LOINC from an uploaded loinc.org file (German linguistic variant where present) into the terminology server.
+- **`formbuilder-plugin-pdf`** — Turns a filled-in form into a PDF (form layout or a DIN 5008 doctor's letter) with letterhead, patient box and signature field; the buttons stay usable after submission.
+- **`formbuilder-plugin-outbox`** — Passes events such as "document submitted" on through a signed webhook or a notification e-mail (own SMTP), with a durable outbox and retries. Replaces the former n8n integration.
+- **`formbuilder-plugin-patientenlink`** — Lets a patient fill in one form by link (PROMs, questionnaires before an appointment): expiring, revocable codes stored as hashes, no account and no other data for the patient; the result waits as "ready" for the team to send.
 
 ### Extending the SDK (Frontend Custom Fields)
 
@@ -124,7 +123,7 @@ Installed plugins are listed under *Plugins* with their permissions and dependen
   "formbuilder-plugin-iframe",
   "formbuilder-plugin-clinical-scores",
   "formbuilder-plugin-postal-lookup",
-  "formbuilder-example-n8n-plugin"
+  "formbuilder-plugin-hip"
 ]
 ```
 
@@ -173,8 +172,11 @@ onehr/
 │   ├── formbuilder-plugin-iframe/       # Custom iframe field implementation
 │   ├── formbuilder-plugin-clinical-scores/ # Clinical calculation functions (BMI, NEWS2, ...)
 │   ├── postal-lookup-plugin/            # Postal code lookup plugin
-│   ├── example-n8n-plugin/              # Example n8n workflow integration plugin
-│   └── example-vitals-plugin/           # Example vitals plugin
+│   ├── formbuilder-plugin-hip/          # HIP: Keycloak sign-in, HIP login, ISiK patients via FHIR
+│   ├── formbuilder-plugin-kataloge/     # OPS, Alpha-ID-SE (BfArM) and LOINC import
+│   ├── formbuilder-plugin-pdf/          # Form PDF and doctor's letter with letterhead and signature
+│   ├── formbuilder-plugin-outbox/       # Webhook and e-mail outbox for events
+│   └── formbuilder-plugin-patientenlink/ # Patient fills in a form by link (PROMs)
 └── data/                        # Local configuration and exports (git-ignored secrets)
 ```
 
@@ -182,12 +184,12 @@ onehr/
 - **Frontend (`apps/web`)**: React 18, Vite, TypeScript, React Router, Recharts, customized `react-form-builder2` library.
 - **Backend (`apps/api`)**: Node.js, Express.js, TypeScript, Prisma ORM, Argon2id password hashing, `jose` (JWT/JWK), Axios.
 - **Database**: PostgreSQL (with JSONB support for canonical form definitions, live sessions, and audit events).
-- **AI Tooling**: Two MCP servers built on `@modelcontextprotocol/sdk` and `zod`.
+- **Integration tooling**: Two MCP servers built on `@modelcontextprotocol/sdk` and `zod`.
 - **Containerization**: Docker & Docker Compose.
 
 ---
 
-## 🛠️ Getting Started
+## Getting started
 
 ### Prerequisites
 
@@ -281,6 +283,8 @@ After signing in, use the Dashboard to create a Form Section or open a draft wit
 
 ## Tests & CI
 
+See the [release checklist](docs/testing/release-candidate.md) for database migrations, concurrent edits, interrupted submissions and live terminology tests.
+
 Install once, then run the full unit test aggregate (it builds the shared packages first):
 
 ```bash
@@ -296,7 +300,7 @@ The aggregate covers `packages/core`, `packages/openehr-engine`, `packages/plugi
 - `build-web` - Node 18, builds the shared packages and `apps/web`;
 - `build-image` - `docker build` of the root `Dockerfile`.
 
-The host proof `bash scripts/integration-smoke.sh` (Docker, Node >= 18) is run by the AI Dev Home platform against the integration head before a task closes - workers do not run it. See [docs/deployment.md](docs/deployment.md) for the deployment contract and [docs/testing/ehrbase-integration.md](docs/testing/ehrbase-integration.md) for the opt-in EHRbase integration test.
+The host proof `bash scripts/integration-smoke.sh` (Docker, Node >= 18) is run by the integration platform against the integration head before a task closes - workers do not run it. See [docs/deployment.md](docs/deployment.md) for the deployment contract and [docs/testing/ehrbase-integration.md](docs/testing/ehrbase-integration.md) for the opt-in EHRbase integration test.
 
 ---
 
@@ -344,10 +348,10 @@ A representative slice — see the [Wiki](../../wiki) for the full route referen
 ### WebTemplates (`/api/templates`)
 - `GET /api/templates` / `POST /api/templates/import` — list / upload & parse WebTemplates.
 
-### Integration Functions (`/api/aql-functions`, `/api/code-functions`, `/api/data-widgets`)
+### Integration functions (`/api/functions/aql`, `/api/functions/code`, `/api/widgets`)
 - CRUD + `run`/`query` endpoints for AQL functions, sandboxed code functions, and the clinical data widgets built on top of them.
 
-### Auth & Users (`/api/auth`, `/api/users`)
+### Auth & Users (`/api/auth`, `/api/admin/users`)
 - Login/logout/session endpoints, user administration, role assignment, and audit event retrieval.
 
 ### Plugins (`/api/plugins`)

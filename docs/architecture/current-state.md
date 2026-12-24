@@ -37,10 +37,18 @@ npm workspaces (`apps/*`, `packages/*`):
   `openehr-architect` subagent).
 - **`packages/openehr-engine`** - WebTemplate parsing and openEHR RM data
   type handling.
-- **`packages/plugin-api`** + plugin packages (`example-vitals-plugin`,
-  `example-n8n-plugin`, `formbuilder-plugin-iframe`, `postal-lookup-plugin`,
+- **`packages/plugin-api`** + plugin packages (`formbuilder-plugin-hip`,
+  `formbuilder-plugin-hapi-terminology`, `formbuilder-plugin-icd10gm`, `formbuilder-plugin-patientenlink`, `formbuilder-plugin-outbox`, `formbuilder-plugin-pdf`, `formbuilder-plugin-kataloge`,
+  `formbuilder-plugin-iframe`, `postal-lookup-plugin`,
   `formbuilder-plugin-clinical-scores`) - backend/frontend plugin
-  extension points. AQL prefill is no longer one of these - it's core,
+  extension points. EHRbase sign-in methods beyond none/Basic (HIP with
+  Keycloak) are plugins through the `connection` extension point. Access without an account (the patient link) goes through the
+  `guestAccess` extension point: the plugin keeps hashed, expiring codes, the
+  public `/api/guest/:token` route serves only the one session a code opens
+  (load, save, send for review) and the web app shows it at `/p/:token`.
+  Plugins also get `context.storage` (JSON files under data/plugins/<id>/),
+  an optional `deactivate()`, and actions may hand back a file (`download`)
+  or a link (`share`). AQL prefill is no longer one of these - it's core,
   Form-Script-integrated functionality now (`packages/core/src/aql-runtime`,
   `field(id).prefill(...)`), see `docs/features/aql-prefill.md`.
 - **`packages/react-form-builder2`** - vendored/forked drag-and-drop form
