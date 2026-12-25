@@ -62,8 +62,8 @@ test('refuses files that are something else, damaged or incomplete', () => {
 });
 
 /** The parts of bfarm.de that matter, consent form included. */
-async function bfarm(t, { file = zip({ [NAME]: claml(), 'ClaML.xsd': XSD }), mode = 'redirect' } = {}) {
-  const posts = [];
+async function bfarm(t, { file = zip({ [NAME]: claml(), 'ClaML.xsd': XSD }), mode = 'redirect', target = '/datei.zip', status = 302, files } = {}) {
+  const posts = []; const downloads = [];
   const server = http.createServer(async (req, res) => {
     const html = (body, headers) => { res.writeHead(200, { 'Content-Type': 'text/html;charset=utf-8', ...headers }); res.end(body); };
     const path = req.url.split('?')[0];
@@ -83,14 +83,14 @@ async function bfarm(t, { file = zip({ [NAME]: claml(), 'ClaML.xsd': XSD }), mod
       posts.push({ form: Object.fromEntries(new URLSearchParams(body)), cookie: req.headers.cookie, method: req.method });
       if (mode === 'page') return html('<a href="/datei.zip?__blob=publicationFile&amp;v=1&amp;name=icd10gm2026syst-claml">hier</a>');
       if (mode === 'nothing') return html('<p>Bitte zustimmen</p>');
-      res.writeHead(302, { Location: mode === 'elsewhere' ? 'http://example.org/datei.zip' : '/datei.zip' }); return res.end();
+      res.writeHead(status, { Location: mode === 'elsewhere' ? 'http://example.org/datei.zip' : target.replace('BFARM', req.headers.host) }); return res.end();
     }
-    if (path === '/datei.zip') { res.writeHead(200, { 'Content-Type': 'application/zip' }); return res.end(file); }
+    if (path === '/datei.zip') { downloads.push({ method: req.method, cookie: req.headers.cookie }); res.writeHead(200, { 'Content-Type': 'application/zip' }); return res.end(file); }
     res.writeHead(404); return res.end();
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   t.after(() => server.close());
-  return { posts, source: icd10gmSource(new BfarmClient(`http://127.0.0.1:${server.address().port}/downloads.html`)) };
+  return { posts, downloads, source: icd10gmSource(new BfarmClient(`http://127.0.0.1:${server.address().port}/downloads.html`, files)) };
 }
 
 test('lists what BfArM offers, newest first', async (t) => {
@@ -119,6 +119,69 @@ test('says what to do when the download does not work', async (t) => {
   await assert.rejects((await bfarm(t)).source.download('2025'), /2026 statt 2025/);
   await assert.rejects((await bfarm(t)).source.download('2019'), /nicht mehr einzeln/);
   await assert.rejects(icd10gmSource(new BfarmClient('http://127.0.0.1:9/x')).listVersions(), /nicht erreichbar/);
+});
+
+/** A second address, as BfArM uses one for its files; keeps what it was asked for. */
+async function fileServer(t) {
+  const requests = [];
+  const server = http.createServer(async (req, res) => {
+    let body = ''; for await (const part of req) body += part;
+    requests.push({ method: req.method, url: req.url, cookie: req.headers.cookie, body });
+    if (req.url === '/BfArM/weiter.zip') { res.writeHead(302, { Location: '/BfArM/icd10gm2026.zip', 'Set-Cookie': 'fremd=1; Path=/' }); return res.end(); }
+    if (req.url.startsWith('/BfArM/zurueck.zip?')) { res.writeHead(302, { Location: req.url.split('?')[1], 'Set-Cookie': 'fremd=1; Path=/' }); return res.end(); }
+    if (req.url === '/BfArM/woanders.zip') { res.writeHead(302, { Location: '/Andere/x.zip' }); return res.end(); }
+    res.writeHead(200, { 'Content-Type': 'application/zip' }); return res.end(zip({ [NAME]: claml(), 'ClaML.xsd': XSD }));
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  return { requests, origin: `http://127.0.0.1:${server.address().port}` };
+}
+
+test('follows to the file server with a plain request, without the form and without cookies', async (t) => {
+  const { origin, requests } = await fileServer(t);
+  for (const path of ['/BfArM/icd10gm2026.zip', '/BfArM/weiter.zip']) {
+    const { source, posts } = await bfarm(t, { target: `${origin}${path}`, files: `${origin}/BfArM/` });
+    assert.deepEqual(found(await source.download('2026')), CODES);
+    assert.equal(posts[0].cookie, 'JSESSIONID=abc');
+  }
+  const plain = (url) => ({ method: 'GET', url, cookie: undefined, body: '' });
+  assert.deepEqual(requests, ['/BfArM/icd10gm2026.zip', '/BfArM/weiter.zip', '/BfArM/icd10gm2026.zip'].map(plain));
+});
+
+test('cookies of the file server never reach BfArM', async (t) => {
+  const { origin, requests } = await fileServer(t);
+  const { source, downloads } = await bfarm(t, { target: `${origin}/BfArM/zurueck.zip?http://BFARM/datei.zip`, files: `${origin}/BfArM/` });
+  assert.deepEqual(found(await source.download('2026')), CODES);
+  assert.equal(requests[0].cookie, undefined);
+  assert.deepEqual(downloads, [{ method: 'GET', cookie: 'JSESSIONID=abc' }]);
+});
+
+test('refuses any other address and never sends the form to the file server', async (t) => {
+  const { origin, requests } = await fileServer(t);
+  const files = `${origin}/BfArM/`;
+  for (const target of [`${origin}/Andere/x.zip`, `${origin}/BfArM/../Andere/x.zip`, `${origin}/BfArM/%2e%2e/Andere/x.zip`, `${origin.replace('127.0.0.1', 'localhost')}/BfArM/x.zip`, `${origin.replace('http:', 'https:')}/BfArM/x.zip`]) {
+    await assert.rejects((await bfarm(t, { target, files })).source.download('2026'), /fremde Adresse/, target);
+  }
+  // 307 and 308 ask to repeat the POST, form included.
+  for (const status of [307, 308]) await assert.rejects((await bfarm(t, { target: `${origin}/BfArM/x.zip`, files, status })).source.download('2026'), /fremde Adresse/);
+  assert.deepEqual(requests, []);
+  // The file server cannot send the download on to somewhere else either.
+  await assert.rejects((await bfarm(t, { target: `${origin}/BfArM/woanders.zip`, files })).source.download('2026'), /fremde Adresse/);
+  assert.deepEqual(requests.map(({ url }) => url), ['/BfArM/woanders.zip']);
+});
+
+test('knows the file server BfArM uses and nothing that only looks like it', async (t) => {
+  const original = global.fetch; t.after(() => { global.fetch = original; });
+  const page = '<a href="/icd10gm2026syst-claml_zip.html">ICD-10-GM</a>';
+  const file = zip({ [NAME]: claml() });
+  const download = (target) => {
+    global.fetch = async (url) => (url.endsWith('/_node.html') ? new Response(page) : url.startsWith('https://www.bfarm.de/') ? new Response(null, { status: 302, headers: { location: target } }) : new Response(file));
+    return new BfarmClient().download('2026');
+  };
+  assert.deepEqual(await download('https://multimedia.gsb.bund.de/BfArM/downloads/icd10gm2026syst-claml.zip'), file);
+  for (const target of ['https://example.org/x.zip', 'http://multimedia.gsb.bund.de/BfArM/x.zip', 'https://multimedia.gsb.bund.de/Andere/x.zip', 'https://multimedia.gsb.bund.de.example.org/BfArM/x.zip', 'https://x@multimedia.gsb.bund.de/BfArM/x.zip', 'http://www.bfarm.de/x.zip']) {
+    await assert.rejects(download(target), /fremde Adresse/, target);
+  }
 });
 
 test('is there while the plugin is on and gone when it is off', async () => {
