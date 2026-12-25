@@ -1114,15 +1114,27 @@ class FileUpload extends React.Component {
   }
 }
 
+const numberOr = (value, fallback) => (
+  value === undefined || value === null || value === '' || Number.isNaN(Number(value)) ? fallback : Number(value)
+);
+
+/** What a slider shows. Its limits are optional: without them it runs from 0 to
+ * 100 as in the finished form, and that stays here, out of the field's data. */
+const sliderScale = (data) => ({
+  min: numberOr(data.min_value, 0),
+  max: numberOr(data.max_value, 100),
+  step: numberOr(data.step, 1),
+});
+
 class Range extends React.Component {
   constructor(props) {
     super(props);
     this.inputField = React.createRef();
     this.state = {
-      value:
-        props.defaultValue !== undefined
-          ? parseInt(props.defaultValue, 10)
-          : parseInt(props.data.default_value, 10),
+      value: numberOr(
+        props.defaultValue ?? props.data.defaultValue ?? props.data.default_value,
+        sliderScale(props.data).min,
+      ),
     };
   }
 
@@ -1139,9 +1151,7 @@ class Range extends React.Component {
 
     props.type = 'range';
     props.list = `tickmarks_${name}`;
-    props.min = this.props.data.min_value;
-    props.max = this.props.data.max_value;
-    props.step = this.props.data.step;
+    Object.assign(props, sliderScale(this.props.data));
 
     props.value = this.state.value;
     props.change = this.changeValue;
@@ -1154,7 +1164,7 @@ class Range extends React.Component {
     for (
       let i = parseInt(props.min, 10);
       i <= parseInt(props.max, 10);
-      i += parseInt(props.step, 10)
+      i += Math.max(1, parseInt(props.step, 10)) // a step of 0.5 would never end
     ) {
       datalist.push(i);
     }

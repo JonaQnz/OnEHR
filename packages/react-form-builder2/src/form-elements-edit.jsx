@@ -167,12 +167,6 @@ export default class FormElementsEdit extends React.Component {
                     ];
                   }
                   
-                  if (newElementType === 'Range') {
-                    this_element.min_value = this_element.min_value ?? 0;
-                    this_element.max_value = this_element.max_value ?? 100;
-                    this_element.step = this_element.step ?? 1;
-                  }
-
                   if (!['Dropdown', 'Checkboxes', 'RadioButtons', 'Tags'].includes(newElementType)) {
                     delete this_element.options;
                   }
@@ -429,15 +423,15 @@ export default class FormElementsEdit extends React.Component {
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.5rem' }}>
               <div className="inspector-field-group">
                 <label>Min</label>
-                <input type="number" className="inspector-input" defaultValue={this.props.element.min_value} onBlur={this.updateElement.bind(this)} onChange={this.editElementProp.bind(this, 'min_value', 'value')} />
+                <input type="number" className="inspector-input" placeholder="0" defaultValue={this.props.element.min_value} onBlur={this.updateElement.bind(this)} onChange={this.editElementProp.bind(this, 'min_value', 'value')} />
               </div>
               <div className="inspector-field-group">
                 <label>Max</label>
-                <input type="number" className="inspector-input" defaultValue={this.props.element.max_value} onBlur={this.updateElement.bind(this)} onChange={this.editElementProp.bind(this, 'max_value', 'value')} />
+                <input type="number" className="inspector-input" placeholder="100" defaultValue={this.props.element.max_value} onBlur={this.updateElement.bind(this)} onChange={this.editElementProp.bind(this, 'max_value', 'value')} />
               </div>
               <div className="inspector-field-group">
                 <label>Schritt</label>
-                <input type="number" className="inspector-input" defaultValue={this.props.element.step} onBlur={this.updateElement.bind(this)} onChange={this.editElementProp.bind(this, 'step', 'value')} />
+                <input type="number" className="inspector-input" placeholder="1" defaultValue={this.props.element.step} onBlur={this.updateElement.bind(this)} onChange={this.editElementProp.bind(this, 'step', 'value')} />
               </div>
             </div>
           </div>

@@ -83,6 +83,23 @@ export function hydrateCustomBuilderElements(
   });
 }
 
+/** A number as a form stores it. The inputs of the builder hand over text, and
+ * '' once they are cleared. */
+function numberOf(value: unknown): number | undefined {
+  if (value === undefined || value === null || value === '') return undefined;
+  return Number.isFinite(Number(value)) ? Number(value) : undefined;
+}
+
+/** A form knows two limits at each end: the scale of a slider (`min_value`) and
+ * the rule for the answer (`validation.min`). The builder shows one. Both are
+ * saved as they were loaded until an author types another one, which is then
+ * the scale and the rule. */
+function limitOf(item: any, end: 'min' | 'max'): { scale?: number; rule?: number } {
+  const shown = numberOf(item[`${end}_value`]);
+  const loaded = item.custom_metadata?.limits?.[end];
+  return loaded && numberOf(loaded.scale ?? loaded.rule) === shown ? loaded : { scale: shown, rule: shown };
+}
+
 export function canonicalToFormBuilder(form: CanonicalForm): any[] {
   const items: any[] = [];
   let generatedIdSequence = 0;
@@ -145,7 +162,6 @@ export function canonicalToFormBuilder(form: CanonicalForm): any[] {
     if (element === 'CodedWithOther' || element === 'Autocomplete') element = 'Dropdown';
 
     const needsOptions = ['Dropdown', 'Checkboxes', 'RadioButtons', 'Tags'].includes(element);
-    const isNumberOrRange = ['NumberInput', 'Range', 'Rating'].includes(element);
 
     const item: any = {
       id: node.id || fieldName,
@@ -177,8 +193,14 @@ export function canonicalToFormBuilder(form: CanonicalForm): any[] {
           ? node.unitOptions
           : ((node as any).unitoptions && (node as any).unitoptions.length > 0)
             ? (node as any).unitoptions
-            : (binding?.rmType === 'DV_QUANTITY' || node.type === 'input-quantity' ? [{ unit: 'cm' }] : undefined),
+            : undefined,
+        ...(node.unit ? { unit: node.unit } : {}),
         ...(node.proportionType && { proportionType: node.proportionType }),
+        ...(node.numberRange ? { numberRange: node.numberRange } : {}),
+        limits: {
+          min: { scale: node.min_value, rule: node.validation?.min },
+          max: { scale: node.max_value, rule: node.validation?.max },
+        },
         repeatMin: node.repeatMin,
         repeatMax: node.repeatMax,
         repeatable: node.repeatable || false,
@@ -230,10 +252,14 @@ export function canonicalToFormBuilder(form: CanonicalForm): any[] {
       item.timeFormat = node.timeFormat || 'HH:mm';
     }
 
-    item.step = node.step ?? (isNumberOrRange ? 1 : undefined);
-    item.min_value = node.min_value ?? (isNumberOrRange ? 0 : undefined);
-    item.max_value = node.max_value ?? (isNumberOrRange ? 100 : undefined);
-    item.default_value = node.default_value ?? (isNumberOrRange ? 0 : undefined);
+    // Only what the form says. Whatever stands in here for a missing value ends
+    // up in the form with the next save: 0 to 100 once became the rule for every
+    // blood pressure. A slider without limits finds its scale by itself.
+    item.step = node.step;
+    item.min_value = node.min_value ?? node.validation?.min;
+    item.max_value = node.max_value ?? node.validation?.max;
+    item.default_value = node.default_value;
+    item.defaultValue = node.defaultValue;
 
     // formBuilderToCanonical (below) already reads item.regex/regexSeverity/
     // regexMessage back out into node.validation - without this reverse
@@ -494,6 +520,8 @@ export function formBuilderToCanonical(items: any[], originalForm: CanonicalForm
       type = 'input-text';
     }
 
+    const min = limitOf(item, 'min');
+    const max = limitOf(item, 'max');
     const layoutNode: FormElementLayout = {
       type: type,
       name: fieldName,
@@ -516,21 +544,22 @@ export function formBuilderToCanonical(items: any[], originalForm: CanonicalForm
       dateFormat: item.element === 'DatePicker' ? (item.dateFormat || 'dd.MM.yyyy') : undefined,
       timeFormat: item.element === 'DatePicker' ? (item.timeFormat || 'HH:mm') : undefined,
       defaultValue: item.defaultValue ?? item.default_value,
-      unit: (meta.unitOptions && meta.unitOptions[0]) ? (typeof meta.unitOptions[0] === 'string' ? meta.unitOptions[0] : meta.unitOptions[0].unit) : '',
+      unit: (meta.unitOptions && meta.unitOptions[0]) ? (typeof meta.unitOptions[0] === 'string' ? meta.unitOptions[0] : meta.unitOptions[0].unit) : (meta.unit || ''),
       ...(meta.allowFreeText ? { allowFreeText: true } : {}),
       // rmType/archetypeNodeId live on `binding` now, not as separate
       // top-level fields (see OpenEhrBinding) - binding is the single
       // source of truth for a field's whole openEHR identity.
       binding,
       validation: {
-        min: item.min_value,
-        max: item.max_value,
+        min: min.rule,
+        max: max.rule,
         regex: item.regex,
         ...(item.regex ? { regexSeverity: item.regexSeverity || 'error', ...(item.regexMessage ? { regexMessage: item.regexMessage } : {}) } : {}),
       }
     };
 
     if (type === 'input-proportion' && meta.proportionType) layoutNode.proportionType = meta.proportionType;
+    if (type === 'input-number' && meta.numberRange) layoutNode.numberRange = meta.numberRange;
     if (meta.unitOptions) {
       layoutNode.unitOptions = meta.unitOptions;
     }
@@ -564,9 +593,10 @@ export function formBuilderToCanonical(items: any[], originalForm: CanonicalForm
       layoutNode.showTimeSelectOnly = item.showTimeSelectOnly;
     }
     if (['NumberInput', 'Range', 'Rating'].includes(item.element)) {
-      if (item.step !== undefined) layoutNode.step = item.step;
-      if (item.min_value !== undefined) layoutNode.min_value = item.min_value;
-      if (item.max_value !== undefined) layoutNode.max_value = item.max_value;
+      const step = numberOf(item.step);
+      if (step !== undefined) layoutNode.step = step;
+      if (min.scale !== undefined) layoutNode.min_value = min.scale;
+      if (max.scale !== undefined) layoutNode.max_value = max.scale;
       if (item.default_value !== undefined) layoutNode.default_value = item.default_value;
     }
 
