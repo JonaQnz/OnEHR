@@ -7,6 +7,7 @@ import type {
 } from 'core';
 import { appendScriptLog } from './scriptLogStore';
 import { API_BASE_URL } from '../../integration/apiBaseUrl';
+import type { GroupParents, RowStep } from '../../utils/groupRows';
 import {
   dispatchFormWorkerMessage,
   type FormHostOperations,
@@ -34,6 +35,8 @@ interface FormScriptClientOptions {
   values: RuntimeValues;
   ids: FormScriptSchemaIds;
   groupFields: Record<string, string[]>;
+  /** The outer group of every group inside another one. */
+  groupParents?: GroupParents;
   requiredFields: string[];
   context: Record<string, unknown>;
   runtimeFunctions?: Array<{ packageName: string; name: string; source: string }>;
@@ -119,7 +122,7 @@ export class FormScriptClient {
       type: 'init',
       compiled: options.compiled,
       values: options.values,
-      ids: { ...options.ids, groupFields: options.groupFields },
+      ids: { ...options.ids, groupFields: options.groupFields, groupParents: options.groupParents || {} },
       requiredFields: options.requiredFields,
       context: options.context,
       runtimeFunctions: options.runtimeFunctions || [],
@@ -249,20 +252,21 @@ export class FormScriptClient {
     value: unknown,
     previousValue: unknown,
     source: FormScriptChangeSource,
+    outer: RowStep[] = [],
   ): void {
     if (this.terminated) return;
     this.post({
       type: 'group-change',
-      change: { groupId, index, fieldId, value, previousValue, source },
+      change: { groupId, index, outer, fieldId, value, previousValue, source },
     });
   }
 
-  addGroupItem(groupId: string, index: number, item: Record<string, unknown>): void {
-    if (!this.terminated) this.post({ type: 'group-add', groupId, index, item });
+  addGroupItem(groupId: string, index: number, item: Record<string, unknown>, outer: RowStep[] = []): void {
+    if (!this.terminated) this.post({ type: 'group-add', groupId, index, item, outer });
   }
 
-  removeGroupItem(groupId: string, index: number, item: Record<string, unknown>): void {
-    if (!this.terminated) this.post({ type: 'group-remove', groupId, index, item });
+  removeGroupItem(groupId: string, index: number, item: Record<string, unknown>, outer: RowStep[] = []): void {
+    if (!this.terminated) this.post({ type: 'group-remove', groupId, index, item, outer });
   }
 
   syncValues(values: RuntimeValues, source: FormScriptChangeSource, emitChanges: boolean): void {

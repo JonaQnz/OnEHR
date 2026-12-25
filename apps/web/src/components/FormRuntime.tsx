@@ -1,4 +1,5 @@
 import {
+  Fragment,
   forwardRef,
   useEffect,
   useId,
@@ -27,6 +28,7 @@ import * as CoreRuntime from 'core';
 import { isBlockingIssue } from 'core';
 import { API_BASE_URL } from '../integration/apiBaseUrl';
 import { dateInputValue } from '../utils/dateInput';
+import { everyRow, pathIn, rowsIn, rowsOf, withRows, type GroupRow, type RowStep } from '../utils/groupRows';
 import { openIssuesText } from '../utils/openIssuesText';
 import { ExtensionSlot, ExtensionWrapperSlot, useFrontendPlugins } from './FrontendPluginRegistry';
 import { FieldBody, focusFirstInvalid } from './FieldBody';
@@ -42,13 +44,16 @@ import {
 import { PrefillConflictDialog, type PrefillConflictItem } from './PrefillConflictDialog';
 
 type RuntimeDefinition = CanonicalForm | FormDefinitionV1;
-type GroupRow = Record<string, unknown>;
 
 interface GroupContext {
   groupId: string;
   index: number;
   row: GroupRow;
   disabled: boolean;
+  /** The way to this row, itself included: what is in it has its path from here. */
+  steps: RowStep[];
+  /** Stays with the row when it moves, see rowKeysRef. */
+  rowKey: string;
 }
 
 export interface RuntimeRendererProps {
@@ -137,8 +142,7 @@ function idOf(node: FormElementLayout): string | undefined {
  * row > column > field), so without this flattening step, table mode would
  * never find any columns at all on a real form. Does NOT descend into a
  * nested repeatable container - one table cell rendering another whole
- * repeatable group makes no sense, and nested repeats aren't even
- * supported yet (see [[p02-repeatables-audit-and-first-fixes]]). */
+ * repeatable group makes no sense, see collectInnerGroups. */
 function collectTableColumns(node: FormElementLayout): FormElementLayout[] {
   const columns: FormElementLayout[] = [];
   const walk = (current: FormElementLayout) => {
@@ -148,6 +152,13 @@ function collectTableColumns(node: FormElementLayout): FormElementLayout[] {
   };
   node.children?.forEach(walk);
   return columns;
+}
+
+/** The repeatable groups directly inside a repeatable container. In a table
+ * they come below the row they belong to. */
+function collectInnerGroups(node: FormElementLayout): FormElementLayout[] {
+  return (node.children ?? []).flatMap((child) => (
+    child.type === 'container' && child.repeatable === true ? [child] : collectInnerGroups(child)));
 }
 
 function inputType(node: FormElementLayout): string {
@@ -166,12 +177,6 @@ function isEmpty(value: unknown): boolean {
     || value === null
     || value === ''
     || (Array.isArray(value) && value.length === 0);
-}
-
-function rowsOf(value: unknown): GroupRow[] {
-  return Array.isArray(value)
-    ? value.filter((item): item is GroupRow => Boolean(item && typeof item === 'object' && !Array.isArray(item)))
-    : [];
 }
 
 function fieldIdFromIssuePath(path: string): string {
@@ -615,6 +620,10 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
     });
     return result;
   }, [fields]);
+  const groupParents = useMemo(
+    () => Object.fromEntries(groups.flatMap((group) => (group.parentGroupId ? [[group.id, group.parentGroupId]] : []))),
+    [groups],
+  );
   const initialRuntimeValues = useMemo(
     () => ({ ...CoreRuntime.createInitialRuntimeValues(definition), ...initialValues }),
     [definition, initialValues],
@@ -671,6 +680,8 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
   // never touches `values` or goes anywhere near serialization - a parallel
   // array of generated keys, index-aligned with the CURRENT rows array and
   // kept in sync by every mutation (add/remove/duplicate/reorder) below.
+  // An inner group has an array for each outer row, under that row's own key,
+  // so the inner keys follow when the outer row moves.
   const rowKeysRef = useRef<Record<string, string[]>>({});
   const newRowKey = () => (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).substr(2, 12));
   /** Lazily grows/shrinks a group's key array to match `count`, generating
@@ -767,6 +778,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
       values: valuesRef.current,
       ids: scriptIds,
       groupFields,
+      groupParents,
       requiredFields: requiredFieldIds,
       context: {
         formId: definition.id,
@@ -855,6 +867,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
     ehrId,
     formScript?.compiled,
     groupFields,
+    groupParents,
     mode,
     patientId,
     sessionId,
@@ -932,8 +945,8 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
       };
 
       if (field.repeatableGroupId) {
-        rowsOf(values[field.repeatableGroupId]).forEach((row, index) => {
-          checkValue(row[field.id], `${field.repeatableGroupId}[${index}].${field.id}`);
+        everyRow(values, field.repeatableGroupId, groupParents).forEach(({ row, path }) => {
+          checkValue(row[field.id], `${path}.${field.id}`);
         });
       } else {
         checkValue(values[field.id], field.id);
@@ -956,7 +969,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
     // validate() returning severity: 'warning') incorrectly unsubmittable.
     const valid = !issues.some(isBlockingIssue);
     return { valid, issues };
-  }, [definition, fields, scriptErrors, terminologyIssues, uiStates, values]);
+  }, [definition, fields, groupParents, scriptErrors, terminologyIssues, uiStates, values]);
 
   const update = (id: string, value: unknown) => {
     nonPersistedIdsRef.current.delete(id);
@@ -971,14 +984,14 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
   };
 
   const updateGroupField = (
-    groupId: string,
-    index: number,
+    { groupId, index, steps }: GroupContext,
     fieldId: string,
     value: unknown,
   ) => {
-    nonPersistedIdsRef.current.delete(groupId);
+    const outer = steps.slice(0, -1);
+    nonPersistedIdsRef.current.delete(steps[0].groupId);
     setValues((previous) => {
-      const rows = rowsOf(previous[groupId]);
+      const rows = rowsIn(previous, outer, groupId);
       const row = rows[index];
       if (!row) return previous;
       const previousValue = row[fieldId];
@@ -986,7 +999,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
       const nextRows = rows.map((item, itemIndex) => (
         itemIndex === index ? { ...item, [fieldId]: value } : item
       ));
-      const next = { ...previous, [groupId]: nextRows as never };
+      const next = withRows(previous, outer, groupId, nextRows);
       valuesRef.current = next;
       scriptClientRef.current?.dispatchGroupChange(
         groupId,
@@ -995,29 +1008,32 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
         value,
         previousValue,
         'user',
+        outer,
       );
       return next;
     });
   };
 
   const replaceGroupRows = (
+    outer: RowStep[],
     groupId: string,
     nextRows: GroupRow[],
     action?: { type: 'add'; index: number; item: GroupRow } | { type: 'remove'; index: number; item: GroupRow },
   ) => {
-    nonPersistedIdsRef.current.delete(groupId);
+    const topId = outer[0]?.groupId ?? groupId;
+    nonPersistedIdsRef.current.delete(topId);
     setValues((previous) => {
-      const next = { ...previous, [groupId]: nextRows as never };
+      const next = withRows(previous, outer, groupId, nextRows);
       valuesRef.current = next;
-      if (action?.type === 'add') scriptClientRef.current?.addGroupItem(groupId, action.index, action.item);
-      if (action?.type === 'remove') scriptClientRef.current?.removeGroupItem(groupId, action.index, action.item);
-      if (!action) scriptClientRef.current?.syncValues({ [groupId]: nextRows as never }, 'user', false);
+      if (action?.type === 'add') scriptClientRef.current?.addGroupItem(groupId, action.index, action.item, outer);
+      if (action?.type === 'remove') scriptClientRef.current?.removeGroupItem(groupId, action.index, action.item, outer);
+      if (!action) scriptClientRef.current?.syncValues({ [topId]: next[topId] }, 'user', false);
       return next;
     });
   };
 
   const issuesFor = (id: string, groupContext?: GroupContext) => {
-    const path = groupContext ? `${groupContext.groupId}[${groupContext.index}].${id}` : id;
+    const path = pathIn(groupContext?.steps ?? [], id);
     return validation.issues.filter((issue) => issue.path === path || issue.path.startsWith(`${path}[`));
   };
 
@@ -1278,7 +1294,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
     if (!id) return null;
     const field = fieldById.get(id);
     const dynamic = uiStates[`fields:${id}`];
-    const basePath = groupContext ? `${groupContext.groupId}[${groupContext.index}].${id}` : id;
+    const basePath = pathIn(groupContext?.steps ?? [], id);
     if (!field || field.alwaysHidden || (!isRequired(field, basePath) && hiddenFieldIds.includes(id)) || !CoreRuntime.isRuntimeFieldVisible(field, values) || dynamic?.visible === false) return null;
     const effectiveField: RuntimeFieldDescriptor = {
       ...field,
@@ -1292,7 +1308,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
     const nodeIssues = issuesFor(id, groupContext);
     const fieldValue = groupContext ? groupContext.row[id] : values[id];
     const commit = (next: unknown) => {
-      if (groupContext) updateGroupField(groupContext.groupId, groupContext.index, id, next);
+      if (groupContext) updateGroupField(groupContext, id, next);
       else update(id, next);
     };
 
@@ -1300,7 +1316,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
       const issuesForValue = index === undefined
         ? nodeIssues
         : nodeIssues.filter((issue) => issue.path === `${basePath}[${index}]`);
-      const key = index === undefined ? basePath : `${basePath}-${index}`;
+      const key = index === undefined ? id : `${id}-${index}`;
       return (
         <div key={key} style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-start' }}>
           <div
@@ -1317,7 +1333,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
               const list = Array.isArray(fieldValue) ? [...fieldValue] : [];
               list[index] = next;
               commit(list);
-            }, issuesForValue, groupContext ? `${id}-${groupContext.index}` : id, index === undefined ? basePath : `${basePath}[${index}]`)}
+            }, issuesForValue, [id, ...(groupContext?.steps ?? []).map((step) => step.index)].join('-'), index === undefined ? basePath : `${basePath}[${index}]`)}
           </div>
           {index !== undefined && <button type="button" disabled={readOnly || groupContext?.disabled} onClick={() => commit((Array.isArray(fieldValue) ? fieldValue : []).filter((_item, itemIndex) => itemIndex !== index))} style={{ border: 0, background: 'transparent', color: '#64748b', cursor: 'pointer', padding: '0.5rem' }}>×</button>}
         </div>
@@ -1348,8 +1364,9 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
       : repeated;
 
     const thisFieldProvenance = groupContext ? undefined : fieldProvenance[id];
-    // The same form may be on the page twice, every id only once.
-    const domId = `${instanceId}-${basePath}`.replace(/\s+/g, '_');
+    // The same form may be on the page twice, every id only once. A control
+    // keeps its id when its row moves, so the id must not contain the position.
+    const domId = [instanceId, groupContext?.rowKey, id].filter(Boolean).join('-').replace(/\s+/g, '_');
     const body = (
       <FieldBody id={domId} label={compact ? `${effectiveField.label}${groupContext ? `, Zeile ${groupContext.index + 1}` : ''}` : undefined}
         description={!compact && Boolean(effectiveField.description)} issues={visibleIssues.length > 0} invalid={visibleIssues.some(isBlockingIssue)} required={effectiveField.required}>
@@ -1376,9 +1393,9 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
         )}
       </FieldBody>
     );
-    if (compact) return <div key={basePath}>{body}</div>;
+    if (compact) return <div key={id}>{body}</div>;
     return (
-      <div key={basePath} style={{ marginBottom: '1.15rem' }}>
+      <div key={id} style={{ marginBottom: '1.15rem' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
           <label id={`${domId}-label`} style={{ fontWeight: 600, margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
             <span>
@@ -1459,7 +1476,8 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
           const excluded = (item: FormElementLayout): boolean => {
             if (item.children?.length) return item.children.every(excluded);
             const field = fieldById.get(idOf(item) || '');
-            return !!field && !isRequired(field, field.id) && hiddenFieldIds.includes(field.id);
+            return !!field && !field.required && hiddenFieldIds.includes(field.id)
+              && ![...requiredNow].some((path) => path.startsWith(pathIn(groupContext?.steps ?? [], '')) && fieldIdFromIssuePath(path) === field.id);
           };
           if (!node.repeatable && hiddenFieldIds.length && excluded(node)) return null;
           const invalid = new Set((submitted || alwaysShowValidation) ? validation.issues.filter(isBlockingIssue).map(issue => fieldIdFromIssuePath(issue.path)) : []);
@@ -1480,35 +1498,35 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
 
       if (node.type === 'container' && node.repeatable === true && id) {
         const descriptor = groupById.get(id);
-        const rows = rowsOf(values[id]);
-        const rowKeys = rowKeysFor(id, rows.length);
+        // An inner group has its rows in the outer row it is drawn in.
+        const outer = groupContext?.steps ?? [];
+        const groupPath = pathIn(outer, id);
+        const rows = rowsOf((groupContext ? groupContext.row : values)[id]);
+        const keysId = groupContext ? `${groupContext.rowKey}/${id}` : id;
+        const rowKeys = rowKeysFor(keysId, rows.length);
         const maximumReached = descriptor?.repeatMax !== -1
           && descriptor?.repeatMax !== undefined
           && rows.length >= descriptor.repeatMax;
-        const groupDisabled = readOnly || dynamic?.enabled === false || dynamic?.readonly === true;
+        const groupDisabled = readOnly || groupContext?.disabled === true || dynamic?.enabled === false || dynamic?.readonly === true;
+        const contextOf = (row: GroupRow, index: number): GroupContext => (
+          { groupId: id, index, row, disabled: groupDisabled, steps: [...outer, { groupId: id, index }], rowKey: rowKeys[index] });
+        // A new row is what the form itself starts with: defaults, and the
+        // entries its inner groups have to have.
         const addRow = () => {
-          markChanged(id);
-          const row: GroupRow = {};
-          fields.filter((field) => field.repeatableGroupId === id && field.defaultValue !== undefined).forEach((field) => {
-            row[field.id] = field.repeatable ? [field.defaultValue] : field.defaultValue;
-          });
-          replaceGroupRows(id, [...rows, row], { type: 'add', index: rows.length, item: row });
+          markChanged(groupPath);
+          const start = CoreRuntime.createInitialRuntimeValues({ layout: { type: 'form', children: [{ ...node, repeatMin: 1 }] }, locales: definition.locales });
+          const [row] = rowsOf(start[id]);
+          replaceGroupRows(outer, id, [...rows, row], { type: 'add', index: rows.length, item: row });
         };
-        // Duplicate: a deep-ish copy (repeatable sub-fields' own arrays
-        // still need their own new array, same reasoning as
-        // buildRepeatableDefaults' shallow-copy fix elsewhere) so editing
-        // the copy never mutates the source row through a shared reference.
+        // Duplicate: a deep copy, inner rows included, so editing the copy
+        // never mutates the source row through a shared reference.
         const duplicateRow = (index: number) => {
-          markChanged(id);
-          const source = rows[index];
-          const copy: GroupRow = {};
-          Object.entries(source).forEach(([fieldId, fieldValue]) => {
-            copy[fieldId] = Array.isArray(fieldValue) ? [...fieldValue] : fieldValue;
-          });
+          markChanged(groupPath);
+          const copy = structuredClone(rows[index]);
           const nextRows = rows.slice();
           nextRows.splice(index + 1, 0, copy);
-          insertRowKeyAfter(id, index);
-          replaceGroupRows(id, nextRows, { type: 'add', index: index + 1, item: copy });
+          insertRowKeyAfter(keysId, index);
+          replaceGroupRows(outer, id, nextRows, { type: 'add', index: index + 1, item: copy });
         };
         // Reorder: swaps two adjacent rows in place - no add/remove Form
         // Script event fires (nothing was added or removed, see
@@ -1516,11 +1534,11 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
         const moveRow = (index: number, direction: -1 | 1) => {
           const target = index + direction;
           if (target < 0 || target >= rows.length) return;
-          markChanged(id);
+          markChanged(groupPath);
           const nextRows = rows.slice();
           [nextRows[index], nextRows[target]] = [nextRows[target], nextRows[index]];
-          swapRowKeys(id, index, target);
-          replaceGroupRows(id, nextRows);
+          swapRowKeys(keysId, index, target);
+          replaceGroupRows(outer, id, nextRows);
         };
         const rowActions = (index: number, row: GroupRow) => (
           <div style={{ display: 'flex', gap: '0.25rem', alignItems: 'center' }}>
@@ -1556,9 +1574,10 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
               type="button"
               disabled={groupDisabled || rows.length <= (descriptor?.repeatMin || 0)}
               onClick={() => {
-                markChanged(id);
-                removeRowKey(id, index);
+                markChanged(groupPath);
+                removeRowKey(keysId, index);
                 replaceGroupRows(
+                  outer,
                   id,
                   rows.filter((_item, itemIndex) => itemIndex !== index),
                   { type: 'remove', index, item: row },
@@ -1571,7 +1590,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
           </div>
         );
         const addRowButton = <button type="button" disabled={groupDisabled || maximumReached} onClick={addRow} style={{ border: '1px dashed #94a3b8', background: 'transparent', borderRadius: '6px', padding: '0.45rem 0.75rem', color: '#475569', cursor: 'pointer' }}>+ Eintrag hinzufügen</button>;
-        const groupIssuesFooter = validation.issues.filter((issue) => issue.path === id && (alwaysShowValidation || (isBlockingIssue(issue) ? submitted : touchedFields[id] !== undefined))).map((issue, index) => {
+        const groupIssuesFooter = validation.issues.filter((issue) => issue.path === groupPath && (alwaysShowValidation || (isBlockingIssue(issue) ? submitted : touchedFields[groupPath] !== undefined))).map((issue, index) => {
           const warning = !isBlockingIssue(issue);
           return (
             <div
@@ -1598,6 +1617,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
         // change for any existing form.
         if (node.displayMode === 'table') {
           const columns = collectTableColumns(node);
+          const innerGroups = collectInnerGroups(node);
           return groupSection(<>
               <div style={{ overflowX: 'auto' }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse' }}>
@@ -1608,7 +1628,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
                         return (
                           <th key={idOf(column) || columnIndex} style={{ textAlign: 'left', padding: '0.4rem 0.5rem', borderBottom: '2px solid #e2e8f0', fontSize: '0.85rem', color: '#475569' }}>
                             {columnField?.label || column.label || idOf(column)}
-                            {columnField && (columnField.required || rows.some((_row, index) => requiredNow.has(`${id}[${index}].${columnField.id}`))) && <span style={{ color: '#dc2626' }}> *</span>}
+                            {columnField && (columnField.required || rows.some((_row, index) => requiredNow.has(`${groupPath}[${index}].${columnField.id}`))) && <span style={{ color: '#dc2626' }}> *</span>}
                           </th>
                         );
                       })}
@@ -1616,16 +1636,27 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
                     </tr>
                   </thead>
                   <tbody>
-                    {rows.map((row, index) => (
-                      <tr key={rowKeys[index]} style={{ background: index % 2 === 1 ? '#f8fafc' : undefined }}>
-                        {columns.map((column, columnIndex) => (
-                          <td key={idOf(column) || columnIndex} style={{ padding: '0.4rem 0.5rem', borderBottom: '1px solid #e2e8f0', verticalAlign: 'top' }}>
-                            {renderField(column, { groupId: id, index, row, disabled: groupDisabled }, true)}
-                          </td>
-                        ))}
-                        <td style={{ padding: '0.4rem 0.5rem', borderBottom: '1px solid #e2e8f0', whiteSpace: 'nowrap' }}>{rowActions(index, row)}</td>
-                      </tr>
-                    ))}
+                    {rows.map((row, index) => {
+                      const background = index % 2 === 1 ? '#f8fafc' : undefined;
+                      const line = innerGroups.length ? undefined : '1px solid #e2e8f0';
+                      return <Fragment key={rowKeys[index]}>
+                        <tr style={{ background }}>
+                          {columns.map((column, columnIndex) => (
+                            <td key={idOf(column) || columnIndex} style={{ padding: '0.4rem 0.5rem', borderBottom: line, verticalAlign: 'top' }}>
+                              {renderField(column, contextOf(row, index), true)}
+                            </td>
+                          ))}
+                          <td style={{ padding: '0.4rem 0.5rem', borderBottom: line, whiteSpace: 'nowrap' }}>{rowActions(index, row)}</td>
+                        </tr>
+                        {innerGroups.length > 0 && (
+                          <tr style={{ background }}>
+                            <td colSpan={columns.length + 1} style={{ padding: '0 0.5rem 0.4rem 1.5rem', borderBottom: '1px solid #e2e8f0' }}>
+                              {innerGroups.map((inner, innerIndex) => renderNode(inner, `${key}-inner-${innerIndex}`, contextOf(row, index)))}
+                            </td>
+                          </tr>
+                        )}
+                      </Fragment>;
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -1641,12 +1672,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
                   <strong>{node.label || id} {index + 1}</strong>
                   {rowActions(index, row)}
                 </div>
-                {node.children?.map((child, childIndex) => renderNode(child, `${key}-${index}-${childIndex}`, {
-                  groupId: id,
-                  index,
-                  row,
-                  disabled: groupDisabled,
-                }))}
+                {node.children?.map((child, childIndex) => renderNode(child, `${key}-${childIndex}`, contextOf(row, index)))}
               </div>
             ))}
             {addRowButton}

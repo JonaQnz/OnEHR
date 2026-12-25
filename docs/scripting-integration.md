@@ -144,6 +144,10 @@ defineFormScript(({ form, ui, events, logger, context, state, api }) => {
   betreffenden Feld angezeigt und blockieren den Submit.
 - Wiederholbare Gruppen werden als typisierte Zeilenobjekte gespeichert,
   gerendert und zeilenweise validiert.
+- Eine Gruppe innerhalb einer Gruppe hat ihre Einträge in der äußeren Zeile, zu
+  der sie gehören. `items`, die Ereignisse und Validatoren der inneren Gruppe
+  umfassen die Einträge aller äußeren Zeilen. Ändern lassen sie sich nur über
+  die äußere Gruppe (`replaceItems`), an der inneren ist es ein Fehler.
 - Der Loop-Schutz ignoriert unveränderte Werte, begrenzt eine Transaktion auf
   100 Änderungen und stoppt wiederholte identische Änderungen.
 - Handlerfehler bleiben isoliert und erscheinen mit Event, Komponenten-ID und

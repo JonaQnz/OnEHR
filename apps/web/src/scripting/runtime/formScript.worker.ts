@@ -9,6 +9,7 @@
 // of its own, so importing just this path sidesteps whatever the culprit
 // elsewhere in the barrel is.
 import { resolveAqlResultPath } from 'core/aql-runtime';
+import { everyRow, rowsIn, rowsOf, withRows, type GroupParents, type RowStep } from '../../utils/groupRows';
 import { buildGlobalFunctionsObject } from './registeredFunctions';
 import { SCRIPT_LOCKDOWN } from './scriptLockdown';
 
@@ -48,6 +49,8 @@ interface ChangePayload {
 interface GroupChangePayload {
   groupId: string;
   index: number;
+  /** The outer rows an inner group is in. */
+  outer?: RowStep[];
   fieldId: string;
   field?: string;
   value: unknown;
@@ -64,6 +67,7 @@ interface InitMessage {
     groups: string[];
     repeatableGroups: string[];
     groupFields: Record<string, string[]>;
+    groupParents: GroupParents;
     sections: string[];
     tabs: string[];
     buttons: string[];
@@ -77,8 +81,8 @@ type HostMessage =
   | InitMessage
   | { type: 'change'; change: ChangePayload }
   | { type: 'group-change'; change: GroupChangePayload }
-  | { type: 'group-add'; groupId: string; index: number; item: Record<string, unknown> }
-  | { type: 'group-remove'; groupId: string; index: number; item: Record<string, unknown> }
+  | { type: 'group-add'; groupId: string; index: number; item: Record<string, unknown>; outer?: RowStep[] }
+  | { type: 'group-remove'; groupId: string; index: number; item: Record<string, unknown>; outer?: RowStep[] }
   | { type: 'values'; values: Record<string, unknown>; source: ChangeSource; emitChanges: boolean }
   | { type: 'lifecycle'; name: LifecycleName; requestId: string; values: Record<string, unknown> }
   | { type: 'validate'; requestId: string; values: Record<string, unknown> }
@@ -147,6 +151,7 @@ const EMPTY_IDS: InitMessage['ids'] = {
   groups: [],
   repeatableGroups: [],
   groupFields: {},
+  groupParents: {},
   sections: [],
   tabs: [],
   buttons: [],
@@ -210,12 +215,6 @@ const printable = (value: unknown): string | undefined => {
   }
 };
 
-const asRows = (value: unknown): Record<string, unknown>[] => (
-  Array.isArray(value)
-    ? value.filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object' && !Array.isArray(item)))
-    : []
-);
-
 /** For the person filling in the form: what went wrong, without the stack. That one is in the script log. */
 const plainMessage = (error: unknown) => (error instanceof Error ? error.message : printable(error));
 
@@ -267,6 +266,17 @@ function assertKnown(kind: keyof InitMessage['ids'], id: string): void {
 
 function groupForField(id: string): string | undefined {
   return Object.entries(knownIds.groupFields).find(([, fieldIds]) => fieldIds.includes(id))?.[0];
+}
+
+/** A group and the groups inside it. */
+function groupsWithin(groupId: string): string[] {
+  return [groupId, ...Object.keys(knownIds.groupParents).filter((id) => knownIds.groupParents[id] === groupId).flatMap(groupsWithin)];
+}
+
+/** At the top the rows of an inner group belong to no outer row and are not saved. */
+function assertOutermost(groupId: string): void {
+  const parent = knownIds.groupParents[groupId];
+  if (parent) throw new Error(`„${groupId}“ gehört zu den Einträgen von „${parent}“ und lässt sich nur dort ändern: form.group("${parent}").`);
 }
 
 function allErrors(): Record<string, FieldMessage> {
@@ -451,16 +461,22 @@ async function runValidatorsForField(fieldId: string): Promise<void> {
   const groupId = groupForField(fieldId);
   if (groupId) {
     [...validatorErrors.keys()]
-      .filter((path) => path.startsWith(`${groupId}[`) && path.endsWith(`.${fieldId}`))
+      .filter((path) => path.endsWith(`].${fieldId}`))
       .forEach((path) => validatorErrors.delete(path));
-    const rows = asRows(values[groupId]);
-    for (let index = 0; index < rows.length; index += 1) {
-      await runValidatorHandlers(`${groupId}[${index}].${fieldId}`, rows[index][fieldId], fieldId);
+    for (const { row, path } of everyRow(values, groupId, knownIds.groupParents)) {
+      await runValidatorHandlers(`${path}.${fieldId}`, row[fieldId], fieldId);
     }
   } else {
     await runValidatorHandlers(fieldId, values[fieldId], fieldId);
   }
   postErrors();
+}
+
+/** Also of the groups inside: their paths begin with the row of this one. */
+async function runValidatorsForGroup(groupId: string): Promise<void> {
+  for (const id of groupsWithin(groupId)) {
+    for (const fieldId of knownIds.groupFields[id] || []) await runValidatorsForField(fieldId);
+  }
 }
 
 async function runAllValidators(): Promise<Record<string, FieldMessage>> {
@@ -654,6 +670,7 @@ function resolvePrefillConflict(message: Extract<HostMessage, { type: 'prefill:r
 
 function setGroupItems(id: string, items: readonly Record<string, unknown>[]): void {
   assertKnown('repeatableGroups', id);
+  assertOutermost(id);
   values[id] = items.map((item) => ({ ...item }));
   post('form:set-value', { id, value: values[id], persist: true });
 }
@@ -667,6 +684,7 @@ function updateValues(nextValues: Record<string, unknown>, source: ChangeSource 
     if (!isField && !isGroup) throw new Error(`Unbekannte Formularwert-ID "${id}".`);
     const previousValue = values[id];
     if (equal(previousValue, value)) return;
+    if (isGroup) assertOutermost(id);
     values[id] = value;
     changedValues[id] = value;
     if (isField) changes.push({ id, value, previousValue, source, initialLoad: false });
@@ -880,10 +898,10 @@ function createSdk(functions: Record<string, any> = buildGlobalFunctionsObject()
       assertKnown('repeatableGroups', id);
       return {
         get items() {
-          return asRows(values[id]).map((item) => ({ ...item }));
+          return everyRow(values, id, knownIds.groupParents).map(({ row }) => ({ ...row }));
         },
         addItem(initial: Record<string, unknown> = {}) {
-          const rows = asRows(values[id]);
+          const rows = rowsOf(values[id]);
           const index = rows.length;
           const item = { ...initial };
           setGroupItems(id, [...rows, item]);
@@ -893,7 +911,8 @@ function createSdk(functions: Record<string, any> = buildGlobalFunctionsObject()
           return index;
         },
         removeItem(index: number) {
-          const rows = asRows(values[id]);
+          assertOutermost(id);
+          const rows = rowsOf(values[id]);
           if (!Number.isInteger(index) || index < 0 || index >= rows.length) {
             throw new Error(`Ungültiger Index ${index} für Gruppe "${id}".`);
           }
@@ -933,7 +952,7 @@ function createSdk(functions: Record<string, any> = buildGlobalFunctionsObject()
         if (uiHiddenFields.has(id)) return true;
         const groupId = groupForField(id);
         return groupId
-          ? asRows(values[groupId]).every((row) => !isEmpty(row[id]))
+          ? everyRow(values, groupId, knownIds.groupParents).every(({ row }) => !isEmpty(row[id]))
           : !isEmpty(values[id]);
       });
       return requiredValid && !Object.values(allErrors()).some((entry) => entry.severity === 'error');
@@ -1086,6 +1105,7 @@ async function loadScript(message: InitMessage): Promise<void> {
     ...message.ids,
     repeatableGroups: message.ids.repeatableGroups || [],
     groupFields: message.ids.groupFields || {},
+    groupParents: message.ids.groupParents || {},
   };
   requiredFields = new Set(message.requiredFields);
   const prelude = `
@@ -1125,11 +1145,11 @@ async function dispatchUiEvent(id: string, event: 'focus' | 'blur' | 'click'): P
 
 async function dispatchGroupChange(change: GroupChangePayload): Promise<void> {
   assertKnown('repeatableGroups', change.groupId);
-  const rows = asRows(values[change.groupId]);
+  const rows = rowsIn(values, change.outer ?? [], change.groupId);
   const row = rows[change.index];
   if (!row) throw new Error(`Ungültiger Index ${change.index} für Gruppe "${change.groupId}".`);
   rows[change.index] = { ...row, [change.fieldId]: change.value };
-  values[change.groupId] = rows;
+  values = withRows(values, change.outer ?? [], change.groupId, rows);
   const previousEvent = activeEvent;
   const previousComponent = activeComponentId;
   activeEvent = `${change.groupId}.onItemChange`;
@@ -1147,11 +1167,12 @@ async function dispatchGroupAdd(
   groupId: string,
   index: number,
   item: Record<string, unknown>,
+  outer: RowStep[] = [],
 ): Promise<void> {
   assertKnown('repeatableGroups', groupId);
-  const rows = asRows(values[groupId]);
+  const rows = rowsIn(values, outer, groupId);
   rows.splice(Math.min(Math.max(index, 0), rows.length), 0, { ...item });
-  values[groupId] = rows;
+  values = withRows(values, outer, groupId, rows);
   const previousEvent = activeEvent;
   const previousComponent = activeComponentId;
   activeEvent = `${groupId}.onAddItem`;
@@ -1159,7 +1180,7 @@ async function dispatchGroupAdd(
   for (const handler of groupAddHandlers.get(groupId) || []) {
     await safeHandler(handler, { index, item }, `${groupId}.onAddItem`);
   }
-  for (const fieldId of knownIds.groupFields[groupId] || []) await runValidatorsForField(fieldId);
+  await runValidatorsForGroup(groupId);
   await waitForIdle();
   activeEvent = previousEvent;
   activeComponentId = previousComponent;
@@ -1169,11 +1190,12 @@ async function dispatchGroupRemove(
   groupId: string,
   index: number,
   fallbackItem: Record<string, unknown>,
+  outer: RowStep[] = [],
 ): Promise<void> {
   assertKnown('repeatableGroups', groupId);
-  const rows = asRows(values[groupId]);
+  const rows = rowsIn(values, outer, groupId);
   const [removedItem] = rows.splice(index, 1);
-  values[groupId] = rows;
+  values = withRows(values, outer, groupId, rows);
   const item = removedItem || fallbackItem;
   const previousEvent = activeEvent;
   const previousComponent = activeComponentId;
@@ -1182,7 +1204,7 @@ async function dispatchGroupRemove(
   for (const handler of groupRemoveHandlers.get(groupId) || []) {
     await safeHandler(handler, { index, item }, `${groupId}.onRemoveItem`);
   }
-  for (const fieldId of knownIds.groupFields[groupId] || []) await runValidatorsForField(fieldId);
+  await runValidatorsForGroup(groupId);
   await waitForIdle();
   activeEvent = previousEvent;
   activeComponentId = previousComponent;
@@ -1231,11 +1253,11 @@ workerScope.onmessage = (event) => {
         return;
       }
       if (message.type === 'group-add') {
-        await dispatchGroupAdd(message.groupId, message.index, message.item);
+        await dispatchGroupAdd(message.groupId, message.index, message.item, message.outer);
         return;
       }
       if (message.type === 'group-remove') {
-        await dispatchGroupRemove(message.groupId, message.index, message.item);
+        await dispatchGroupRemove(message.groupId, message.index, message.item, message.outer);
         return;
       }
       if (message.type === 'values') {
@@ -1248,6 +1270,8 @@ workerScope.onmessage = (event) => {
           }
         });
         enqueueChanges(changes);
+        // Rows may have changed places, what is said about them has to follow.
+        for (const id of Object.keys(message.values)) if (knownIds.repeatableGroups.includes(id)) await runValidatorsForGroup(id);
         return;
       }
       if (message.type === 'lifecycle') {

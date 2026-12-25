@@ -5,6 +5,7 @@ import type {
   FormScriptSchemaIds,
   RuntimeValues,
 } from 'core';
+import type { GroupParents, RowStep } from '../../utils/groupRows';
 
 export interface FormScriptUiState {
   visible?: boolean;
@@ -67,6 +68,8 @@ interface ChangePayload {
 interface GroupChangePayload {
   groupId: string;
   index: number;
+  /** The outer rows an inner group is in. */
+  outer?: RowStep[];
   fieldId: string;
   value: unknown;
   previousValue: unknown;
@@ -99,7 +102,7 @@ export type FormHostToWorkerMessage =
     type: 'init';
     compiled: string;
     values: RuntimeValues;
-    ids: FormScriptSchemaIds & { groupFields: Record<string, string[]> };
+    ids: FormScriptSchemaIds & { groupFields: Record<string, string[]>; groupParents?: GroupParents };
     requiredFields: string[];
     context: Record<string, unknown>;
     runtimeFunctions: Array<{ packageName: string; name: string; source: string }>;
@@ -110,8 +113,8 @@ export type FormHostToWorkerMessage =
   // computed values
   | { type: 'change'; change: ChangePayload }
   | { type: 'group-change'; change: GroupChangePayload }
-  | { type: 'group-add'; groupId: string; index: number; item: Record<string, unknown> }
-  | { type: 'group-remove'; groupId: string; index: number; item: Record<string, unknown> }
+  | { type: 'group-add'; groupId: string; index: number; item: Record<string, unknown>; outer?: RowStep[] }
+  | { type: 'group-remove'; groupId: string; index: number; item: Record<string, unknown>; outer?: RowStep[] }
   | { type: 'values'; values: RuntimeValues; source: FormScriptChangeSource; emitChanges: boolean }
   // host operations
   | { type: 'ui-event'; id: string; event: 'focus' | 'blur' }

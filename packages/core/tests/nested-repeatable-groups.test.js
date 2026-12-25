@@ -12,9 +12,8 @@ const { createInitialRuntimeValues, validateRuntimeValues } = require('../dist')
 // (parentRow[nestedGroupId]) - every outer-row instance sharing/colliding
 // on one single top-level array was the concrete, live consequence (see
 // [[p02-repeatables-audit-and-first-fixes]]). This file covers the
-// validation-engine half of the fix - see that memory for what's
-// deliberately still NOT done (FormRuntime.tsx's own add/edit/remove UI
-// for a nested group, and openehr-engine's FLAT/canonical serialization).
+// validation-engine half. The form itself is covered by
+// apps/web/src/components/FormRuntime.nestedGroups.test.tsx.
 //
 // Shape: "Medikament" (outer, repeatable) containing "Einnahmezeitpunkt"
 // (inner, repeatable) - a real clinical shape (one medication, several
