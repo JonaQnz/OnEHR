@@ -78,8 +78,17 @@ test.before(async () => {
   prisma = require('../../dist/db/prisma').default;
   login = require('../support/testAuth').installTestAuth();
   login.asAdmin();
+  // Submitting checks every attached code. Until the last test brings a real
+  // terminology server along, a stand-in knows the codes of the test forms.
+  const { terminologyProviderRegistry } = require('../../dist/services/terminologyProviderRegistry');
+  const registered = terminologyProviderRegistry.get.bind(terminologyProviderRegistry);
+  const standIn = {
+    id: 'hapi-terminology', displayName: 'Test', capabilities: ['validate'],
+    validate: async ({ code }) => ({ status: ['I10.90', 'I48.9', 'HERZ-07'].includes(code) ? 'valid' : 'invalid-code' }),
+  };
+  terminologyProviderRegistry.get = (id) => registered(id) ?? (id === standIn.id ? standIn : undefined);
   server = await require('../support/httpServer').startTestServer();
-  for (const file of ['packages/openehr-engine/tests/fixtures/vg_Diagnosis.v1.1.1.opt.xml', 'tests/fixtures/ui-test-templates/ui_test_aufnahme.v1.opt.xml']) {
+  for (const file of ['packages/openehr-engine/tests/fixtures/vg_Diagnosis.v1.1.1.opt.xml', 'packages/openehr-engine/tests/fixtures/test_messreihe.v1.opt.xml', ...['ui_test_aufnahme.v1', 'ui_test_verlauf.v2', 'ui_test_vital_signs_icu.v1'].map((id) => `tests/fixtures/ui-test-templates/${id}.opt.xml`)]) {
     await cdr('POST', '/definition/template/adl1.4', readFileSync(join(root, file), 'utf8'), { 'Content-Type': 'application/xml', Accept: 'application/xml' });
   }
 });
@@ -89,6 +98,13 @@ test.after(async () => { login?.restore(); await server?.close(); proxy.close();
 async function publish(name, change = (form) => form) {
   const { form } = await api('POST', '/forms', { name });
   await api('PUT', `/forms/${form.id}`, change(testForm(name)));
+  return (await api('POST', `/forms/${form.id}/publish`)).form;
+}
+/** Generates a form from a template on EHRbase and publishes it. */
+async function generate(templateId, change = (form) => form) {
+  const { template } = await api('POST', `/templates/remote/${templateId}/import`);
+  const { form } = await api('POST', '/forms/generate-from-template', { templateId: template.id, formName: 'Aus dem Template' });
+  await api('PUT', `/forms/${form.id}`, change(form.canonical_json));
   return (await api('POST', `/forms/${form.id}/publish`)).form;
 }
 async function person() {
@@ -424,6 +440,8 @@ test('what a script or a user must not send is refused with the field', { skip }
   assert.deepEqual(await refused('aufnahme', { gewicht: { magnitude: 96.5, unit: 'g' } }), ['gewicht']);
   assert.deepEqual(await refused('aufnahme', { operationen_anzahl: 1.5 }), ['operationen_anzahl']);
   assert.deepEqual(await refused('diagnose', { diagnose: 'Vorhofflimmern' }), ['diagnose']);
+  const unknown = { value: 'Vorhofflimmern', mappings: [{ terminologyId: ICD, code: 'X00.0', match: '=' }] };
+  assert.deepEqual(await refused('diagnose', { diagnose: unknown }), ['diagnose[0]']);
   assert.deepEqual(await run.versions(), []);
 });
 
@@ -460,9 +478,7 @@ test('a form without attached codes stores the same, yes and no included', { ski
 });
 
 test('a form generated from the template stores and reads every kind of field', { skip }, async () => {
-  const { template } = await api('POST', '/templates/remote/ui_test_aufnahme.v1/import');
-  const { form } = await api('POST', '/forms/generate-from-template', { templateId: template.id, formName: 'Aus dem Template' });
-  const section = (await api('POST', `/forms/${form.id}/publish`)).form;
+  const section = await generate('ui_test_aufnahme.v1');
   const patient = await person();
   const begin = await start({ aufnahme: section }, patient);
   const values = {
@@ -481,6 +497,122 @@ test('a form generated from the template stores and reads every kind of field', 
   const { aufnahmezeitpunkt, vorerkrankung, ...same } = values;
   for (const [id, value] of Object.entries(same)) assert.deepEqual(reopened[id], value, id);
   assert.deepEqual((await save(later)).operations, []);
+});
+
+const mmHg = (magnitude) => ({ magnitude, unit: 'mm[Hg]' });
+const SERIES = {
+  messung: [{ systolisch: mmHg(120), diastolisch: mmHg(80), position: 'at1001' }, { systolisch: mmHg(135), diastolisch: mmHg(85), beurteilung: 'nach Belastung' }],
+  math_function: '146', width: 'PT24H', systolisch_2: mmHg(125), messort: 'Oberarm',
+  messung_2: [{ frequenz: { magnitude: 72, unit: '/min' }, rhythmus: ['regelmäßig'] }, { frequenz: { magnitude: 110, unit: '/min' }, klinische_beurteilung: ['erhöht', 'beobachten'] }],
+  befund: [{ untersuchung: 'Blutbild', analyt: [{ bezeichnung: 'Hb' }, { bezeichnung: 'Leukozyten', kommentar: 'erhöht' }] }, { untersuchung: 'Niere', analyt: [{ bezeichnung: 'Kreatinin' }] }],
+  verordnung: [{ arzneimittel: 'Ramipril', dosierung: [{ menge: 1, zeitpunkt: 'morgens' }, { menge: 2, zeitpunkt: 'abends' }], hinweis: 'nüchtern' }, { arzneimittel: 'Bisoprolol', dosierung: [{ menge: 3 }] }],
+  auftragsnummer: '4711',
+};
+const SERIES_STORED = {
+  Blutdruck: { Messung: [[120, 80, 'Sitzend'], [135, 85, 'nach Belastung']], '24-Stunden-Mittel': [[125, 'PT24H', 'mean']], protocol: ['Oberarm'] },
+  Puls: { Messung: [[72, 'regelmäßig'], [110, 'erhöht', 'beobachten']] },
+  Laborbefund: { Befund: [['Blutbild', ['Hb'], ['Leukozyten', 'erhöht']], ['Niere', ['Kreatinin']]] },
+  Medikationsverordnung: { Verordnung: [['Ramipril', [1, 'morgens'], [2, 'abends'], 'nüchtern'], ['Bisoprolol', [3]]], protocol: ['4711'] },
+};
+/** What every entry of a document says, by measurement and by order. */
+function statements({ content }) {
+  const says = (items = []) => items.map((item) => (item._type === 'ELEMENT' ? item.value.magnitude ?? item.value.value : says(item.items)));
+  return Object.fromEntries(content.map(({ name, data, activities, protocol }) => {
+    const rows = {};
+    for (const row of data?.events ?? activities) {
+      const attributes = [row.width, row.math_function].filter(Boolean).map(({ value }) => value);
+      (rows[row.name.value] ??= []).push([...says((row.data ?? row.description).items), ...says(row.state?.items), ...attributes]);
+    }
+    return [name.value, { ...rows, ...(protocol ? { protocol: says(protocol.items) } : {}) }];
+  }));
+}
+
+test('repeated measurements and orders are stored and changed in a shared form', { skip }, async () => {
+  const { patient, sections: { diagnose }, versions } = await scenario();
+  const sections = { messreihe: await generate('test_messreihe.v1'), diagnose };
+  const begin = await start(sections, patient);
+  const openAll = async (parent, saved) => {
+    const sessions = {};
+    for (const name of Object.keys(sections)) sessions[name] = await open(parent, name, sections[name], patient, saved?.operations.find((operation) => operation.blockId === name).resultVersionUid);
+    return sessions;
+  };
+  const parent = await begin();
+  const fresh = await openAll(parent);
+  await fill(fresh.messreihe, SERIES);
+  await fill(fresh.diagnose, testValues('diagnose'));
+  const saved = await save(parent);
+  assert.equal(saved.status, 'committed');
+  const { resultVersionUid } = saved.operations.find((operation) => operation.blockId === 'messreihe');
+  assert.deepEqual(statements(await stored(patient, resultVersionUid)), SERIES_STORED);
+
+  // Everything is there again, and saving it unchanged leaves the document alone.
+  const same = await begin('edit');
+  const { messreihe: reopened } = await openAll(same, saved);
+  for (const [id, value] of Object.entries(SERIES)) assert.deepEqual(reopened.values[id], value, id);
+  assert.deepEqual((await save(same)).operations, []);
+
+  const later = await begin('edit');
+  const { messreihe: session } = await openAll(later, saved);
+  const { messung: [first, second], befund: [, kidney], verordnung } = session.values;
+  await fill(session, {
+    ...session.values, messung: [first, { ...second, systolisch: mmHg(140) }, { systolisch: mmHg(118) }], befund: [kidney],
+    verordnung: [...verordnung, { arzneimittel: 'Torasemid', dosierung: [{ menge: 4 }] }],
+  });
+  const [operation, ...others] = (await save(later)).operations;
+  assert.deepEqual(others, []);
+  assert.deepEqual(statements(await stored(patient, operation.resultVersionUid)), {
+    ...SERIES_STORED,
+    Blutdruck: { ...SERIES_STORED.Blutdruck, Messung: [[120, 80, 'Sitzend'], [140, 85, 'nach Belastung'], [118]] },
+    Laborbefund: { Befund: [['Niere', ['Kreatinin']]] },
+    Medikationsverordnung: { Verordnung: [...SERIES_STORED.Medikationsverordnung.Verordnung, ['Torasemid', [4]]], protocol: ['4711'] },
+  });
+  assert.deepEqual(await versions(), [1, 2]);
+
+  // Sent on its own the form stores the same.
+  const single = await fill((await openAll(await begin())).messreihe, SERIES);
+  const { session: submitted } = await api('POST', `/form-sessions/${single.id}/provider/submit`, {});
+  assert.deepEqual(statements(await stored(patient, submitted.providerReference)), SERIES_STORED);
+});
+
+test('several kinds of measurements beside each other are stored in a shared form', { skip }, async () => {
+  const perMinute = (magnitude) => ({ magnitude, unit: '/min' });
+  const values = {
+    verlauf: { angabe: 'Weniger Luftnot', zeitpunkt: '2026-03-01T10:15:00', angabe_2: 'at0006', angabe_3: 'Stabil', angabe_4: 'Weiter wie bisher', angabe_5: 'Mobilisiert', angabe2: '2026-03-01T11:00:00', angabe_6: 'Ramipril', angabe2_2: 'at0004' },
+    werte: { systolic: mmHg(120), diastolic: mmHg(80), comment: 'ruhig', rate: perMinute(72), temperature: { magnitude: 37.5, unit: 'Cel' }, rate_2: perMinute(16), spo2: { numerator: 97, denominator: 100 } },
+  };
+  const sections = { verlauf: await generate('ui_test_verlauf.v2'), werte: await generate('ui_test_vital_signs_icu.v1') };
+  const patient = await person();
+  const begin = await start(sections, patient);
+  const parent = await begin();
+  for (const [name, section] of Object.entries(sections)) await fill(await open(parent, name, section, patient), values[name]);
+  const { operations } = await save(parent);
+  assert.equal(operations.length, 2);
+  const later = await begin('edit');
+  for (const { blockId, resultVersionUid } of operations) {
+    const found = Object.values(elements((await stored(patient, resultVersionUid)).content)).flat();
+    const entered = Object.values(values[blockId]);
+    const said = (value) => String(value.magnitude ?? value.numerator ?? value.defining_code?.code_string ?? value.value ?? value);
+    assert.deepEqual(found.map(said).sort(), entered.map(said).sort(), blockId);
+    const { values: reopened } = await open(later, blockId, sections[blockId], patient, resultVersionUid);
+    assert.deepEqual(Object.keys(values[blockId]).filter((id) => reopened[id] === undefined), [], blockId);
+  }
+  assert.deepEqual((await save(later)).operations, []);
+});
+
+test('an answer the template has no room for stops a shared form and is named', { skip }, async () => {
+  const { patient, versions } = await scenario();
+  const MEAN = 'a24-stunden-mittel';
+  const repeat = (node) => { if (node.id === MEAN) Object.assign(node, { repeatable: true, repeatMin: 0, repeatMax: -1 }); node.children?.forEach(repeat); };
+  const section = await generate('test_messreihe.v1', (form) => { repeat(form.layout); return form; });
+  const parent = await (await start({ messreihe: section }, patient))();
+  const { math_function, width, systolisch_2, ...others } = SERIES;
+  const mean = { math_function, width, systolisch_2 };
+  await fill(await open(parent, 'messreihe', section, patient), { ...others, [MEAN]: [mean, { ...mean, systolisch_2: mmHg(126) }] });
+  const { id } = await api('POST', `/composition-sessions/${parent.id}/transaction`, {});
+  const { status, body } = await call('POST', `/composition-sessions/transaction/${id}/commit`);
+  assert.equal(status, 422, JSON.stringify(body));
+  assert.match(body.error, /Eintrag 2.*Das openEHR-Template erlaubt hier nur einen Eintrag/);
+  assert.deepEqual(await versions(), []);
 });
 
 const terminologyUrl = process.env.TERMINOLOGY_TEST_URL;

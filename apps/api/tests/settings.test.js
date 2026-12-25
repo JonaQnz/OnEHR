@@ -36,6 +36,18 @@ test('HIP mapping and injected profiles are independent of the two editable slot
   assert.equal(validateSettings({ ehrbaseConnections: [hip,{ ...c, id: 'two' }] }, forced), undefined);
   assert.ok(validateSettings({ activeEhrbaseConnectionId: 'one' }, forced));
   assert.ok(validateSettings({ ehrbaseConnections: [{ ...hip, fhirPatientMapping: { firstName: 123 } }] }, current));
+
+  // The token goes to the mapping service too, so a new address there needs the password again.
+  const stored = { ...current, ehrbaseConnections: [{ ...hip, password: '***' }] };
+  assert.equal(validateSettings({ ehrbaseConnections: [{ ...hip, password: '***', mappingBaseUrl: '' }] }, stored), undefined, 'an address left empty is no new target');
+  assert.match(validateSettings({ ehrbaseConnections: [{ ...hip, password: '***', mappingBaseUrl: 'https://mapping.invalid' }] }, stored), /Passwort neu eingeben/);
+  assert.equal(validateSettings({ ehrbaseConnections: [{ ...hip, password: 'new', mappingBaseUrl: 'https://mapping.invalid' }] }, stored), undefined);
+  assert.match(validateSettings({ ehrbaseConnections: [{ ...hip, mappingBaseUrl: 'file:///x' }] }, current), /Mapping-Service-URL/);
+});
+
+test('a system is a test system, in production or not specified, nothing else', () => {
+  for (const systemPurpose of ['', undefined, 'test', 'production']) assert.equal(validateSettings({ ehrbaseConnections: [{ ...c, systemPurpose }] }, current), undefined);
+  assert.match(validateSettings({ ehrbaseConnections: [{ ...c, systemPurpose: 'sandbox' }] }, current), /Art des Systems/);
 });
 
 test('hub sources support local paths, HTTPS and explicit reset, reject unsafe or duplicate entries', () => {

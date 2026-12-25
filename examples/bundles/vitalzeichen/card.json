@@ -1,0 +1,16 @@
+{
+  "source": "Mitgeliefert",
+  "packageId": "org.onehr.vitalzeichen",
+  "name": "Vitalzeichen",
+  "description": "Blutdruck, Puls, Temperatur, Atmung, Sauerstoffsättigung und Bewusstsein erfassen. NEWS2 und BMI werden berechnet, Verläufe direkt angezeigt.",
+  "category": "Verlauf",
+  "language": "DE",
+  "license": "Projektbeispiel · siehe Repository",
+  "author": "onEHR",
+  "version": "1.0.0",
+  "lineage": "61f71f7b-000f-4651-a561-85f670a53a09",
+  "rootHash": "sha256:68bd685dc253d30f2b997581b62a5fc2015f01dc072578273c81f6c3ce7bac67",
+  "sha256": "256906ea64c832e8612dd8eed3a71b8d11b17e7e157f3f5b58e3f7a18b4065c2",
+  "file": "",
+  "example": "Alle NEWS2-Werte einer Testperson eintragen. Der Punktwert erscheint, sobald nichts mehr fehlt."
+}

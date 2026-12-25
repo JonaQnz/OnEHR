@@ -1,0 +1,16 @@
+{
+  "source": "Mitgeliefert",
+  "packageId": "org.onehr.schmerz",
+  "name": "Schmerzerfassung",
+  "description": "Schmerzstärke in Ruhe und bei Belastung von 0 bis 10, mit Ort, Art, Maßnahme und Wirkung. Der Verlauf erscheint direkt im Formular.",
+  "category": "Verlauf",
+  "language": "DE",
+  "license": "Projektbeispiel · siehe Repository",
+  "author": "onEHR",
+  "version": "1.0.0",
+  "lineage": "f7906ba1-83ae-485d-a888-b66fe5e578d9",
+  "rootHash": "sha256:8ee2ed80c700065b83911db77f06a9b87b83cf23aacaed4479fe51d0bc117cf8",
+  "sha256": "1a5069fd35f0066f9915bc1ef062208e3bbdbdf2635d700d15af569804b471ce",
+  "file": "",
+  "example": "Schmerz bei Belastung mit 6 angeben, eine Maßnahme wählen und nach 30 Minuten die Stärke danach nachtragen."
+}

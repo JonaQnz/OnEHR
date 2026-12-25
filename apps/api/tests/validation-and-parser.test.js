@@ -199,6 +199,33 @@ test('leaf ids are disambiguated across archetype branches - two unrelated "comm
   }
 });
 
+test('an element with several types is not bound to another element of the same name', () => {
+  // As in vg_Specimen: the width of the collected quantity is a quantity or
+  // an interval, the width of the quantity in the container a quantity only.
+  const cluster = (id, name, width) => ({
+    id, name, rmType: 'CLUSTER', max: 1, aqlPath: `/data[at0001]/items[openEHR-EHR-CLUSTER.specimen_measurements.v1 and name/value='${name}']`,
+    children: [{ id: 'width', name: 'Width', min: 0, max: -1, aqlPath: `/data[at0001]/items[openEHR-EHR-CLUSTER.specimen_measurements.v1 and name/value='${name}']/items[at0042]`, ...width },
+      { id: 'comment', name: 'Comment', rmType: 'DV_TEXT', aqlPath: `/data[at0001]/items[openEHR-EHR-CLUSTER.specimen_measurements.v1 and name/value='${name}']/items[at0051]/value` }],
+  });
+  const { layout } = parseWebTemplate({
+    templateId: 'specimen.v1',
+    tree: {
+      id: 'specimen', rmType: 'COMPOSITION', aqlPath: '',
+      children: [
+        cluster('collection_quantity', 'Collection quantity', { rmType: 'ELEMENT', children: [
+          { id: 'quantity_value', rmType: 'DV_QUANTITY', aqlPath: "/data[at0001]/items[openEHR-EHR-CLUSTER.specimen_measurements.v1 and name/value='Collection quantity']/items[at0042]/value" },
+          { id: 'interval<dv_quantity>_value', rmType: 'DV_INTERVAL<DV_QUANTITY>', aqlPath: "/data[at0001]/items[openEHR-EHR-CLUSTER.specimen_measurements.v1 and name/value='Collection quantity']/items[at0042]/value" },
+        ] }),
+        cluster('quantity_in_container', 'Quantity in container', { rmType: 'DV_QUANTITY' }),
+      ],
+    },
+  });
+
+  const widths = findAllNodes(layout, (node) => node.type === 'input-quantity');
+  assert.deepEqual(widths.map(({ binding }) => binding.flatPath), ['specimen/quantity_in_container/width'],
+    'one field for the one place, none that writes into the other cluster');
+});
+
 test('container ids are disambiguated too - two different sections each containing their own "clinical_synopsis" EVALUATION no longer share one runtime group id', () => {
   // Two SECTIONs, each independently wrapping an EVALUATION whose own
   // technical id happens to be "clinical_synopsis" (exactly the shape

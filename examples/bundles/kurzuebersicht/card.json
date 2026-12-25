@@ -1,0 +1,16 @@
+{
+  "source": "Mitgeliefert",
+  "packageId": "org.onehr.kurzuebersicht",
+  "name": "Kurzübersicht",
+  "description": "Diagnosen, Allergien, Medikation und Eingriffe auf einer Seite, nur zur Ansicht. Eine leere Liste heißt: nichts dokumentiert, nicht: nichts vorhanden.",
+  "category": "Übersicht",
+  "language": "DE",
+  "license": "Projektbeispiel · siehe Repository",
+  "author": "onEHR",
+  "version": "1.0.0",
+  "lineage": "c879518f-b860-4b1b-ad79-2ced8d661cf6",
+  "rootHash": "sha256:49486fbd1d6db0a26336000df53f22ef796b111c3b386d8b7eb4ca0c68d0941e",
+  "sha256": "95883c98f5095996329f076ff7426800838e120baab72b4396fa7f05f3677f19",
+  "file": "",
+  "example": "Mit einer Testperson öffnen, für die schon Einträge aus den Paketen Diagnosen, Allergien, Medikation und Eingriffe vorliegen."
+}

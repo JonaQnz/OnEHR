@@ -187,7 +187,7 @@ function collectLabels(canonical: any): Record<string, string> {
 // ── UI helpers ─────────────────────────────────────────────────────────────
 
 async function saveDraftAndWait(page: Page, formId: string): Promise<void> {
-  const saveButton = page.getByRole('button', { name: /Save Draft/i });
+  const saveButton = page.getByRole('button', { name: 'Entwurf speichern' });
   await expect(saveButton, 'Save Draft button is not visible in the form section builder header').toBeVisible();
   await expect(page.locator('.save-status-banner.busy'), 'A save was still running before clicking Save Draft').toHaveCount(0);
   const responsePromise = page.waitForResponse((response) =>

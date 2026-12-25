@@ -10,14 +10,14 @@ const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 const findings = (text, file) => scanText(text, file).map((f) => `${file}:${f.line} ${f.rule}`);
 
 const CONFIG_KEYS = ['ehrbaseUrl', 'ehrbaseUser', 'ehrbasePass', 'ehrbaseSubjectNamespace', 'authMode',
-  'keycloakApi', 'keycloakTenantName', 'keycloakClientId', 'keycloakGrantType', 'mappingServiceApi',
+  'keycloakApi', 'keycloakTenantName', 'keycloakClientId', 'keycloakGrantType',
   'pluginPackages', 'userAuthMode', 'localUsername', 'hipIssuerUrl', 'hipAuthorizationUrl', 'hipTokenUrl',
   'hipUserInfoUrl', 'hipClientId', 'hipRedirectUri', 'hipScopes', 'defaultEhrId', 'sessionCookieSecure',
   'scriptAiBaseUrl', 'scriptAiModel'];
 
 const ENV_NAMES = ['DATABASE_URL', 'PORT', 'WEB_ORIGIN', 'DATA_DIR', 'EHRBASE_URL', 'EHRBASE_USER',
   'EHRBASE_PASS', 'AUTH_MODE', 'KEYCLOAK_API', 'KEYCLOAK_TENANT_NAME', 'KEYCLOAK_CLIENT_ID',
-  'KEYCLOAK_GRANT_TYPE', 'EHRBASE_SUBJECT_NAMESPACE', 'DEFAULT_EHR_ID', 'MAPPING_SERVICE_API',
+  'KEYCLOAK_GRANT_TYPE', 'EHRBASE_SUBJECT_NAMESPACE', 'DEFAULT_EHR_ID',
   'USER_AUTH_MODE', 'SESSION_LIFETIME_MINUTES', 'LOCAL_AUTH_USERNAME', 'LOCAL_AUTH_PASSWORD',
   'FORMS_BOOTSTRAP_ADMIN_USERNAME', 'FORMS_BOOTSTRAP_ADMIN_PASSWORD', 'FORMS_BOOTSTRAP_ADMIN_DISPLAY_NAME',
   'FORMS_BOOTSTRAP_ADMIN_EMAIL', 'FORMS_HIP_ADMIN_EMAILS', 'SESSION_COOKIE_SECURE', 'FORM_SCRIPT_AI_BASE_URL',

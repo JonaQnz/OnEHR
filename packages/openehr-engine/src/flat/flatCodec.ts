@@ -220,6 +220,8 @@ function setFlatValue(output: Record<string, unknown>, path: string, binding: Fi
     writeCodeMappingsFlat(output, key, source.value, source.mappings);
     return;
   }
+  // EHRbase asks for a notation, except for the timing of an order.
+  if (rmType === 'DV_PARSABLE' && !path.endsWith('/timing')) output[`${key}|formalism`] = 'text/plain';
   output[key] = value;
 }
 
@@ -670,7 +672,8 @@ function readFlatValue(flat: Record<string, unknown>, path: string, rmType?: str
       // submission of "Arterielle Hypertonie" (ICD I10) showed "I10"
       // instead, because Object.keys() order put `|code` before `|value`
       // and this branch took whichever matched first.
-      if (key.endsWith('|code') || key.endsWith('|terminology')) continue;
+      // The same goes for the notation of a DV_PARSABLE, e.g. an order's timing.
+      if (/\|(code|terminology|formalism)$/.test(key)) continue;
       value = flat[key];
     }
     if (!trailing) return value;

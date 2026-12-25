@@ -1,6 +1,8 @@
 import axios from 'axios';
 import { errorOrigin } from '../middleware/diagnostics';
+import { HttpError } from '../middleware/errorHandler';
 import prisma from '../db/prisma';
+import { getActiveEhrbaseConnection, type EhrbaseConnection } from './configService';
 import { getEhrbaseRequestConfig } from './ehrbaseConnectionPlugins';
 import { logIntegrationCall } from './integrationCallLogService';
 
@@ -21,7 +23,6 @@ import { logIntegrationCall } from './integrationCallLogService';
  * layer plus ad-hoc verification reads against the CDR.
  */
 
-const DEFAULT_FHIR_CDR_URL = 'https://hip-cdr-connector-fhir-plug-n-heal.plug-n-heal.sandbox1.vghip.cloud';
 const FHIR_VERSION = 'R4';
 
 // The connector serves resources under /fhir/{version}/{resource}, not bare
@@ -29,15 +30,21 @@ const FHIR_VERSION = 'R4';
 // working createFhirPatient path (ehrbaseConnectionPlugins.ts). This base
 // URL includes that prefix so every call site below just appends the plain
 // resource path.
-function getFhirCdrBaseUrl(): string {
-  const root = (process.env.FHIR_CDR_URL || DEFAULT_FHIR_CDR_URL).trim().replace(/\/$/, '');
-  return `${root}/fhir/${FHIR_VERSION}`;
+//
+// The address belongs to the connection: its token must never go to the FHIR
+// server of another system. FHIR_CDR_URL only fills in where the connection
+// names none.
+export function fhirAddressOf(connection: EhrbaseConnection): string | undefined {
+  return (connection.fhirBaseUrl || process.env.FHIR_CDR_URL || '').trim().replace(/\/+$/, '') || undefined;
 }
 
-async function fhirRequestConfig() {
-  const { headers, auth } = await getEhrbaseRequestConfig();
+async function fhirRequestConfig(connection = getActiveEhrbaseConnection()) {
+  // Checked before anything is sent, so that no token is asked for in vain.
+  const root = fhirAddressOf(connection);
+  if (!root) throw new HttpError(409, `Für „${connection.name}“ ist keine FHIR-Adresse hinterlegt. Sie steht unter Einstellungen, Verbindungen.`, { code: 'FHIR_NOT_CONFIGURED' });
+  const { headers, auth } = await getEhrbaseRequestConfig(connection);
   return {
-    baseUrl: getFhirCdrBaseUrl(),
+    baseUrl: `${root}/fhir/${FHIR_VERSION}`,
     headers: { ...headers, 'Content-Type': 'application/fhir+json', Accept: 'application/fhir+json' },
     auth,
   };
@@ -85,7 +92,7 @@ function extractFhirPatientId(resourceType: string, resource: Record<string, unk
 // resource POST, and a resource written against a patient Forms doesn't
 // know about (or a lookup failure) just logs without that linkage, same as
 // before this fix - it must never delay or break the real write.
-const EHR_LINK_IDENTIFIER_SYSTEM = 'ehrbase://love.is.in.the.ehr';
+export const EHR_LINK_IDENTIFIER_SYSTEM = 'ehrbase://love.is.in.the.ehr';
 async function resolveLocalPatientIds(fhirPatientId: string | undefined): Promise<{ ehrId?: string; patientId?: string }> {
   if (!fhirPatientId) return {};
   try {
@@ -167,20 +174,23 @@ export async function getFhirResource(resourceType: string, id: string): Promise
  * Every existing caller (the admin `/fhir-cdr/:resourceType` route) omits
  * it and stays unlogged, same as before; only fhirVerificationService.ts
  * passes it, since that's the one place a search result needs to be
- * traceable back to the form/session that triggered it. */
+ * traceable back to the form/session that triggered it. `complaint` says what
+ * is wrong with an answer that came, for example that something is missing. */
 export async function searchFhirResource(
   resourceType: string,
   query: Record<string, string> = {},
-  context?: { ehrId?: string; patientId?: string; formId?: string; sessionId?: string; operation?: string },
+  context?: { ehrId?: string; patientId?: string; formId?: string; sessionId?: string; operation?: string; complaint?: (bundle: any) => string | undefined },
+  connection?: EhrbaseConnection,
 ): Promise<any> {
-  const { baseUrl, headers, auth } = await fhirRequestConfig();
+  const { baseUrl, headers, auth } = await fhirRequestConfig(connection);
   const url = `${baseUrl}/${encodeURIComponent(resourceType)}`;
   try {
     const response = await axios.get(url, { headers, auth, params: query, timeout: 20_000 });
     if (context) {
+      const complaint = context.complaint?.(response.data);
       logIntegrationCall({
         protocol: 'fhir', resourceType, operation: context.operation || 'search', method: 'GET', url,
-        requestBody: query, responseBody: response.data, statusCode: response.status, success: true,
+        requestBody: query, responseBody: response.data, statusCode: response.status, success: !complaint, errorMessage: complaint,
         ehrId: context.ehrId, patientId: context.patientId, formId: context.formId, sessionId: context.sessionId,
       });
     }
@@ -197,6 +207,35 @@ export async function searchFhirResource(
     console.error('[fhirCdrService] Failed to search resource', JSON.stringify(errorOrigin(error)));
     throw new Error(`Failed to search ${resourceType} on FHIR CDR: ${describeError(error)}`, { cause: error });
   }
+}
+
+/**
+ * Reads several resources of one type in one request. What the server does not
+ * have (yet) is simply missing from the answer. Nothing is logged: this is
+ * asked again and again while waiting for a conversion.
+ */
+export async function readFhirResources(resourceType: string, ids: readonly string[], connection?: EhrbaseConnection): Promise<Map<string, Record<string, unknown>>> {
+  if (!ids.length) return new Map();
+  const { baseUrl, headers, auth } = await fhirRequestConfig(connection);
+  const response = await axios.get(`${baseUrl}/${encodeURIComponent(resourceType)}`, {
+    headers, auth, params: { _id: ids.join(','), _count: String(ids.length) }, timeout: 20_000,
+  });
+  const entries: { resource?: Record<string, unknown> }[] = Array.isArray(response.data?.entry) ? response.data.entry : [];
+  return new Map(entries.flatMap(({ resource }) => (resource?.resourceType === resourceType && typeof resource.id === 'string' ? [[resource.id, resource] as const] : [])));
+}
+
+interface FhirPatientHit {
+  id?: string;
+  name?: Array<{ family?: string; given?: string[] }>;
+  identifier?: Array<{ system?: string; value?: string }>;
+}
+
+/** Looks for patients on the given connection, without a log entry. */
+export async function searchFhirPatients(query: Record<string, string>, connection: EhrbaseConnection): Promise<FhirPatientHit[]> {
+  const { baseUrl, headers, auth } = await fhirRequestConfig(connection);
+  const response = await axios.get(`${baseUrl}/Patient`, { headers, auth, params: query, timeout: 20_000 });
+  const entries: { resource?: FhirPatientHit & { resourceType?: string } }[] = Array.isArray(response.data?.entry) ? response.data.entry : [];
+  return entries.flatMap(({ resource }) => (resource?.resourceType === 'Patient' ? [resource] : []));
 }
 
 export async function getFhirCdrMetadata(): Promise<any> {

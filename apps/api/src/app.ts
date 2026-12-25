@@ -9,6 +9,7 @@ import templateRoutes from './routes/templateRoutes';
 import configRoutes from './routes/configRoutes';
 import { errorHandler } from './middleware/errorHandler';
 import guestRoutes from './routes/guestRoutes';
+import mappingRoutes from './routes/mappingRoutes';
 import { securityHeaders } from './middleware/securityHeaders';
 import pluginRoutes from './routes/pluginRoutes';
 import authRoutes from './routes/authRoutes';
@@ -92,6 +93,7 @@ export function createApp(): Express {
   app.use('/api/templates', templateRoutes);
   app.use('/api/config', configRoutes);
   app.use('/api/plugins', pluginRoutes);
+  app.use('/api/mappings', mappingRoutes);
 
   // Optional serving of the built web app (SPA) from the same process. Read
   // inside createApp() so tests can set WEB_DIST_DIR before booting a server.

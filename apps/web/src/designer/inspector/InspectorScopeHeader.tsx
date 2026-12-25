@@ -11,13 +11,13 @@ export function InspectorScopeHeader({
         className={`scope-tab ${scope === 'field' ? 'active' : ''}`}
         onClick={() => onScopeChange('field')}
       >
-        Field Config
+        Element
       </button>
       <button
         className={`scope-tab ${scope === 'form' ? 'active' : ''}`}
         onClick={() => onScopeChange('form')}
       >
-        Form Settings
+        Baustein
       </button>
     </div>
   );

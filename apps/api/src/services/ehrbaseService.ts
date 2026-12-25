@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { errorOrigin } from '../middleware/diagnostics';
+import type { EhrbaseConnection } from './configService';
 import { getEhrbaseRequestConfig } from './ehrbaseConnectionPlugins';
 
 export interface EhrbaseTemplateSummary {
@@ -23,8 +24,8 @@ export async function listRemoteTemplates(): Promise<EhrbaseTemplateSummary[]> {
   }
 }
 
-export async function getRemoteWebTemplate(templateId: string): Promise<any> {
-  const { ehrbaseUrl, headers, auth } = await getEhrbaseRequestConfig();
+export async function getRemoteWebTemplate(templateId: string, connection?: EhrbaseConnection): Promise<any> {
+  const { ehrbaseUrl, headers, auth } = await getEhrbaseRequestConfig(connection);
   // Ensure we get the WebTemplate JSON
   headers['Accept'] = 'application/openehr.wt+json';
   const url = `${ehrbaseUrl}/definition/template/adl1.4/${encodeURIComponent(templateId)}`;
@@ -60,6 +61,21 @@ export async function getRemoteTemplateOpt(templateId: string): Promise<string> 
   } catch (error: any) {
     console.error('[ehrbaseService] Failed to get OPT XML', JSON.stringify(errorOrigin(error)));
     throw new Error(`Failed to fetch OPT XML ${templateId} from EHRbase: ` + (error.response?.data?.message || error.message), { cause: error });
+  }
+}
+
+/** A document filled with examples, which EHRbase generates for every template. */
+export async function getRemoteTemplateExample(templateId: string): Promise<unknown> {
+  const { ehrbaseUrl, headers, auth } = await getEhrbaseRequestConfig();
+  headers['Accept'] = 'application/json';
+  const url = `${ehrbaseUrl}/definition/template/adl1.4/${encodeURIComponent(templateId)}/example`;
+
+  try {
+    const response = await axios.get(url, { headers, auth });
+    return response.data;
+  } catch (error: any) {
+    console.error('[ehrbaseService] Failed to get the example document', JSON.stringify(errorOrigin(error)));
+    throw new Error(`Failed to fetch the example document of ${templateId} from EHRbase: ` + (error.response?.data?.message || error.message), { cause: error });
   }
 }
 

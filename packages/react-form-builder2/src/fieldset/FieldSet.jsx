@@ -16,7 +16,7 @@ export default function FieldSetBase(props) {
   const isProtectedRoot = childData.custom_metadata?.protectedRoot === true;
   const isCollapsible = childData.custom_metadata?.collapsible === true;
   const fieldCount = childItems ? childItems.filter((item) => item !== null && item !== undefined).length : 0;
-  const groupLabel = childData.label || childData.text || 'Group Container';
+  const groupLabel = childData.label || childData.text || 'Gruppe';
   const technicalName = childData.custom_metadata?.technicalName || childData.field_name || childData.id || 'group_container';
   const toggleCollapse = () => { if (isCollapsible) setCollapsed(!collapsed); };
 

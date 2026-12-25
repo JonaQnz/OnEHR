@@ -259,6 +259,33 @@ test('fields a sign-in plugin declares are stored; whatever it does not call rea
   }
 });
 
+test('the mark as test system only holds for the address it was given for', () => {
+  const previous = snapshotEnv(['DATA_DIR']);
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'onehr-config-test-'));
+  process.env.DATA_DIR = tempDir;
+  const before = getEhrbaseConnections();
+  const stored = () => getEhrbaseConnections().find((item) => item.id === 'purpose');
+  const save = (more) => saveConfig({ ehrbaseConnections: [{ id: 'purpose', name: 'Demo', url: 'https://ehr.example/rest', authPlugin: 'none', systemPurpose: 'test', ...more }] });
+  try {
+    save();
+    assert.equal(stored().systemPurpose, 'test');
+    save({ name: 'Umbenannt' });
+    assert.equal(stored().systemPurpose, 'test');
+    save({ fhirBaseUrl: 'https://fhir.example' });
+    assert.equal(stored().systemPurpose, undefined, 'documents would now end up in another FHIR server');
+    save({ fhirBaseUrl: 'https://fhir.example' });
+    assert.equal(stored().systemPurpose, 'test');
+    save({ fhirBaseUrl: 'https://fhir.example', url: 'https://production.example/rest' });
+    assert.equal(stored().systemPurpose, undefined);
+    save({ fhirBaseUrl: 'https://fhir.example', url: 'https://production.example/rest', systemPurpose: 'anything' });
+    assert.equal(stored().systemPurpose, undefined);
+  } finally {
+    saveConfig({ ehrbaseConnections: before.filter((item) => !['debug-ehrbase', 'test-ehrbase'].includes(item.id)) });
+    restoreEnv(previous);
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
 test('a named DATA_DIR wins over a config.json lying elsewhere, and an unreadable one is kept', () => {
   const previous = snapshotEnv(['DATA_DIR']);
   const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'onehr-config-cwd-'));

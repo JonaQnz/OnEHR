@@ -76,7 +76,8 @@ Designing at the Form Section level keeps clinical building blocks small, testab
 - **EHRbase-Native Drafts** — Drafts persist as real EHRbase versions, not just rows in the local database.
 - **Patient Discovery** — Discover every EHR in a connected EHRbase instance as a patient, flagging native vs. imported records.
 - **EHR_STATUS & FOLDER Management** — Admin-configurable `is_queryable`/`is_modifiable` EHR_STATUS toggles and per-Form FOLDER filing on submit.
-- **FHIR Debug View** — A per-form "FHIR Debug" tab mapping a form's fields to FHIR resources, with live verification against a real FHIR CDR and call-log history, auto-firing after every submit.
+- **FHIR Mappings** — See which form fields a connected HIP platform converts into FHIR, drawn as a flow from field to resource. A test run with an invented patient finds out what really arrives, and gaps can be planned and handed over; see [docs/features/fhir-mappings.md](docs/features/fhir-mappings.md).
+- **FHIR Check After Sending** — The designer's FHIR tab looks up whether a sent document arrived as the expected FHIR resource. After every submit it waits up to half a minute for exactly this version, and by hand it can look for any person.
 
 ### Platform
 
@@ -104,7 +105,7 @@ Plugins are ordinary TypeScript/JavaScript npm packages using the shared `plugin
 - **`formbuilder-plugin-iframe`** — A frontend custom field plugin that embeds an iframe anywhere in a form; demonstrates custom layout fields and runtime renderers.
 - **`formbuilder-plugin-clinical-scores`** — Ships reusable clinical calculation functions (e.g. BMI, NEWS2) usable from any form's scripting engine.
 - **`formbuilder-plugin-postal-lookup`** — Looks up city/state from a German/Austrian/Swiss/Liechtenstein postal code via the open-source OpenPLZ API.
-- **`formbuilder-plugin-hip`** — HIP integration: signs in to a HIP platform's EHRbase through Keycloak, lets users log in with their HIP account and creates patients as ISiK Patient through the HIP FHIR connector. Without it onEHR talks to a plain EHRbase (no authentication or HTTP Basic). It loads automatically while a system connection uses HIP / Keycloak.
+- **`formbuilder-plugin-hip`** — HIP integration: signs in to a HIP platform's EHRbase through Keycloak, lets users log in with their HIP account, creates patients as ISiK Patient through the HIP FHIR connector and reads the platform's list of FHIR and HL7v2 mappings. Without it onEHR talks to a plain EHRbase (no authentication or HTTP Basic). It loads automatically while a system connection uses HIP / Keycloak.
 - **`formbuilder-plugin-kataloge`** — Loads OPS (with the extra digits of its lists), ICF, ICD-O-3 and Alpha-ID-SE from BfArM, ATC from WIdO and LOINC from an uploaded loinc.org file (German linguistic variant where present) into the terminology server. The publishers' terms have to be confirmed first; WIdO asks for a permission before ATC is reproduced.
 - **`formbuilder-plugin-pdf`** — Turns a filled-in form into a PDF (form layout or a DIN 5008 doctor's letter) with letterhead, patient box and signature field; the buttons stay usable after submission.
 - **`formbuilder-plugin-outbox`** — Passes events such as "document submitted" on through a signed webhook or a notification e-mail (own SMTP), with a durable outbox and retries. Replaces the former n8n integration.
@@ -331,7 +332,8 @@ The system uses PostgreSQL with Prisma ORM. Key tables, grouped by area:
 **Integration & Widgets**
 - `AqlFunction` / `CodeFunction` — reusable, versioned AQL queries and sandboxed JS functions.
 - `DataWidget` — read-only clinical data cards driven by AQL functions.
-- `IntegrationCallLog` — call-log history for outbound integration calls (e.g. FHIR Debug View verification).
+- `IntegrationCallLog` — call-log history for outbound integration calls (e.g. the FHIR check after sending).
+- `MappingProbeRun` / `MappingTestPatient` / `MappingTargetPlan` — test runs of FHIR mappings, their invented patient, and planned targets.
 
 **Auth & Audit**
 - `ApplicationUser` / `RoleAssignment` / `IdentityLink` — accounts, permissions, and linked external identities (e.g. HIP/Keycloak).

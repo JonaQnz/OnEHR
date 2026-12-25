@@ -1064,7 +1064,7 @@ export async function submitFormSessionToProvider(
   });
   if (!updated) return { session: await getFormSession(input.session.id, actor), provider: result };
   const notices = await notifySuccessfulSubmission(updated, actor, providerId, result.reference, input.form.definition, result);
-  if (result.metadata?.ehrId) startPostCommitSteps([{ ehrId: result.metadata.ehrId, formSessionId: updated.id, formId: input.form.id }]);
+  if (result.metadata?.ehrId && result.reference) startPostCommitSteps([{ ehrId: result.metadata.ehrId, formSessionId: updated.id, formId: input.form.id, versionUid: result.reference }]);
   return {
     session: publicSession(
       updated,

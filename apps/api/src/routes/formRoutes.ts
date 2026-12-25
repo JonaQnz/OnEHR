@@ -11,7 +11,7 @@ import { BundleImportBlockedError, exportFormBundle, importFormBundle, planFormB
 import { hasPermission } from '../services/authorizationService';
 import { requireNonEmptyString } from '../validation/formValidation';
 import { getCompositionDefinition, migrateCanonicalFormToV1 } from 'core';
-import { verifyFhirForSubmission } from '../services/fhirVerificationService';
+import { listFhirArrivals, verifyFhirForSubmission } from '../services/fhirVerificationService';
 import { compileFormScript } from '../scripting/formScriptCompiler';
 import { compileCompositionScript } from '../scripting/compositionScriptCompiler';
 import { prepareConnectors } from '../services/formDefinitionPreparation';
@@ -213,20 +213,26 @@ router.get('/:id/audit-bindings', asyncHandler(async (req, res) => {
 }));
 
 /**
- * Manual "Jetzt prüfen" action for the FormBuilder "FHIR Debug" tab -
- * searches the FHIR CDR for the resource type this form is mapped to
- * (FORM_FHIR_MAPPING_EXTENSION_KEY) and returns what's there. Verifies
+ * Manual "Jetzt prüfen" action for the FormBuilder "FHIR" tab -
+ * searches the FHIR CDR for the resource type the tab shows (without one,
+ * for the one saved with the form, FORM_FHIR_MAPPING_EXTENSION_KEY) and
+ * returns what's there. Verifies
  * only, never writes - see fhirVerificationService.ts's own doc comment.
- * Same shape as the automatic check submitFormSessionToProvider fires
- * after a real submit, callable any time (including against a draft) for
- * on-demand debugging.
+ * Callable any time (including against a draft) for on-demand debugging.
  */
 router.post('/:id/fhir-verify', asyncHandler(async (req, res) => {
   const formId = requireNonEmptyString(req.params.id, 'id');
   const ehrId = typeof req.body?.ehrId === 'string' ? req.body.ehrId.trim() : '';
   if (!ehrId) throw new HttpError(400, '"ehrId" must be a non-empty string');
   const sessionId = typeof req.body?.sessionId === 'string' && req.body.sessionId.trim() ? req.body.sessionId.trim() : undefined;
-  res.json(await verifyFhirForSubmission(formId, ehrId, { sessionId, operation: 'verify-manual' }));
+  const { resourceType } = req.body ?? {};
+  if (resourceType !== undefined && !(typeof resourceType === 'string' && /^[A-Z][A-Za-z]{1,63}$/.test(resourceType))) throw new HttpError(400, 'resourceType muss der Name einer FHIR-Ressource sein, zum Beispiel Observation.');
+  res.json(await verifyFhirForSubmission(formId, ehrId, { sessionId, operation: 'verify-manual', ...(resourceType ? { resourceType } : {}) }));
+}));
+
+/** What the automatic check after every submit found out lately. */
+router.get('/:id/fhir-arrivals', requirePermission('form.design'), asyncHandler(async (req, res) => {
+  res.json(await listFhirArrivals(requireNonEmptyString(req.params.id, 'id')));
 }));
 
 /**

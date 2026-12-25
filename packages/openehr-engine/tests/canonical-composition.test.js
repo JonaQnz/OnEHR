@@ -795,7 +795,7 @@ test('a polymorphic RM slot (sibling WebTemplate nodes with DV_COUNT first) insi
     id: 'obs', name: 'ObsLab', rmType: 'COMPOSITION', nodeId: 'openEHR-EHR-COMPOSITION.report.v1',
     children: [{
       id: 'entry', name: 'Entry', rmType: 'ADMIN_ENTRY', min: 0, max: 1, nodeId: 'openEHR-EHR-ADMIN_ENTRY.vitals.v1', aqlPath: '/content[openEHR-EHR-ADMIN_ENTRY.vitals.v1]',
-      children: [{
+      children: [{ id: 'diagnostic_service_category', name: 'Diagnostic service category', rmType: 'DV_TEXT', min: 0, max: 1, nodeId: 'at0003', aqlPath: '/content[openEHR-EHR-ADMIN_ENTRY.vitals.v1]/data[at0001]/items[at0003]' }, {
         id: 'analyte', name: 'Analyte', rmType: 'CLUSTER', min: 0, max: -1, nodeId: 'at0004', aqlPath: '/content[openEHR-EHR-ADMIN_ENTRY.vitals.v1]/data[at0001]/items[at0004]',
         children: [
           // Alternative representations of the same "Analyte result"
@@ -860,7 +860,7 @@ test('a polymorphic RM slot shaped as a wrapper ELEMENT node with concrete-type 
     id: 'obs', name: 'ObsLab', rmType: 'COMPOSITION', nodeId: 'openEHR-EHR-COMPOSITION.report.v1',
     children: [{
       id: 'entry', name: 'Entry', rmType: 'ADMIN_ENTRY', min: 0, max: 1, nodeId: 'openEHR-EHR-ADMIN_ENTRY.vitals.v1', aqlPath: '/content[openEHR-EHR-ADMIN_ENTRY.vitals.v1]',
-      children: [{
+      children: [{ id: 'diagnostic_service_category', name: 'Diagnostic service category', rmType: 'DV_TEXT', min: 0, max: 1, nodeId: 'at0003', aqlPath: '/content[openEHR-EHR-ADMIN_ENTRY.vitals.v1]/data[at0001]/items[at0003]' }, {
         id: 'analyte', name: 'Analyte', rmType: 'CLUSTER', min: 0, max: -1, nodeId: 'at0004', aqlPath: '/content[openEHR-EHR-ADMIN_ENTRY.vitals.v1]/data[at0001]/items[at0004]',
         children: [{
           // The wrapper itself - rmType 'ELEMENT', its OWN aqlPath has no
@@ -970,7 +970,7 @@ test('INSTRUCTION.protocol is built and attached, not silently dropped (same gap
   // RM-mandatory (1..1) and never form-editable - EHRbase rejects a
   // structured ACTIVITY with no action_archetype_id at all ("does not match
   // existence 1..1"), confirmed live for this exact template.
-  assert.equal(instruction.activities[0].action_archetype_id, '.*');
+  assert.equal(instruction.activities[0].action_archetype_id, '/.*/');
 });
 
 test('EVALUATION.protocol is built and attached, not silently dropped (same gap as OBSERVATION/ACTION/INSTRUCTION.protocol, missed on EVALUATION\'s own switch case)', () => {
@@ -1304,7 +1304,7 @@ test('DV_ORDINAL serializes as a genuine {value, symbol} structure, not a generi
   assert.equal(painEl.value.symbol.defining_code.code_string, 'at0002');
 });
 
-test('DV_ORDINAL with no matching option (or an option missing its ordinal integer) builds nothing rather than a garbage value', () => {
+test('DV_ORDINAL with no matching option (or an option missing its ordinal integer) is refused rather than stored as a garbage value or left out', () => {
   const ordinalTree = {
     id: 'vitals', name: 'Vitals', rmType: 'COMPOSITION', nodeId: 'openEHR-EHR-COMPOSITION.encounter.v1',
     children: [
@@ -1334,8 +1334,7 @@ test('DV_ORDINAL with no matching option (or an option missing its ordinal integ
       ],
     },
   };
-  const composition = buildCanonicalComposition(ordinalDefinition, { pain: 'at0001' }, ordinalTree, { time: '2026-08-26T10:00:00.000Z' });
-  assert.deepEqual(composition.content, []);
+  assert.throws(() => buildCanonicalComposition(ordinalDefinition, { pain: 'at0001' }, ordinalTree, { time: '2026-08-26T10:00:00.000Z' }), /„pain“/);
 });
 
 // Confirmed live 2026-09-02: vg_Person.v1.1.1's "Versicherungsnummer"

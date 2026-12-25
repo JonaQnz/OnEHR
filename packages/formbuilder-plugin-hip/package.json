@@ -16,19 +16,22 @@
     "services": [
       "Keycloak der HIP-Plattform",
       "EHRbase der HIP-Plattform",
-      "FHIR-Connector der HIP-Plattform (nur für die Patientenanlage)"
+      "FHIR-Connector der HIP-Plattform (Patientenanlage, FHIR-Prüfung und Probelauf)",
+      "Mapping-Service der HIP-Plattform (nur lesend)"
     ],
     "provides": [
       "Neue Anmeldeart „HIP / Keycloak OAuth2“ für Systemverbindungen: onEHR holt sich selbst ein Token und erneuert es rechtzeitig.",
       "Anmeldung an onEHR mit HIP-Konten. Admin wird, wer in Keycloak die festgelegte Administrator-Rolle hat oder in FORMS_HIP_ADMIN_EMAILS steht.",
       "Neue Patienten werden als ISiK-Patient im FHIR-Connector angelegt. Die HIP verknüpft sie selbst mit einer EHR.",
-      "Jeder Aufruf an den FHIR-Connector steht im Integrationsprotokoll.",
+      "Die Seite „FHIR-Mappings“ zeigt, welche Templates und Nachrichten die HIP in FHIR umwandelt.",
+      "Patientenanlage und FHIR-Prüfung stehen im Integrationsprotokoll.",
       "Welche Keycloak-Rolle in onEHR zum Administrator macht, lässt sich festlegen."
     ],
     "steps": [
       "Plugin einschalten.",
       "Unter „Einstellungen“ → „Systemverbindungen“ eine Verbindung mit der Anmeldeart „HIP / Keycloak OAuth2“ anlegen: EHRbase-URL, Keycloak-URL, Realm, Client-ID und ein Dienstkonto.",
       "Für die Patientenanlage die FHIR-Adresse, das ISiK-Profil und das Personen-Formular mit seiner Feldzuordnung eintragen.",
+      "Für die Seite „FHIR-Mappings“ die Mapping-Service-URL eintragen. Probeläufe brauchen zusätzlich die FHIR-Adresse und die Art des Systems „Testsystem“.",
       "Optional unter „Anmeldung“ auf „HIP“ umstellen, damit sich Nutzer mit ihrem HIP-Konto anmelden. Vorher an der Verbindung die Administrator-Rolle eintragen oder auf dem Server FORMS_HIP_ADMIN_EMAILS setzen, sonst wird niemand Administrator."
     ],
     "openAt": "/config"

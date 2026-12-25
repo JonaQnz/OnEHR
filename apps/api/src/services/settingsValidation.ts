@@ -1,4 +1,4 @@
-import type { AppConfig } from './configService';
+import { SYSTEM_PURPOSES, type AppConfig } from './configService';
 import { ConnectionAuthUnavailableError, findConnectionAuthProvider } from './ehrbaseConnectionPlugins';
 
 const ranges = {
@@ -8,7 +8,7 @@ const ranges = {
 } as const;
 const flags = ['requireAtomicCommitByDefault', 'autosaveEnabledByDefault', 'pushDraftsToProviderByDefault'];
 const strings = ['patientRegistryAql', 'patientRegistryPersonTemplateId', 'scriptAiBaseUrl', 'scriptAiModel',
-  'patientCockpitFormParentId', 'activeEhrbaseConnectionId', 'localUsername', 'mappingServiceApi'];
+  'patientCockpitFormParentId', 'activeEhrbaseConnectionId', 'localUsername'];
 const editable = new Set([...Object.keys(ranges), ...flags, ...strings, 'userAuthMode', 'sessionReuseDefault', 'ehrbaseConnections', 'hub', 'pluginHub']);
 
 export function validSettingsUrl(value: string, catalogue = false) {
@@ -70,13 +70,14 @@ export function validateSettings(input: unknown, current: AppConfig): string | u
       const invalidUrl = fields.find(f => urlFields.includes(f.key) && (c as any)[f.key] && !validSettingsUrl((c as any)[f.key]));
       if (invalidUrl || ['fhirBaseUrl','fhirPatientProfile'].some(key => (c as any)[key] && !validSettingsUrl((c as any)[key])))
         return `Bitte die Adresse „${invalidUrl?.label || 'FHIR'}“ prüfen.`;
+      if (c.systemPurpose && !SYSTEM_PURPOSES.includes(c.systemPurpose)) return 'Ungültige Art des Systems.';
       if (c.fhirPatientMapping !== undefined && (!c.fhirPatientMapping || typeof c.fhirPatientMapping !== 'object' ||
           Array.isArray(c.fhirPatientMapping) || Object.values(c.fhirPatientMapping).some(value => typeof value !== 'string')))
         return 'Ungültige FHIR-Feldzuordnung.';
       const missing = fields.filter(f => f.required && !String((c as any)[f.key] ?? '').trim()).map(f => f.label);
       if (missing.length) return `Für „${provider.displayName}“ fehlt: ${missing.join(', ')}.`;
       const previous = current.ehrbaseConnections?.find(item => item.id === c.id);
-      const targetChanged = !previous || c.url !== previous.url || urlFields.some(key => (c as any)[key] !== (previous as any)[key]);
+      const targetChanged = !previous || c.url !== previous.url || urlFields.some(key => ((c as any)[key] || '') !== ((previous as any)[key] || ''));
       if (c.password === '***' && (!previous?.password || targetChanged))
         return 'Bei geändertem Verbindungsziel das Passwort neu eingeben.';
       const secret = fields.find(f => f.type === 'secret' && (c as any)[f.key] === '***' && (!(previous as any)?.[f.key] || targetChanged));

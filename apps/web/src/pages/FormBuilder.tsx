@@ -41,8 +41,13 @@ import { FormExportSection } from '../designer/inspector/FormExportSection';
 import { createDebouncedDraftSave } from '../integration/debouncedDraftSave';
 import { resendLocalDraftAfterConflict } from '../integration/resendLocalDraftAfterConflict';
 import type { FormSessionRuntimeContext } from 'core';
-import { resolveFolderPath, compileValidationPattern } from 'core';
+import { compileValidationPattern } from 'core';
 import { ArrowLeft, Undo2, Redo2, Search, X, ChevronUp, ChevronDown } from 'lucide-react';
+import { FhirMark, FieldFhir } from './mappings/FieldFhir';
+import { reachesFhir, useFindings, type FormFindings } from './mappings/useFindings';
+
+// The FHIR tab brings the whole mapping view along, so it is only loaded when someone opens it.
+const FormFhir = React.lazy(() => import('./mappings/FormFhir'));
 
 interface JsonDraftSaveTarget {
   formId: string;
@@ -467,7 +472,7 @@ export function templateDrag(field: any, usedNames?: Set<string>) {
 }
 
 // Draggable node for openEHR Template tree fields
-function DraggableFieldNode({ field, inForm }: { field: any; inForm: boolean }) {
+function DraggableFieldNode({ field, inForm, findings }: { field: any; inForm: boolean; findings: FormFindings | null }) {
   const [{ isDragging }, drag, preview] = useDrag({
     type: 'card',
     item: () => templateDrag(field),
@@ -512,7 +517,7 @@ function DraggableFieldNode({ field, inForm }: { field: any; inForm: boolean }) 
             borderRadius: '4px',
             flexShrink: 0
           }}>
-            Required
+            Pflicht
           </span>
         )}
       </div>
@@ -520,7 +525,8 @@ function DraggableFieldNode({ field, inForm }: { field: any; inForm: boolean }) 
         <span style={{ fontFamily: 'monospace', color: '#64748b', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={field.technicalName}>
           {field.technicalName}
         </span>
-        <span style={{ fontWeight: 500, fontSize: '0.7rem', color: '#94a3b8', flexShrink: 0 }}>
+        <span style={{ fontWeight: 500, fontSize: '0.7rem', color: '#94a3b8', flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
+          {findings && field.flatPath && <FhirMark flatPath={field.flatPath} findings={findings} />}
           {field.rmType}
         </span>
       </div>
@@ -649,12 +655,28 @@ function DraggableLayoutNode({ item }: { item: any }) {
     <div
       ref={drag}
       className="toolbox-item"
+      title={item.name}
       style={{ opacity: isDragging ? 0.5 : 1 }}
     >
-      <i className={item.icon}></i>
+      <i className={item.icon} aria-hidden="true"></i>
       <span>{item.name}</span>
     </div>
   );
+}
+
+/** Built-in layout elements first; what extensions contribute is named as such. */
+function LayoutToolbox({ items }: { items: any[] }) {
+  const groups = [
+    { title: 'Struktur', items: items.filter((item) => ['FieldSet', 'TwoColumnRow', 'ThreeColumnRow', 'LineBreak'].includes(item.element)) },
+    { title: 'Inhalt', items: items.filter((item) => ['Header', 'Paragraph', 'HyperLink'].includes(item.element)) },
+    { title: 'Erweiterungen', items: items.filter((item) => item.custom) },
+  ];
+  return <>{groups.filter((group) => group.items.length > 0).map((group) => (
+    <React.Fragment key={group.title}>
+      <div className="toolbox-group-title">{group.title}</div>
+      <div className="toolbox-tiles">{group.items.map((item) => <DraggableLayoutNode key={item.key} item={item} />)}</div>
+    </React.Fragment>
+  ))}</>;
 }
 
 export default function FormBuilder() {
@@ -922,21 +944,22 @@ function FormBuilderContent() {
   // Right Inspector scope: 'field' | 'form'
   const [inspectorScope, setInspectorScope] = useState<'field' | 'form'>('field');
   // Form settings tabs: 'general' | 'openehr' | 'submission' | 'export'
-  const [formTab, setFormTab] = useState<'general' | 'openehr' | 'submission' | 'export'>('general');
+  const [formTab, setFormTab] = useState<'general' | 'behavior' | 'openehr' | 'submission' | 'export'>('general');
 
   // Left panel modes & filters
   const [searchQuery, setSearchQuery] = useState('');
   const [filterRequired, setFilterRequired] = useState(false);
   const [filterUnused, setFilterUnused] = useState(false);
   const [filterInForm, setFilterInForm] = useState(false);
+  const [filterFhir, setFilterFhir] = useState(false);
   const [expertMode, setExpertMode] = useState(false);
   const [filterMenuOpen, setFilterMenuOpen] = useState(false);
 
   // Active element editing state and the canvas updateElement fn are provided
   // by useCanvasBridge below.
 
-  // One integrated workbench per form: Designer | Preview | TypeScript | Logs | Live JSON
-  const [previewMode, setPreviewMode] = useState<'edit' | 'runtime' | 'typescript' | 'logs' | 'clinical' | 'export' | 'json' | 'fhirDebug'>('edit');
+  // One integrated workbench per form: Designer | Preview | TypeScript | Logs | Live JSON | FHIR
+  const [previewMode, setPreviewMode] = useState<'edit' | 'runtime' | 'typescript' | 'logs' | 'clinical' | 'export' | 'json' | 'fhir'>('edit');
   // Leaving the Live JSON tab publishes the local draft (kept in formRef by
   // the editor) back into the normal form state, without ever doing that on
   // each keystroke - which would reset the editor's textarea.
@@ -947,8 +970,6 @@ function FormBuilderContent() {
     }
     previousPreviewModeRef.current = previewMode;
   }, [previewMode]);
-  // Warnings Drawer toggle
-  const [warningsOpen, setWarningsOpen] = useState(false);
 
   // Patient context for the Preview tab: without a patientId/ehrId,
   // buildSessionRuntimeContext() (apps/api/src/services/aqlFunctionService.ts)
@@ -996,98 +1017,25 @@ function FormBuilderContent() {
     })();
   }, []);
 
-  // FHIR Debug tab: which FHIR resource type this form's submitted data
-  // should show up as on the FHIR CDR (formbuilder.fhir-mapping extension -
-  // see packages/core/src/fhir-mapping), plus the manual "Jetzt prüfen"
-  // result. Reuses appliedPreviewEhrId from the Preview tab's own
-  // patient-picker above - one patient chosen, usable in both tabs.
-  const [fhirResourceTypeDraft, setFhirResourceTypeDraft] = useState('');
-  const [fhirMappingSaving, setFhirMappingSaving] = useState(false);
-  const [fhirVerifyLoading, setFhirVerifyLoading] = useState(false);
-  const [fhirVerifyResult, setFhirVerifyResult] = useState<any>(null);
-  const [fhirVerifyError, setFhirVerifyError] = useState<string | null>(null);
-  const [fhirCallLogs, setFhirCallLogs] = useState<any[]>([]);
-  useEffect(() => {
-    setFhirResourceTypeDraft(form?.canonical_json?.extensions?.['formbuilder.fhir-mapping']?.resourceType || '');
-  }, [form?.id]);
-
-  // FHIR Debug tab: optional FOLDER path this form's submitted Compositions
-  // get filed under (formbuilder.folder-path extension - see
-  // packages/core/src/folder-mapping) - exact same draft/save pattern as
-  // the FHIR resource-type mapping above, just a different extension key.
-  const [folderPathDraft, setFolderPathDraft] = useState('');
-  const [folderMappingSaving, setFolderMappingSaving] = useState(false);
-  useEffect(() => {
-    setFolderPathDraft(form?.canonical_json?.extensions?.['formbuilder.folder-path']?.path || '');
-  }, [form?.id]);
-  const saveFolderMapping = async (path: string) => {
+  // FHIR tab: what becomes of this form's fields in FHIR, and what happens
+  // after a submission (pages/mappings/FormFhir.tsx). It shares the patient
+  // with the Preview tab above - one patient chosen, usable in both tabs.
+  const fhirTemplateId: string = form?.canonical_json?.sourceTemplates?.[0]?.id || '';
+  const fhirFindings = useFindings(fhirTemplateId, previewMode === 'edit');
+  const [fhirField, setFhirField] = useState<string | undefined>(undefined);
+  const saveExtension = async (key: string, value: Record<string, unknown> | undefined) => {
     if (!formRef.current || exclusiveActionRef.current || idRef.current !== String(id)) return;
-    setFolderMappingSaving(true);
-    try {
-      const trimmed = path.trim();
-      const nextExtensions = { ...(formRef.current.canonical_json.extensions || {}) };
-      if (trimmed) nextExtensions['formbuilder.folder-path'] = { path: trimmed };
-      else delete nextExtensions['formbuilder.folder-path'];
-      const nextCanonical = { ...formRef.current.canonical_json, extensions: nextExtensions };
-      // Adopt the newest canvas/JSON draft synchronously before the mapping
-      // save is queued: a PUT still in flight must not make this request send
-      // the old canonical definition without the other edits.
-      adoptLocalCanonical(nextCanonical);
-      const result = await persistCanonical(nextCanonical);
-      if (result.status === 'error') console.error('Konnte Ordner-Zuordnung nicht speichern:', result.error);
-    } catch (error) {
-      console.error('Konnte Ordner-Zuordnung nicht speichern:', error);
-    } finally {
-      setFolderMappingSaving(false);
-    }
+    const extensions = { ...(formRef.current.canonical_json.extensions || {}) };
+    if (value) extensions[key] = value;
+    else delete extensions[key];
+    const nextCanonical = { ...formRef.current.canonical_json, extensions };
+    // Adopt the newest canvas/JSON draft synchronously before the save is
+    // queued: a PUT still in flight must not make this request send the old
+    // canonical definition without the other edits.
+    adoptLocalCanonical(nextCanonical);
+    // An error shows up in the save banner like that of every other save.
+    await persistCanonical(nextCanonical);
   };
-  const saveFhirMapping = async (resourceType: string) => {
-    if (!formRef.current || exclusiveActionRef.current || idRef.current !== String(id)) return;
-    setFhirMappingSaving(true);
-    try {
-      const trimmed = resourceType.trim();
-      const nextExtensions = { ...(formRef.current.canonical_json.extensions || {}) };
-      if (trimmed) nextExtensions['formbuilder.fhir-mapping'] = { resourceType: trimmed };
-      else delete nextExtensions['formbuilder.fhir-mapping'];
-      const nextCanonical = { ...formRef.current.canonical_json, extensions: nextExtensions };
-      adoptLocalCanonical(nextCanonical);
-      const result = await persistCanonical(nextCanonical);
-      if (result.status === 'error') console.error('Konnte FHIR-Ressourcenzuordnung nicht speichern:', result.error);
-    } catch (error) {
-      console.error('Konnte FHIR-Ressourcenzuordnung nicht speichern:', error);
-    } finally {
-      setFhirMappingSaving(false);
-    }
-  };
-  const runFhirVerify = async () => {
-    if (!appliedPreviewEhrId) { setFhirVerifyError('Bitte zuerst einen Patienten/EHR-ID auswählen (oben im Preview-Tab).'); return; }
-    setFhirVerifyLoading(true);
-    setFhirVerifyError(null);
-    try {
-      const res = await fetch(`${API_BASE_URL}/forms/${id}/fhir-verify`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ehrId: appliedPreviewEhrId }),
-      });
-      if (!res.ok) throw new Error((await res.json().catch(() => ({})))?.message || `HTTP ${res.status}`);
-      setFhirVerifyResult(await res.json());
-    } catch (error: any) {
-      setFhirVerifyError(error?.message || 'Prüfung fehlgeschlagen.');
-    } finally {
-      setFhirVerifyLoading(false);
-    }
-  };
-  useEffect(() => {
-    if (previewMode !== 'fhirDebug' || !id) return;
-    fetch(`${API_BASE_URL}/admin/ehrbase/call-logs?formId=${encodeURIComponent(String(id))}&protocol=fhir&limit=10`)
-      .then((res) => (res.ok ? res.json() : { logs: [] }))
-      .then((data) => setFhirCallLogs(Array.isArray(data?.logs) ? data.logs : []))
-      // Admin-gated (system.configure) - a non-admin form designer gets a
-      // 403 here, which just means "no history shown", not an error worth
-      // surfacing; the resource-type picker and "Jetzt prüfen" above stay
-      // fully usable either way.
-      .catch(() => setFhirCallLogs([]));
-  }, [previewMode, id, fhirVerifyResult]);
 
   // The actual context.aql/context.composition a beforeLoad prefill script
   // reads - fetched fresh whenever the applied preview patient/EHR changes
@@ -1134,13 +1082,13 @@ function FormBuilderContent() {
   // Validation errors: maps field path/instanceId -> error string
   const [, setValidationErrors] = useState<Record<string, string>>({});
   const layoutToolboxItems = React.useMemo(() => [
-    { key: 'FieldSet', element: 'FieldSet', name: 'Container / Group', icon: 'fas fa-bars', label: 'Group Container' },
-    { key: 'TwoColumnRow', element: 'TwoColumnRow', name: '2-Column Row', icon: 'fas fa-columns', label: '' },
-    { key: 'ThreeColumnRow', element: 'ThreeColumnRow', name: '3-Column Row', icon: 'fas fa-columns', label: '' },
-    { key: 'Header', element: 'Header', name: 'Header / Title', icon: 'fas fa-heading', static: true, content: 'Section Header' },
-    { key: 'Paragraph', element: 'Paragraph', name: 'Paragraph / Text', icon: 'fas fa-paragraph', static: true, content: 'Layout text description...' },
-    { key: 'Button', element: 'HyperLink', name: 'Action Button', icon: 'fas fa-bolt', label: 'Aktion', field_name: 'action_', custom_metadata: { type: 'button' } },
-    { key: 'LineBreak', element: 'LineBreak', name: 'Divider Line', icon: 'fas fa-arrows-alt-h', static: true },
+    { key: 'FieldSet', element: 'FieldSet', name: 'Gruppe', icon: 'fas fa-object-group', label: 'Gruppe' },
+    { key: 'TwoColumnRow', element: 'TwoColumnRow', name: '2 Spalten', icon: 'fas fa-columns', label: '' },
+    { key: 'ThreeColumnRow', element: 'ThreeColumnRow', name: '3 Spalten', icon: 'fas fa-columns', label: '' },
+    { key: 'Header', element: 'Header', name: 'Überschrift', icon: 'fas fa-heading', static: true, content: 'Überschrift' },
+    { key: 'Paragraph', element: 'Paragraph', name: 'Absatz', icon: 'fas fa-paragraph', static: true, content: 'Text' },
+    { key: 'Button', element: 'HyperLink', name: 'Aktion', icon: 'fas fa-bolt', label: 'Aktion', field_name: 'action_', custom_metadata: { type: 'button' } },
+    { key: 'LineBreak', element: 'LineBreak', name: 'Trennlinie', icon: 'fas fa-arrows-alt-h', static: true },
     ...customFields.map(cf => ({
       ...cf.toolboxItem,
       key: cf.key,
@@ -1925,21 +1873,22 @@ function FormBuilderContent() {
         return false;
       }
 
+      // 6. Reaches FHIR
+      if (filterFhir && fhirFindings?.tested && !(field.flatPath && reachesFhir(fhirFindings.of(field.flatPath)))) {
+        return false;
+      }
+
       return true;
     });
   };
 
   const filteredFields = getFilteredFields();
+  const activeFilters = [filterRequired, filterUnused, filterInForm, filterFhir && fhirFindings?.tested].filter(Boolean).length;
   const groupedTree = groupFieldsByParent(filteredFields);
 
   // Statistics Calculations
   const totalFields = templateFields.length;
   const fieldsInForm = templateFields.filter(f => fieldIsPlaced(f)).length;
-
-  // Validation Engine
-  const warnings: string[] = [];
-
-  const isFormValid = warnings.length === 0;
 
   // `historyVersion >= 0` is always true - it's only here so this
   // computation re-runs (and the Undo/Redo buttons' disabled state stays
@@ -1961,18 +1910,18 @@ function FormBuilderContent() {
           <div className="workbench-title-row">
             <Link to="/forms" aria-label="Zurück" style={{ color: '#475569', display: 'inline-flex', alignItems: 'center' }} onClick={(event) => { if (!confirmLeave()) event.preventDefault(); }}><ArrowLeft size={19} /></Link>
             <h2>{form.name}</h2>
-            <span className={`workbench-badge ${isFormValid ? 'valid' : 'draft'}`}>
-              {isFormValid ? '✓ Valid' : 'Draft'}
+            <span className={`workbench-badge ${form.status === 'published' ? 'valid' : 'draft'}`}>
+              {form.status === 'published' ? 'Veröffentlicht' : form.status === 'archived' ? 'Archiviert' : 'Entwurf'}
             </span>
           </div>
           <div className="workbench-meta-row" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
             <span style={{ fontSize: '0.75rem', fontWeight: 600, color: '#64748b' }}>v{form.version}</span>
             <span className="workbench-meta-sep">·</span>
             <div className="workbench-template-badge" title={templateId}>
-              <span className="badge-title">Template:</span>
+              <span className="badge-title">Vorlage:</span>
               <span className="badge-name">{templateId}</span>
-              <span className="badge-stat">{totalFields} fields</span>
-              <span className="badge-stat">{fieldsInForm} in form</span>
+              <span className="badge-stat">{totalFields} Felder</span>
+              <span className="badge-stat">{fieldsInForm} im Baustein</span>
             </div>
           </div>
         </div>
@@ -1988,10 +1937,10 @@ function FormBuilderContent() {
           <nav className="workbench-view-tabs" aria-label="Formular-Arbeitsbereich">
             <button type="button" className={`btn-workbench secondary ${previewMode === 'edit' ? 'active' : ''}`} onClick={() => setPreviewMode('edit')}>Designer</button>
             <button type="button" className={`btn-workbench secondary ${previewMode === 'json' ? 'active' : ''}`} onClick={() => setPreviewMode('json')}>Live JSON</button>
-            <button type="button" className={`btn-workbench secondary ${previewMode === 'runtime' ? 'active' : ''}`} onClick={() => setPreviewMode('runtime')}>Preview</button>
+            <button type="button" className={`btn-workbench secondary ${previewMode === 'runtime' ? 'active' : ''}`} onClick={() => setPreviewMode('runtime')}>Vorschau</button>
             <button type="button" className={`btn-workbench secondary ${previewMode === 'typescript' ? 'active' : ''}`} onClick={() => setPreviewMode('typescript')}>TypeScript</button>
             <button type="button" className={`btn-workbench secondary ${previewMode === 'logs' ? 'active' : ''}`} onClick={() => setPreviewMode('logs')}>Logs</button>
-            <button type="button" className={`btn-workbench secondary ${previewMode === 'fhirDebug' ? 'active' : ''}`} onClick={() => setPreviewMode('fhirDebug')}>FHIR Debug</button>
+            <button type="button" className={`btn-workbench secondary ${previewMode === 'fhir' ? 'active' : ''}`} onClick={() => { setFhirField(undefined); setPreviewMode('fhir'); }}>FHIR</button>
           </nav>
           {previewMode === 'edit' && (
             <div style={{ display: 'flex', gap: '0.25rem' }}>
@@ -2023,7 +1972,7 @@ function FormBuilderContent() {
             className="btn-workbench success"
             onClick={() => handleSave({ task_data: builderItems })}
           >
-            💾 Save Draft
+            Entwurf speichern
           </button>
           <button
             className="btn-workbench secondary"
@@ -2106,120 +2055,23 @@ function FormBuilderContent() {
               <div style={{ maxWidth: '960px', margin: '0 auto', color: '#64748b' }}>Patientenkontext wird geladen…</div>
             )}
           </div>
-        ) : previewMode === 'fhirDebug' ? (
-          <div className="workbench-scripting-view" style={{ padding: '1.25rem', maxWidth: '960px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-            <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '1rem 1.1rem' }}>
-              <h3 style={{ margin: '0 0 0.5rem', fontSize: '0.95rem' }}>FHIR-Ressourcenzuordnung</h3>
-              <p style={{ margin: '0 0 0.75rem', fontSize: '0.82rem', color: '#64748b' }}>
-                Welche FHIR-Ressource soll für die eingereichten Daten dieses Formulars auf der FHIR-CDR gesucht werden? HIP konvertiert die Composition serverseitig - hier wird nur geprüft, was dabei ankam, nicht selbst geschrieben.
-              </p>
-              <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'center', flexWrap: 'wrap' }}>
-                <input
-                  className="form-input"
-                  style={{ minWidth: '220px' }}
-                  placeholder="z. B. ServiceRequest, Procedure, Observation"
-                  value={fhirResourceTypeDraft}
-                  onChange={(event) => setFhirResourceTypeDraft(event.target.value)}
-                />
-                <button type="button" className="btn-workbench secondary" disabled={fhirMappingSaving} onClick={() => saveFhirMapping(fhirResourceTypeDraft)}>
-                  {fhirMappingSaving ? 'Speichert…' : 'Speichern'}
-                </button>
-              </div>
-            </div>
-
-            <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '1rem 1.1rem' }}>
-              <h3 style={{ margin: '0 0 0.5rem', fontSize: '0.95rem' }}>Ordner-Pfad</h3>
-              <p style={{ margin: '0 0 0.75rem', fontSize: '0.82rem', color: '#64748b' }}>
-                Wo im EHR-Directory (FOLDER) sollen abgesendete Compositions dieses Formulars einsortiert werden? Optional - leer lassen, wenn keine Ablage gewünscht ist. Einziger unterstützter Platzhalter: <code>{'{year}'}</code>.
-              </p>
-              <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'center', flexWrap: 'wrap' }}>
-                <input
-                  className="form-input"
-                  style={{ minWidth: '220px' }}
-                  placeholder="z. B. Tumorboard/{year}"
-                  value={folderPathDraft}
-                  onChange={(event) => setFolderPathDraft(event.target.value)}
-                />
-                <button type="button" className="btn-workbench secondary" disabled={folderMappingSaving} onClick={() => saveFolderMapping(folderPathDraft)}>
-                  {folderMappingSaving ? 'Speichert…' : 'Speichern'}
-                </button>
-              </div>
-              {folderPathDraft.trim() && (
-                <p style={{ margin: '0.6rem 0 0', fontSize: '0.78rem', color: '#94a3b8' }}>
-                  Aufgelöst: <code>{resolveFolderPath(folderPathDraft.trim())}</code>
-                </p>
-              )}
-            </div>
-
-            <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '1rem 1.1rem' }}>
-              <h3 style={{ margin: '0 0 0.5rem', fontSize: '0.95rem' }}>Jetzt prüfen</h3>
-              <p style={{ margin: '0 0 0.75rem', fontSize: '0.82rem', color: '#64748b' }}>
-                Nutzt den im Preview-Tab oben gewählten Test-Patienten
-                {appliedPreviewEhrId ? <> (EHR-ID <code>{appliedPreviewEhrId}</code>)</> : ' - dort ist aktuell keiner ausgewählt'}.
-                Läuft außerdem automatisch nach jedem echten "Absenden" dieses Formulars.
-              </p>
-              <button type="button" className="btn-workbench success" disabled={fhirVerifyLoading} onClick={runFhirVerify}>
-                {fhirVerifyLoading ? 'Prüft…' : 'Jetzt prüfen'}
-              </button>
-              {fhirVerifyError && <p style={{ color: '#dc2626', fontSize: '0.82rem', marginTop: '0.6rem' }}>{fhirVerifyError}</p>}
-              {fhirVerifyResult && (
-                <div style={{ marginTop: '0.85rem' }}>
-                  {fhirVerifyResult.status === 'unmapped' && (
-                    <p style={{ fontSize: '0.85rem', color: '#b45309' }}>Kein Ressourcentyp zugeordnet - oben zuerst eintragen und speichern.</p>
-                  )}
-                  {fhirVerifyResult.status === 'no-fhir-patient' && (
-                    <p style={{ fontSize: '0.85rem', color: '#b45309' }}>Dieser Patient hat keine hinterlegte FHIR-Patient-ID (nur Patienten, die über die HIP-FHIR-API angelegt wurden, haben eine).</p>
-                  )}
-                  {fhirVerifyResult.status === 'ok' && (
-                    <>
-                      <p style={{ fontSize: '0.85rem', color: '#16a34a', fontWeight: 600 }}>
-                        {fhirVerifyResult.resourceType} - {Array.isArray(fhirVerifyResult.bundle?.entry) ? fhirVerifyResult.bundle.entry.length : 0} Treffer
-                      </p>
-                      <details style={{ marginTop: '0.5rem' }}>
-                        <summary style={{ cursor: 'pointer', fontSize: '0.82rem', color: '#334155' }}>FHIR-Antwort (Bundle)</summary>
-                        <pre style={{ maxHeight: '320px', overflow: 'auto', background: '#0f172a', color: '#e2e8f0', padding: '0.75rem', borderRadius: '8px', fontSize: '0.75rem' }}>
-                          {JSON.stringify(fhirVerifyResult.bundle, null, 2)}
-                        </pre>
-                      </details>
-                      {fhirVerifyResult.composition && (
-                        <details style={{ marginTop: '0.5rem' }}>
-                          <summary style={{ cursor: 'pointer', fontSize: '0.82rem', color: '#334155' }}>Zuletzt gesendete Composition (Flat)</summary>
-                          <pre style={{ maxHeight: '320px', overflow: 'auto', background: '#0f172a', color: '#e2e8f0', padding: '0.75rem', borderRadius: '8px', fontSize: '0.75rem' }}>
-                            {JSON.stringify(fhirVerifyResult.composition.flat, null, 2)}
-                          </pre>
-                        </details>
-                      )}
-                    </>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {fhirCallLogs.length > 0 && (
-              <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '1rem 1.1rem' }}>
-                <h3 style={{ margin: '0 0 0.5rem', fontSize: '0.95rem' }}>Letzte FHIR-Prüfungen</h3>
-                <table style={{ width: '100%', fontSize: '0.8rem', borderCollapse: 'collapse' }}>
-                  <thead>
-                    <tr style={{ textAlign: 'left', color: '#64748b' }}>
-                      <th style={{ padding: '0.3rem 0.5rem' }}>Zeitpunkt</th>
-                      <th style={{ padding: '0.3rem 0.5rem' }}>Ressource</th>
-                      <th style={{ padding: '0.3rem 0.5rem' }}>Operation</th>
-                      <th style={{ padding: '0.3rem 0.5rem' }}>Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {fhirCallLogs.map((log) => (
-                      <tr key={log.id} style={{ borderTop: '1px solid #f1f5f9' }}>
-                        <td style={{ padding: '0.3rem 0.5rem' }}>{new Date(log.createdAt).toLocaleString('de-DE')}</td>
-                        <td style={{ padding: '0.3rem 0.5rem' }}>{log.resourceType}</td>
-                        <td style={{ padding: '0.3rem 0.5rem' }}>{log.operation}</td>
-                        <td style={{ padding: '0.3rem 0.5rem', color: log.success ? '#16a34a' : '#dc2626' }}>{log.success ? 'OK' : 'Fehler'}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+        ) : previewMode === 'fhir' ? (
+          <div className="workbench-scripting-view">
+            <React.Suspense fallback={<div className="studio-empty">Lädt …</div>}>
+              <FormFhir
+                key={form.id}
+                form={form}
+                templateId={templateId}
+                field={fhirField}
+                patients={previewPatients}
+                ehrId={appliedPreviewEhrId}
+                onPatient={(patient) => {
+                  setPreviewPatientId(patient?.patientId ?? ''); setPreviewEhrId(patient?.ehrId ?? '');
+                  setAppliedPreviewPatientId(patient?.patientId ?? ''); setAppliedPreviewEhrId(patient?.ehrId ?? '');
+                }}
+                onExtension={saveExtension}
+              />
+            </React.Suspense>
           </div>
         ) : previewMode === 'json' ? (
           <div className="workbench-scripting-view">
@@ -2236,10 +2088,10 @@ function FormBuilderContent() {
             <div className="workbench-panel left">
               <div className="panel-tabs">
                 <button className={`panel-tab ${leftTab === 'fields' ? 'active' : ''}`} onClick={() => setLeftTab('fields')}>
-                  Template Fields
+                  Felder
                 </button>
                 <button className={`panel-tab ${leftTab === 'layout' ? 'active' : ''}`} onClick={() => setLeftTab('layout')}>
-                  Layout Elements
+                  Layout
                 </button>
               </div>
 
@@ -2252,7 +2104,8 @@ function FormBuilderContent() {
                         <div className="search-wrapper" style={{ flex: 1 }}>
                           <input
                             type="text"
-                            placeholder="🔍 Search template fields..."
+                            placeholder="Felder der Vorlage suchen …"
+                            aria-label="Felder der Vorlage suchen"
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
                             className="search-input"
@@ -2261,7 +2114,7 @@ function FormBuilderContent() {
                         <div className="filter-dropdown-wrapper" style={{ position: 'relative' }}>
                           <button
                             type="button"
-                            className={`btn-filter-toggle ${filterRequired || filterUnused || filterInForm ? 'active' : ''}`}
+                            className={`btn-filter-toggle ${activeFilters ? 'active' : ''}`}
                             onClick={() => setFilterMenuOpen(!filterMenuOpen)}
                             style={{
                               padding: '0.45rem 0.65rem',
@@ -2278,8 +2131,8 @@ function FormBuilderContent() {
                             }}
                           >
                             <i className="fas fa-filter" style={{ fontSize: '0.72rem' }}></i>
-                            Filters
-                            {(filterRequired || filterUnused || filterInForm) && (
+                            Filter
+                            {activeFilters > 0 && (
                               <span style={{
                                 background: '#3b82f6',
                                 color: 'white',
@@ -2288,7 +2141,7 @@ function FormBuilderContent() {
                                 borderRadius: '999px',
                                 fontWeight: 700
                               }}>
-                                {[filterRequired, filterUnused, filterInForm].filter(Boolean).length}
+                                {activeFilters}
                               </span>
                             )}
                           </button>
@@ -2310,20 +2163,26 @@ function FormBuilderContent() {
                             }}>
                               <label className="filter-option" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', margin: 0, cursor: 'pointer', fontSize: '0.76rem', color: '#334155', fontWeight: 500 }}>
                                 <input type="checkbox" checked={filterRequired} onChange={(e) => setFilterRequired(e.target.checked)} />
-                                <span>Required</span>
+                                <span>Pflichtfelder</span>
                               </label>
                               <label className="filter-option" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', margin: 0, cursor: 'pointer', fontSize: '0.76rem', color: '#334155', fontWeight: 500 }}>
                                 <input type="checkbox" checked={filterUnused} onChange={(e) => setFilterUnused(e.target.checked)} />
-                                <span>Unused</span>
+                                <span>Noch nicht im Baustein</span>
                               </label>
                               <label className="filter-option" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', margin: 0, cursor: 'pointer', fontSize: '0.76rem', color: '#334155', fontWeight: 500 }}>
                                 <input type="checkbox" checked={filterInForm} onChange={(e) => setFilterInForm(e.target.checked)} />
-                                <span>In form</span>
+                                <span>Im Baustein</span>
                               </label>
+                              {fhirFindings?.tested && (
+                                <label className="filter-option" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', margin: 0, cursor: 'pointer', fontSize: '0.76rem', color: '#334155', fontWeight: 500, whiteSpace: 'nowrap' }}>
+                                  <input type="checkbox" checked={filterFhir} onChange={(e) => setFilterFhir(e.target.checked)} />
+                                  <span>Kommt in FHIR an</span>
+                                </label>
+                              )}
                               <div style={{ height: '1px', background: '#e2e8f0', margin: '0.2rem 0' }} />
                               <label className="filter-option" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', margin: 0, cursor: 'pointer', fontSize: '0.76rem', color: '#0f172a', fontWeight: 600 }}>
                                 <input type="checkbox" checked={expertMode} onChange={(e) => setExpertMode(e.target.checked)} />
-                                <span>⚙️ Expertenmodus</span>
+                                <span>Expertenmodus</span>
                               </label>
                             </div>
                           )}
@@ -2337,7 +2196,7 @@ function FormBuilderContent() {
                       ) : (
                         Object.entries(groupedTree).map(([groupKey, childFields]) => {
                           const first = childFields[0];
-                          const groupName = first.parentName || 'Other';
+                          const groupName = first.parentName || 'Weitere';
                           const isExpanded = expandedGroups[groupKey] ?? true;
                           const repeatMeta = first.parentRepeatable
                             ? { repeatMin: first.parentRepeatMin, repeatMax: first.parentRepeatMax }
@@ -2367,6 +2226,7 @@ function FormBuilderContent() {
                                         key={`${field.fieldName}_${idx}`}
                                         field={field}
                                         inForm={inForm}
+                                        findings={fhirFindings}
                                       />
                                     );
                                   })}
@@ -2380,10 +2240,7 @@ function FormBuilderContent() {
                   </div>
                 ) : (
                   <div className="layout-toolbox">
-                    <div className="toolbox-group-title">Structure & Layout</div>
-                    {layoutToolboxItems.map(item => (
-                      <DraggableLayoutNode key={item.key} item={item} />
-                    ))}
+                    <LayoutToolbox items={layoutToolboxItems} />
                   </div>
                 )}
               </div>
@@ -2399,7 +2256,7 @@ function FormBuilderContent() {
                   <div className="canvas-form-meta">
                     <span>{templateId}</span>
                     {fieldsInForm > 0 && (
-                      <><span className="workbench-meta-sep">·</span><span>{fieldsInForm} fields placed</span></>
+                      <><span className="workbench-meta-sep">·</span><span>{fieldsInForm} {fieldsInForm === 1 ? 'Feld' : 'Felder'}</span></>
                     )}
                   </div>
                 </div>
@@ -2497,7 +2354,7 @@ function FormBuilderContent() {
                 <>
                   <div className="panel-tabs">
                     <button className={`panel-tab ${rightTab === 'properties' ? 'active' : ''}`} onClick={() => setRightTab('properties')}>
-                      Properties
+                      Eigenschaften
                     </button>
                     <button className={`panel-tab ${rightTab === 'openehr' ? 'active' : ''}`} onClick={() => setRightTab('openehr')}>
                       openEHR
@@ -2511,6 +2368,13 @@ function FormBuilderContent() {
                     {activeEditElement ? (
                       <div className="inspector-tab-content">
                         <FieldInspectorHeader element={activeEditElement} />
+                        {fhirFindings && activeEditElement.custom_metadata?.binding?.flatPath && (
+                          <FieldFhir
+                            flatPath={activeEditElement.custom_metadata.binding.flatPath}
+                            findings={fhirFindings}
+                            onOpen={() => { setFhirField(activeEditElement.custom_metadata.binding.flatPath); setPreviewMode('fhir'); }}
+                          />
+                        )}
                         {/* PROPERTIES TAB */}
                         {rightTab === 'properties' && (
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
@@ -2527,7 +2391,7 @@ function FormBuilderContent() {
                             {['FieldSet', 'TwoColumnRow', 'ThreeColumnRow', 'MultiColumnRow'].includes(activeEditElement.element) && (
                               <div className="inspector-section" style={{ marginTop: '0.25rem' }}>
                                 <div className="inspector-section-title">
-                                  <span className="section-emoji">📐</span> Layout Options
+                                  <span className="section-emoji">📐</span> Layout
                                 </div>
                                 {activeEditElement.element === 'FieldSet' && (
                                   <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
@@ -2547,7 +2411,7 @@ function FormBuilderContent() {
                                           setActiveEditElement(updated);
                                         }}
                                       />
-                                      <span className="inspector-checkbox-label">Collapsible Group</span>
+                                      <span className="inspector-checkbox-label">Einklappbar</span>
                                     </label>
                                     {activeEditElement.custom_metadata?.collapsible && (
                                       <label className="inspector-checkbox-row" style={{ marginLeft: '0.75rem' }}>
@@ -2566,7 +2430,7 @@ function FormBuilderContent() {
                                             setActiveEditElement(updated);
                                           }}
                                         />
-                                        <span className="inspector-checkbox-label">Initially Collapsed</span>
+                                        <span className="inspector-checkbox-label">Anfangs eingeklappt</span>
                                       </label>
                                     )}
                                     {activeEditElement.custom_metadata?.repeatable === true && (
@@ -2598,11 +2462,11 @@ function FormBuilderContent() {
                                 {['TwoColumnRow', 'ThreeColumnRow', 'MultiColumnRow'].includes(activeEditElement.element) && (
                                   <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
                                     <div className="inspector-field-group">
-                                      <label>Gap Size</label>
+                                      <label>Abstand</label>
                                       <input
                                         type="text"
                                         className="inspector-input"
-                                        placeholder="e.g. 1rem or 16px"
+                                        placeholder="z. B. 1rem oder 16px"
                                         value={activeEditElement.custom_metadata?.gap || ''}
                                         onChange={(e) => {
                                           const updated = {
@@ -2619,7 +2483,7 @@ function FormBuilderContent() {
                                     </div>
                                     
                                     <div className="inspector-field-group">
-                                      <label>Column Spans</label>
+                                      <label>Breite der Spalten (von 12)</label>
                                       {Array.from({ length: activeEditElement.element === 'TwoColumnRow' ? 2 : (activeEditElement.element === 'ThreeColumnRow' ? 3 : 4) }).map((_, colIdx) => {
                                         const spans = activeEditElement.custom_metadata?.colSpans?.[colIdx] || {
                                           spanlarge: activeEditElement.element === 'TwoColumnRow' ? 6 : (activeEditElement.element === 'ThreeColumnRow' ? 4 : 3),
@@ -2655,7 +2519,7 @@ function FormBuilderContent() {
 
                                         return (
                                           <div key={colIdx} style={{ background: '#f8fafc', padding: '0.6rem 0.7rem', borderRadius: '7px', border: '1px solid #e2e8f0', marginBottom: '0.35rem' }}>
-                                            <div style={{ fontSize: '0.73rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Column {colIdx + 1}</div>
+                                            <div style={{ fontSize: '0.73rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Spalte {colIdx + 1}</div>
                                             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.4rem' }}>
                                               <div className="inspector-field-group">
                                                 <label>Desktop</label>
@@ -2682,7 +2546,7 @@ function FormBuilderContent() {
                                                 </select>
                                               </div>
                                               <div className="inspector-field-group">
-                                                <label>Mobile</label>
+                                                <label>Handy</label>
                                                 <select
                                                   className="inspector-select"
                                                   value={spans.spansmall}
@@ -2937,66 +2801,66 @@ function FormBuilderContent() {
                         {/* OPENEHR TAB */}
                         {rightTab === 'openehr' && (
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                            <h4>Developer Inspector</h4>
+                            <h4>Bindung an openEHR</h4>
                             {activeEditElement.custom_metadata?.binding ? (
                               <div className="inspector-read-only-box">
                                 <div className="inspector-read-only-row">
-                                  <span className="inspector-read-only-label">Label:</span>
+                                  <span className="inspector-read-only-label">Bezeichnung:</span>
                                   <span className="inspector-read-only-value">{activeEditElement.label}</span>
                                 </div>
                                 <div className="inspector-read-only-row">
-                                  <span className="inspector-read-only-label">Internal ID:</span>
+                                  <span className="inspector-read-only-label">Interne ID:</span>
                                   <span className="inspector-read-only-value" style={{ fontSize: '0.75rem', fontFamily: 'monospace' }}>{activeEditElement.id}</span>
                                 </div>
                                 <div className="inspector-read-only-row">
-                                  <span className="inspector-read-only-label">Field Name:</span>
+                                  <span className="inspector-read-only-label">Feldname:</span>
                                   <span className="inspector-read-only-value">{activeEditElement.field_name}</span>
                                 </div>
                                 <div className="inspector-read-only-row">
-                                  <span className="inspector-read-only-label">RM Type:</span>
+                                  <span className="inspector-read-only-label">RM-Typ:</span>
                                   <span className="inspector-read-only-value">{activeEditElement.custom_metadata.binding.rmType || '—'}</span>
                                 </div>
                                 <div className="inspector-read-only-row">
-                                  <span className="inspector-read-only-label">Archetype Node ID:</span>
+                                  <span className="inspector-read-only-label">Knoten-ID:</span>
                                   <span className="inspector-read-only-value" style={{ fontFamily: 'monospace' }}>{activeEditElement.custom_metadata.binding.archetypeNodeId || '—'}</span>
                                 </div>
                                 <div className="inspector-read-only-row">
-                                  <span className="inspector-read-only-label">Archetype:</span>
+                                  <span className="inspector-read-only-label">Archetyp:</span>
                                   <span className="inspector-read-only-value" style={{ fontSize: '0.75rem', fontFamily: 'monospace' }}>{activeEditElement.custom_metadata.binding.archetypeId || '—'}</span>
                                 </div>
                                 <div className="inspector-read-only-row">
-                                  <span className="inspector-read-only-label">RM Version:</span>
+                                  <span className="inspector-read-only-label">RM-Version:</span>
                                   <span className="inspector-read-only-value">{activeEditElement.custom_metadata.binding.rmVersion || '—'}</span>
                                 </div>
                                 <div className="inspector-read-only-row">
-                                  <span className="inspector-read-only-label">AQL Path:</span>
+                                  <span className="inspector-read-only-label">AQL-Pfad:</span>
                                   <span className="inspector-read-only-value" style={{ fontSize: '0.75rem', fontFamily: 'monospace' }}>
                                     {activeEditElement.custom_metadata.binding.path || '—'}
                                   </span>
                                 </div>
                                 <div className="inspector-read-only-row">
-                                  <span className="inspector-read-only-label">Template Path:</span>
+                                  <span className="inspector-read-only-label">Pfad in der Vorlage:</span>
                                   <span className="inspector-read-only-value" style={{ fontSize: '0.75rem', fontFamily: 'monospace' }}>
                                     {activeEditElement.custom_metadata.binding.flatPath || '—'}
                                   </span>
                                 </div>
                                 <div className="inspector-read-only-row">
-                                  <span className="inspector-read-only-label">Template ID:</span>
+                                  <span className="inspector-read-only-label">Vorlage:</span>
                                   <span className="inspector-read-only-value" style={{ fontSize: '0.75rem', fontFamily: 'monospace' }}>{activeEditElement.custom_metadata.binding.templateId || '—'}</span>
                                 </div>
                                 <div className="inspector-read-only-row">
-                                  <span className="inspector-read-only-label">Template Version:</span>
+                                  <span className="inspector-read-only-label">Version der Vorlage:</span>
                                   <span className="inspector-read-only-value">{activeEditElement.custom_metadata.binding.templateVersion || '—'}</span>
                                 </div>
                                 {activeEditElement.default_value !== undefined && activeEditElement.default_value !== '' && (
                                   <div className="inspector-read-only-row">
-                                    <span className="inspector-read-only-label">Default Value:</span>
+                                    <span className="inspector-read-only-label">Vorgabewert:</span>
                                     <span className="inspector-read-only-value">{String(activeEditElement.default_value)}</span>
                                   </div>
                                 )}
                               </div>
                             ) : (
-                              <p style={{ color: '#64748b', fontSize: '0.85rem' }}>This is a layout element. No openEHR binding is present.</p>
+                              <p style={{ color: '#64748b', fontSize: '0.85rem' }}>Dieses Element dient dem Layout und ist nicht an openEHR gebunden.</p>
                             )}
 
                             {/* OPT constraint engine - occurrences/value-type union/semantic
@@ -3016,17 +2880,17 @@ function FormBuilderContent() {
                               return (
                                 <div className="inspector-read-only-box" style={{ marginTop: '0.5rem' }}>
                                   <div className="inspector-read-only-row">
-                                    <span className="inspector-read-only-label">Archetype Instance:</span>
+                                    <span className="inspector-read-only-label">Archetyp-Instanz:</span>
                                     <span className="inspector-read-only-value" style={{ fontSize: '0.75rem', fontFamily: 'monospace' }}>{constraintModel.archetypeInstanceKey}</span>
                                   </div>
                                   <div className="inspector-read-only-row">
-                                    <span className="inspector-read-only-label">Occurrences:</span>
+                                    <span className="inspector-read-only-label">Häufigkeit:</span>
                                     <span className="inspector-read-only-value">
                                       {constraintModel.occurrences.min}..{constraintModel.occurrences.max === null ? '*' : constraintModel.occurrences.max}
                                     </span>
                                   </div>
                                   <div className="inspector-read-only-row">
-                                    <span className="inspector-read-only-label">Value Types:</span>
+                                    <span className="inspector-read-only-label">Datentypen:</span>
                                     <span className="inspector-read-only-value">
                                       {constraintModel.valueConstraints.map((c: any) => c.rmType).join(' | ')}
                                     </span>
@@ -3034,7 +2898,7 @@ function FormBuilderContent() {
                                   {constraintModel.valueConstraints.map((constraint: any, index: number) => (
                                     constraint.rmType === 'DV_CODED_TEXT' && constraint.options?.length > 0 ? (
                                       <div className="inspector-read-only-row" key={index} style={{ alignItems: 'flex-start' }}>
-                                        <span className="inspector-read-only-label">Allowed Codes ({constraint.terminologyId}):</span>
+                                        <span className="inspector-read-only-label">Erlaubte Codes ({constraint.terminologyId}):</span>
                                         <span className="inspector-read-only-value" style={{ fontSize: '0.75rem' }}>
                                           {constraint.options.map((option: any) => (
                                             <div key={option.codeString} style={{ fontFamily: 'monospace' }}>
@@ -3052,7 +2916,7 @@ function FormBuilderContent() {
                                   ))}
                                   {constraintModel.parsingStatus === 'partial' && (
                                     <div className="inspector-read-only-row">
-                                      <span className="inspector-read-only-label" style={{ color: '#b45309' }}>⚠ Partial:</span>
+                                      <span className="inspector-read-only-label" style={{ color: '#b45309' }}>Unvollständig:</span>
                                       <span className="inspector-read-only-value" style={{ fontSize: '0.75rem' }}>{(constraintModel.warnings || []).join('; ')}</span>
                                     </div>
                                   )}
@@ -3066,7 +2930,11 @@ function FormBuilderContent() {
                         {rightTab === 'json' && <FieldJsonSection element={activeEditElement} />}
                       </div>
                     ) : (
-                      <p style={{ color: '#64748b', fontSize: '0.85rem' }}>Select a field in the canvas to configure it.</p>
+                      <div className="inspector-empty">
+                        <i className="fas fa-mouse-pointer" aria-hidden="true"></i>
+                        <strong>Kein Element ausgewählt</strong>
+                        <p>Klicke links im Baustein auf ein Feld oder ein Layout-Element, um es einzustellen.</p>
+                      </div>
                     )}
                   </div>
                 </>
@@ -3074,7 +2942,10 @@ function FormBuilderContent() {
                 <>
                   <div className="panel-tabs">
                     <button className={`panel-tab ${formTab === 'general' ? 'active' : ''}`} onClick={() => setFormTab('general')}>
-                      General
+                      Allgemein
+                    </button>
+                    <button className={`panel-tab ${formTab === 'behavior' ? 'active' : ''}`} onClick={() => setFormTab('behavior')}>
+                      Verhalten
                     </button>
                     <button className={`panel-tab ${formTab === 'openehr' ? 'active' : ''}`} onClick={() => setFormTab('openehr')}>
                       openEHR
@@ -3083,7 +2954,7 @@ function FormBuilderContent() {
                       Export
                     </button>
                     <button className={`panel-tab ${formTab === 'submission' ? 'active' : ''}`} onClick={() => setFormTab('submission')}>
-                      Submission
+                      Versand
                     </button>
                   </div>
 
@@ -3091,10 +2962,10 @@ function FormBuilderContent() {
                     <div className="inspector-tab-content">
                       {formTab === 'general' && (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                          <h4>General Settings</h4>
+                          <h4>Allgemein</h4>
                           
                           <div className="inspector-field-group">
-                            <label>Form Name</label>
+                            <label>Name</label>
                             <input 
                               type="text" 
                               className="inspector-input" 
@@ -3105,7 +2976,7 @@ function FormBuilderContent() {
                           </div>
 
                           <div className="inspector-field-group">
-                            <label>Technical ID</label>
+                            <label>Technische ID</label>
                             <input 
                               type="text" 
                               className="inspector-input" 
@@ -3134,14 +3005,14 @@ function FormBuilderContent() {
                               onChange={(e) => updateFormGeneral('status', e.target.value)}
                               onBlur={() => handleSave(builderItems)}
                             >
-                              <option value="draft">Draft</option>
-                              <option value="active">Active</option>
-                              <option value="archived">Archived</option>
+                              <option value="draft">Entwurf</option>
+                              <option value="active">Aktiv</option>
+                              <option value="archived">Archiviert</option>
                             </select>
                           </div>
 
                           <div className="inspector-field-group">
-                            <label>Description</label>
+                            <label>Beschreibung</label>
                             <textarea 
                               className="inspector-input" 
                               rows={3} 
@@ -3152,7 +3023,7 @@ function FormBuilderContent() {
                           </div>
 
                           <div className="inspector-field-group">
-                            <label>Default Language</label>
+                            <label>Sprache</label>
                             <input 
                               type="text" 
                               className="inspector-input" 
@@ -3163,7 +3034,7 @@ function FormBuilderContent() {
                           </div>
 
                           <div className="inspector-field-group">
-                            <label>Authors</label>
+                            <label>Verantwortlich</label>
                             <input 
                               type="text" 
                               className="inspector-input" 
@@ -3174,11 +3045,11 @@ function FormBuilderContent() {
                           </div>
 
                           <div className="inspector-field-group">
-                            <label>Tags</label>
+                            <label>Schlagwörter</label>
                             <input 
                               type="text" 
                               className="inspector-input" 
-                              placeholder="e.g. konsil, cardiology"
+                              placeholder="z. B. Konsil, Kardiologie"
                               value={form.canonical_json.settings?.tags?.join(', ') || ''} 
                               onChange={(e) => {
                                 const tagsList = e.target.value.split(',').map((t: string) => t.trim()).filter(Boolean);
@@ -3192,12 +3063,12 @@ function FormBuilderContent() {
 
                       {formTab === 'openehr' && (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                          <h4>openEHR Source Metadata</h4>
+                          <h4>Vorlage</h4>
                           {form.canonical_json.sourceTemplates?.[0] ? (
                             <>
                               <div className="inspector-read-only-box">
                                 <div className="inspector-read-only-row">
-                                  <span className="inspector-read-only-label">Template ID:</span>
+                                  <span className="inspector-read-only-label">Vorlage:</span>
                                   <span className="inspector-read-only-value">{form.canonical_json.sourceTemplates[0].id}</span>
                                 </div>
                                 <div className="inspector-read-only-row">
@@ -3209,25 +3080,24 @@ function FormBuilderContent() {
                                   <span className="inspector-read-only-value">{form.canonical_json.sourceTemplates[0].alias}</span>
                                 </div>
                                 <div className="inspector-read-only-row">
-                                  <span className="inspector-read-only-label">Type:</span>
+                                  <span className="inspector-read-only-label">Art:</span>
                                   <span className="inspector-read-only-value">openEHR WebTemplate</span>
                                 </div>
                                 <div className="inspector-read-only-row">
-                                  <span className="inspector-read-only-label">Template Fields:</span>
-                                  <span className="inspector-read-only-value">{totalFields} total</span>
+                                  <span className="inspector-read-only-label">Felder der Vorlage:</span>
+                                  <span className="inspector-read-only-value">{totalFields}</span>
                                 </div>
                                 <div className="inspector-read-only-row">
-                                  <span className="inspector-read-only-label">Fields Used:</span>
-                                  <span className="inspector-read-only-value">{fieldsInForm} in form</span>
+                                  <span className="inspector-read-only-label">Davon im Baustein:</span>
+                                  <span className="inspector-read-only-value">{fieldsInForm}</span>
                                 </div>
                               </div>
 
                               <div style={{ marginTop: '0.5rem', background: '#f8fafc', padding: '0.75rem', borderRadius: '8px', border: '1px solid #e2e8f0', fontSize: '0.78rem', color: '#64748b' }}>
-                                <strong>⚠️ Template editing is disabled:</strong><br />
-                                This form is linked to the read-only openEHR source. Elements are mapped but the archetypes themselves remain unaltered.
+                                Der Baustein ist mit der Vorlage verknüpft. Hier änderst du nur die Darstellung, die Archetypen bleiben unverändert.
                               </div>
 
-                              <h4 style={{ marginTop: '1rem' }}>Display Configurations</h4>
+                              <h4 style={{ marginTop: '1rem' }}>Anzeige im Editor</h4>
                               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                                 <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.82rem', fontWeight: 'normal', cursor: 'pointer' }}>
                                   <input 
@@ -3238,7 +3108,7 @@ function FormBuilderContent() {
                                       setTimeout(() => handleSave(builderItems), 0);
                                     }}
                                   />
-                                  Show technical paths in canvas
+                                  Technische Pfade zeigen
                                 </label>
                                 <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.82rem', fontWeight: 'normal', cursor: 'pointer' }}>
                                   <input 
@@ -3249,49 +3119,60 @@ function FormBuilderContent() {
                                       setTimeout(() => handleSave(builderItems), 0);
                                     }}
                                   />
-                                  Show structural nodes in canvas
+                                  Strukturknoten zeigen
                                 </label>
                               </div>
 
 
 
-                              <div className="inspector-field-group" style={{ marginTop: '1.5rem' }}>
-                                <label>Default Runtime Mode</label>
+                            </>
+                          ) : (
+                            <p style={{ color: '#64748b', fontSize: '0.85rem' }}>Diesem Baustein liegt keine openEHR-Vorlage zugrunde.</p>
+                          )}
+                        </div>
+                      )}
+
+                      {formTab === 'behavior' && (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+                          <h4>Verhalten beim Ausfüllen</h4>
+                          {form.canonical_json.sourceTemplates?.[0] ? (
+                            <>
+                              <div className="inspector-field-group">
+                                <label>Modus beim Öffnen</label>
                                 <select 
                                   className="inspector-select" 
                                   value={form.canonical_json.settings?.runtime?.defaultMode || 'create'}
                                   onChange={(e) => updateRuntimeSetting('defaultMode', e.target.value)}
                                   onBlur={() => handleSave(builderItems)}
                                 >
-                                  <option value="create">Create (Start empty, save as new)</option>
-                                  <option value="edit">Edit (Load existing, update version)</option>
-                                  <option value="prefill">Prefill (Load existing, save as new)</option>
-                                  <option value="view">View (Read-only)</option>
+                                  <option value="create">Neu erfassen (leer starten, neu speichern)</option>
+                                  <option value="edit">Bearbeiten (Vorhandenes laden, neue Version)</option>
+                                  <option value="prefill">Vorausfüllen (Vorhandenes laden, neu speichern)</option>
+                                  <option value="view">Nur anzeigen</option>
                                 </select>
                                 <p style={{ color: '#64748b', fontSize: '0.75rem', marginTop: '0.5rem' }}>
-                                  The default operating mode for the form if no explicit mode is provided in the URL.
-                                  Note: "Edit" and "Prefill" modes typically require an existing composition reference.
+                                  Gilt, wenn der Aufruf keinen Modus nennt. Bearbeiten und Vorausfüllen brauchen eine vorhandene Dokumentation.
                                 </p>
                               </div>
 
-                              <div className="inspector-field-group" style={{ marginTop: '1.5rem' }}>
-                                <label>Session Reuse</label>
+                              <div className="inspector-field-group">
+                                <label>Offene Bearbeitung</label>
                                 <select
                                   className="inspector-select"
                                   value={getOpenEhrFormOptions(form.canonical_json).storageStrategy || ''}
                                   onChange={(e) => updateOpenEhrFormOption('storageStrategy', e.target.value)}
                                   onBlur={() => handleSave(builderItems)}
                                 >
-                                  <option value="">Default (resume the open draft/edit)</option>
-                                  <option value="update_latest">Resume existing session (same as default)</option>
-                                  <option value="always_new">Always start a new session</option>
+                                  <option value="">Standard (offenen Entwurf fortsetzen)</option>
+                                  <option value="update_latest">Vorhandene Bearbeitung fortsetzen (wie Standard)</option>
+                                  <option value="always_new">Immer neu beginnen</option>
                                 </select>
                                 <p style={{ color: '#64748b', fontSize: '0.75rem', marginTop: '0.5rem' }}>
-                                  In Edit/Prefill mode, Forms normally resumes this user's own still-open session for the same form and patient instead of starting a second one. Set "Always start a new session" for forms where every launch is its own clinical moment even in Edit mode (e.g. a vitals check filled several times a day) - each launch then gets its own fresh session regardless of what's already open.
+                                  Beim Bearbeiten und Vorausfüllen geht es normalerweise im eigenen, noch offenen Entwurf weiter. „Immer neu beginnen“ passt, wenn jeder Aufruf für sich steht, etwa bei Vitalwerten mehrmals am Tag.
                                 </p>
                               </div>
 
-                              <div className="inspector-field-group" style={{ marginTop: '1.5rem' }}>
+                              <div className="inspector-field-group">
                                 <label style={{ display: 'flex', alignItems: 'center', gap: '.5rem', fontWeight: 'normal', cursor: 'pointer' }}>
                                   <input
                                     type="checkbox"
@@ -3320,7 +3201,7 @@ function FormBuilderContent() {
                                 </p>
                               </div>
 
-                              <div className="inspector-field-group" style={{ marginTop: '1.5rem' }}>
+                              <div className="inspector-field-group">
                                 <label>Entwürfe an Provider senden</label>
                                 <select
                                   className="inspector-select"
@@ -3336,7 +3217,7 @@ function FormBuilderContent() {
                                 </p>
                               </div>
 
-                              <div className="inspector-field-group" style={{ marginTop: '1.5rem' }}>
+                              <div className="inspector-field-group">
                                 <label style={{ display: 'flex', alignItems: 'center', gap: '.5rem', fontWeight: 'normal', cursor: 'pointer' }}>
                                   <input
                                     type="checkbox"
@@ -3350,7 +3231,7 @@ function FormBuilderContent() {
                                 </p>
                               </div>
 
-                              <div className="inspector-field-group" style={{ marginTop: '1.5rem' }}>
+                              <div className="inspector-field-group">
                                 <label style={{ display: 'flex', alignItems: 'center', gap: '.5rem', fontWeight: 'normal', cursor: 'pointer' }}>
                                   <input
                                     type="checkbox"
@@ -3396,7 +3277,7 @@ function FormBuilderContent() {
                               </div>
                             </>
                           ) : (
-                            <p style={{ color: '#64748b', fontSize: '0.85rem' }}>No openEHR template imports found.</p>
+                            <p style={{ color: '#64748b', fontSize: '0.85rem' }}>Diese Einstellungen gibt es für Bausteine mit openEHR-Vorlage.</p>
                           )}
                         </div>
                       )}
@@ -3417,8 +3298,6 @@ function FormBuilderContent() {
                       )}
                       {formTab === 'export' && (
                         <FormExportSection
-                          isValid={isFormValid}
-                          warningCount={warnings.length}
                           onSaveAll={() => handleSave(builderItems)}
                           onExport={() => navigate(`/forms/${id}/export`)}
                         />
@@ -3434,7 +3313,7 @@ function FormBuilderContent() {
           <div className="split-pane-container">
             {/* Clinical Preview (Interactive Form Render) */}
             <div className="split-pane-left">
-              <h3>Clinical Preview</h3>
+              <h3>Vorschau</h3>
               <div className="card" style={{ padding: '2rem', marginTop: '1.5rem', background: '#f8fafc', borderRadius: '12px' }}>
                 <h4 style={{ marginBottom: '1.5rem', borderBottom: '1px solid #cbd5e1', paddingBottom: '0.5rem' }}>{form.name}</h4>
                 
@@ -3442,7 +3321,7 @@ function FormBuilderContent() {
                 {Object.keys(validationErrorsList).length > 0 ? (
                   <div style={{ background: '#fff7ed', border: '1px solid #ffedd5', borderRadius: '8px', padding: '1rem', marginBottom: '1.5rem' }}>
                     <h5 style={{ margin: 0, color: '#c2410c', display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.9rem', fontWeight: 600 }}>
-                      ⚠️ Validation Failed ({Object.keys(validationErrorsList).length} errors)
+                      Noch nicht vollständig ({Object.keys(validationErrorsList).length})
                     </h5>
                     <ul style={{ margin: '0.5rem 0 0 0', paddingLeft: '1.25rem', fontSize: '0.78rem', color: '#9a3412', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
                       {Object.values(validationErrorsList).map((err, idx) => (
@@ -3878,7 +3757,7 @@ function FormBuilderContent() {
                       openEHR Flat JSON 
                       {Object.keys(validationErrorsList).length > 0 && (
                         <span style={{ fontSize: '0.7rem', color: '#ea580c', background: '#fff7ed', padding: '0.1rem 0.4rem', borderRadius: '4px', fontWeight: 500 }}>
-                          ⚠️ Has Validation Errors
+                          Noch nicht vollständig
                         </span>
                       )}
                     </span>
@@ -3900,45 +3779,13 @@ function FormBuilderContent() {
         )}
       </div>
 
-      {/* Warnings Drawer */}
-      {warningsOpen && (
-        <div className="validation-drawer">
-          <div className="validation-drawer-header">
-            <span>Validation Warnings ({warnings.length})</span>
-            <span style={{ cursor: 'pointer', fontWeight: 'bold' }} onClick={() => setWarningsOpen(false)}>X</span>
-          </div>
-          <ul className="validation-list">
-            {warnings.map((w, idx) => (
-              <li key={idx} className="validation-item warning">
-                ⚠️ {w}
-              </li>
-            ))}
-            {warnings.length === 0 && <li className="validation-item" style={{ color: '#16a34a' }}>✓ All mapped fields compliant!</li>}
-          </ul>
-        </div>
-      )}
-
       {/* Bottom Status Bar */}
       <footer className="workbench-bottom-bar">
         <div className="bottom-stats-left">
           <div className="bottom-stat">
-            <span className="bottom-stat-label">Template fields used:</span>
+            <span className="bottom-stat-label">Felder der Vorlage im Baustein:</span>
             <span className="bottom-stat-value">{fieldsInForm} / {totalFields}</span>
           </div>
-          <div className="bottom-stat">
-            <span className="bottom-stat-label">Validation:</span>
-            <span className={`bottom-stat-status ${isFormValid ? 'ok' : 'warning'}`}>
-              {isFormValid ? '✓ Valid' : `⚠ ${warnings.length} warnings`}
-            </span>
-          </div>
-        </div>
-        <div className="bottom-stats-right">
-          <span
-            className="bottom-warnings-toggle"
-            onClick={() => setWarningsOpen(!warningsOpen)}
-          >
-            {warningsOpen ? '✕ Close' : 'Open Validation Panel'}
-          </span>
         </div>
       </footer>
     </div>

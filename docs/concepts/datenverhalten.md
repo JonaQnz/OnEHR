@@ -56,13 +56,12 @@ geändert hat. Erster Anwendungsfall sind die Basisdiagnosen.
 | 10 | Aus einem Versionskonflikt führt kein Weg heraus | Behoben |
 | 11 | Widgets sind reine Anzeige | Behoben (Stufe 3) |
 | 12 | Der Template-Import lässt den gesamten Dokumentkontext weg, auch die Fallkennung. Formulare können sie deshalb weder zeigen noch setzen | Behoben für neu importierte Templates |
+| 13 | Beim gemeinsamen Speichern fehlten wiederholte Messungen und Anordnungen im Dokument, z. B. Blutdruck, Labor und Medikation, dazu Angaben wie die Körperlage und Mittelwerte. Gemeldet wurde trotzdem Erfolg | Behoben: jede Zeile wird ein eigener Eintrag, eine Angabe ohne Platz im Dokument wird abgelehnt statt weggelassen |
 
 Weitere offene Punkte:
 
 - Entwürfe anderer werden bei der Suche nach dem neuesten Dokument nicht ausgeschlossen. Dieses CDR kennzeichnet
   Entwürfe nicht als solche (siehe Kommentare in `ehrbaseDataProvider.ts`), eine Abfrage kann sie also nicht erkennen.
-- Zwei der synthetischen `ui_test`-Templates mit OBSERVATIONs lehnt EHRbase im gemeinsamen Speicherweg mit 422 ab. Als
-  Einzelformular (FLAT) funktionieren sie. Ob echte Vitalwert-Templates betroffen sind, ist zu prüfen.
 
 ## Prüfung von `vg_Diagnosis.v1.2.0`
 
@@ -198,6 +197,10 @@ Hinweise für den Betrieb:
   Formulare und automatisch erzeugte Formulare ändern sich dadurch nicht.
 - Eine Änderung wird beim Speichern abgelehnt, wenn sie Inhalte träfe, die das Formular nicht zeigt, z. B. einen Code
   oder gelöschte und umsortierte Einträge einer Wiederholung mit unbekannten Angaben. Das Dokument bleibt unverändert.
+- Gespeichert wird nur, wenn jede ausgefüllte Angabe im Dokument steht. Hat eine dort keinen Platz, nennt die Meldung
+  das Feld, z. B. eine zweite Zeile an einer Stelle, die das Template nur einmal erlaubt.
+- Jede Zeile einer wiederholten Messung wird im Dokument eine eigene Messung. Ohne eigenes Zeitfeld trägt sie die Zeit
+  des Dokuments.
 - Die Auswahl zeigt höchstens 20 Dokumente, die neuesten zuerst.
 - Bei einem Nur-Anzeige-Abschnitt entsteht je Öffnen eine Sitzung in der Datenbank. Aufgeräumt werden sie noch nicht.
 

@@ -16,18 +16,18 @@ export function elementIconClass(element?: string): string {
 }
 
 export function elementTypeLabel(element?: string): string {
-  if (element === 'FieldSet') return 'Group';
+  if (element === 'FieldSet') return 'Gruppe';
   if (element === 'TextInput') return 'Text';
-  if (element === 'NumberInput') return 'Number';
-  if (element === 'Dropdown') return 'Select';
-  if (element === 'DatePicker') return 'Date';
-  if (element === 'Checkboxes') return 'Checkbox';
-  if (element === 'RadioButtons') return 'Radio';
-  if (element === 'TextArea') return 'Textarea';
-  if (element === 'Paragraph') return 'Paragraph';
-  if (element === 'Header') return 'Header';
-  if (element === 'LineBreak') return 'Divider';
-  if (element === 'Button') return 'Button';
+  if (element === 'NumberInput') return 'Zahl';
+  if (element === 'Dropdown') return 'Auswahl';
+  if (element === 'DatePicker') return 'Datum';
+  if (element === 'Checkboxes') return 'Kontrollkästchen';
+  if (element === 'RadioButtons') return 'Optionen';
+  if (element === 'TextArea') return 'Mehrzeiliger Text';
+  if (element === 'Paragraph') return 'Absatz';
+  if (element === 'Header') return 'Überschrift';
+  if (element === 'LineBreak') return 'Trennlinie';
+  if (element === 'Button') return 'Aktion';
   if (element?.includes?.('Column')) return 'Layout';
   return element || '';
 }

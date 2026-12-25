@@ -471,7 +471,7 @@ async function commitSequentialFallback(
       }, op.baseVersionUid || undefined, { expectedRevision: session.revision });
       await prisma.clinicalTransactionOperation.update({ where: { id: op.id }, data: { status: 'committed', resultVersionUid: result.reference } });
       await notifySuccessfulSubmission(session, actor, result.providerId, result.reference, definition, result);
-      startPostCommitSteps([{ ehrId: record.ehrId, formSessionId: session.id, formId: session.formId }]);
+      if (result.reference) startPostCommitSteps([{ ehrId: record.ehrId, formSessionId: session.id, formId: session.formId, versionUid: result.reference }]);
       anySucceeded = true;
     } catch (error) {
       anyFailed = true;
@@ -843,9 +843,10 @@ export async function commitClinicalTransaction(id: string, actor: ClinicalTrans
       const session = sessionById.get(op.formSessionId);
       if (session) await notifySuccessfulSubmission(session, actor, 'ehrbase', resultByIndex.get(index));
     }
-    startPostCommitSteps(operations.flatMap((op) => {
+    startPostCommitSteps(operations.flatMap((op, index) => {
       const session = sessionById.get(op.formSessionId);
-      return session && !changedSince.has(session.id) ? [{ ehrId: readbackEhrId, formSessionId: session.id, formId: session.formId }] : [];
+      const versionUid = resultByIndex.get(index);
+      return session && versionUid && !changedSince.has(session.id) ? [{ ehrId: readbackEhrId, formSessionId: session.id, formId: session.formId, versionUid }] : [];
     }));
     return publicTransaction(committed, finalOperations);
   } catch (error) {

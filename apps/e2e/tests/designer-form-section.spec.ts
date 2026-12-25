@@ -181,7 +181,7 @@ test.describe('Form Builder + Form Sections (UI)', () => {
           repeatableGroup,
           `Template ${templateId} has no repeatable container to verify in Preview`,
         ).toBeTruthy();
-        await page.getByRole('button', { name: 'Preview', exact: true }).click();
+        await page.getByRole('button', { name: 'Vorschau', exact: true }).click();
         const addEntryButton = page.getByRole('button', { name: /Eintrag hinzufügen/ }).first();
         await expect(
           addEntryButton,
@@ -450,11 +450,11 @@ function inspectorFieldGroup(page: Page, label: string): Locator {
 }
 
 function fieldLabelInput(page: Page): Locator {
-  return inspectorFieldGroup(page, 'Field Label').locator('input').first();
+  return inspectorFieldGroup(page, 'Bezeichnung').locator('input').first();
 }
 
 function helpTextInput(page: Page): Locator {
-  return inspectorFieldGroup(page, 'Help Text').locator('textarea').first();
+  return inspectorFieldGroup(page, 'Hilfetext').locator('textarea').first();
 }
 
 function regexRuleInput(page: Page): Locator {
@@ -464,7 +464,7 @@ function regexRuleInput(page: Page): Locator {
 function requiredCheckbox(page: Page): Locator {
   return rightPanel(page)
     .locator('label.inspector-checkbox-row')
-    .filter({ hasText: /Required/ })
+    .filter({ hasText: /Pflichtfeld/ })
     .locator('input[type="checkbox"]')
     .first();
 }
@@ -483,7 +483,7 @@ async function visibleLeafLabels(page: Page): Promise<string[]> {
 }
 
 async function saveDraftAndWait(page: Page, formId: string): Promise<void> {
-  const saveButton = page.getByRole('button', { name: /Save Draft/i });
+  const saveButton = page.getByRole('button', { name: 'Entwurf speichern' });
   await expect(saveButton, 'Save Draft button is not visible in the builder header').toBeVisible();
   await expect(page.locator('.save-status-banner.busy'), 'A save was still running before clicking Save Draft').toHaveCount(0);
   const responsePromise = page.waitForResponse((response) =>

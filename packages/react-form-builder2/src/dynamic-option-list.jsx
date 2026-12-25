@@ -100,7 +100,7 @@
                  <li className="clearfix" key={this_key}>
                    <div className="row">
                      <div className="col-sm-6">
-                       <input tabIndex={index + 1} className="form-control" style={{ width: '100%' }} type="text" name={`text_${index}`} placeholder="Option text" value={option.text} onBlur={this.updateOption.bind(this)} onChange={this.editOption.bind(this, index)} />
+                       <input tabIndex={index + 1} className="form-control" style={{ width: '100%' }} type="text" name={`text_${index}`} placeholder="Text der Option" value={option.text} onBlur={this.updateOption.bind(this)} onChange={this.editOption.bind(this, index)} />
                      </div>
                      { this.props.canHaveOptionValue &&
                      <div className="col-sm-2">

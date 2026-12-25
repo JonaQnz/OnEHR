@@ -49,9 +49,19 @@ export { checkCompositionPreservation, type CompositionPreservation } from './fl
 
 export { buildOpenEhrPathMap, type OpenEhrPathMapping } from './webTemplate/pathIndex';
 
+export { hasFixedNames, withNameCodes } from './webTemplate/nameCodes';
+
 export { auditFormBindings, type BindingAuditIssue, type BindingAuditFinding } from './audit/bindingAudit';
 
 export { buildRuntimeValue, serializeRuntimeValue, deserializeRuntimeValue, RuntimeValueError } from './opt/runtimeValue';
+
+export {
+  buildProbe, DOCUMENT_AUTHOR, DOCUMENT_TIME,
+  type PlannedField, type ProbeOption, type ProbePlan, type ProbeRequest, type ProbeValue,
+} from './probe/buildProbe';
+
+export { MOST_DOCUMENTS, MOST_DOCUMENTS_WHEN_BLOCKED, ProbeRefusal, runProbe, type ProbeOutcome, type ProbeProgress, type ProbeSystem } from './probe/runProbe';
+export { matchProbe, type ProbeMatch } from './probe/matchProbe';
 
 export const OPEN_EHR_FORM_EXTENSION = 'org.openehr.form' as const;
 

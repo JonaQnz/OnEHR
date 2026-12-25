@@ -331,10 +331,13 @@ findings.
 - **Cardinality/occurrences beyond containers** - already reasonably
   mature (`repeatMin`/`repeatMax` handling, parentRepeatable detection)
   from earlier work this project; not part of this RM-*type* audit.
-- **DV_MULTIMEDIA / DV_PARSABLE / DV_URI** - no evidence any form in
+- **DV_MULTIMEDIA / DV_URI** - no evidence any form in
   this system binds these; revisit only if a real need arises, per the
   same "don't build speculative support" stance DV_PROPORTION started
   from (it turned out to have a real need once "Vital_Signs" was found).
+  DV_PARSABLE did as well: "Parsable directions" of
+  `vg_MedicationRequest.v1.3.0` is stored as `text/plain`, the timing of an
+  order as `timing`.
 - **The `audit_form_bindings` MCP tool's own currency** - noted
   separately: the MCP server process backing tool calls in a Claude
   session can run a stale build if it isn't restarted after a

@@ -607,7 +607,11 @@ export function parseWebTemplate(webTemplate: any): {
 
     if (isElementNode(node)) {
       const fieldName = getUniqueFieldName(node.id);
-      const matchedField = fields.find(f => f.fieldName === fieldName || (f.technicalName === node.id && f.openehrPath === node.aqlPath));
+      // The place decides, not the name: the registry counts names on its own
+      // and leaves out elements with several types. Going by the name bound
+      // such an element to another one of the same name.
+      const samePlace = fields.filter(f => f.technicalName === node.id && f.openehrPath === node.aqlPath);
+      const matchedField = samePlace.find(f => f.fieldName === fieldName) ?? samePlace[0];
       if (!matchedField) return null;
 
       const inputType = getInputType(matchedField.dataType);

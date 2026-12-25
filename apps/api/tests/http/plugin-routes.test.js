@@ -62,6 +62,30 @@ test('Plugin store: metadata, guarded loading, audit and source export', async t
   assert.ok(!paths.some((path) => /^(dist|node_modules)\//.test(path)));
 });
 
+test('widgets reach the form builder with their own chart and normal range', async t => {
+  const server = await startTestServer();
+  const auth = installTestAuth();
+  const original = { functions: prisma.aqlFunction.findMany, widgets: prisma.dataWidget.findMany };
+  const widget = (id, configuration) => ({ id, name: id, description: null, aqlFunctionId: 'query', configuration: { packageName: 'Labor', valueColumn: 'wert', ...configuration } });
+  prisma.aqlFunction.findMany = async () => [];
+  prisma.dataWidget.findMany = async () => [
+    widget('werte', { display: 'matrix', labelColumn: 'name', timeColumn: 'zeit' }),
+    widget('verlauf', { display: 'timeline', timeColumn: 'zeit' }),
+    widget('kalium', { display: 'metric', referenceRange: { min: 3.5, max: 5 } }),
+    widget('alt', { display: 'unbekannt' }),
+  ];
+  t.after(async () => {
+    prisma.aqlFunction.findMany = original.functions; prisma.dataWidget.findMany = original.widgets;
+    auth.restore(); await server.close();
+  });
+  auth.asAdmin();
+  const { packages } = await (await fetch(server.baseUrl + '/api/plugins/widget-packages')).json();
+  const { widgets } = packages.find((item) => item.label === 'Labor');
+  assert.deepEqual(widgets.map((item) => [item.id, item.chart.type, item.referenceRange]), [
+    ['werte', 'matrix', undefined], ['verlauf', 'timeline', undefined], ['kalium', 'metric', { min: 3.5, max: 5 }], ['alt', 'table', undefined],
+  ]);
+});
+
 test('every bundled plugin announces its real permissions and passes the check of the hub', async () => {
   const { validatePluginSource } = require('../../../../registry-kit/plugin.cjs');
   const { exportPluginSource } = require('../../dist/services/pluginSourceService');

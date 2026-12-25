@@ -31,7 +31,10 @@ Folgeschritte und CONTRIBUTION.
 `test-forms.test.js` füllt die Testformulare aus `tests/fixtures/test-forms` aus (Aufnahme und Diagnose, mit
 Scripts, ICD-Codes und eigener Codeliste) und vergleicht die in EHRbase gespeicherte Composition Wert für Wert:
 gemeinsam gespeichert, als Entwurf, einzeln, ohne Codes und mit einem aus dem Template erzeugten Formular. Mit
-`TERMINOLOGY_TEST_URL=http://…/fhir` (Wegwerf-HAPI-Server) kommen die Codes aus einem echten Terminologieserver.
+`test_messreihe.v1` (aus den Engine-Fixtures) kommen mehrere Messungen, Laborbefunde und Verordnungen in einem Formular
+dazu, die gespeichert, wieder geöffnet, geändert, ergänzt und entfernt werden. Die Codes prüft ein Ersatz im Test. Mit
+`TERMINOLOGY_TEST_URL=http://…/fhir` (Wegwerf-HAPI-Server) kommen sie im letzten Test aus einem echten
+Terminologieserver.
 Dieselben Formulare füllt `apps/web/src/components/FormRuntime.testForms.test.tsx` in der Oberfläche aus, mit dem
 echten Script-Worker. Beide Tests teilen sich die erwarteten Werte in `values.json`.
 

@@ -274,6 +274,16 @@ test('optional form blocks: off by default, not combinable with manualAdd, saveD
   assert.throws(() => block({ optional: 'yes' }), /optional must be a boolean/);
 });
 
+test('a fixed height survives normalization, the automatic one is the default', () => {
+  const block = (flags) => normalizeCompositionDefinition({
+    schemaVersion: COMPOSITION_SCHEMA_VERSION,
+    pages: [{ id: 'overview', title: 'Übersicht', blocks: [{ id: 'diagnosis', type: 'form', formId: 'diagnosis-form', ...flags }] }],
+  }).pages[0].blocks[0];
+  assert.equal(block({ displayMode: 'fixed' }).displayMode, 'fixed');
+  assert.equal('displayMode' in block({ displayMode: 'auto' }), false);
+  assert.equal('displayMode' in block({}), false);
+});
+
 test('a session is complete once every section was saved or deliberately left out', () => {
   const summary = summarizeCompositionSession([{ status: 'submitted' }, { status: 'skipped' }]);
   assert.equal(summary.status, 'submitted');

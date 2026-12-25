@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
 import { getCompositionDefinition, type CanonicalForm, type FormDefinitionV1 } from 'core';
-import { auditFormBindings } from 'openehr-engine';
+import { auditFormBindings, hasFixedNames, withNameCodes } from 'openehr-engine';
 import { HttpError } from '../middleware/errorHandler';
 import { PINNED_SECTIONS } from './formIdentity';
-import { getRemoteWebTemplate } from './ehrbaseService';
+import { getRemoteTemplateExample, getRemoteWebTemplate } from './ehrbaseService';
 
 export function clinicalTemplateVersion(template: { semVer?: unknown; templateId?: unknown }): string {
   const version = typeof template.semVer === 'string' ? template.semVer.trim() : '';
@@ -27,6 +27,15 @@ export function checkedTree(form: CanonicalForm, template: Awaited<ReturnType<ty
     throw new HttpError(409, 'Das openEHR-Template wurde geändert. Bitte die Formularversion prüfen und erneut freigeben.', { code: 'TEMPLATE_DRIFT' });
   }
   return template.tree;
+}
+
+/** The checked tree for writing a canonical document. A few templates insist on
+ * codes for names, which the WebTemplate does not show. Without the example
+ * document such a name stays plain text, and the CDR refuses it itself. */
+export async function documentTree(form: CanonicalForm, template: Awaited<ReturnType<typeof getRemoteWebTemplate>>) {
+  const tree = checkedTree(form, template);
+  if (!hasFixedNames(tree)) return tree;
+  return withNameCodes(tree, await getRemoteTemplateExample(form.sourceTemplates[0].id).catch(() => undefined));
 }
 
 function hasBinding(node: CanonicalForm['layout']): boolean {

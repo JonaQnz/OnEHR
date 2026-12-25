@@ -151,9 +151,7 @@ router.get('/widget-packages', requirePermission('form.design'), asyncHandler(as
             ? widget.configuration as Record<string, unknown>
             : {};
           const display = configuration.display;
-          const chartType = display === 'line' || display === 'area' || display === 'bar' || display === 'metric' || display === 'table' || display === 'text'
-            ? display
-            : 'table';
+          const chartType = ['line', 'area', 'bar', 'metric', 'table', 'text', 'matrix', 'timeline'].includes(String(display)) ? display : 'table';
           return {
             id: widget.id,
             widgetId: widget.id,
@@ -167,6 +165,7 @@ router.get('/widget-packages', requirePermission('form.design'), asyncHandler(as
               ...(typeof configuration.timeColumn === 'string' ? { time: configuration.timeColumn } : {}),
             },
             chart: { type: chartType },
+            ...(configuration.referenceRange ? { referenceRange: configuration.referenceRange } : {}),
             available: true,
           };
         }),

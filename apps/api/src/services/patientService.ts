@@ -201,7 +201,7 @@ export async function syncPatientsFromEhrbase(force = false): Promise<number> {
   return runningSync;
 }
 
-async function createEhrOnEhrbase(connection: ReturnType<typeof getActiveEhrbaseConnection>, patientId: string, namespace: string): Promise<string> {
+export async function createEhrOnEhrbase(connection: ReturnType<typeof getActiveEhrbaseConnection>, patientId: string, namespace: string): Promise<string> {
   const requestConfig = await getEhrbaseRequestConfig(connection); const headers = { ...requestConfig.headers, Prefer: 'return=representation' }; const { auth, ehrbaseUrl } = requestConfig;
   try { const response = await axios.get(`${ehrbaseUrl}/ehr`, { headers, auth, params: { subject_id: patientId, subject_namespace: namespace } }); return response.data.ehr_id.value; }
   catch (error: any) {

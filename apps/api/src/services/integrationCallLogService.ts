@@ -28,7 +28,7 @@ export interface LogIntegrationCallInput {
   ehrId?: string;
   patientId?: string;
   fhirPatientId?: string;
-  /** Only set by the FHIR verification calls the FHIR Debug tab makes - see
+  /** Only set by the FHIR verification calls (the designer's FHIR tab) - see
    * fhirVerificationService.ts. Every other call site leaves this unset. */
   formId?: string;
   sessionId?: string;

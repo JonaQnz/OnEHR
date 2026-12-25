@@ -24,7 +24,7 @@ describe('elementIconClass', () => {
 
 describe('elementTypeLabel', () => {
   it('labels a field set as group', () => {
-    expect(elementTypeLabel('FieldSet')).toBe('Group');
+    expect(elementTypeLabel('FieldSet')).toBe('Gruppe');
   });
 
   it('labels a text input as text', () => {
