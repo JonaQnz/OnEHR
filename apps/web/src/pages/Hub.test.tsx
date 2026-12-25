@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { catalogue, example, histories, hubConfig, installState, loadPackage } from '../integration/hub';
+import { basics, catalogue, example, histories, hubConfig, installState, loadPackage, starters } from '../integration/hub';
 import { HubSubmission } from '../components/HubSubmission';
 import Hub from './Hub';
 
@@ -148,7 +148,7 @@ it('offers the diagnosis sections and marks ICD-10-GM as something to supply lat
     return Response.json([]);
   }));
   render(<MemoryRouter><Hub/></MemoryRouter>);
-  fireEvent.change(screen.getByLabelText('Pakete suchen'), {target:{value:'Diagnosen'}});
+  fireEvent.change(screen.getByLabelText('Pakete suchen'), {target:{value:'org.onehr.diagnosen'}});
   fireEvent.click(await screen.findByText('Details'));
   expect(screen.getByText('Formularteile in eigene Formulare einbinden')).toBeInTheDocument();
   for (const name of ['Hauptdiagnose','Komplikation','Nebendiagnose','Verdachtsdiagnose','Dauerdiagnose','später ladbar','EHRbase','HAPI-Terminologie-Plugin'])
@@ -162,4 +162,29 @@ it.each(histories)('opens the bundled history $name with its own template', asyn
   expect(bundle.manifest.items.map(i => i.name)).toContain('onehr_' + entry.packageId.split('.').pop() + '.v1');
   expect(bundle.warnings).toEqual([]);
   expect(entry.example).toBeTruthy();
+});
+
+it.each(basics)('offers $name with a hint and its contents', async entry => {
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url.endsWith('/config/hub')) return Response.json(null);
+    if (url === '/hub.json') return Response.json({ sources: [] });
+    if (url.endsWith('/hub')) return Response.json({ items: [], canReview: false });
+    return Response.json([]);
+  }));
+  render(<MemoryRouter><Hub/></MemoryRouter>);
+  fireEvent.change(screen.getByLabelText('Pakete suchen'), {target:{value:entry.packageId}});
+  expect(screen.getByRole('heading', { name: entry.name })).toBeInTheDocument();
+  fireEvent.click(screen.getByText('Details'));
+  expect(screen.getByText(entry.example!)).toBeInTheDocument();
+  expect(await screen.findByText('Import prüfen')).toBeEnabled();
+  expect(screen.queryByRole('alert')).toBeNull();
+  // Complete on their own: nothing to supply later, no other package needed.
+  const bundle = await loadPackage(entry);
+  expect(bundle.warnings).toEqual([]);
+  for (const item of bundle.manifest.items) expect(screen.getAllByText(item.name).length).toBeGreaterThan(0);
+});
+
+it('lists every bundled package once', () => {
+  expect(starters).toHaveLength(13);
+  for (const key of ['packageId', 'lineage', 'name'] as const) expect(new Set(starters.map(entry => entry[key])).size).toBe(starters.length);
 });

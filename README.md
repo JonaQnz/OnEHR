@@ -18,7 +18,7 @@ Drag fields from the template tree into rows and groups. The mobility example pa
 
 ### Share a complete form
 
-The Hub includes [eight example packages](examples/bundles/README.md) covering diagnoses, allergies, medication history, procedures, family history, mobility, fluid intake and sleep. When reusing a section, you can switch off optional groups for that form. Check the dependencies and scripts before importing a package. Imports start as drafts. A team member can submit a package for review in the local catalog.
+The Hub includes [thirteen example packages](examples/bundles/README.md) covering diagnoses, allergies, medication history, procedures, family history, mobility, fluid intake and sleep, plus [vital signs with NEWS2, pain, care assessment, social history and a patient overview](examples/bundles/BASISPAKETE.md). When reusing a section, you can switch off optional groups for that form. Check the dependencies and scripts before importing a package. Imports start as drafts. A team member can submit a package for review in the local catalog.
 
 ![OnEHR Hub showing the included form packages](docs/assets/hub.png)
 

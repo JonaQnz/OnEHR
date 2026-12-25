@@ -1,7 +1,7 @@
 # Basispakete für Station und Aufnahme
 
-Fünf Pakete für häufige Dokumentation. Importieren: „Formulare“ → „Import Form“ → Datei wählen, prüfen, bestätigen,
-veröffentlichen. Jedes Formularteil lässt sich danach einzeln in eigene Formulare einbinden („Ganzes Formular“ hinzufügen).
+Fünf Pakete für häufige Dokumentation. Im OnEHR Hub öffnen oder unter „Formulare“ → „Import Form“ als Datei wählen,
+dann prüfen, bestätigen und veröffentlichen. Jedes Formularteil lässt sich danach einzeln in eigene Formulare einbinden („Ganzes Formular“ hinzufügen).
 
 | Paket | Formularteile | Anzeigen |
 |---|---|---|
@@ -38,7 +38,7 @@ Das Sturzrisiko hat bewusst keinen Punktwert. Die Faktoren werden mit Ja oder Ne
 - **Eine Zeit für alles:** „Gemessen am“ wird auf jede Messung übertragen, für die ein Wert eingetragen ist.
 - **Bereiche im Vergleich:** Die Matrix zeigt je Tag einen Stand. Bei mehreren Barthel-Dokumenten an einem Tag gilt das letzte.
 - **Kurzübersicht:** Eine leere Liste heißt „nichts dokumentiert“, nicht „nichts vorhanden“. Je Bereich höchstens 50 Einträge.
-- **Hub:** Die Karten (`card.json`) liegen bei, die Pakete sind im Hub aber noch nicht eingetragen.
+- **Hub:** Die Karten (`card.json`) entstehen beim Bauen. Eingetragen sind sie in `apps/web/src/integration/hub.ts`.
 
 ## Ändern und neu bauen
 

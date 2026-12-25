@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, ArrowRight, Boxes, GlassWater, Moon, PackageOpen, RefreshCw, Search, Stethoscope, ShieldAlert, Pill, Scissors, UsersRound } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Boxes, ClipboardCheck, GlassWater, HeartPulse, House, LayoutList, Moon, PackageOpen, RefreshCw, Search, Stethoscope, ShieldAlert, Pill, Scissors, UsersRound, Zap } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { API_BASE_URL } from '../integration/apiBaseUrl';
-import { catalogue, example, histories, starters, localHub, type LocalHub, type LocalEntry, hubConfig, installState, loadPackage, type HubEntry, type Installed } from '../integration/hub';
+import { basics, catalogue, example, histories, starters, localHub, type LocalHub, type LocalEntry, hubConfig, installState, loadPackage, type HubEntry, type Installed } from '../integration/hub';
 import type { BundlePlan, FormBundle } from '../integration/formBundle';
 import { HubSubmission } from '../components/HubSubmission';
 import { PackageRequirements } from '../components/PackageRequirements';
@@ -15,6 +15,7 @@ const [, drink, sleep, diagnoses] = starters;
 const icons = new Map([
   [drink, GlassWater], [sleep, Moon], [diagnoses, Stethoscope],
   [histories[0], ShieldAlert], [histories[1], Pill], [histories[2], Scissors], [histories[3], UsersRound],
+  [basics[0], HeartPulse], [basics[1], Zap], [basics[2], ClipboardCheck], [basics[3], House], [basics[4], LayoutList],
 ]);
 function PackageIcon({ entry }: { entry: HubEntry }) {
   const Icon = icons.get(entry) ?? Boxes;
@@ -97,7 +98,7 @@ export default function Hub() {
 
   const hint = selected && (STARTER_HINTS.get(selected) ?? (histories.includes(selected) ? {
     title: 'Beispieleintrag ausprobieren', text: selected.example, note: 'Weitere Angaben lassen sich aufklappen. ' + DEMO,
-  } : undefined));
+  } : basics.includes(selected) ? { title: 'So testest du das Paket', text: selected.example, note: DEMO } : undefined));
   const submission = local.items.find(item => item === selected);
   useEffect(() => {
     if (!selected) return;

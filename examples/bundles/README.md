@@ -3,6 +3,9 @@
 Importieren: „Formulare“ → „Import Form“ → Datei wählen. Vor dem Import zeigt onEHR, was neu angelegt und was
 wiederverwendet wird. Format und Regeln stehen in [docs/form-bundles.md](../../docs/form-bundles.md).
 
+Vitalzeichen, Schmerz, Pflege-Assessment, Sozialanamnese und Kurzübersicht haben eine eigene Anleitung:
+[Basispakete für Station und Aufnahme](BASISPAKETE.md).
+
 ## Mobilitätsverlauf · Starter für den OnEHR Hub
 
 [Komplett-Paket](mobilitaet/mobilitaet.json) · [OPT](mobilitaet/onehr_mobilitaet.v1.opt.xml) · [WebTemplate](mobilitaet/onehr_mobilitaet.v1.webtemplate.json)
