@@ -38,7 +38,7 @@ npm workspaces (`apps/*`, `packages/*`):
 - **`packages/openehr-engine`** - WebTemplate parsing and openEHR RM data
   type handling.
 - **`packages/plugin-api`** + plugin packages (`formbuilder-plugin-hip`,
-  `formbuilder-plugin-hapi-terminology`, `formbuilder-plugin-icd10gm`, `formbuilder-plugin-patientenlink`, `formbuilder-plugin-outbox`, `formbuilder-plugin-auswertung`, `formbuilder-plugin-kis`, `formbuilder-plugin-sso`, `formbuilder-plugin-ki`, `formbuilder-plugin-pdf`, `formbuilder-plugin-kataloge`,
+  `formbuilder-plugin-hapi-terminology`, `formbuilder-plugin-icd10gm`, `formbuilder-plugin-patientenlink`, `formbuilder-plugin-outbox`, `formbuilder-plugin-auswertung`, `formbuilder-plugin-kis`, `formbuilder-plugin-sso`, `formbuilder-plugin-ki`, `formbuilder-plugin-koerperschema`, `formbuilder-plugin-pdf`, `formbuilder-plugin-kataloge`,
   `formbuilder-plugin-iframe`, `postal-lookup-plugin`,
   `formbuilder-plugin-clinical-scores`) - backend/frontend plugin
   extension points. EHRbase sign-in methods beyond none/Basic (HIP with

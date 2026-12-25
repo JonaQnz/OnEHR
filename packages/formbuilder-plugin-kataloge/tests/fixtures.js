@@ -77,4 +77,55 @@ const loincZip = ({ german = true } = {}) => zip({
   ...(german ? { 'AccessoryFiles/LinguisticVariants/deDE15LinguisticVariant.csv': '"LOINC_NUM","COMPONENT","PROPERTY","TIME_ASPCT","SYSTEM","SCALE_TYP","METHOD_TYP","CLASS","SHORTNAME","LONG_COMMON_NAME","RELATEDNAMES2","LinguisticVariantDisplayName"\r\n"2345-7","Glucose","MCnc","Pkt","Ser/Plas","Qn","","CHEM","","","","Glukose [Masse/Volumen] in Serum oder Plasma"\r\n' } : {}),
 });
 
-module.exports = { zip, opsXml, opsZip, alphaZip, loincZip, ALPHA_LINES };
+// ICF and ICD-O-3: the shape of the real files, with self-made texts.
+const plain = (code, kind, title, { up, down = [], usage = '' } = {}) => `<Class code="${code}" kind="${kind}">${up ? `<SuperClass code="${up}"/>` : ''}${down.map((c) => `<SubClass code="${c}"/>`).join('')}<Rubric kind="preferred"${usage ? ` usage="${usage}"` : ''}><Label xml:lang="de">${title}</Label></Rubric><Rubric kind="inclusion"><Label xml:lang="de">Etwas anderes</Label></Rubric></Class>`;
+const icfXml = ({ name = 'ICF' } = {}) => `<?xml version="1.0" encoding="UTF-8"?>
+<ClaML version="2.0.0"><Meta name="titleLong" value="Internationale Klassifikation"/><Identifier authority="WHO" uid="2.16.840.1.113883.6.254-2005"/>
+<Title name="${name}" version="2005" date="2012-06-19">ICF</Title>
+<Modifier code="b"><SubClass code=".0"/></Modifier><ModifierClass code=".0" modifier="b"><SuperClass code="b"/><Rubric kind="preferred"><Label xml:lang="de">Nicht vorhanden</Label></Rubric></ModifierClass>
+${plain('b', 'component', 'Körperfunktionen', { down: ['b2'] })}
+${plain('b2', 'chapter', 'Sinne und Schmerz', { up: 'b', down: ['b280-b289'] })}
+${plain('b280-b289', 'block', 'Schmerz', { up: 'b2', down: ['b280'] })}
+${plain('b280', 'fourdigit', 'Schmerz', { up: 'b280-b289', down: ['b2801'] })}
+${plain('b2801', 'fivedigit', 'Schmerz an\n   einer Stelle', { up: 'b280', down: ['b28013'] })}
+${plain('b28013', 'sixdigit', 'Schmerz im Rücken', { up: 'b2801' })}
+</ClaML>`;
+const icdOXml = ({ long = 'ICD-O-3, Zweite Revision 2019', more = '' } = {}) => `<?xml version="1.0" encoding="UTF-8"?>
+<ClaML version="2.0.0"><Meta name="titleLong" value="${long}"/>
+<Title name="ICD-O-3" version="Zweite Revision" date="2020-11-27">ICD-O-3</Title>
+<UsageKinds><UsageKind name="obs" mark="[obs.]"/></UsageKinds>
+${plain('T', 'chapter', 'Topographie', { down: ['C50-C50'] })}
+${plain('C50-C50', 'block', 'Brust', { up: 'T', down: ['C50'] })}
+${plain('C50', 'category', 'Brust', { up: 'C50-C50', down: ['C50.4'] })}
+${plain('C50.4', 'category', 'Quadrant oben außen', { up: 'C50' })}
+${plain('M', 'chapter', 'Morphologie', { down: ['850-854'] })}
+${plain('850-854', 'block', 'Duktal und lobulär', { up: 'M', down: ['8500:3', '8245:3'] })}
+${plain('8500:3', 'category', 'Duktales Karzinom<Reference class="in brackets" code="C50">C50.-</Reference><Term class="italic">(Exkl.: in situ </Term><Reference class="in brackets" code="8500:2">8500/2</Reference><Term class="italic">)</Term>', { up: '850-854' })}
+${plain('8245:3', 'category', 'Alter Name', { up: '850-854', usage: 'obs' })}
+${more}
+</ClaML>`;
+
+const ATC_ROWS = [
+  ['ATC-Code', 'ATC-Bedeutung', 'DDD-Info'],
+  ['A', 'GRUPPE A', ''], ['', '', ''],
+  ['A01     ', 'Untergruppe', ''], ['A01A', 'Untergruppe', ''], ['A01AA', 'Untergruppe', ''],
+  ['A01AA01', 'Wirkstoff eins &amp; zwei, \r\nKombinationen', '2 g O'], ['A01AA51', 'Pflanzliches**', ''],
+];
+/** An Excel workbook with inline references to shared strings, as Excel writes it. */
+function atcXlsx({ rows = ATC_ROWS, sheet = 'Amtl. Index 2027 ATC-Sortiert' } = {}) {
+  const shared = [];
+  const cell = (column, row, text) => (text ? `<c r="${column}${row}" t="s"><v>${shared.push(text) - 1}</v></c>` : `<c r="${column}${row}" s="1"/>`);
+  const table = rows.map(([code, name, ddd], index) => `<row r="${index + 1}">${cell('A', index + 1, code)}${cell('C', index + 1, name)}${cell('E', index + 1, ddd)}</row>`).join('');
+  const relation = (id, target) => `<Relationship Id="${id}" Type="x" Target="${target}"/>`;
+  return zip({
+    'xl/workbook.xml': `<workbook xmlns="m" xmlns:r="r"><sheets><sheet name="Urheberrechte" sheetId="1" r:id="rId1"/><sheet name="${sheet}" sheetId="2" r:id="rId2"/></sheets></workbook>`,
+    'xl/_rels/workbook.xml.rels': `<Relationships>${relation('rId1', 'worksheets/sheet1.xml')}${relation('rId2', '/xl/worksheets/sheet2.xml')}</Relationships>`,
+    'xl/worksheets/sheet1.xml': '<worksheet><sheetData/></worksheet>',
+    'xl/worksheets/sheet2.xml': `<worksheet><sheetData>${table}</sheetData></worksheet>`,
+    // Formatted texts come in pieces; phonetic hints are no text.
+    'xl/sharedStrings.xml': `<sst>${shared.map((text, index) => (index % 2 ? `<si><r><t xml:space="preserve">${text.slice(0, 3)}</t></r><r><t xml:space="preserve">${text.slice(3)}</t></r><rPh><t>x</t></rPh></si>` : `<si><t xml:space="preserve">${text}</t></si>`)).join('')}</sst>`,
+  });
+}
+const atcZip = (options) => zip({ 'ATC GKV-AI 2027.pdf': '%PDF', 'Amtliche Fassung ATC-Index 2027.xlsx': atcXlsx(options) });
+
+module.exports = { zip, opsXml, opsZip, alphaZip, loincZip, ALPHA_LINES, icfXml, icdOXml, atcXlsx, atcZip, ATC_ROWS };

@@ -1,0 +1,38 @@
+{
+  "name": "formbuilder-plugin-koerperschema",
+  "version": "1.0.0",
+  "displayName": "Körperschema",
+  "description": "Schmerzen, Wunden und andere Befunde auf einer Körperzeichnung antippen. Der passende Text steht sofort im offenen Formular.",
+  "author": "onEHR",
+  "license": "ISC",
+  "onehr": {
+    "category": "Dokumente",
+    "permissions": [],
+    "provides": [
+      "Vorderseite, Rückseite und Fußsohlen mit 145 Regionen. Kopf, Hände und Füße vergrößern sich beim Antippen, bis zu einzelnen Fingern und Zehen.",
+      "Sechs Arten von Befunden: Schmerz (Stärke 0–10, Art, Ausstrahlung als Pfeil), Wunde (Größe in cm, Dekubitus mit Kategorie I–IV), Hautbefund, Schwellung, Gefühlsstörung und Narbe.",
+      "Der Text steht sofort im Formular, z. B. „Schmerz: Lendenwirbelsäule – Stärke 7/10, ziehend, strahlt aus nach Wade links“. Gespeichert wird nur dieser Text; die Zeichnung entsteht beim Öffnen wieder daraus.",
+      "Eigene Sätze im selben Feld bleiben unverändert, auch wenn jemand gleichzeitig im Formular schreibt.",
+      "Mehrere Regionen mit der Maus überstreichen, zweite Körperseite mit einem Klick, Regionen suchen, Rückgängig und Wiederholen, Bedienung auch nur mit der Tastatur.",
+      "„Als PDF speichern“: Zeichnung und Befunde auf einer Seite zum Drucken, auch nach dem Absenden."
+    ],
+    "steps": [
+      "Plugin einschalten. Auf dieser Seite unter „Ausprobieren“ lässt sich alles ohne Formular testen.",
+      "Im Formular ein Textfeld vorsehen, am besten mehrzeilig und mit einem Namen wie „Lokalisation“ oder „Schmerz“. Andere Namen lassen sich in den Einstellungen eintragen.",
+      "Ein Formular öffnen: Das Körperschema steht darunter. Region antippen, Angaben auswählen, Formular wie gewohnt speichern."
+    ]
+  },
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "test": "npm run build --workspace=core && npm run build --workspace=plugin-api && npm run build && node --test tests/*.test.js"
+  },
+  "dependencies": {
+    "core": "*",
+    "plugin-api": "*"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.3"
+  }
+}

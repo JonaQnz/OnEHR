@@ -1,8 +1,8 @@
 {
   "name": "formbuilder-plugin-kataloge",
-  "version": "1.0.0",
-  "displayName": "Kataloge: OPS, Alpha-ID-SE und LOINC",
-  "description": "Spielt OPS und Alpha-ID-SE vom BfArM sowie LOINC (Datei von loinc.org) in den Terminologieserver ein. Zusammen mit dem ICD-10-GM-Import sind damit die wichtigsten Kataloge für deutsche Formulare da.",
+  "version": "1.1.0",
+  "displayName": "Kataloge: OPS, ATC, ICF, ICD-O-3, Alpha-ID-SE und LOINC",
+  "description": "Spielt OPS, ICF, ICD-O-3 und Alpha-ID-SE vom BfArM, die amtliche ATC-Klassifikation vom WIdO sowie LOINC (Datei von loinc.org) in den Terminologieserver ein. Zusammen mit dem ICD-10-GM-Import sind damit die wichtigsten Kataloge für deutsche Formulare da.",
   "author": "onEHR",
   "license": "ISC",
   "onehr": {
@@ -19,12 +19,19 @@
     ],
     "services": [
       {
-        "name": "Downloadseite des BfArM (OPS, Alpha-ID-SE)",
+        "name": "Downloadseite des BfArM (OPS, ICF, ICD-O-3, Alpha-ID-SE)",
+        "text": "Ohne Internetzugang die ZIP-Datei selbst herunterladen und beim Einspielen auswählen. Die Dateien liefert multimedia.gsb.bund.de aus; eine Firewall muss beide Adressen zulassen."
+      },
+      {
+        "name": "Downloadseite des WIdO (ATC)",
         "text": "Ohne Internetzugang die ZIP-Datei selbst herunterladen und beim Einspielen auswählen."
       }
     ],
     "provides": [
       "OPS: lädt die Systematik als ClaML vom BfArM und spielt alle kodierbaren Codes ein, auch die mit Zusatzstelle aus den Listen (z. B. 5-071.00 „… Offen chirurgisch“).",
+      "ATC: lädt die amtliche deutsche Fassung vom WIdO, Wirkstoffe (z. B. C07AB02) und Gruppen (z. B. J01C). Tagesdosen sind nicht enthalten.",
+      "ICF: lädt die deutsche Fassung 2005 als ClaML vom BfArM, alle Kategorien ab der zweiten Ebene (z. B. b280, d450).",
+      "ICD-O-3: lädt die Zweite Revision 2019 als ClaML vom BfArM, Topographie (z. B. C50.4) und Morphologie (z. B. 8500/3) in einer Liste.",
       "Alpha-ID-SE: lädt die EDV-Fassung vom BfArM. Jeder Eintrag zeigt seine ICD-10-GM-Codes; nicht mehr gültige Einträge bleiben zum Entschlüsseln alter Codes erhalten, sind aber als inaktiv markiert.",
       "LOINC: liest die ZIP-Datei von loinc.org. Liegt die deutsche Sprachvariante bei, werden deren Texte genommen. Veraltete Codes sind inaktiv.",
       "Vor jedem Download müssen die Bedingungen des Herausgebers bestätigt werden. Jede Datei lässt sich auch selbst herunterladen und hochladen."
@@ -32,7 +39,8 @@
     "steps": [
       "Erst das Plugin „Terminologieserver (HAPI FHIR)“ einschalten und einrichten.",
       "Dieses Plugin einschalten.",
-      "Unter „Terminologien“ → „Kataloge“ OPS oder Alpha-ID-SE wählen, die BfArM-Bedingungen bestätigen und einspielen.",
+      "Unter „Terminologien“ → „Kataloge“ den Katalog wählen, die Bedingungen des Herausgebers bestätigen und einspielen.",
+      "Für ATC vorher klären, ob die eigene Nutzung erlaubt ist: Das WIdO verlangt für Vervielfältigungen eine Genehmigung des AOK-Bundesverbandes.",
       "Für LOINC mit einem kostenlosen Konto auf loinc.org die Datei „LOINC Table File (CSV)“ laden, die Lizenz dort annehmen und die ZIP-Datei unter „Kataloge“ → „LOINC“ hochladen."
     ],
     "openAt": "/terminology"

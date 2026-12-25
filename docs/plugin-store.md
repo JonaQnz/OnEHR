@@ -99,7 +99,10 @@ Knopf wird die Ansicht neu geladen. Eingaben stehen in `action.input`; sie komme
 **Eigene Seite** (`{ html }`) für alles andere, mit eigenem CSS und Skript. Sie läuft in einem abgeschotteten Rahmen: kein Zugriff auf
 onEHR, die Anmeldung oder das Netzwerk, Bilder nur als `data:`. Das Skript erreicht das Plugin mit `await onehr.run('labor.sync', { … })`
 und bekommt `{ data, message }` zurück. Das Skript läuft, sobald der Inhalt steht; auf `load` muss es nicht warten. Werte aus Formularen
-vor dem Einsetzen in HTML maskieren.
+vor dem Einsetzen in HTML maskieren. Neu gezeichnet wird eine eigene Seite erst, wenn das Formular abgesendet oder zurückgezogen ist; das
+erste Speichern lässt sie stehen.
+
+Bei `slot: 'session'` nennt `action.metadata` den Stand des Formulars: `status` und `mode`. Bei `mode: 'view'` ist es nur zum Ansehen offen.
 
 Aufrufbar ist nur, was unter `actions` steht. Mit `{ run, readsOnly: true }` geht eine Aktion auch noch nach dem Absenden des Formulars.
 Beide Grenzen prüft der Server. Der Rahmen schützt die Oberfläche, nicht den Server: Dort läuft das Plugin weiter mit allen Rechten.

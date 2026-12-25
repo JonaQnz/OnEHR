@@ -100,10 +100,10 @@ test('plugin actions and views obey the server: rights, ownership, closed forms,
   assert.equal((await run('ui.form')).status, 400, 'a view next to a form needs a form');
   assert.equal(seen.length, 0);
 
-  const drawn = await run('ui.form', { sessionId: 's1', formId: 'other', patientId: 'P2', form: { name: 'Gefälscht' }, input: { a: 1 }, metadata: { status: 'submitted', patient: { lastName: 'Erfunden' }, pluginSettings: { x: 1 } } });
+  const drawn = await run('ui.form', { sessionId: 's1', formId: 'other', patientId: 'P2', form: { name: 'Gefälscht' }, input: { a: 1 }, metadata: { status: 'submitted', mode: 'view', patient: { lastName: 'Erfunden' }, pluginSettings: { x: 1 } } });
   assert.deepEqual((await drawn.json()).view, { html: '<p>Hallo</p>' });
   const context = seen[0][1];
-  assert.deepEqual([context.formId, context.patientId, context.form.name, context.metadata.status, context.metadata.patient, context.input], ['f1', 'P1', 'Echt', 'in_progress', undefined, { a: 1 }]);
+  assert.deepEqual([context.formId, context.patientId, context.form.name, context.metadata.status, context.metadata.mode, context.metadata.patient, context.input], ['f1', 'P1', 'Echt', 'in_progress', 'create', undefined, { a: 1 }]);
   assert.equal(context.metadata.pluginSettings.x, undefined);
 
   session.status = 'submitted';

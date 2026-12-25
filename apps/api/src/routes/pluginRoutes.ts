@@ -222,7 +222,7 @@ router.post('/actions/:pluginId/:actionId', requirePermission('form.execute'), a
 
   const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body as Record<string, any> : {};
   // Who the form is about and its state come from the server, never from the caller.
-  const { patient: _ignoredPatient, status: _ignoredStatus, ...clientMetadata } = body.metadata && typeof body.metadata === 'object' && !Array.isArray(body.metadata) ? body.metadata : {} as Record<string, any>;
+  const { patient: _ignoredPatient, status: _ignoredStatus, mode: _ignoredMode, ...clientMetadata } = body.metadata && typeof body.metadata === 'object' && !Array.isArray(body.metadata) ? body.metadata : {} as Record<string, any>;
   const context: PluginActionContext = {
     formId: typeof body.formId === 'string' ? body.formId : undefined,
     patientId: typeof body.patientId === 'string' ? body.patientId : undefined,
@@ -253,7 +253,7 @@ router.post('/actions/:pluginId/:actionId', requirePermission('form.execute'), a
     context.formId = session.formId;
     context.patientId = session.patientId;
     patientNamespace = session.patientNamespace || undefined;
-    context.metadata = { ...context.metadata, status: session.status };
+    context.metadata = { ...context.metadata, status: session.status, mode: session.mode };
     // The stored form, not a copy from the browser: forms can exceed the size of a request, and a copy could be altered.
     const form = await prisma.form.findUnique({ where: { id: session.formId } });
     if (form) context.form = { ...(form.canonical_json as Record<string, any>), id: form.id, version: form.version, name: form.name };

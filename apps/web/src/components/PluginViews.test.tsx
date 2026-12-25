@@ -89,3 +89,25 @@ it('puts proposed values into the open form, but not into a closed one', async (
   await waitFor(() => expect(screen.getByText('Übernehmen')).toBeEnabled());
   expect(take).toHaveBeenCalledTimes(1);
 });
+
+it('leaves a page of the plugin alone at the first save and draws it again when the form is sent', async () => {
+  const calls = server({ html: '<p>Eigene Seite</p>' });
+  const at = (status: string) => <PluginViews slot="session" context={{ ...context, metadata: { status } }} />;
+  const { rerender } = render(at('draft'));
+  const frame = await screen.findByTitle('Demo');
+  rerender(at('in_progress'));
+  await act(async () => { await Promise.resolve(); });
+  expect(screen.getByTitle('Demo')).toBe(frame);
+  expect(calls).toHaveLength(1);
+  rerender(at('submitted'));
+  await waitFor(() => expect(calls).toHaveLength(2));
+  await waitFor(() => expect(screen.getByTitle('Demo')).not.toBe(frame));
+});
+
+it('draws building blocks again with every status', async () => {
+  const calls = server({ blocks: [{ type: 'text', text: 'Stand' }] });
+  const { rerender } = render(<PluginViews slot="session" context={{ ...context, metadata: { status: 'draft' } }} />);
+  await screen.findByText('Stand');
+  rerender(<PluginViews slot="session" context={{ ...context, metadata: { status: 'ready' } }} />);
+  await waitFor(() => expect(calls).toHaveLength(2));
+});

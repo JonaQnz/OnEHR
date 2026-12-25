@@ -130,11 +130,24 @@ function PluginViewPanel({ contribution, context, locked, onFormValues }: { cont
   const { sessionId } = context;
   const status = context.metadata?.status;
 
+  const ownPage = useRef(false);
+  const drawnFor = useRef('');
   const draw = useCallback(async () => {
-    try { setView((await call(pluginId, viewId!, bodyOf(latest.current))).view); setDrawn((n) => n + 1); }
+    try {
+      const { view: next } = await call(pluginId, viewId!, bodyOf(latest.current));
+      ownPage.current = typeof next?.html === 'string';
+      setView(next); setDrawn((n) => n + 1);
+    }
     catch (reason) { setError(reason instanceof Error ? reason.message : 'Die Ansicht ließ sich nicht laden.'); }
   }, [pluginId, viewId]);
-  useEffect(() => { setError(''); void draw(); }, [draw, sessionId, status]);
+  useEffect(() => {
+    // What somebody has open in a page of the plugin's own would be gone with every drawing. The first save
+    // ("draft" becomes "in progress") is no reason for that, the end of the form is.
+    const state = `${sessionId}:${['submitted', 'cancelled'].includes(String(status))}`;
+    if (ownPage.current && drawnFor.current === state) return;
+    drawnFor.current = state;
+    setError(''); void draw();
+  }, [draw, sessionId, status]);
 
   const allowed = (actionId: string) => { const action = contribution.actions?.find((item) => item.actionId === actionId); return Boolean(action) && (!locked || action!.readsOnly === true); };
   const gate = useRef(allowed);
