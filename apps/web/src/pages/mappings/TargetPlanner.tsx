@@ -36,11 +36,13 @@ export interface TargetPlannerProps {
   /** Elements that other fields already fill. */
   filled: ReadonlySet<string>;
   saving: boolean;
+  /** Nobody knows yet what the mapping does with the field, so planning can wait. */
+  early: boolean;
   onPlan: (change: TargetChange) => void;
 }
 
 /** Where a field should go: proposals with their reason, the whole list, and a note for whoever builds it. */
-export function TargetPlanner({ field, resourceType, filled, saving, onPlan }: TargetPlannerProps) {
+export function TargetPlanner({ field, resourceType, filled, saving, early, onPlan }: TargetPlannerProps) {
   const { flatPath, plan } = field;
   const [note, setNote] = useState(plan?.note ?? '');
   useEffect(() => setNote(plan?.note ?? ''), [flatPath, plan?.note]);
@@ -71,7 +73,7 @@ export function TargetPlanner({ field, resourceType, filled, saving, onPlan }: T
     {proposals.length === 0 && <p>Aus Name und Datentyp ergibt sich kein naheliegendes Ziel.</p>}
     <AnyElement resourceType={resourceType} filled={filled} onPick={pick} />
   </>;
-  if (field.outcome === 'arrives') return <Fold title="Soll woanders hin?">{choice}</Fold>;
+  if (early || field.outcome === 'arrives') return <Fold title={early ? 'Schon jetzt ein Ziel planen' : 'Soll woanders hin?'}>{choice}</Fold>;
   return <section className="side-section">
     <h3><Target size={14} /> Wohin sollte es?</h3>
     {choice}

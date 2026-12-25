@@ -18,6 +18,14 @@ export interface FlowField extends MappingField {
   change?: 'new' | 'gone';
 }
 
+/** What is known of a template's way to FHIR: nothing, that there is none, that there is one, or also what it does with each field. */
+export type MappingState = 'unknown' | 'missing' | 'listed' | 'tested';
+
+export function mappingState({ resourceType, run, system }: Pick<MappingTemplateDetail, 'resourceType' | 'run' | 'system'>): MappingState {
+  if (run) return 'tested';
+  return resourceType ? 'listed' : system.problem ? 'unknown' : 'missing';
+}
+
 const BOUND = /\/(?:lower|upper)$/;
 const arrives = (result?: MappingFieldResult): boolean => result?.outcome === 'arrives';
 

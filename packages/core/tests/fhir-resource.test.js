@@ -44,6 +44,11 @@ test('real paths are described in words', () => {
   assert.equal(describeFhirPath('Observation', 'component(8480-6).valueQuantity.value'), 'Teilwert · systolisch');
   assert.equal(describeFhirPath('Condition', 'note.text'), 'Kommentar');
   assert.equal(describeFhirPath('Condition', 'somethingNew.code'), 'somethingNew · Code');
+  // Places no form field goes to. The conditions of a mapping name them.
+  assert.equal(describeFhirPath('Observation', 'subject.reference'), 'Patient · Verweis');
+  assert.equal(describeFhirPath('Observation', 'component(8480-6).code.coding'), 'Teilwert · systolisch');
+  assert.equal(describeFhirPath('Condition', 'extension(condition-assertedDate).valueDateTime'), 'Erweiterung · Festgestellt am');
+  assert.equal(describeFhirPath('Condition', 'meta(some-profile).profile'), 'Metadaten · some-profile · Profil');
   // Code and display of one coding are one place, a free text next to them is another.
   assert.equal(fhirPlaceOf('code.coding(icd-10-gm).display'), fhirPlaceOf('code.coding(icd-10-gm).code'));
   assert.equal(fhirPlaceOf('code.text'), 'code.text');

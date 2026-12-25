@@ -1,12 +1,13 @@
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowRight, Check, Copy, LayoutPanelTop, TrendingDown, TrendingUp, X } from 'lucide-react';
 import {
-  describeFhirPath, fhirElementOf, fhirPlaceOf, fhirResourceLabel, readableConditionPath,
+  describeFhirPath, fhirElementOf, fhirPlaceOf, fhirResourceLabel,
   type ConnectionMapping, type MappingField, type MappingReason, type MappingTarget, type MappingTemplateDetail,
 } from 'core';
+import { readConditions, type NamedPlace } from './conditions';
 import { DesignedForm } from './designedForm';
 import type { FlowSelection } from './FieldFlow';
-import { sectionOf, type FlowField } from './flowModel';
+import { FLOW_FILTERS, mappingState, sectionOf, type FlowField } from './flowModel';
 import { valuesAt } from './jsonLines';
 import type { TargetChange } from './mappingApi';
 import { Fold, OutcomeIcon, PageLink } from './parts';
@@ -25,11 +26,14 @@ const REASONS: Record<MappingReason, string> = {
   'no-room': 'Der Probelauf hatte für dieses Feld keinen Platz mehr. Er schreibt nur eine begrenzte Zahl von Testdokumenten.',
 };
 
-function explain({ outcome, result }: FlowField): string {
+function explain({ outcome, result }: FlowField, detail: MappingTemplateDetail): string {
   if (result?.reason) return REASONS[result.reason];
   if (outcome === 'lost') return 'Im Probelauf war das Feld ausgefüllt. In der FHIR-Ressource taucht der Wert nirgends auf.';
   if (outcome === 'unclear') return 'Etwas in FHIR ändert sich mit diesem Feld, aber nicht eindeutig. Möglich sind die folgenden Stellen.';
-  if (outcome === 'untested') return 'Erst ein Probelauf zeigt, ob dieses Feld in FHIR ankommt.';
+  if (outcome === 'untested') {
+    return mappingState(detail) === 'missing' ? `„${detail.system.name}“ setzt dieses Template nicht in FHIR um. Der Wert bleibt in openEHR.`
+      : 'Ob und wo dieses Feld in FHIR ankommt, zeigt erst ein Probelauf.';
+  }
   return result?.onlyAlone
     ? 'Kommt nur an, solange andere Felder leer sind. In einem voll ausgefüllten Dokument steht an derselben Stelle der Wert eines anderen Feldes.'
     : 'Der Testwert dieses Feldes stand im Probelauf an dieser Stelle der FHIR-Ressource.';
@@ -65,22 +69,23 @@ function PlaceCard({ resourceType, place, targets, sample, labels }: { resourceT
 
 const typeOf = ({ rmType, options }: MappingField): string => (options?.length ? `${typeTitle(rmType)} mit ${options.length} Werten` : typeTitle(rmType));
 
-function FieldDetails({ field, fields, detail, resourceType, filled, saving, onPlan }: { field: FlowField } & Omit<InspectorProps, 'selection' | 'onSelect'>) {
+function FieldDetails({ field, fields, detail, resourceType, filled, saving, onPlan }: { field: FlowField } & InspectorProps) {
   const sample = detail.run?.sample?.resource;
   const labels = new Map(fields.map((candidate) => [candidate.flatPath, candidate]));
   const paths = field.result?.targets.map(({ path }) => path) ?? [];
   const blocking = field.result?.reason === 'blocks';
+  const state = mappingState(detail);
   const designed = useContext(DesignedForm);
   const forms = field.forms.filter(({ id }) => id !== designed);
   return <>
-    <p className={`side-outcome is-${field.outcome}${blocking ? ' is-blocking' : ''}`}><OutcomeIcon outcome={field.outcome} size={17} silent />{HEADINGS[field.outcome]}</p>
+    <p className={`side-outcome is-${field.outcome}${blocking ? ' is-blocking' : ''}`}><OutcomeIcon outcome={field.outcome} size={17} silent />{field.outcome === 'untested' && state === 'missing' ? 'Noch kein Mapping' : HEADINGS[field.outcome]}</p>
     <h2 tabIndex={-1}>{field.label}{field.variant && <small>{field.variant}</small>}</h2>
     <p className="side-origin">{sectionOf(field)} · {typeOf(field)}</p>
     {field.change && <p className={`side-change is-${field.change}`}>{field.change === 'new' ? <TrendingUp size={14} /> : <TrendingDown size={14} />}{field.change === 'new' ? 'Kam beim vorigen Probelauf noch nicht an.' : 'Kam beim vorigen Probelauf noch an.'}</p>}
-    <p className={blocking ? 'side-alert' : undefined}>{explain(field)}</p>
+    <p className={blocking ? 'side-alert' : undefined}>{explain(field, detail)}</p>
     {detail.resourceType && field.places.map((place) => <PlaceCard key={place} resourceType={detail.resourceType!} place={place} sample={sample} labels={labels}
       targets={field.result?.targets.filter(({ path }) => fhirPlaceOf(path) === place) ?? []} />)}
-    {resourceType && <TargetPlanner field={field} resourceType={resourceType} filled={filled} saving={saving} onPlan={onPlan} />}
+    {resourceType && <TargetPlanner field={field} resourceType={resourceType} filled={filled} saving={saving} early={state === 'listed'} onPlan={onPlan} />}
     {forms.length > 0 && <section className="side-section"><h3><LayoutPanelTop size={14} /> {designed ? 'In anderen Formularen' : 'In Formularen'}</h3>
       <ul className="side-list">{forms.map((form) => <li key={form.id}><PageLink to={`/forms/${form.id}/builder`}>{form.name}</PageLink><small>{form.status === 'published' ? `v${form.version}` : 'Entwurf'}</small></li>)}</ul></section>}
     {sample !== undefined && paths.length > 0 && <section className="side-section"><h3>So steht es in FHIR</h3><SampleView resource={sample} paths={paths} /></section>}
@@ -88,7 +93,7 @@ function FieldDetails({ field, fields, detail, resourceType, filled, saving, onP
   </>;
 }
 
-function PlaceDetails({ id, fields, detail, resourceType, onSelect }: { id: string } & InspectorProps) {
+function PlaceDetails({ id, fields, detail, resourceType, named, onSelect }: { id: string } & InspectorProps) {
   const path = id.replace(/^\+/, '');
   const type = resourceType ?? '';
   const element = fhirElementOf(type, path);
@@ -103,6 +108,7 @@ function PlaceDetails({ id, fields, detail, resourceType, onSelect }: { id: stri
     <h2 tabIndex={-1}>{describeFhirPath(type, path)}</h2>
     <p className="side-path"><code>{type}.{path}</code><CopyButton text={`${type}.${path}`} label="Pfad kopieren" /></p>
     {element && <p>{element.required ? 'FHIR verlangt dieses Element.' : 'In FHIR freiwillig.'} {element.list ? 'Es kann mehrere Einträge aufnehmen.' : 'Es nimmt nur einen Eintrag auf.'}</p>}
+    {named.some((place) => place.path === path) && <p>Das Mapping nennt diese Stelle. Aus welchem Feld der Wert kommt, zeigt erst ein Probelauf.</p>}
     {sources.length > 0 && <section className="side-section"><h3>{sources.length === 1 ? 'Kommt aus diesem Feld' : 'Kommt aus diesen Feldern'}</h3>{list(sources)}
       {sources.length > 1 && element && !element.list && <p className="is-warn">Mehrere Felder teilen sich eine Stelle. Es kommt nur einer der Werte an.</p>}</section>}
     {planned.length > 0 && <section className="side-section"><h3>Geplant für</h3>{list(planned)}</section>}
@@ -110,42 +116,52 @@ function PlaceDetails({ id, fields, detail, resourceType, onSelect }: { id: stri
   </>;
 }
 
-/** What an incoming message must carry so that the connected system recognises and accepts it. */
+/** By what the connected system recognises the incoming data that a conversion is for. */
 function Conditions({ mapping }: { mapping: ConnectionMapping }) {
-  const fhir = mapping.source.protocol === 'FHIR';
-  const conditions = mapping.conditions.filter(({ path }) => path !== 'resourceType').map(({ path, values }) => ({ path: readableConditionPath(path), values }));
-  const recognised = conditions.filter(({ values }) => values.length);
-  const needed = [...new Set(conditions.filter(({ values }) => !values.length).map(({ path }) => (fhir ? describeFhirPath(mapping.source.type, fhirPlaceOf(path)) : path)))];
+  const { source, active, version } = mapping;
+  const { recognised, others } = readConditions(mapping);
   return <div className="side-conditions">
-    <h4>{mapping.source.protocol} {mapping.source.type}{!fhir && <small>{segmentTitle(mapping.source.type)}</small>}{!mapping.active && <small>abgeschaltet</small>}</h4>
-    {recognised.length > 0 && <dl>{recognised.map(({ path, values }) => <div key={`${path}${values}`}><dt>{path}</dt><dd>{values.map((value) => <code key={value}>{value}</code>)}</dd></div>)}</dl>}
-    {needed.length > 0 && <p>Muss gefüllt sein: {needed.join(', ')}</p>}
-    {!conditions.length && <p>Keine besonderen Bedingungen.</p>}
+    <h4>Aus {source.protocol} {source.type} <small>{source.protocol === 'FHIR' ? fhirResourceLabel(source.type) : segmentTitle(source.type)}</small></h4>
+    <p>{active ? 'Eingeschaltet' : 'Abgeschaltet'}{version && `, Version ${version}`}</p>
+    {recognised.length > 0 && <dl>{recognised.map(({ label, values, system }) => <div key={label}>
+      <dt>{label}{system && ` (${system})`}</dt><dd>{values.map((value) => <code key={value}>{value}</code>)}</dd></div>)}</dl>}
+    {others.length > 0 && <p>{recognised.length ? 'Geprüft wird außerdem' : 'Geprüft wird'}: {others.join(', ')}</p>}
+    {!recognised.length && !others.length && <p>Keine besonderen Bedingungen.</p>}
   </div>;
 }
 
 const Legend = ({ icon, line, children }: { icon?: ReactNode; line?: string; children: ReactNode }) => <li>{icon ?? <span className={`legend-line is-${line}`} />}<span>{children}</span></li>;
 
-function Overview({ detail, fields, onSelect }: InspectorProps) {
+function Overview({ detail, fields, proposing, onSelect }: InspectorProps) {
   const changed = fields.filter(({ change }) => change);
   const unexplained = detail.run?.unexplained ?? [];
+  const listed = mappingState(detail) === 'listed';
+  const Heading = listed ? 'h3' : 'h2';
   return <>
-    <h2 tabIndex={-1}>So liest du das Bild</h2>
-    <ul className="side-legend">
-      <Legend line="arrives">Der Wert kommt in FHIR an.</Legend>
-      <Legend icon={<OutcomeIcon outcome="lost" silent />}>Der Wert geht auf dem Weg verloren.</Legend>
-      <Legend line="unclear">Etwas kommt an, aber nicht eindeutig.</Legend>
-      <Legend line="planned">Geplant: dorthin soll der Wert.</Legend>
-      <Legend line="proposed">Vorschlag: dorthin könnte er passen.</Legend>
-      <Legend icon={<LayoutPanelTop size={14} />}>Das Feld steht in einem Formular.</Legend>
-    </ul>
-    <p>Klick auf ein Feld oder eine Stelle, um Einzelheiten zu sehen. Vom Punkt rechts am Feld lässt sich eine Linie zu einem FHIR-Element ziehen.</p>
+    {listed && <>
+      <h2>{detail.mappings.length === 1 ? 'Das bestehende Mapping' : 'Die bestehenden Mappings'}</h2>
+      <p>Das sagt „{detail.system.name}“ darüber:</p>
+      {detail.mappings.map((mapping) => <Conditions key={mapping.id} mapping={mapping} />)}
+    </>}
+    <section className={listed ? 'side-section' : undefined}>
+      <Heading>So liest du das Bild</Heading>
+      {/* Only what the picture shows. A line for "arrives" where nothing was tested would promise too much. */}
+      <ul className="side-legend">
+        {fields.some(FLOW_FILTERS.arrives) && <Legend line="arrives">Der Wert kommt in FHIR an.</Legend>}
+        {fields.some(FLOW_FILTERS.lost) && <Legend icon={<OutcomeIcon outcome="lost" silent />}>Der Wert geht auf dem Weg verloren.</Legend>}
+        {fields.some(FLOW_FILTERS.unclear) && <Legend line="unclear">Etwas kommt an, aber nicht eindeutig.</Legend>}
+        {fields.some(({ plan }) => plan && plan.state !== 'done') && <Legend line="planned">Geplant: dorthin soll der Wert.</Legend>}
+        {proposing && <Legend line="proposed">Vorschlag von onEHR: dorthin könnte er passen.</Legend>}
+        {fields.some(({ forms }) => forms.length) && <Legend icon={<LayoutPanelTop size={14} />}>Das Feld steht in einem Formular.</Legend>}
+      </ul>
+      <p>Klick auf ein Feld oder eine Stelle, um Einzelheiten zu sehen. Eine Linie vom Punkt rechts am Feld zu einem FHIR-Element plant ein Ziel.</p>
+    </section>
     {changed.length > 0 && <section className="side-section"><h3>Anders als beim Probelauf davor</h3><ul className="side-list">{changed.map((field) => <li key={field.flatPath}>
       <button type="button" onClick={() => onSelect({ kind: 'field', id: field.flatPath })}>{field.change === 'new' ? <TrendingUp size={14} className="is-ok" /> : <TrendingDown size={14} className="is-bad" />}<span>{field.label}<small>{field.change === 'new' ? 'kommt jetzt an' : 'kommt nicht mehr an'}</small></span></button>
     </li>)}</ul></section>}
     {unexplained.length > 0 && detail.resourceType && <Fold title={`${unexplained.length === 1 ? 'Eine Stelle füllt' : `${unexplained.length} Stellen füllt`} das System selbst`}>
       <ul className="side-paths">{unexplained.map((path) => <li key={path}>{describeFhirPath(detail.resourceType!, path)}<code>{path}</code></li>)}</ul></Fold>}
-    {detail.mappings.length > 0 && <Fold title="Woran eingehende Daten erkannt werden">{detail.mappings.map((mapping) => <Conditions key={mapping.id} mapping={mapping} />)}</Fold>}
+    {!listed && detail.mappings.length > 0 && <Fold title="Woran eingehende Daten erkannt werden">{detail.mappings.map((mapping) => <Conditions key={mapping.id} mapping={mapping} />)}</Fold>}
     {detail.run?.sample && <Fold title="Ganze FHIR-Ressource aus dem Probelauf"><SampleView resource={detail.run.sample.resource} /></Fold>}
   </>;
 }
@@ -157,6 +173,10 @@ export interface InspectorProps {
   fields: FlowField[];
   /** Elements that some field already fills. */
   filled: ReadonlySet<string>;
+  /** Places the mapping is known to use while nobody knows which field leads there. */
+  named: readonly NamedPlace[];
+  /** Whether the picture shows proposals. */
+  proposing: boolean;
   selection: FlowSelection;
   saving: boolean;
   onSelect: (selection: FlowSelection) => void;

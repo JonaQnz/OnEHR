@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
 import { Search, Sparkles, Target, TrendingUp } from 'lucide-react';
-import { countMappingOutcomes, fhirElementOf, type MappingForm, type MappingOutcome, type MappingTemplateDetail } from 'core';
+import { countMappingOutcomes, fhirElementOf, fhirMappingOf, type MappingForm, type MappingOutcome, type MappingTemplateDetail } from 'core';
+import { namedPlaces } from './conditions';
 import { FieldFlow, type FlowSelection } from './FieldFlow';
-import { FLOW_FILTERS, ofForm, proposeTargets, visibleFields, type FlowField, type FlowFilter, type Openness } from './flowModel';
+import { FLOW_FILTERS, mappingState, ofForm, proposeTargets, visibleFields, type FlowField, type FlowFilter, type Openness } from './flowModel';
 import { Inspector } from './Inspector';
 import type { TargetChange } from './mappingApi';
 import { OutcomeIcon, OutcomeMeter } from './parts';
@@ -30,6 +31,9 @@ export function TemplateFlow({ detail, resourceType, fields, forms, formId, onFo
   const [show, setShow] = useState<FlowFilter>();
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<Record<string, Openness>>({});
+  const state = mappingState(detail);
+  // As long as no run shows the way of each field, the list of the system at least says for certain that these places matter.
+  const named = useMemo(() => (state === 'listed' ? namedPlaces(fhirMappingOf(detail.mappings, detail.templateId)) : []), [state, detail]);
   // Without a mapping there is nothing to look at yet, only something to plan.
   const [proposing, setProposing] = useState(!detail.resourceType && !detail.plan.length);
 
@@ -48,9 +52,11 @@ export function TemplateFlow({ detail, resourceType, fields, forms, formId, onFo
     setProposing(false);
   };
   const tallies: Array<[FlowFilter, string, number]> = [
-    ...OUTCOMES.map(([key, text]): [FlowFilter, string, number] => [key, text, counts[key]]),
+    ...OUTCOMES.map(([key, text]): [FlowFilter, string, number] => [key, key === 'untested' && state === 'missing' ? 'ohne Mapping' : text, counts[key]]),
     ['planned', 'geplant', inForm.filter(FLOW_FILTERS.planned).length], ['changed', 'geändert', inForm.filter(FLOW_FILTERS.changed).length],
   ];
+
+  const amount = `${proposals.size} ${proposals.size === 1 ? 'Vorschlag' : 'Vorschläge'}`;
 
   return <div className="flow-body">
     <section className="studio-panel flow-panel" aria-label="Felder und FHIR-Ziele">
@@ -69,17 +75,20 @@ export function TemplateFlow({ detail, resourceType, fields, forms, formId, onFo
           <option value="">Alle Felder des Templates</option>{forms.map(({ id, name, status }) => <option key={id} value={id}>Nur Formular „{name}“{status === 'draft' && forms.length > 1 && ' (Entwurf)'}</option>)}
         </select>}
         {(proposals.size > 0 || proposing) && <button type="button" className="btn btn-secondary" aria-pressed={proposing} onClick={() => setProposing(!proposing)}>
-          <Sparkles size={14} /> {proposing ? 'Vorschläge ausblenden' : `${proposals.size} ${proposals.size === 1 ? 'Vorschlag' : 'Vorschläge'} zeigen`}</button>}
+          <Sparkles size={14} /> {proposing ? 'Vorschläge ausblenden' : `${amount} zeigen`}</button>}
       </div>
       {visibleFields(fields, view, resourceType).length === 0 ? <div className="studio-empty"><Search size={30} /><div>Kein Feld passt dazu.</div></div>
-        : <FieldFlow key={detail.run?.id ?? 'untested'} fields={fields} resourceType={resourceType} view={view} selection={selection} running={running} onSelect={onSelect}
+        : <FieldFlow key={detail.run?.id ?? 'untested'} fields={fields} resourceType={resourceType} named={named} view={view} selection={selection} running={running} onSelect={onSelect}
           onOpen={(group, openness) => setOpen((current) => ({ ...current, [group]: openness }))} onPlan={(flatPath, targetPath) => void onPlan([{ flatPath, targetPath }])} />}
       {proposing && <div className="flow-proposals" role="status">
         <Sparkles size={16} />
-        <p>{proposals.size ? <><strong>{proposals.size} {proposals.size === 1 ? 'Vorschlag' : 'Vorschläge'}</strong> für Felder, die noch nirgends ankommen. Sie richten sich nach Name und Datentyp und sind nicht geprüft.</> : 'Für diese Felder gibt es keine Vorschläge mehr.'}</p>
-        {proposals.size > 0 && <button type="button" className="btn" disabled={saving} onClick={() => void acceptAll()}>{proposals.size === 1 ? 'Als Ziel planen' : 'Alle als Ziel planen'}</button>}
+        <p>{!proposals.size ? 'Für diese Felder gibt es keine Vorschläge mehr.'
+          : state === 'tested' ? <><strong>{amount}</strong> für Felder, die noch nirgends ankommen. Sie richten sich nach Name und Datentyp und sind nicht geprüft.</>
+            : <><strong>{amount} von onEHR, {state === 'listed' ? 'nicht das bestehende' : 'kein bestehendes'} Mapping.</strong> Sie richten sich nach Name und Datentyp.{state === 'listed' && ' Was das Mapping wirklich tut, zeigt erst ein Probelauf.'}</>}</p>
+        {/* Before a run nobody knows what is missing, so there is nothing to wish for all at once. */}
+        {proposals.size > 0 && state !== 'listed' && <button type="button" className="btn" disabled={saving} onClick={() => void acceptAll()}>{proposals.size === 1 ? 'Als Ziel planen' : 'Alle als Ziel planen'}</button>}
       </div>}
     </section>
-    <Inspector detail={detail} resourceType={resourceType} fields={fields} filled={filled} selection={selection} saving={saving} onSelect={onSelect} onPlan={(change) => void onPlan([change])} />
+    <Inspector detail={detail} resourceType={resourceType} fields={fields} filled={filled} named={named} proposing={proposing && proposals.size > 0} selection={selection} saving={saving} onSelect={onSelect} onPlan={(change) => void onPlan([change])} />
   </div>;
 }

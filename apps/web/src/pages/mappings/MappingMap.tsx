@@ -154,9 +154,8 @@ export default function MappingMap() {
       <button className="btn btn-secondary" onClick={() => void stopChecking()}><Square size={13} /> Anhalten</button>
     </div> : unchecked.length > 0 && <div className="mapping-hint">
       <Waypoints size={17} />
-      <p><strong>{unchecked.length} {unchecked.length === 1 ? 'Template ist' : 'Templates sind'} noch nicht geprüft.</strong> {system?.purpose === 'test'
-        ? 'Erst ein Probelauf zeigt, welche Felder wirklich in FHIR ankommen.'
-        : <>Probeläufe gehen nur auf Testsystemen. Ob „{system?.name}“ eines ist, steht unter {mayConfigure ? <Link to="/config">Einstellungen</Link> : 'Einstellungen'}, Verbindungen.</>}</p>
+      <p><strong>{unchecked.length} {unchecked.length === 1 ? 'Template ist' : 'Templates sind'} noch nicht geprüft.</strong> Erst ein Probelauf zeigt, welches Feld wo in FHIR ankommt.{system?.purpose !== 'test'
+        && <> Er läuft nur auf Testsystemen. Ob „{system?.name}“ eines ist, steht unter {mayConfigure ? <Link to="/config">Einstellungen</Link> : 'Einstellungen'}, Verbindungen.</>}</p>
       {system?.purpose === 'test' && <button className="btn" onClick={() => void checkAll()}><Play size={14} /> Alle prüfen</button>}
     </div>}
 

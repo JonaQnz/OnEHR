@@ -7,7 +7,7 @@ import {
 import { DesignedForm } from './designedForm';
 import { ExportMenu } from './ExportMenu';
 import type { FlowSelection } from './FieldFlow';
-import { describeFields, ofForm } from './flowModel';
+import { describeFields, mappingState, ofForm } from './flowModel';
 import { FhirCheckPanel, type CheckPatient } from './FhirCheckPanel';
 import { SystemBadge } from './parts';
 import { TemplateFlow } from './TemplateFlow';
@@ -102,7 +102,7 @@ export default function FormFhir({ form, templateId, patients, ehrId, onPatient,
     {!detail ? !error && <div className="studio-empty">Lädt …</div> : <>
       <div className="studio-head">
         <div>
-          <h2>{detail.run ? `${arrives} von ${inForm.length} Feldern kommen in FHIR an` : 'Was aus diesem Formular in FHIR wird'}</h2>
+          <h2>{detail.run ? `${arrives} von ${inForm.length} Feldern kommen in FHIR an` : mappingState(detail) === 'missing' ? 'Aus diesem Formular wird in FHIR noch nichts' : 'Was aus diesem Formular in FHIR wird'}</h2>
           {known && <TemplateRoute detail={detail} resourceType={resourceType} onWant={mapping.setWantedType} />}
         </div>
         <div className="studio-actions">

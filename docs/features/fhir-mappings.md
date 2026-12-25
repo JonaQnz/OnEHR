@@ -8,6 +8,19 @@ service of the HIP is read-only, so a plan leaves onEHR as a list of wishes.
 Background and decisions: [concept](../concepts/mapping-assistent.md) and
 [build plan](../concepts/mapping-assistent-bauplan.md).
 
+## What stays with the HIP
+
+onEHR looks at the conversion, it takes no part in it.
+
+| | HIP | onEHR |
+| --- | --- | --- |
+| Convert FHIR and HL7v2 into openEHR, and openEHR into FHIR | Yes | No |
+| Create, change or switch off a mapping | Yes, whoever maintains it | No, the mapping service has no request for it |
+| Fixed values, translations and conditions of single fields | Part of the mapping, not in the list | Only what a test run shows of them |
+| Mappings with version, state and conditions | `GET /api/v1/mappings` | Shown for every template |
+| Which field arrives where, what is lost, what changed since the last run | Not offered | Test run |
+| Planned targets as a list for whoever builds them | Not offered | Yes |
+
 ## Where to find it
 
 | Place | Shows |
@@ -33,10 +46,28 @@ Without a mapping service the pages say so, and the FHIR tab keeps the check
 after sending. A connection plugin offers the list through the optional
 `listMappings()` of `ConnectionAuthProvider`; the core knows nothing about HIP.
 
-## What the results mean
+## What the picture shows
 
 The mapping service lists which template becomes which resource, but not where
-single fields go. Only a test run finds that out.
+single fields go. Only a test run finds that out. What the page draws depends on
+how much is known, and the line on top says which case it is:
+
+| Known | Picture |
+| --- | --- |
+| No mapping | Dotted lines. They are proposals by onEHR, nothing of it exists |
+| A mapping, no test run | No lines. On the right the places in FHIR that the list names, beside it by what the mapping recognises its data |
+| A mapping and a test run | Solid lines, proven by the run |
+
+An existing mapping gets no guessed lines unless someone asks for proposals:
+they would be taken for the real ones.
+
+A condition of the list without a value only says that the mapping looks at this
+element. Mostly it seems to mean "has to be filled in", but hardly always:
+`vg_Diagnosis` names the profile of tumour diagnoses, which have a mapping of
+their own. Until the HIP team confirms the meaning, the page says "Geprüft wird"
+and not that something is required.
+
+## What the results mean
 
 | Result | Meaning |
 | --- | --- |

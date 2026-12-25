@@ -72,7 +72,7 @@ it('starts a test run only after asking, follows it and shows what came out', as
     [START]: running, 'GET /mappings/probes/new': () => { over = true; return ended; },
   });
   mount();
-  expect(await screen.findByText('Noch nicht geprüft.')).toBeInTheDocument();
+  expect(await screen.findByText('Dieses Template hat ein Mapping. Welches Feld wohin geht, nennt „Demo-HIP“ aber nicht.')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Probelauf starten' }));
   const dialog = document.querySelector('dialog')!;
   expect(dialog).toHaveTextContent('„Blutdruck“ auf „Demo-HIP“ prüfen.');
@@ -113,9 +113,38 @@ it('offers to delete what a run left behind', async () => {
 it('explains why there is no test run instead of offering one', async () => {
   stubApi({ [GET]: detail({ run: undefined, blocked: { code: 'no-test-system', message: 'Probeläufe gehen nur auf einem Testsystem.' } }) });
   mount('', 'system.configure');
-  expect(await screen.findByText('Probeläufe gehen nur auf einem Testsystem.')).toBeInTheDocument();
+  expect(await screen.findByText(/Das zeigt erst ein Probelauf\. Probeläufe gehen nur auf einem Testsystem\./)).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Zu den Einstellungen' })).toHaveAttribute('href', '/config');
   expect(screen.queryByRole('button', { name: 'Probelauf starten' })).toBeNull();
+});
+
+it('shows an existing mapping before anything was tested, and draws no guesses that could be taken for it', async () => {
+  const conditions = [{ path: 'code.coding[isList: true].code', values: ['85354-9'] }, { path: 'effectiveDateTime', values: [] }];
+  stubApi({ [GET]: detail({ run: undefined, mappings: [{ ...detail().mappings[0], conditions }] }) });
+  mount();
+  expect(await screen.findByRole('heading', { name: 'Das bestehende Mapping' })).toBeInTheDocument();
+  expect(side().getByText('85354-9')).toBeInTheDocument();
+  expect(side().getByText('Geprüft wird außerdem: Zeitpunkt der Messung')).toBeInTheDocument();
+  expect(side().queryByText('Der Wert kommt in FHIR an.'), 'nothing in the picture says so').toBeNull();
+  const lines = () => document.querySelectorAll('.flow-link').length;
+  expect(lines()).toBe(0);
+
+  fireEvent.click(screen.getByRole('button', { name: /^Zeitpunkt der Messung/ }));
+  expect(side().getByText(/Aus welchem Feld der Wert kommt, zeigt erst ein Probelauf/)).toBeInTheDocument();
+  expect(document.querySelector('.is-off'), 'any field could lead there').toBeNull();
+  fireEvent.click(fieldButton(FIELD.systolic));
+  expect(side().getByText('Ob und wo dieses Feld in FHIR ankommt, zeigt erst ein Probelauf.')).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: /Vorschläge zeigen/ }));
+  expect(lines()).toBeGreaterThan(0);
+  expect(screen.getByText(/Vorschläge von onEHR, nicht das bestehende Mapping\./)).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /als Ziel planen/i }), 'nobody knows yet what is missing').toBeNull();
+});
+
+it('does not send someone to a test run that this template can never have', async () => {
+  stubApi({ [GET]: detail({ run: undefined, blocked: { code: 'one-per-patient', message: 'Es gehört zu den Stammdaten.' } }) });
+  mount();
+  expect(await screen.findByText(/Ein Probelauf, der es zeigen könnte, ist hier nicht möglich\. Es gehört zu den Stammdaten\./)).toBeInTheDocument();
 });
 
 it('lets someone choose what a template without a mapping should become, and accepts all proposals at once', async () => {
@@ -126,6 +155,12 @@ it('lets someone choose what a template without a mapping should become, and acc
   mount();
   expect(await screen.findByText('Für dieses Template gibt es noch kein Mapping.')).toBeInTheDocument();
   expect(screen.getByRole('combobox', { name: /soll werden/ })).toHaveValue('Observation');
+  // The lines are there at once, so everything around them has to say that they are no mapping.
+  expect(screen.getByText(/Gepunktete Linien sind nur Vorschläge von onEHR\./)).toBeInTheDocument();
+  expect(screen.getByText(/Vorschläge von onEHR, kein bestehendes Mapping\./)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /3\s*ohne Mapping/ })).toBeInTheDocument();
+  fireEvent.click(fieldButton(FIELD.comment));
+  expect(side().getByText('„Demo-HIP“ setzt dieses Template nicht in FHIR um. Der Wert bleibt in openEHR.')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: /als Ziel planen/i }));
   await waitFor(() => expect(screen.getByRole('button', { name: /geplant/ })).toBeInTheDocument());
   const { resourceType, targets } = calls.find(({ method }) => method === 'PUT')!.body as { resourceType: string; targets: Array<{ flatPath: string; targetPath: string }> };

@@ -380,7 +380,12 @@ const EXTENSIONS: Record<string, string> = {
 };
 const PARTS: Record<string, string> = {
   code: 'Code', display: 'Bezeichnung', text: 'Text', system: 'Codesystem', version: 'Version',
-  value: 'Wert', unit: 'Einheit', div: 'Inhalt', reference: 'Verweis',
+  value: 'Wert', unit: 'Einheit', div: 'Inhalt', reference: 'Verweis', profile: 'Profil',
+};
+/** Not among the elements above, because no form field goes there. Resources and conditions name them all the same. */
+const OTHERS: Record<string, string> = {
+  subject: 'Patient', patient: 'Patient', encounter: 'Aufenthalt', context: 'Aufenthalt',
+  component: 'Teilwert', extension: 'Erweiterung', meta: 'Metadaten',
 };
 
 /** Without the marks in brackets: `code.coding(icd-10-gm).code` becomes `code.coding.code`. */
@@ -412,10 +417,11 @@ export function fhirPathWords(resourceType: string, path: string): { label: stri
   const plain = plainFhirPath(path);
   const element = fhirElementOf(resourceType, path);
   const rest = element ? plain.slice(element.path.length + 1).split('.').filter(Boolean) : plain.split('.');
-  const words = [element ? element.label : rest.shift() ?? path];
+  const first = element ? element.label : rest.shift() ?? path;
+  const words = [element ? first : OTHERS[first] ?? first];
   const component = marks.find(({ on }) => on === 'component');
   if (component) words.push(COMPONENTS[component.mark] ?? component.mark);
-  for (const { on, mark } of marks) if (on === 'extension') words.push(EXTENSIONS[mark] ?? mark);
+  for (const { on, mark } of marks) if (on === 'extension' || on === 'meta') words.push(EXTENSIONS[mark] ?? mark);
   const last = rest[rest.length - 1];
   const system = marks.filter(({ on }) => on === 'coding').pop();
   if (last && PARTS[last]) {

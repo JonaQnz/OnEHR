@@ -79,11 +79,17 @@ it('changes nothing in a published version and says why', async () => {
   expect(screen.queryByRole('button', { name: 'Speichern' })).toBeNull();
 });
 
+it('does not head proposals as if something already arrived', async () => {
+  mount(template({ resourceType: null, mappings: [], run: undefined, blocked: { code: 'no-mapping', message: '' }, suggestion: { resourceType: 'Observation' } }));
+  expect(await screen.findByRole('heading', { name: 'Aus diesem Formular wird in FHIR noch nichts' })).toBeInTheDocument();
+});
+
 it('works without a list of mappings: the resource is typed in, and there is no empty picture', async () => {
   const system = { name: 'Klinik', problem: { code: 'not-configured', message: 'Für diese Verbindung ist kein Mapping-Service eingetragen.' } };
   const { onExtension } = mount(template({ system, resourceType: null, mappings: [], run: undefined, blocked: system.problem, suggestion: { resourceType: 'Observation' } }));
   const typed = await screen.findByLabelText(/FHIR-Ressource, die entstehen soll/);
   expect(typed).toHaveValue('Observation');
+  expect(screen.getByRole('heading', { name: 'Was aus diesem Formular in FHIR wird' }), 'nobody knows whether there is a mapping').toBeInTheDocument();
   expect(screen.queryByRole('region', { name: 'Felder und FHIR-Ziele' })).toBeNull();
   fireEvent.change(typed, { target: { value: 'Procedure' } });
   fireEvent.click(screen.getByRole('checkbox', { name: /Prozedur|Procedure/ }));
