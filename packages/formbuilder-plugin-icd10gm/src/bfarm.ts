@@ -4,6 +4,8 @@ import { isZip } from './zip';
 
 export const BFARM = 'https://www.bfarm.de';
 export const DOWNLOADS = `${BFARM}/DE/Kodiersysteme/Services/Downloads/_node.html`;
+/** The federal file server BfArM hands the files out from after the terms were confirmed. */
+export const BFARM_FILES = 'https://multimedia.gsb.bund.de/BfArM/';
 const MAX_DOWNLOAD = 100 * 1024 * 1024;
 
 type Offer = TerminologySourceVersion & { url: string };
@@ -15,7 +17,7 @@ const attribute = (tag: string, name: string) => { const match = tag.match(new R
 export class BfarmClient {
   private readonly origin: string;
 
-  constructor(private readonly downloadsUrl = DOWNLOADS) { this.origin = new URL(downloadsUrl).origin; }
+  constructor(private readonly downloadsUrl = DOWNLOADS, private readonly filesUrl = BFARM_FILES) { this.origin = new URL(downloadsUrl).origin; }
 
   async offers(): Promise<Offer[]> {
     const { body } = await this.request(this.downloadsUrl, new Map(), 30_000);
@@ -64,18 +66,23 @@ export class BfarmClient {
     throw new Error(`Das BfArM hat keine ZIP-Datei geliefert. ${manually}`);
   }
 
-  /** Never leaves the BfArM site, whatever a page links or redirects to. */
+  /**
+   * Never leaves the BfArM site and its file server, whatever a page links or
+   * redirects to. The file server only ever gets a plain GET: no form, no cookies.
+   */
   private async request(address: string, cookies: Map<string, string>, timeout: number, form?: URLSearchParams): Promise<{ url: string; body: Buffer }> {
     const signal = AbortSignal.timeout(timeout);
     let url = address; let data = form;
     try {
       for (let hop = 0; hop < 6; hop += 1) {
-        if (new URL(url).origin !== this.origin) throw new Error('Das BfArM verweist auf eine fremde Adresse.');
+        const target = new URL(url);
+        const own = target.origin === this.origin;
+        if (!own && (data || !target.href.startsWith(this.filesUrl))) throw new Error('Das BfArM verweist auf eine fremde Adresse.');
         const response = await fetch(url, {
           method: data ? 'POST' : 'GET', body: data, redirect: 'manual', signal,
-          headers: { 'User-Agent': 'formbuilder-plugin-icd10gm', ...(cookies.size ? { Cookie: [...cookies].map(([name, value]) => `${name}=${value}`).join('; ') } : {}) },
+          headers: { 'User-Agent': 'formbuilder-plugin-icd10gm', ...(own && cookies.size ? { Cookie: [...cookies].map(([name, value]) => `${name}=${value}`).join('; ') } : {}) },
         });
-        for (const cookie of response.headers.getSetCookie()) { const [, name, value] = cookie.match(/^([^=;]+)=([^;]*)/) || []; if (name) cookies.set(name.trim(), value); }
+        if (own) for (const cookie of response.headers.getSetCookie()) { const [, name, value] = cookie.match(/^([^=;]+)=([^;]*)/) || []; if (name) cookies.set(name.trim(), value); }
         const location = response.headers.get('location');
         if (response.status >= 300 && response.status < 400 && location) {
           await response.body?.cancel();
