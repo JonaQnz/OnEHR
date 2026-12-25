@@ -5,7 +5,7 @@ import prisma from '../db/prisma';
 import { HttpError } from '../middleware/errorHandler';
 import type { CompositionRepository } from './compositionRepository';
 import { getRemoteWebTemplate } from './ehrbaseService';
-import { checkedTree } from './templateBindingService';
+import { documentTree } from './templateBindingService';
 
 /** The openEHR document a form session stands for. Shared by the grouped save
  * and the administrators' preview, so what is shown is what would be saved. */
@@ -27,7 +27,7 @@ export async function buildSessionDocument(
   const definition = migrateCanonicalFormToV1({ ...(form.canonical_json as any), id: form.id }, form.id);
   const templateId = definition.sourceTemplates?.[0]?.id;
   if (!templateId) throw new HttpError(422, `„${form.name}“ ist mit keinem openEHR-Template verbunden und lässt sich deshalb nicht als Dokument speichern.`);
-  const webTemplateTree = checkedTree(definition, await (options.loadTemplate ?? getRemoteWebTemplate)(templateId));
+  const webTemplateTree = await documentTree(definition, await (options.loadTemplate ?? getRemoteWebTemplate)(templateId));
   try {
     return session.mode === 'edit' && baseVersionUid && repository.buildEdit
       ? await repository.buildEdit(context, { id: form.id, version: form.version, definition }, baseVersionUid, session.values as FormSessionValues)

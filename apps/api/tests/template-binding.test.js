@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const remote = require('../dist/services/ehrbaseService');
-const { checkedTree, clinicalTemplateVersion, pinPublishedDefinition } = require('../dist/services/templateBindingService');
+const { checkedTree, clinicalTemplateVersion, documentTree, pinPublishedDefinition } = require('../dist/services/templateBindingService');
 const { parseWebTemplate } = require('../dist/parsers/webTemplateParser');
 const { generateCanonicalForm } = require('../dist/services/formGenerator');
 
@@ -29,6 +29,24 @@ test('releasing a bound field requires a single matching template and a valid ta
   await assert.rejects(pinPublishedDefinition(form), error => error.details.messages[0].code === 'unresolved-path');
   form.sourceTemplates.push({ id: 'another', version: '1.0.0' });
   await assert.rejects(pinPublishedDefinition(form), { status: 422 });
+});
+
+test('the codes of names come from the example document, and only for a template that has such names', async t => {
+  const element = "/content[openEHR-EHR-OBSERVATION.pulse.v2]/data[at0002]/events[at0003]/data[at0001]/items[at1023 and name/value='Rhythmus']/value";
+  const template = aqlPath => ({ templateId: 'puls', tree: { id: 'puls', rmType: 'COMPOSITION', children: [{ id: 'rhythmus', name: 'Rhythmus', rmType: 'DV_TEXT', aqlPath }] } });
+  const form = { sourceTemplates: [{ id: 'puls', version: '1.0.0' }] };
+  const example = { content: [{ archetype_node_id: 'openEHR-EHR-OBSERVATION.pulse.v2', data: { items: [{ archetype_node_id: 'at1023', name: { value: 'Rhythmus', defining_code: { code_string: 'at1058' } } }] } }] };
+  const { mock } = t.mock.method(remote, 'getRemoteTemplateExample', async () => example);
+  assert.equal((await documentTree(form, template(element))).children[0].nameCode, 'at1058');
+  assert.deepEqual(mock.calls[0].arguments, ['puls']);
+  const plain = template(element.replace(" and name/value='Rhythmus'", ''));
+  assert.equal(await documentTree(form, plain), plain.tree);
+  assert.equal(mock.callCount(), 1);
+  // Saving goes on without it: the CDR says itself what it misses.
+  mock.mockImplementation(async () => { throw new Error('not available'); });
+  assert.deepEqual(await documentTree(form, template(element)), template(element).tree);
+  form.sourceTemplates[0].treeFingerprint = 'another';
+  await assert.rejects(documentTree(form, template(element)), error => error.details.code === 'TEMPLATE_DRIFT');
 });
 
 test('a provider with a previously loaded template refuses a changed tree before sending clinical data', async t => {

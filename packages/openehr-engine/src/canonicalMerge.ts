@@ -10,15 +10,16 @@
  * drop something the form does not show, this throws instead of guessing.
  */
 import type { CanonicalForm, FormSessionValues, RuntimeValues } from 'core';
-import { buildCanonicalComposition, builtFrom, type CanonicalCompositionContext, type WebTemplateTreeNode } from './canonicalComposition';
-import { fromOpenEhrFlatComposition, toOpenEhrFlatComposition } from './flat/flatCodec';
+import type { Answer } from './answers';
+import { answersIn, buildDocument, builtFrom, nodeIdOf, refusal, type CanonicalCompositionContext, type WebTemplateTreeNode } from './canonicalComposition';
+import { fromOpenEhrFlatComposition } from './flat/flatCodec';
 import { sameValue } from './flat/preservation';
 
 type Canonical = Record<string, unknown>;
 
 /** `hidden`: the change touches content the form does not show.
  * `unmatched`: the place of the change could not be found in the original.
- * `unsupported`: the canonical format has no place for a field of the form. */
+ * `unsupported`: the document has no place for what was entered. */
 export type CompositionMergeProblem = 'hidden' | 'unmatched' | 'unsupported';
 
 export class CompositionMergeError extends Error {
@@ -43,6 +44,8 @@ const isBlank = (value: unknown): boolean => value === undefined || value === nu
 const isNode = (value: unknown): value is Canonical => isRecord(value) && (typeof value.archetype_node_id === 'string' || value._type === 'EVENT_CONTEXT');
 const isNodeList = (value: unknown): value is Canonical[] => Array.isArray(value) && value.some(isNode);
 const clone = <T>(value: T): T => (value === undefined ? value : JSON.parse(JSON.stringify(value)) as T);
+/** Whether the form says anything with a part it built, or only keeps the place. */
+const says = (built: unknown): boolean => answersIn(built).length > 0;
 const labelOf = (node: Canonical | undefined): string => String((node?.name as Canonical | undefined)?.value ?? node?.archetype_node_id ?? 'Dokument');
 
 /** What identifies a node, as opposed to what it says. */
@@ -57,15 +60,15 @@ function equal(left: unknown, right: unknown): boolean {
   return !isRecord(left) && !isRecord(right) && !Array.isArray(left) && !Array.isArray(right) && !isBlank(left) && !isBlank(right) && sameValue(left, right);
 }
 
-/** Whether everything `part` states is found in `whole`. */
+/** Whether everything the form states with `part` is found in `whole`. */
 function includes(whole: unknown, part: unknown): boolean {
-  if (isBlank(part)) return true;
+  if (isBlank(part) || (isNode(part) && !says(part))) return true;
   if (Array.isArray(part)) {
     if (!Array.isArray(whole)) return false;
     if (!isNodeList(part)) return whole.length === part.length && part.every((item, index) => includes(whole[index], item));
     const free = [...whole];
     return part.every((item) => {
-      if (!hasElement(item)) return true;
+      if (!says(item)) return true;
       const index = free.findIndex((candidate) => isRecord(candidate) && candidate.archetype_node_id === (item as Canonical).archetype_node_id && includes(candidate, item));
       if (index >= 0) free.splice(index, 1);
       return index >= 0;
@@ -77,7 +80,7 @@ function includes(whole: unknown, part: unknown): boolean {
     if (key === '_type') return whole._type === undefined || whole._type === part._type;
     if (isNode(part) && IDENTITY.has(key)) return true;
     // Entry metadata and defaults of the builder, not something the form states.
-    if (isNode(part) && !isNode(part[key]) && !isNodeList(part[key]) && part._type !== 'ELEMENT') return true;
+    if (isNode(part) && !says(part[key])) return true;
     // The code decides, its label may be in another language.
     if (key === 'value' && part.defining_code) return true;
     return includes(whole[key], part[key]);
@@ -112,17 +115,6 @@ function hasElement(value: unknown): boolean {
   return Object.values(value).some((item) => typeof item === 'object' && hasElement(item));
 }
 
-/** Drops the empty optional structures the builder keeps for comparison. */
-function pruned(node: Canonical): Canonical {
-  return Object.fromEntries(Object.entries(node).flatMap(([key, value]): Array<[string, unknown]> => {
-    if (isNodeList(value)) {
-      return [[key, value.filter((item) => hasElement(item) || (builtFrom(item)?.node.min ?? 1) > 0).map(pruned)]];
-    }
-    if (isNode(value)) return (key === 'protocol' || key === 'other_context') && !hasElement(value) ? [] : [[key, pruned(value)]];
-    return [[key, value]];
-  }));
-}
-
 /** Replaces one data value, if the form shows all there is to it. */
 function mergeValue(original: unknown, before: unknown, after: unknown, label: string): unknown {
   if (isBlank(before)) return isBlank(original) ? clone(after) : hidden(label);
@@ -142,9 +134,6 @@ function names(node: WebTemplateTreeNode): Set<string> {
   return new Set([node.name, node.localizedName, predicate, ...Object.values(localized)].filter((name): name is string => Boolean(name)));
 }
 
-/** Coded elements come without a nodeId; their path still ends in it. */
-const nodeIdOf = (node: WebTemplateTreeNode): string => node.nodeId || node.aqlPath?.match(/\[([^\],\s]+)[^\]]*\](?:\/value)?$/)?.[1] || node.id;
-
 /** The entries of the original list a built node can stand for. */
 function candidates(list: Canonical[], sample: Canonical): Canonical[] {
   const same = list.filter((item) => item.archetype_node_id === sample.archetype_node_id);
@@ -162,11 +151,18 @@ function candidates(list: Canonical[], sample: Canonical): Canonical[] {
 }
 
 function insert(list: Canonical[], item: Canonical): void {
-  const siblings = builtFrom(item)?.siblings ?? [];
+  const { siblings, compact } = builtFrom(item)!;
   const rank = (id: unknown) => siblings.findIndex((node) => nodeIdOf(node) === id);
   const own = rank(item.archetype_node_id);
   const next = list.findIndex((other) => rank(other.archetype_node_id) > own);
-  list.splice(own < 0 || next < 0 ? list.length : next, 0, clone(pruned(item)));
+  list.splice(own < 0 || next < 0 ? list.length : next, 0, clone(compact()!));
+}
+
+/** A HISTORY needs an event, so its last one is emptied instead. */
+function remove(list: Canonical[], item: Canonical): void {
+  if (!String(item._type).endsWith('EVENT') || list.length > 1) return void list.splice(list.indexOf(item), 1);
+  (item.data as Canonical).items = [];
+  delete item.state;
 }
 
 function sharesContent(left: unknown, right: unknown): boolean {
@@ -180,14 +176,14 @@ function sharesContent(left: unknown, right: unknown): boolean {
   return elements(right).some((element) => known.has(element));
 }
 
-/** Pairs what the form read with the entries it was read from. */
+/** Pairs what the form read with the entries it was read from. It reads them in
+ * their order, so each is looked for at its own place first. */
 function locate(before: Canonical[], found: Canonical[], label: string): Array<Canonical | undefined> {
-  const single = before.length === 1 ? before[0] : undefined;
-  if (single && !hasElement(single) && found.length <= 1) return [found[0]];
   if (found.length === before.length) return found;
+  if (before.every((item, index) => !says(item) || includes(found[index], item))) return before.map((_, index) => found[index]);
   const free = [...found];
   return before.map((item) => {
-    if (!hasElement(item)) return undefined;
+    if (!says(item)) return undefined;
     const matches = free.filter((candidate) => includes(candidate, item));
     if (matches.length !== 1) return unmatched(label);
     free.splice(free.indexOf(matches[0]!), 1);
@@ -195,12 +191,53 @@ function locate(before: Canonical[], found: Canonical[], label: string): Array<C
   });
 }
 
+/** What an entry has of its own that the form neither shows nor misses, like the time of a measurement. */
+function aside(original: Canonical, built: Canonical): Canonical {
+  return Object.fromEntries(Object.entries(original).filter(([key, value]) => !IDENTITY.has(key) && !isNode(value) && !isNodeList(value) && !says(built[key])));
+}
+
+/** The rows that are left if some were removed and nothing else happened. */
+function keptRows(before: Canonical[], after: Canonical[]): number[] | undefined {
+  const search = (rows: Canonical[], wanted: Canonical[]): number[] => {
+    const places: number[] = [];
+    rows.forEach((row, index) => { if (places.length < wanted.length && equal(row, wanted[places.length])) places.push(index); });
+    return places;
+  };
+  const first = search(before, after);
+  const last = search([...before].reverse(), [...after].reverse()).map((index) => before.length - 1 - index).reverse();
+  // Of two equal rows nobody can tell which one was removed.
+  return first.length === after.length && equal(first, last) ? first : undefined;
+}
+
+/**
+ * What became of every row, undefined for a removed one. Rows have no identity
+ * of their own. That matters as soon as one of them holds something the form
+ * does not show: it must stay with the right row.
+ */
+function followRows(before: Canonical[], after: Canonical[], pairs: Array<Canonical | undefined>, label: string): Array<Canonical | undefined> {
+  const hides = (index: number): boolean => pairs[index] !== undefined && exceeds(pairs[index], before[index]);
+  const own = pairs.flatMap((original, index) => (original ? [aside(original, before[index]!)] : []));
+  const delicate = before.some((_, index) => hides(index)) || own.some((part) => !equal(part, own[0]));
+  const kept = after.length < before.length ? keptRows(before, after) : undefined;
+  if (kept) return before.map((_, index) => (kept.includes(index) ? after[kept.indexOf(index)] : hides(index) ? hidden(label) : undefined));
+  if (delicate) {
+    if (after.length < before.length) unclearRows(label);
+    before.forEach((item, index) => {
+      const next = after[index]!;
+      if (equal(item, next)) return;
+      const moved = before.some((other, position) => position !== index && equal(other, next));
+      if (moved || (hides(index) && !sharesContent(item, next))) unclearRows(label);
+    });
+  }
+  return before.map((_, index) => after[index]);
+}
+
 function mergeEntry(list: Canonical[], original: Canonical | undefined, before: Canonical, after: Canonical): void {
   if (equal(before, after)) return;
   const label = labelOf(after);
   if (!original) {
-    if (hasElement(before)) unmatched(label);
-    if (hasElement(after)) insert(list, after);
+    if (says(before)) unmatched(label);
+    if (says(after)) insert(list, after);
     return;
   }
   if (after._type === 'ELEMENT') {
@@ -208,7 +245,9 @@ function mergeEntry(list: Canonical[], original: Canonical | undefined, before: 
     return;
   }
   mergeNode(original, before, after);
-  if (hasElement(before) && !hasElement(original) && (builtFrom(after)?.node.min ?? 1) === 0) list.splice(list.indexOf(original), 1);
+  // An emptied entry goes, as far as the template can do without it.
+  if (!says(before) || says(after) || hasElement(original)) return;
+  if (after._type === 'ACTIVITY' || candidates(list, after).length > (builtFrom(after)?.node.min ?? 1)) remove(list, original);
 }
 
 function mergeGroup(list: Canonical[], before: Canonical[], after: Canonical[]): void {
@@ -229,36 +268,31 @@ function mergeGroup(list: Canonical[], before: Canonical[], after: Canonical[]):
   }
 
   const pairs = locate(before, found, label);
-  // Rows have no identity of their own. That matters only if one of them
-  // holds content that must stay with the right row.
   const rows = origin?.row === true || (repeating && sample._type === 'ELEMENT');
-  if (rows && pairs.some((original, index) => original && exceeds(original, before[index]))) {
-    if (after.length < before.length) unclearRows(label);
-    before.forEach((item, index) => {
-      const next = after[index]!;
-      if (equal(item, next)) return;
-      const moved = before.some((other, position) => position !== index && equal(other, next));
-      if (moved || (exceeds(pairs[index], item) && !sharesContent(item, next))) unclearRows(label);
-    });
-  }
+  const following = rows ? followRows(before, after, pairs, label) : after;
   before.forEach((item, index) => {
-    const next = after[index];
+    const next = following[index];
     if (next) return mergeEntry(list, pairs[index], item, next);
     const original = pairs[index];
     if (!original || !includes(original, item)) {
       if (!original || original._type !== 'ELEMENT' || !sameValue((original.value as Canonical | undefined)?.value, (item.value as Canonical | undefined)?.value)) return unmatched(label);
     }
-    list.splice(list.indexOf(original), 1);
+    remove(list, original);
   });
-  after.slice(before.length).forEach((item) => insert(list, item));
+  after.slice(before.length).filter(says).forEach((item) => {
+    // An entry without any content was only there because one is needed.
+    const placeholder = found.find((candidate) => list.includes(candidate) && !pairs.includes(candidate) && !hasElement(candidate));
+    insert(list, item);
+    if (placeholder) list.splice(list.indexOf(placeholder), 1);
+  });
 }
 
 function mergeList(owner: Canonical, key: string, before: Canonical[], after: Canonical[]): void {
   if (owner[key] === undefined && ['ITEM_SINGLE', 'ITEM_TABLE'].includes(String(owner._type))) unmatched(labelOf(owner));
   const list = (Array.isArray(owner[key]) ? owner[key] : []) as Canonical[];
   owner[key] = list;
-  if (key === 'events' || key === 'activities') {
-    // The builder writes exactly one, whose id a template may leave out.
+  if ((key === 'events' || key === 'activities') && ![...before, ...after].some(builtFrom)) {
+    // The template allows only one and leaves it out, so its id is a guess.
     const target = list.length === 1 ? list[0] : list.find((item) => item.archetype_node_id === before[0]?.archetype_node_id);
     if (before.length !== 1 || after.length !== 1 || !target) return unmatched(labelOf(owner));
     return mergeNode(target, before[0]!, after[0]!);
@@ -284,46 +318,40 @@ function mergeList(owner: Canonical, key: string, before: Canonical[], after: Ca
   for (const group of groups.values()) {
     if (!equal(group.before, group.after)) mergeGroup(list, group.before, group.after);
   }
+  if (key === 'activities' && !list.length) delete owner[key];
 }
 
 function mergeNode(original: Canonical, before: Canonical, after: Canonical): void {
+  // A measurement gets another type with its first, and its last, width.
+  if (original._type === before._type) original._type = after._type;
   for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
-    if (IDENTITY.has(key) || equal(before[key], after[key])) continue;
+    if (IDENTITY.has(key) || key === 'origin' || equal(before[key], after[key])) continue;
     const from = before[key];
     const to = after[key];
     if (Array.isArray(from) || Array.isArray(to)) {
       mergeList(original, key, (from ?? []) as Canonical[], (to ?? []) as Canonical[]);
     } else if (isNode(from) && isNode(to)) {
-      if (isRecord(original[key])) mergeNode(original[key], from, to);
-      else if (hasElement(from)) unmatched(labelOf(after));
-      else original[key] = clone(pruned(to));
+      if (!isRecord(original[key])) {
+        if (says(from)) unmatched(labelOf(after));
+        // Its content follows, only the shell is new.
+        original[key] = Object.fromEntries(Object.entries(clone(to)).filter(([, part]) => !isNode(part)).map(([name, part]) => [name, Array.isArray(part) ? [] : part]));
+      }
+      mergeNode(original[key] as Canonical, from, to);
     } else {
       original[key] = mergeValue(original[key], from, to, labelOf(after));
     }
   }
+  if (after._type === 'HISTORY') mergeOrigin(original, before, after);
 }
 
-/** Every changed field must reach the canonical form, otherwise the edit would be dropped without a word. */
-function assertRepresented(definition: CanonicalForm, before: FormSessionValues, after: FormSessionValues, tree: unknown, context: CanonicalCompositionContext): void {
-  const flat = (values: FormSessionValues) => toOpenEhrFlatComposition(definition, values, context, tree);
-  const canonical = (values: FormSessionValues) => buildCanonicalComposition(definition, values as RuntimeValues, tree, context);
-  const base = { flat: flat(before), canonical: canonical(before) };
-  const check = (label: string, values: FormSessionValues) => {
-    if (!equal(flat(values), base.flat) && equal(canonical(values), base.canonical)) {
-      throw new CompositionMergeError('unsupported', `Das Feld „${label}“ lässt sich in einem bestehenden Dokument nicht ändern.`);
-    }
-  };
-  for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
-    const from = before[key];
-    const to = after[key];
-    if (equal(from, to)) continue;
-    check(key, { ...before, [key]: to } as FormSessionValues);
-    if (!Array.isArray(from) || !Array.isArray(to) || from.length !== to.length || !to.every(isRecord)) continue;
-    for (const member of new Set(to.flatMap((row) => Object.keys(row as Canonical)))) {
-      const rows = from.map((row, index) => (isRecord(row) ? { ...row, [member]: (to[index] as Canonical)[member] } : row));
-      if (!equal(rows, from)) check(member, { ...before, [key]: rows } as FormSessionValues);
-    }
+/** A history starts with its earliest measurement, or before it. */
+function mergeOrigin(original: Canonical, before: Canonical, after: Canonical): void {
+  if (equal(original.origin, before.origin)) {
+    original.origin = clone(after.origin);
+    return;
   }
+  const time = (value: unknown): number => Date.parse(String((value as Canonical | undefined)?.value));
+  for (const event of original.events as Canonical[]) if (time(event.time) < time(original.origin)) original.origin = clone(event.time);
 }
 
 /**
@@ -342,13 +370,22 @@ export function applyFormChanges(
   const start = ((original.context as Canonical | undefined)?.start_time as Canonical | undefined)?.value;
   const encoding = { ...context, ...(typeof start === 'string' ? { time: start } : { time: context.time || new Date().toISOString() }) };
   const stored = fromOpenEhrFlatComposition(definition, flat, webTemplateTree);
-  assertRepresented(definition, stored, values, webTemplateTree, encoding);
-  const build = (source: FormSessionValues) => buildCanonicalComposition(definition, source as RuntimeValues, webTemplateTree, encoding, { keepEmpty: true });
+  const build = (source: FormSessionValues) => buildDocument(definition, source as RuntimeValues, webTemplateTree, encoding, { keepEmpty: true });
+  const before = build(stored);
   const after = build(values);
+  // A change that does not reach the document would be dropped without a word.
+  const named = ({ field, position, value }: Answer) => JSON.stringify([field.id, position, value]);
+  const only = (some: Answer[], others: Answer[]) => some.filter((answer) => !others.some((other) => named(other) === named(answer)));
+  const dropped = [...only(after.missing, before.missing), ...only(before.missing, after.missing)];
+  if (dropped.length) throw new CompositionMergeError('unsupported', refusal(dropped, after.composition));
+  // Every other attribute has a default, the start of a document only itself.
+  const startOf = ({ composition }: { composition: Canonical }): Answer | undefined => answersIn((composition.context as Canonical).start_time)[0];
+  const cleared = !startOf(after) && startOf(before);
+  if (cleared) throw new CompositionMergeError('unsupported', `„${cleared.field.label}“ lässt sich in einem bestehenden Dokument nicht leeren.`);
   const next = clone(original);
-  mergeNode(next, build(stored), after);
+  mergeNode(next, before.composition, after.composition);
   // Who wrote this version is new with every version, and so is its UID.
-  next.composer = after.composer;
+  next.composer = after.composition.composer;
   delete next.uid;
   return next;
 }

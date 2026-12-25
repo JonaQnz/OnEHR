@@ -116,8 +116,10 @@ test('entries can be added and edited; removing is refused once they hold unknow
   assert.deepEqual(rows(edit(['drugs'], document, { drugs: [{ ...loaded[0], reason: 'c' }, loaded[1]] })), [['A', 'c', '5 mg'], ['B', 'b']]);
 });
 
-test('a field the canonical format cannot place is refused instead of dropped', () => {
-  const definition = form([], { bindings: { name: { openehr: fields.name.binding } } });
+test('a field bound only in the definition is changed as well, one without a place is refused', () => {
   const { original, flat } = stored(values);
-  assert.throws(() => applyFormChanges(definition, original, flat, { name: 'COPD' }, tree), { problem: 'unsupported' });
+  const bound = (binding) => form([], { bindings: { name: { openehr: binding } } });
+  assert.equal(items(applyFormChanges(bound(fields.name.binding), original, flat, { name: 'COPD' }, tree))[0].value.value, 'COPD');
+  const gone = text('name', `${ENTRY}/data[at0001]/items[at0099]/value`, 'doc/entry/gone').binding;
+  assert.throws(() => applyFormChanges(bound(gone), original, flat, { name: 'COPD' }, tree), { problem: 'unsupported', message: /„name“/ });
 });

@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { checkedTree } from './templateBindingService';
+import { checkedTree, documentTree } from './templateBindingService';
 import { HttpError } from '../middleware/errorHandler';
 import { errorOrigin, safeStatus } from '../middleware/diagnostics';
 import axios, { type AxiosInstance } from 'axios';
@@ -362,7 +362,8 @@ const lifecycleHeaderSupport = new Map<string, boolean>();
 // The system ID of each connection's CDR; it is part of every version UID.
 const systemIds = new Map<string, string>();
 
-async function getWebTemplateTree(form: CanonicalForm): Promise<unknown> {
+/** `canonical`: for writing canonical JSON rather than reading or writing FLAT. */
+async function getWebTemplateTree(form: CanonicalForm, canonical = true): Promise<unknown> {
   const tplId = form.sourceTemplates[0].id;
   let wt;
   try {
@@ -374,7 +375,7 @@ async function getWebTemplateTree(form: CanonicalForm): Promise<unknown> {
     throw new EhrbaseProviderError(`Failed to fetch WebTemplate '${tplId}': ${err.message}`, 'TEMPLATE_NOT_FOUND', status);
   }
   try {
-    return checkedTree(form, wt);
+    return canonical ? await documentTree(form, wt) : checkedTree(form, wt);
   } catch (error) {
     if (error instanceof HttpError) throw new EhrbaseProviderError(error.message, error.details?.code || 'TEMPLATE_INVALID', error.status);
     throw error;
@@ -648,7 +649,7 @@ export class EhrbaseDataProvider implements FormDataProvider {
       return { providerId: this.id, values: {}, metadata: { ehrId, templateId: id } };
     }
 
-    const wtTree = requiresWebTemplateMapping(input.form.definition) ? await getWebTemplateTree(input.form.definition) : undefined;
+    const wtTree = requiresWebTemplateMapping(input.form.definition) ? await getWebTemplateTree(input.form.definition, false) : undefined;
     let response: ProviderResponse;
     const requested = versionUidFromReference(input.reference);
     let versionUid: string | undefined;
@@ -1260,7 +1261,9 @@ export class EhrbaseDataProvider implements FormDataProvider {
     // The same goes for the LINK to a document this one was taken over from.
     const takenFrom = mode !== 'edit' && input.sourceReference ? { ehrId, versionUid: input.sourceReference } : undefined;
     const needsCanonicalComposition = label === 'submit' && (hasCodeMappings(input.form.definition) || Boolean(takenFrom));
-    const wtTree = (requiresWebTemplateMapping(input.form.definition) || needsCanonicalComposition) ? await getWebTemplateTree(input.form.definition) : undefined;
+    const wtTree = (requiresWebTemplateMapping(input.form.definition) || needsCanonicalComposition)
+      ? await getWebTemplateTree(input.form.definition, needsCanonicalComposition || mode === 'edit')
+      : undefined;
 
     // draft() always trusts its given reference as an update target - the
     // caller (formSessionService) only ever hands it a reference it already

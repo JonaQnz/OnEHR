@@ -49,6 +49,8 @@ export { checkCompositionPreservation, type CompositionPreservation } from './fl
 
 export { buildOpenEhrPathMap, type OpenEhrPathMapping } from './webTemplate/pathIndex';
 
+export { hasFixedNames, withNameCodes } from './webTemplate/nameCodes';
+
 export { auditFormBindings, type BindingAuditIssue, type BindingAuditFinding } from './audit/bindingAudit';
 
 export { buildRuntimeValue, serializeRuntimeValue, deserializeRuntimeValue, RuntimeValueError } from './opt/runtimeValue';
