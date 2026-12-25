@@ -429,6 +429,14 @@ async function fetchTerminologyValidate(url: string, terminology: CodeMappingTer
   }
 }
 
+type CodeIssue = { message: string; severity: 'error' | 'warning' };
+const mappingsOf = (value: unknown): CodeMappingValue[] => {
+  const mappings = value && typeof value === 'object' ? (value as { mappings?: unknown }).mappings : undefined;
+  return Array.isArray(mappings) ? mappings : [];
+};
+/** A checked code: the field decides which catalogue is asked, and how strictly. */
+const checkedCode = (fieldId: string, terminologyId: string, code: string) => JSON.stringify([fieldId, terminologyId, code]);
+
 /**
  * The `mapping.code` input for a `codeMappings` terminology entry once it
  * carries a `providerId` (search-while-typing against a real terminology
@@ -446,7 +454,8 @@ function TerminologyCodeInput({
   mapping: CodeMappingValue;
   disabled: boolean;
   onChange: (next: CodeMappingValue) => void;
-  onValidation: (issue: { message: string; severity: 'error' | 'warning' } | null) => void;
+  /** What the check says about a code, which may no longer be the one entered. */
+  onValidation: (code: string, issue: CodeIssue | null) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [results, setResults] = useState<TerminologyConcept[]>([]);
@@ -498,7 +507,7 @@ function TerminologyCodeInput({
 
   const commitConcept = (concept: TerminologyConcept) => {
     onChange({ terminologyId: terminology.id, code: concept.code, version: concept.namespaceVersion, display: concept.display, ...(terminology.match ? { match: terminology.match } : {}) });
-    onValidation(null); // a search hit is already known-good - no separate validate() round-trip needed.
+    onValidation(concept.code, null); // a search hit is already known-good - no separate validate() round-trip needed.
     setOpen(false);
     setResults([]);
   };
@@ -506,8 +515,9 @@ function TerminologyCodeInput({
   const runValidateOnBlur = () => {
     setOpen(false);
     const policy = terminology.validationPolicy || 'required';
-    if (policy === 'none' || !mapping.code.trim()) { onValidation(null); return; }
-    void fetchTerminologyValidate(url, terminology, mapping.code).then((outcome) => onValidation(CoreRuntime.terminologyCodeIssue(outcome, policy) ?? null));
+    const { code } = mapping;
+    if (policy === 'none' || !code.trim()) { onValidation(code, null); return; }
+    void fetchTerminologyValidate(url, terminology, code).then((outcome) => onValidation(code, CoreRuntime.terminologyCodeIssue(outcome, policy) ?? null));
   };
 
   const style = inputStyle(false, disabled);
@@ -536,7 +546,6 @@ function TerminologyCodeInput({
         onChange={(event) => {
           const code = event.target.value;
           onChange({ ...mapping, code, version: undefined, display: undefined });
-          onValidation(null);
           setOpen(true);
           setHighlighted(0);
           scheduleSearch(code);
@@ -633,21 +642,27 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
   const [uiStates, setUiStates] = useState<Record<string, FormScriptUiState>>({});
   const [scriptErrors, setScriptErrors] = useState<Record<string, FormScriptFieldMessage>>({});
   // Async, server-side terminology-validate() results for codeMappings
-  // entries - keyed the same way scriptErrors is (a synthetic path per
-  // mapping, since a mapping is a value *within* a field's value, not a
-  // field of its own) and merged into `issues` the same way, `source:
-  // 'server'` (see the Terminologie-Server-Integration plan's section C/D
-  // and TerminologyCodeInput just above).
-  const [terminologyIssues, setTerminologyIssues] = useState<Record<string, { message: string; severity: 'error' | 'warning' }>>({});
+  // entries (see the Terminologie-Server-Integration plan's section C/D and
+  // TerminologyCodeInput just above). Kept by the code they are about (see
+  // checkedCode), not by where it was entered: a row may be moved or removed
+  // before or after the answer comes. `validation` looks up where it is now.
+  const [codeIssues, setCodeIssues] = useState<Record<string, CodeIssue>>({});
+  const setCodeIssue = (key: string, issue: CodeIssue | null) => setCodeIssues((current) => {
+    if (issue) return { ...current, [key]: issue };
+    if (!(key in current)) return current;
+    const next = { ...current };
+    delete next[key];
+    return next;
+  });
   const [toast, setToast] = useState<{ level: string; message: string } | null>(null);
-  // Field-path -> how far the clinician has interacted with it, for the
+  // Field in its row (see keyIn) -> how far the clinician has interacted with it, for the
   // validation-message visibility rule (see visibleIssues below): a
   // warning/info shows as soon as the field is 'changed'; a blocking error
   // waits for 'blurred' (or the existing `submitted` trigger). Bypassed
   // entirely when alwaysShowValidation is set (FormBuilder's Preview tab).
   const [touchedFields, setTouchedFields] = useState<Record<string, 'changed' | 'blurred'>>({});
-  const markChanged = (path: string) => setTouchedFields((prev) => (prev[path] ? prev : { ...prev, [path]: 'changed' }));
-  const markBlurred = (path: string) => setTouchedFields((prev) => (prev[path] === 'blurred' ? prev : { ...prev, [path]: 'blurred' }));
+  const markChanged = (key: string) => setTouchedFields((prev) => (prev[key] ? prev : { ...prev, [key]: 'changed' }));
+  const markBlurred = (key: string) => setTouchedFields((prev) => (prev[key] === 'blurred' ? prev : { ...prev, [key]: 'blurred' }));
   // Which of the currently-set field values came from field(id).prefill(...)
   // rather than a clinician's own entry - drives the small provenance
   // badge next to a field. Keyed by field id; a field with no entry here
@@ -914,9 +929,14 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
       return true;
     });
 
+    /** Every value of a field with its path, one for each row it is in. */
+    const placesOf = (field: RuntimeFieldDescriptor): Array<{ value: unknown; path: string }> => (field.repeatableGroupId
+      ? everyRow(values, field.repeatableGroupId, groupParents).map(({ row, path }) => ({ value: row[field.id], path: `${path}.${field.id}` }))
+      : [{ value: values[field.id], path: field.id }]);
+
     fields.forEach((field) => {
       const dynamic = uiStates[`fields:${field.id}`];
-      const checkValue = (value: unknown, path: string) => {
+      placesOf(field).forEach(({ value, path }) => {
         if (
           dynamic?.required === true
           && dynamic.visible !== false
@@ -942,15 +962,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
             });
           }
         }
-      };
-
-      if (field.repeatableGroupId) {
-        everyRow(values, field.repeatableGroupId, groupParents).forEach(({ row, path }) => {
-          checkValue(row[field.id], `${path}.${field.id}`);
-        });
-      } else {
-        checkValue(values[field.id], field.id);
-      }
+      });
     });
 
     Object.entries(scriptErrors).forEach(([path, entry]) => {
@@ -959,9 +971,13 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
       // issues are inspected later (Live-JSON debug view, backend logs).
       issues.push({ path, code: 'script', message: entry.message, severity: entry.severity, source: entry.source });
     });
-    Object.entries(terminologyIssues).forEach(([path, entry]) => {
-      issues.push({ path, code: 'mapping-invalid', message: entry.message, severity: entry.severity, source: 'server' });
-    });
+    fields.filter((field) => field.codeMappings?.enabled).forEach((field) => placesOf(field).forEach(({ value, path }) => {
+      const entries = Array.isArray(value) ? value.map((entry, index) => ({ entry, path: `${path}[${index}]` })) : [{ entry: value, path }];
+      entries.forEach(({ entry, path: entryPath }) => mappingsOf(entry).forEach((mapping, index) => {
+        const issue = codeIssues[checkedCode(field.id, mapping.terminologyId, mapping.code)];
+        if (issue) issues.push({ path: `${entryPath}[${index}]`, code: 'mapping-invalid', ...issue, source: 'server' });
+      }));
+    }));
     // Mirrors CoreRuntime.validateRuntimeValues's own `valid` computation
     // (form-runtime/index.ts) - only isBlockingIssue(...) issues block.
     // `issues.length === 0` here would have made a form with nothing but
@@ -969,7 +985,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
     // validate() returning severity: 'warning') incorrectly unsubmittable.
     const valid = !issues.some(isBlockingIssue);
     return { valid, issues };
-  }, [definition, fields, groupParents, scriptErrors, terminologyIssues, uiStates, values]);
+  }, [definition, fields, groupParents, scriptErrors, codeIssues, uiStates, values]);
 
   const update = (id: string, value: unknown) => {
     nonPersistedIdsRef.current.delete(id);
@@ -1032,6 +1048,9 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
     });
   };
 
+  /** A field or group in its row, wherever that row is moved. */
+  const keyIn = (id: string, groupContext?: GroupContext) => (groupContext ? `${groupContext.rowKey}/${id}` : id);
+
   const issuesFor = (id: string, groupContext?: GroupContext) => {
     const path = pathIn(groupContext?.steps ?? [], id);
     return validation.issues.filter((issue) => issue.path === path || issue.path.startsWith(`${path}[`));
@@ -1044,11 +1063,6 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
     onChange: (next: unknown) => void,
     issues?: RuntimeValidationIssue[],
     inputName = field.id,
-    // The exact issue-path convention issuesFor/visibleIssues filter by
-    // (see renderField's basePath/`${basePath}[${index}]`) - only actually
-    // needed by the codeMappings branch below, to key its async
-    // terminology-validate() issues so they land on the right field.
-    issuePath = field.id,
   ): ReactNode => {
     const dynamic = uiStates[`fields:${field.id}`];
     const disabled = readOnly || dynamic?.enabled === false || dynamic?.readonly === true || field.readOnly;
@@ -1224,18 +1238,11 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
       // (field.codeMappings.terminologies) - the clinician only ever
       // types/edits the code itself, per "Katalog hidden": no visible
       // terminology browser, just a code entry per configured terminology.
-      const compound = (value && typeof value === 'object' && !Array.isArray(value)) ? value as { value?: unknown; mappings?: CodeMappingValue[] } : { value };
-      const text = compound.value;
-      const mappings = Array.isArray(compound.mappings) ? compound.mappings : [];
+      const text = (value && typeof value === 'object' && !Array.isArray(value)) ? (value as { value?: unknown }).value : value;
+      const mappings = mappingsOf(value);
       const terminologies = field.codeMappings.terminologies;
       const commitMappings = (next: typeof mappings) => onChange({ value: text, ...(next.length > 0 ? { mappings: next } : {}) });
       const canAddMore = terminologies.length > 0 && (field.codeMappings.allowMultiple !== false || mappings.length === 0);
-      const setMappingIssue = (rowKey: string, issue: { message: string; severity: 'error' | 'warning' } | null) => {
-        setTerminologyIssues((current) => {
-          if (!issue) { if (!(rowKey in current)) return current; const { [rowKey]: _removed, ...rest } = current; return rest; }
-          return { ...current, [rowKey]: issue };
-        });
-      };
       return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
           <input style={style} type={inputType(node)} autoComplete="off" disabled={disabled} value={String(text ?? '')} placeholder={node.placeholder || ''} onChange={(event) => onChange({ value: event.target.value, ...(mappings.length > 0 ? { mappings } : {}) })} />
@@ -1258,12 +1265,12 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
                     disabled={disabled}
                     // A code picked first also names the entry; typed text is never replaced.
                     onChange={(next) => onChange({ value: text || next.display || text, mappings: mappings.map((item, i) => i === index ? next : item) })}
-                    onValidation={(issue) => setMappingIssue(`${issuePath}[${index}]`, issue)}
+                    onValidation={(code, issue) => setCodeIssue(checkedCode(field.id, terminology.id, code), issue)}
                   />
                 ) : (
                   <input style={{ ...style, flex: '1 1 8rem', minWidth: 0, padding: '0.4rem 0.6rem' }} type="text" autoComplete="off" disabled={disabled} value={mapping.code} placeholder="Code" onChange={(event) => commitMappings(mappings.map((item, i) => i === index ? { ...item, code: event.target.value } : item))} />
                 )}
-                <button type="button" disabled={disabled} title="Zuordnung entfernen" onClick={() => { setMappingIssue(`${issuePath}[${index}]`, null); commitMappings(mappings.filter((_item, i) => i !== index)); }} style={{ border: 0, background: 'transparent', color: '#64748b', cursor: 'pointer', padding: '0.3rem' }}>×</button>
+                <button type="button" disabled={disabled} title="Zuordnung entfernen" onClick={() => commitMappings(mappings.filter((_item, i) => i !== index))} style={{ border: 0, background: 'transparent', color: '#64748b', cursor: 'pointer', padding: '0.3rem' }}>×</button>
               </div>
             );
           })}
@@ -1295,6 +1302,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
     const field = fieldById.get(id);
     const dynamic = uiStates[`fields:${id}`];
     const basePath = pathIn(groupContext?.steps ?? [], id);
+    const touchKey = keyIn(id, groupContext);
     if (!field || field.alwaysHidden || (!isRequired(field, basePath) && hiddenFieldIds.includes(id)) || !CoreRuntime.isRuntimeFieldVisible(field, values) || dynamic?.visible === false) return null;
     const effectiveField: RuntimeFieldDescriptor = {
       ...field,
@@ -1322,10 +1330,10 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
           <div
             style={{ flex: 1 }}
             onFocus={() => scriptClientRef.current?.uiEvent(id, 'focus')}
-            onBlur={() => { scriptClientRef.current?.uiEvent(id, 'blur'); markBlurred(basePath); }}
+            onBlur={() => { scriptClientRef.current?.uiEvent(id, 'blur'); markBlurred(touchKey); }}
           >
             {fieldInput(effectiveField, effectiveNode, value, (next) => {
-              markChanged(basePath);
+              markChanged(touchKey);
               if (index === undefined) {
                 commit(next);
                 return;
@@ -1333,7 +1341,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
               const list = Array.isArray(fieldValue) ? [...fieldValue] : [];
               list[index] = next;
               commit(list);
-            }, issuesForValue, [id, ...(groupContext?.steps ?? []).map((step) => step.index)].join('-'), index === undefined ? basePath : `${basePath}[${index}]`)}
+            }, issuesForValue, [id, ...(groupContext?.steps ?? []).map((step) => step.index)].join('-'))}
           </div>
           {index !== undefined && <button type="button" disabled={readOnly || groupContext?.disabled} onClick={() => commit((Array.isArray(fieldValue) ? fieldValue : []).filter((_item, itemIndex) => itemIndex !== index))} style={{ border: 0, background: 'transparent', color: '#64748b', cursor: 'pointer', padding: '0.5rem' }}>×</button>}
         </div>
@@ -1348,7 +1356,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
     // waits for blur (finished editing this field) or the first submit
     // attempt, so a freshly-opened form isn't immediately loud with
     // "required" on every empty field.
-    const touchState = touchedFields[basePath];
+    const touchState = touchedFields[touchKey];
     const visibleIssues = alwaysShowValidation
       ? nodeIssues
       : nodeIssues.filter((issue) => (isBlockingIssue(issue) ? touchState === 'blurred' || submitted : touchState !== undefined));
@@ -1502,7 +1510,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
         const outer = groupContext?.steps ?? [];
         const groupPath = pathIn(outer, id);
         const rows = rowsOf((groupContext ? groupContext.row : values)[id]);
-        const keysId = groupContext ? `${groupContext.rowKey}/${id}` : id;
+        const keysId = keyIn(id, groupContext);
         const rowKeys = rowKeysFor(keysId, rows.length);
         const maximumReached = descriptor?.repeatMax !== -1
           && descriptor?.repeatMax !== undefined
@@ -1513,7 +1521,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
         // A new row is what the form itself starts with: defaults, and the
         // entries its inner groups have to have.
         const addRow = () => {
-          markChanged(groupPath);
+          markChanged(keysId);
           const start = CoreRuntime.createInitialRuntimeValues({ layout: { type: 'form', children: [{ ...node, repeatMin: 1 }] }, locales: definition.locales });
           const [row] = rowsOf(start[id]);
           replaceGroupRows(outer, id, [...rows, row], { type: 'add', index: rows.length, item: row });
@@ -1521,7 +1529,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
         // Duplicate: a deep copy, inner rows included, so editing the copy
         // never mutates the source row through a shared reference.
         const duplicateRow = (index: number) => {
-          markChanged(groupPath);
+          markChanged(keysId);
           const copy = structuredClone(rows[index]);
           const nextRows = rows.slice();
           nextRows.splice(index + 1, 0, copy);
@@ -1534,7 +1542,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
         const moveRow = (index: number, direction: -1 | 1) => {
           const target = index + direction;
           if (target < 0 || target >= rows.length) return;
-          markChanged(groupPath);
+          markChanged(keysId);
           const nextRows = rows.slice();
           [nextRows[index], nextRows[target]] = [nextRows[target], nextRows[index]];
           swapRowKeys(keysId, index, target);
@@ -1574,7 +1582,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
               type="button"
               disabled={groupDisabled || rows.length <= (descriptor?.repeatMin || 0)}
               onClick={() => {
-                markChanged(groupPath);
+                markChanged(keysId);
                 removeRowKey(keysId, index);
                 replaceGroupRows(
                   outer,
@@ -1590,7 +1598,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
           </div>
         );
         const addRowButton = <button type="button" disabled={groupDisabled || maximumReached} onClick={addRow} style={{ border: '1px dashed #94a3b8', background: 'transparent', borderRadius: '6px', padding: '0.45rem 0.75rem', color: '#475569', cursor: 'pointer' }}>+ Eintrag hinzufügen</button>;
-        const groupIssuesFooter = validation.issues.filter((issue) => issue.path === groupPath && (alwaysShowValidation || (isBlockingIssue(issue) ? submitted : touchedFields[groupPath] !== undefined))).map((issue, index) => {
+        const groupIssuesFooter = validation.issues.filter((issue) => issue.path === groupPath && (alwaysShowValidation || (isBlockingIssue(issue) ? submitted : touchedFields[keysId] !== undefined))).map((issue, index) => {
           const warning = !isBlockingIssue(issue);
           return (
             <div
