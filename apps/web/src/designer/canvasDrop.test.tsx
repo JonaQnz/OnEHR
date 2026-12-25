@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { useDrag } from 'react-dnd';
 import { ReactFormBuilder } from 'react-form-builder2';
-import { templateDrag } from '../pages/FormBuilder';
+import { DraggableFolderHeader, templateDrag } from '../pages/FormBuilder';
 import { DesignerShell } from './DesignerShell';
 import { canvasStore } from './formCanvasStore';
 import { canvasToCanonical, paletteFields, createFieldMatcher, templateGroupKey } from './formCanvasAdapter';
@@ -167,6 +167,8 @@ it('matches renamed bindings and exact names without hiding fields with a common
 it('separates equal labels under different template parents and bindings', () => {
   const parent = { parentName: 'Status', parentTechnicalName: 'entry1' };
   expect(templateGroupKey(parent)).not.toBe(templateGroupKey({ ...parent, parentTechnicalName: 'entry2' }));
+  const cluster = { ...parent, parentPath: 'doc/first/entry1' };
+  expect(templateGroupKey(cluster)).not.toBe(templateGroupKey({ ...cluster, parentPath: 'doc/second/entry1' }));
   const matches = createFieldMatcher([{ field_name: 'value', custom_metadata: { binding: { path: '/first' } } }]);
   expect(matches({ technicalName: 'value', openehrPath: '/second' })).toBe(false);
 });
@@ -202,6 +204,29 @@ it('positions the preview from live movement, never from the stale dragstart coo
   send(source, 'dragend', 120);
   send(document.body, 'dragover', 200);
   expect(preview.style.transform).toBe('translate3d(134px, 64px, 0)');
+});
+
+it('a dropped folder repeats as often as the node of the template it stands for', () => {
+  const inFolder = (parentName: string, technicalName: string, repeat = {}) => ({
+    fieldName: `t_${technicalName}`, technicalName, label: technicalName, rmType: 'DV_TEXT', templateAlias: 't', openehrPath: `/${technicalName}`, parentName, ...repeat,
+  });
+  const folders = {
+    Messung: [inFolder('Messung', 'systolisch', { parentRepeatable: true, parentRepeatMin: 0, parentRepeatMax: 3 })],
+    Verordnung: [inFolder('Verordnung', 'arzneimittel', { parentRepeatable: true, parentRepeatMin: 1, parentRepeatMax: -1, parentRequiredWithin: '/order' })],
+    // The form already has a repeatable group of this name.
+    Blutdruck: [inFolder('Blutdruck', 'messort')],
+  };
+  const { container } = render(<DesignerShell kind="clinical-form" dragAndDrop>
+    {Object.entries(folders).map(([name, fields]) => <DraggableFolderHeader key={name} groupName={name} childFields={fields} isExpanded onClick={() => {}} />)}
+    <Canvas data={[{ ...group([]), label: 'Blutdruck', custom_metadata: { repeatable: true, repeatMin: 0, repeatMax: -1 } }]} hideToolbar wrapDnd={false} variables={{}} onPost={vi.fn()} />
+  </DesignerShell>);
+  for (const header of container.querySelectorAll('.tree-folder-header')) drag(header, container.querySelector('.form-place-holder-hidden')!);
+  const layout = canvasToCanonical(canvasStore.getData(), { bindings: {} }).layout as any;
+  const groups = layout.children.flatMap((row: any) => row.children ?? [row]).flatMap((node: any) => (node.type === 'container' ? [node] : node.children ?? []))
+    .filter((node: any) => node.id !== 'group');
+  expect(Object.fromEntries(groups.map(({ label, repeatable, repeatMin, repeatMax, requiredWithin }: any) => [label, repeatable ? [repeatMin, repeatMax, requiredWithin] : 'once']))).toEqual({
+    Messung: [0, 3, undefined], Verordnung: [1, -1, '/order'], Blutdruck: 'once',
+  });
 });
 
 it('preserves clinical option metadata on single and grouped template drops', () => {

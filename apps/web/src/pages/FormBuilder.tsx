@@ -536,16 +536,21 @@ function DraggableFieldNode({ field, inForm, findings }: { field: any; inForm: b
   );
 }
 
+/** How often the node of a palette folder can occur; undefined for once. */
+const folderRepeat = (field: any): { repeatMin?: number; repeatMax?: number; requiredWithin?: string } | undefined => (field?.parentRepeatable
+  ? { repeatMin: field.parentRepeatMin, repeatMax: field.parentRepeatMax, requiredWithin: field.parentRequiredWithin }
+  : undefined);
+
 // Draggable folder header to drag entire groups into form canvas
-function DraggableFolderHeader({
-  groupName, repeatMeta, childFields, isExpanded, onClick,
+export function DraggableFolderHeader({
+  groupName, childFields, isExpanded, onClick,
 }: {
   groupName: string;
-  repeatMeta?: { repeatMin?: number; repeatMax?: number; requiredWithin?: string };
   childFields: any[];
   isExpanded: boolean;
   onClick: () => void;
 }) {
+  const repeatMeta = folderRepeat(childFields[0]);
   const [{ isDragging }, drag, preview] = useDrag({
     type: 'card',
     item: () => {
@@ -1260,26 +1265,6 @@ function FormBuilderContent() {
       return { error: 'Failed to serialize: ' + (e as any).message };
     }
   }, [form, repeatInstances, fieldValues]);
-
-  const repeatableContainers = React.useMemo(() => {
-    const repeatable: Record<string, { repeatMin: number; repeatMax: number }> = {};
-    if (!form?.canonical_json?.layout) return repeatable;
-
-    function traverse(node: any) {
-      if (node.type === 'container') {
-        if (node.repeatable) {
-          repeatable[node.label] = {
-            repeatMin: node.repeatMin ?? 0,
-            repeatMax: node.repeatMax ?? -1
-          };
-        }
-        node.children?.forEach(traverse);
-      }
-    }
-
-    traverse(form.canonical_json.layout);
-    return repeatable;
-  }, [form]);
 
   const updateFormGeneral = (key: string, value: any) => {
     if (!formRef.current) return;
@@ -2201,9 +2186,7 @@ function FormBuilderContent() {
                           const first = childFields[0];
                           const groupName = first.parentName || 'Weitere';
                           const isExpanded = expandedGroups[groupKey] ?? true;
-                          const repeatMeta = first.parentRepeatable
-                            ? { repeatMin: first.parentRepeatMin, repeatMax: first.parentRepeatMax, requiredWithin: first.parentRequiredWithin }
-                            : repeatableContainers[groupName];
+                          const repeatMeta = folderRepeat(first);
                           return (
                             <div 
                               key={groupKey}
@@ -2215,7 +2198,6 @@ function FormBuilderContent() {
                             >
                               <DraggableFolderHeader
                                 groupName={groupName}
-                                repeatMeta={repeatMeta}
                                 childFields={childFields}
                                 isExpanded={isExpanded}
                                 onClick={() => setExpandedGroups({ ...expandedGroups, [groupKey]: !isExpanded })}

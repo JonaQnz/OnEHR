@@ -281,6 +281,9 @@ Hinweise für den Betrieb:
   24-Stunden-Mittel fragt niemand nach dessen Dauer. Ist der Teil angefangen, nennt die Meldung das fehlende Feld. Immer
   Pflicht ist, was jedes Dokument braucht oder im Designer als Pflichtfeld angekreuzt ist. Die Regel gilt für Formulare
   und Felder, die nach einem neuen Import des Templates entstehen. Bestehende Formulare ändern sich nicht.
+- Ein Ordner der Template-Palette ist wiederholbar, wenn das Template genau diese Stelle mehrfach erlaubt. Messungen und
+  Anordnungen haben dafür einen eigenen Ordner, z. B. „Blutdruck · Messung“ neben „Blutdruck“. Auch das gilt erst nach
+  einem neuen Import des Templates und nicht für Gruppen, die schon in einem Formular stehen.
 - Die Auswahl zeigt höchstens 20 Dokumente, die neuesten zuerst.
 - Bei einem Nur-Anzeige-Abschnitt entsteht je Öffnen eine Sitzung in der Datenbank. Aufgeräumt werden sie noch nicht.
 

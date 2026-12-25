@@ -103,6 +103,8 @@ export function createFieldMatcher(items: any[]) {
     || names.has(field.fieldName) || names.has(field.technicalName);
 }
 
+/** One folder per place in the template. Templates imported before the place
+ * was recorded tell their folders apart by name. */
 export function templateGroupKey(field: any) {
-  return JSON.stringify([field.templateAlias, field.parentTechnicalName, field.parentName || 'Other']);
+  return JSON.stringify([field.templateAlias, field.parentPath ?? field.parentTechnicalName, field.parentName || 'Other']);
 }

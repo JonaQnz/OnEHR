@@ -72,8 +72,13 @@ export interface FieldRegistryItem {
   requiredWithin?: string;
   maxOccurrences?: number;
   technicalName?: string;
+  /** The palette folder of this field: the nearest node above that is an entry,
+   * a cluster or the like, or that can occur several times (a measurement, an
+   * activity). `parentPath` is the place of that node, as in `flatPath`. All
+   * `parent…` properties are about this one node. */
   parentName?: string;
   parentTechnicalName?: string;
+  parentPath?: string;
   constraints?: FieldConstraint;
   options?: Array<{
     value: string;
@@ -89,14 +94,13 @@ export interface FieldRegistryItem {
   archetypeId?: string;
   /** archetypeId's trailing ".vN". */
   rmVersion?: string;
-  /** True when this field's nearest enclosing CLUSTER/EVENT/ACTIVITY (or a
-   * repeatable technical wrapper like `any_event`) can itself occur more
-   * than once in the template - i.e. this field is one column of a
-   * repeatable group (e.g. one analyte row of a lab panel, one ICD entry of
-   * a multiple-coding cluster), not a standalone value. Distinct from this
-   * field's own `maxOccurrences`, which is the leaf's own cardinality
-   * (almost always 1) and says nothing about its parent. Absent/false for
-   * fields with no repeatable ancestor. */
+  /** True when the folder's node can occur more than once in the template -
+   * i.e. this field is one column of a repeatable group (e.g. one analyte row
+   * of a lab panel, one ICD entry of a multiple-coding cluster), not a
+   * standalone value. Distinct from this field's own `maxOccurrences`, which
+   * is the leaf's own cardinality (almost always 1) and says nothing about its
+   * parent. A field in a folder that occurs once inside a repeatable node
+   * does not have it: such a folder cannot be repeated on its own. */
   parentRepeatable?: boolean;
   parentRepeatMin?: number;
   parentRepeatMax?: number;

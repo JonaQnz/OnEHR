@@ -265,63 +265,28 @@ export function parseWebTemplate(webTemplate: any): {
   }
 
   // 1. First, build the flat fields registry (traversing leaves only)
-  function traverseFlat(
-    node: any,
-    parentName: string,
-    currentFlatPath: string,
-    parentTechnicalName: string,
-    // The nearest enclosing GENUINELY REPEATING anchor's own repeat meta,
-    // if any is on the ancestor path - established the moment we enter a
-    // node that is itself repeatable, and otherwise left untouched while
-    // descending, so a field inherits it straight through any number of
-    // non-repeating wrappers in between (a repeating ENTRY's `data` is
-    // essentially always an ITEM_TREE/HISTORY passthrough before its real
-    // children, and buildLayoutNode collapses exactly that passthrough
-    // away - see isTechnicalWrapper's non-repeatable branch - so its
-    // children end up direct descendants of the repeating ancestor in the
-    // actual layout tree; overwriting nextParentRepeat with that
-    // passthrough's own (non-repeating) meta would erase the inherited
-    // flag here even though the layout tree never loses it).
-    //
-    // Must mirror buildLayoutNode's own set of repeat-anchor node types
-    // EXACTLY, or this flat registry (and the parentRepeatable/
-    // parentRepeatMin/parentRepeatMax it stamps onto every FieldRegistryItem
-    // below - the only place the Developer Inspector and the legacy flat
-    // layout builder (formGenerator.ts) learn "is this field part of a
-    // repeating group?") silently disagrees with what the layout tree
-    // actually renders. Until this fix it checked isClusterLikeNode() only
-    // (CLUSTER/EVENT/ACTIVITY) - buildLayoutNode's isEntryNode() branch
-    // (OBSERVATION/EVALUATION/INSTRUCTION/ACTION/ADMIN_ENTRY, e.g. a
-    // repeatable secondary-diagnosis EVALUATION) and its repeatable-
-    // technical-wrapper branch (ITEM_TREE/ITEM_LIST/ITEM_TABLE/HISTORY/
-    // ITEM_SINGLE/ITEM_STRUCTURE with max>1) both also produce a visible
-    // `repeatable: true` container in the layout, but every field inside
-    // one of those still came out of this function with parentRepeatable
-    // unset - correct data for a hand-authored form, silently wrong
-    // metadata for anything reflecting on a generated one.
-    parentRepeat?: ReturnType<typeof repeatOf>,
-  ) {
-    if (!node) return;
-    if (isContextOrIgnoredNode(node)) return;
-
-    let nextParentName = parentName;
-    let nextParentTechnicalName = parentTechnicalName;
-    let nextParentRepeat = parentRepeat;
-    const isContainer = node.rmType && [
+  /** The folder of the palette a field is offered in. It stands for one node
+   * of the template, and everything it says is about that node: dropped onto a
+   * form it becomes a group, and that group repeats what the node repeats. */
+  interface Folder { name: string; technicalName: string; path?: string; repeat?: ReturnType<typeof repeatOf> }
+  /** The folder `node` opens, or the one around it. Measurements and activities
+   * have one of their own where there can be several. Structures that occur
+   * once, e.g. ITEM_TREE, do not separate their fields from the node above. */
+  function folderOf(node: any, around: Folder, path: string): Folder {
+    const isContainer = [
       'COMPOSITION', 'SECTION', 'OBSERVATION', 'EVALUATION',
       'INSTRUCTION', 'ACTION', 'ADMIN_ENTRY', 'CLUSTER', 'ELEMENT'
     ].includes(node.rmType);
-
-    if (isContainer && node.name) {
-      nextParentName = node.name;
-    }
-    if (isContainer && node.id) {
-      nextParentTechnicalName = node.id;
-    }
-    if (isClusterLikeNode(node) || isEntryNode(node) || isTechnicalWrapper(node)) {
-      const repeat = repeatOf(node);
-      if (repeat.repeatable) nextParentRepeat = repeat;
-    }
+    const isLeaf = /^(DV_|CODE_PHRASE$)/.test(node.rmType || '');
+    if (!isContainer && (isLeaf || !isRepeatable(node))) return around;
+    return {
+      name: isContainer ? node.name || around.name : `${around.name} · ${node.name || node.id}`,
+      technicalName: node.id || around.technicalName, path, repeat: repeatOf(node),
+    };
+  }
+  function traverseFlat(node: any, folder: Folder, currentFlatPath: string) {
+    if (!node) return;
+    if (isContextOrIgnoredNode(node)) return;
 
     let nextFlatPath = currentFlatPath;
     if (node.id) {
@@ -350,15 +315,16 @@ export function parseWebTemplate(webTemplate: any): {
           ...demands.get(node)!,
           maxOccurrences: typeof node.max === 'number' ? node.max : -1,
           technicalName: node.id || '',
-          parentName: parentName || 'Other',
-          parentTechnicalName: parentTechnicalName || alias,
+          parentName: folder.name,
+          parentTechnicalName: folder.technicalName,
+          ...(folder.path ? { parentPath: folder.path } : {}),
           flatPath: nextFlatPath,
           ...parsedPath,
-          ...(parentRepeat?.repeatable ? {
+          ...(folder.repeat?.repeatable ? {
             parentRepeatable: true,
-            parentRepeatMin: parentRepeat.repeatMin,
-            parentRepeatMax: parentRepeat.repeatMax,
-            ...(parentRepeat.requiredWithin ? { parentRequiredWithin: parentRepeat.requiredWithin } : {}),
+            parentRepeatMin: folder.repeat.repeatMin,
+            parentRepeatMax: folder.repeat.repeatMax,
+            ...(folder.repeat.requiredWithin ? { parentRequiredWithin: folder.repeat.requiredWithin } : {}),
           } : {}),
         };
 
@@ -502,12 +468,13 @@ export function parseWebTemplate(webTemplate: any): {
     }
 
     if (node.children) {
-      node.children.forEach((child: any) => traverseFlat(child, nextParentName, nextFlatPath, nextParentTechnicalName, nextParentRepeat));
+      const childFolder = folderOf(node, folder, nextFlatPath);
+      node.children.forEach((child: any) => traverseFlat(child, childFolder, nextFlatPath));
     }
   }
 
   if (webTemplate.tree) {
-    traverseFlat(webTemplate.tree, 'Other', '', alias);
+    traverseFlat(webTemplate.tree, { name: 'Other', technicalName: alias }, '');
     // Offered as fields, but not part of the generated layout. They come last
     // so that they never take over the name of an already known clinical field.
     for (const context of (webTemplate.tree.children || []).filter((node: any) => node.rmType === 'EVENT_CONTEXT')) {
@@ -515,7 +482,7 @@ export function parseWebTemplate(webTemplate: any): {
       for (const child of context.children || []) {
         if (isContextOrIgnoredNode(child)) continue;
         const first = fields.length;
-        traverseFlat(child, CONTEXT_GROUP_LABEL, contextPath, context.id || 'context');
+        traverseFlat(child, { name: CONTEXT_GROUP_LABEL, technicalName: context.id || 'context' }, contextPath);
         const group = child.children?.length ? `${CONTEXT_GROUP_LABEL} · ${preferredLabel(child, child.id)}` : CONTEXT_GROUP_LABEL;
         fields.slice(first).forEach((field) => { field.parentName = group; });
       }

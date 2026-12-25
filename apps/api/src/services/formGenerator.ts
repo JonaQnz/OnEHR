@@ -70,14 +70,14 @@ export function generateCanonicalForm(
     };
   }
 
-  // Fields whose nearest enclosing CLUSTER/EVENT/ACTIVITY can itself repeat
-  // in the source template (e.g. multiple analyte results in one lab
+  // Fields whose folder in the palette can repeat in the source template,
+  // see FieldRegistryItem.parentRepeatable (e.g. multiple analyte results in one lab
   // panel, multiple ICD entries in one multiple-coding cluster) are grouped
   // into a single repeatable container per cluster instead of N flat,
   // independent rows - one container the clinician can add/remove whole
   // instances of, each holding all of that cluster's picked fields
-  // together. Fields with no repeatable ancestor keep the existing flat
-  // one-row-per-field shape, unchanged.
+  // together. All other fields keep the existing flat one-row-per-field
+  // shape, unchanged.
   //
   // Grouped by the field's flatPath *up to and excluding its own last
   // segment* - a stronger key than parentTechnicalName alone, which is

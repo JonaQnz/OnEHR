@@ -617,6 +617,32 @@ test('what a template demands within an optional part is demanded once the part 
   }
 });
 
+test('a folder of the palette stores two rows as two measurements, alone and in a shared form', { skip }, async () => {
+  const { template } = await api('POST', '/templates/remote/test_messreihe.v1/import');
+  const palette = await api('GET', `/templates/${template.id}/fields`);
+  const folder = (name) => palette.filter(({ parentName }) => parentName === name);
+  const [first, ...others] = folder('Blutdruck · Messung');
+  // The group the form builder makes of a dropped folder has no binding.
+  const section = await generate('test_messreihe.v1', (form) => ({ ...form, bindings: {}, layout: { type: 'form', children: [
+    { type: 'container', id: 'gruppe', label: first.parentName, repeatable: first.parentRepeatable, repeatMin: first.parentRepeatMin, repeatMax: first.parentRepeatMax,
+      children: [first, ...others].map(({ technicalName, fieldName, label, openehrPath, flatPath, rmType, options, templateAlias }) => ({
+        type: rmType === 'DV_QUANTITY' ? 'input-quantity' : options ? 'input-select' : 'input-text', id: technicalName, name: fieldName, label, options,
+        binding: { templateAlias, path: openehrPath, flatPath, rmType },
+      })) },
+  ] } }));
+  const { patient } = await scenario();
+  const begin = await start({ messreihe: section }, patient);
+  for (const together of [false, true]) {
+    const way = together ? 'together' : 'alone';
+    const rows = [{ systolisch: mmHg(120), diastolisch: mmHg(80) }, { systolisch: mmHg(135) }];
+    const reference = referenceOf(await send(begin, section, patient, { gruppe: rows }, together));
+    assert.deepEqual(statements(await stored(patient, reference)), { Blutdruck: { Messung: [[120, 80], [135]] } }, way);
+    // A row left blank is no measurement.
+    const gap = referenceOf(await send(begin, section, patient, { gruppe: [{}, rows[1]] }, together));
+    assert.deepEqual(statements(await stored(patient, gap)), { Blutdruck: { Messung: [[135]] } }, `${way}, after a blank row`);
+  }
+});
+
 test('several kinds of measurements beside each other are stored in a shared form', { skip }, async () => {
   const perMinute = (magnitude) => ({ magnitude, unit: '/min' });
   const values = {
