@@ -31,7 +31,7 @@
     "services": [
       {
         "name": "Downloadseite des BfArM (Internet)",
-        "text": "Ohne Internetzugang die ZIP-Datei selbst herunterladen und beim Einspielen auswählen."
+        "text": "Ohne Internetzugang die ZIP-Datei selbst herunterladen und beim Einspielen auswählen. Die Seite liegt auf www.bfarm.de, die Dateien liefert multimedia.gsb.bund.de aus; eine Firewall muss beide Adressen zulassen."
       }
     ]
   },

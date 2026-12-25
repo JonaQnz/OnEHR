@@ -9,6 +9,14 @@ Das Plugin `formbuilder-plugin-icd10gm` holt die amtliche ICD-10-GM vom BfArM un
 2. Unter **Terminologien** erscheint der Abschnitt **Kataloge**. „Einspielen“ fragt beim BfArM die angebotenen Versionen ab.
 3. Version wählen, die Downloadbedingungen lesen und ankreuzen, „Herunterladen und einspielen“.
 
+Das BfArM liefert die Dateien nach der Zustimmung über einen eigenen Dateiserver aus. Eine Firewall muss deshalb vom onEHR-Server aus
+beide Adressen zulassen (HTTPS, Port 443):
+
+- `www.bfarm.de` – Downloadseite und Zustimmung
+- `multimedia.gsb.bund.de` – die Dateien selbst, unter `/BfArM/`
+
+Weiterleitungen an andere Adressen lehnt das Plugin ab. An den Dateiserver gehen weder Cookies noch Formulardaten.
+
 Hat der Server keinen Internetzugang: die ZIP-Datei „ICD-10-GM … Systematik ClaML/XML“ selbst herunterladen und im selben Fenster
 auswählen. Sie muss nicht entpackt werden.
 
