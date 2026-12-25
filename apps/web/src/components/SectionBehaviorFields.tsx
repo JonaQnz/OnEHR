@@ -10,6 +10,9 @@ const EXPLANATION: Record<string, string> = {
   view: 'Zeigt bei jedem Öffnen den aktuellen Stand. Hier kann nichts eingegeben und nichts gespeichert werden.',
 };
 
+/** What a section is for, in the words of its settings. */
+export const SECTION_MODES = { create: 'Neu erfassen', prefill: 'Neu erfassen', edit: 'Bestehendes bearbeiten', view: 'Nur anzeigen' } as const;
+
 /** What a section does with its data. Offers valid combinations only, see `normalizeCompositionDefinition`. */
 export function SectionBehaviorFields({ block, onChange }: { block: CompositionFormBlock; onChange: (change: Change) => void }) {
   const mode = block.mode === 'prefill' ? 'create' : block.mode;
@@ -27,9 +30,7 @@ export function SectionBehaviorFields({ block, onChange }: { block: CompositionF
       <label className="form-label">Was ermöglicht dieser Formularteil?
         <select className="form-input" value={mode || ''} onChange={(event) => setMode(event.target.value)}>
           <option value="">Wie das ganze Formular</option>
-          <option value="create">Neu erfassen</option>
-          <option value="edit">Bestehendes bearbeiten</option>
-          <option value="view">Nur anzeigen</option>
+          {(['create', 'edit', 'view'] as const).map((key) => <option key={key} value={key}>{SECTION_MODES[key]}</option>)}
         </select>
       </label>
       <p style={hint}>{EXPLANATION[mode || '']}</p>

@@ -65,7 +65,7 @@ it('changes display types and deletes an individual field within a group', async
 
 it('edits a field whose label is null without crashing the inspector', async () => {
   const { container } = render(<Designer data={[{ ...field, label: null, text: 'Text' }]} />);
-  await screen.findByText('Field Label');
+  await screen.findByText('Ohne Bezeichnung');
   fireEvent.click(container.querySelector('.fa-edit')!);
   const input = await screen.findByDisplayValue('Text');
   fireEvent.change(input, { target: { value: 'Vorname' } });

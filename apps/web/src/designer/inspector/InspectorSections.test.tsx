@@ -11,10 +11,10 @@ describe('InspectorScopeHeader', () => {
     const { container } = render(<InspectorScopeHeader scope="field" onScopeChange={onScopeChange} />);
 
     expect(container.querySelector('.inspector-scope-header')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Field Config' })).toHaveClass('scope-tab', 'active');
-    expect(screen.getByRole('button', { name: 'Form Settings' })).not.toHaveClass('active');
+    expect(screen.getByRole('button', { name: 'Element' })).toHaveClass('scope-tab', 'active');
+    expect(screen.getByRole('button', { name: 'Baustein' })).not.toHaveClass('active');
 
-    await userEvent.click(screen.getByRole('button', { name: 'Form Settings' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Baustein' }));
     expect(onScopeChange).toHaveBeenCalledTimes(1);
     expect(onScopeChange).toHaveBeenCalledWith('form');
   });
@@ -23,8 +23,8 @@ describe('InspectorScopeHeader', () => {
     const onScopeChange = vi.fn();
     render(<InspectorScopeHeader scope="form" onScopeChange={onScopeChange} />);
 
-    expect(screen.getByRole('button', { name: 'Form Settings' })).toHaveClass('active');
-    await userEvent.click(screen.getByRole('button', { name: 'Field Config' }));
+    expect(screen.getByRole('button', { name: 'Baustein' })).toHaveClass('active');
+    await userEvent.click(screen.getByRole('button', { name: 'Element' }));
     expect(onScopeChange).toHaveBeenCalledWith('field');
   });
 });
@@ -55,29 +55,15 @@ describe('FieldInspectorHeader', () => {
 });
 
 describe('FormExportSection', () => {
-  it('shows a valid status and the warning count', () => {
-    render(<FormExportSection isValid warningCount={0} onSaveAll={vi.fn()} onExport={vi.fn()} />);
-
-    expect(screen.getByText('✓ Valid')).toBeInTheDocument();
-    expect(screen.getByText('0 items')).toBeInTheDocument();
-  });
-
-  it('shows warnings instead of a valid status', () => {
-    render(<FormExportSection isValid={false} warningCount={3} onSaveAll={vi.fn()} onExport={vi.fn()} />);
-
-    expect(screen.getByText('Warnings')).toBeInTheDocument();
-    expect(screen.getByText('3 items')).toBeInTheDocument();
-  });
-
   it('fires the save and export callbacks', async () => {
     const onSaveAll = vi.fn();
     const onExport = vi.fn();
-    render(<FormExportSection isValid warningCount={0} onSaveAll={onSaveAll} onExport={onExport} />);
+    render(<FormExportSection onSaveAll={onSaveAll} onExport={onExport} />);
 
-    await userEvent.click(screen.getByRole('button', { name: '💾 Save All Settings' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Speichern' }));
     expect(onSaveAll).toHaveBeenCalledTimes(1);
 
-    await userEvent.click(screen.getByRole('button', { name: 'Export Cambio Form ↗' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Exportieren …' }));
     expect(onExport).toHaveBeenCalledTimes(1);
   });
 });

@@ -282,8 +282,8 @@ export function canonicalToFormBuilder(form: CanonicalForm): any[] {
       const containerItem: any = {
         id: containerId,
         element: 'FieldSet',
-        text: getElementText('FieldSet', node.label || 'Group Container'),
-        label: node.label || 'Group Container',
+        text: getElementText('FieldSet', node.label || 'Gruppe'),
+        label: node.label || 'Gruppe',
         isContainer: true,
         field_name: node.id || 'group_container',
         custom_metadata: {

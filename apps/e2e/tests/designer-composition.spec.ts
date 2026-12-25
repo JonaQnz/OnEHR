@@ -44,12 +44,11 @@ test.describe('Form Builder + Form Sections: Composition (UI)', () => {
       page.locator('.workbench-panel.center input').first(),
       'Clicking "Neue Seite" did not activate the new page',
     ).toHaveValue('Seite 2');
-    await expect(activePageSelect(page)).toHaveValue(/.+/);
     await addSectionToActivePage(page, verlauf);
     await deselectBlock(page);
 
     // ── switch back to page 1: both sections appear in insertion order ────
-    await selectActivePage(page, '1. Seite 1');
+    await openPage(page, 'Seite 1');
     await expectCardTitles(page, [vitalSigns.name, aufnahme.name], 'page 1 after creating both pages');
 
     // ── reorder the two sections on page 1 ────────────────────────────────
@@ -76,9 +75,9 @@ test.describe('Form Builder + Form Sections: Composition (UI)', () => {
 
     // Switching pages forces the canvas to remount from the saved-in-state
     // composition definition (react-form-builder2's Preview only loads once).
-    await selectActivePage(page, '2. Seite 2');
+    await openPage(page, 'Seite 2');
     await expectCardTitles(page, [verlauf.name], 'page 2 after re-adding vital signs on page 1');
-    await selectActivePage(page, '1. Seite 1');
+    await openPage(page, 'Seite 1');
     await expectCardTitles(page, [aufnahme.name, vitalSigns.name], 'page 1 after re-adding vital signs');
 
     // ── undo and redo one structure change (the re-add) ───────────────────
@@ -107,7 +106,7 @@ test.describe('Form Builder + Form Sections: Composition (UI)', () => {
       'Active page title was not restored after reload',
     ).toHaveValue('Seite 1');
     await expectCardTitles(page, [aufnahme.name, vitalSigns.name], 'page 1 after reload');
-    await selectActivePage(page, '2. Seite 2');
+    await openPage(page, 'Seite 2');
     await expect(
       page.locator('.workbench-panel.center input').first(),
       'Second page title was not restored after reload',
@@ -167,14 +166,6 @@ function exactText(value: string): RegExp {
   return new RegExp(`^${value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`);
 }
 
-function activePageSelect(page: Page): Locator {
-  return page.locator('label.form-label').filter({ hasText: 'Aktive Seite' }).locator('select');
-}
-
-function formSelect(page: Page): Locator {
-  return page.locator('label.form-label').filter({ hasText: 'Veröffentlichtes Formular' }).locator('select');
-}
-
 function canvasCards(page: Page): Locator {
   return page.locator('.react-form-builder-preview .SortableItem.rfb-item');
 }
@@ -198,54 +189,31 @@ async function expectCardTitles(page: Page, expected: string[], message: string)
 }
 
 async function deselectBlock(page: Page): Promise<void> {
-  const titleInput = page.locator('.workbench-panel.center input').first();
-  await expect(titleInput, 'Composition page title input is not visible').toBeVisible();
-  await titleInput.click();
+  await page.getByRole('button', { name: 'Auswahl aufheben' }).click();
   await expect(
-    page.getByRole('button', { name: 'Neue Seite' }),
-    'Composition properties (Neue Seite) did not appear after deselecting the canvas item',
+    page.getByLabel('Seitentitel'),
+    'Page properties did not appear after deselecting the canvas item',
   ).toBeVisible();
 }
 
-async function selectActivePage(page: Page, optionLabel: string): Promise<void> {
-  const select = activePageSelect(page);
-  await expect(select, 'Active page select ("Aktive Seite") is not visible').toBeVisible();
-  const option = select.locator('option').filter({ hasText: exactText(optionLabel) });
-  await expect(option, `Composition page option "${optionLabel}" not found`).toHaveCount(1);
-  const value = await option.getAttribute('value');
-  if (!value) throw new Error(`Composition page option "${optionLabel}" has no value`);
-  const previous = await select.inputValue();
-  await select.selectOption(value);
-  await expect.poll(async () => select.inputValue(), {
-    timeout: 15_000,
-    message: `Active page did not switch to "${optionLabel}"`,
-  }).toBe(value);
-  if (previous === value) {
-    throw new Error(`Active page was already "${optionLabel}" before switching pages`);
-  }
+async function openPage(page: Page, title: string): Promise<void> {
+  const tab = page.getByRole('navigation', { name: 'Seiten' }).getByRole('button', { name: title });
+  await expect(tab, `Composition page "${title}" not found`).toHaveCount(1);
+  if (await tab.getAttribute('aria-current')) throw new Error(`Page "${title}" was already open`);
+  await tab.click();
+  await expect(tab, `Page did not switch to "${title}"`).toHaveAttribute('aria-current', 'page');
 }
 
 async function addSectionToActivePage(page: Page, section: { id: string; name: string; version: string }): Promise<void> {
-  const addFormButton = page.getByRole('button', { name: /Ganzes Formular/ });
-  await expect(addFormButton, 'Composition toolbox has no "Ganzes Formular" button').toBeVisible();
-  await addFormButton.click();
-
-  const select = formSelect(page);
+  const search = page.getByRole('searchbox', { name: 'Elemente suchen' });
+  await search.fill(section.name);
+  const offered = page.getByRole('region', { name: 'Suchergebnisse' }).getByRole('button', { name: section.name });
+  await expect(offered, `Published building block "${section.name}" is not offered exactly once`).toHaveCount(1);
+  await offered.click();
+  await search.fill('');
   await expect(
-    select,
-    'Clicking "Ganzes Formular" did not open the Formular-Eigenschaften inspector',
-  ).toBeVisible();
-  await expect(
-    select.locator('option').filter({ hasText: section.name }),
-    `Published form section "${section.name}" is not offered in the composition form picker`,
-  ).toHaveCount(1);
-  const optionValue = await select.locator('option').filter({ hasText: section.name }).getAttribute('value');
-  if (!optionValue) throw new Error(`Form picker option for "${section.name}" has no value`);
-  await select.selectOption(optionValue);
-  await expect(select, `Form picker did not accept section "${section.name}"`).toHaveValue(optionValue);
-  await expect(
-    page.locator('.workbench-panel.right strong').filter({ hasText: exactText(section.name) }).first(),
-    `Formular-Eigenschaften did not show "${section.name}" after selecting it`,
+    page.locator('.workbench-panel.right h2').filter({ hasText: exactText(section.name) }),
+    `Settings did not open for "${section.name}" after adding it`,
   ).toBeVisible();
 }
 
@@ -303,7 +271,7 @@ function requiredSection(
 }
 
 async function saveDraftAndWait(page: Page, formId: string): Promise<void> {
-  const saveButton = page.getByRole('button', { name: /Save Draft/i });
+  const saveButton = page.getByRole('button', { name: 'Entwurf speichern' });
   await expect(saveButton, 'Save Draft button is not visible in the form section builder header').toBeVisible();
   await expect(page.locator('.save-status-banner.busy'), 'A save was still running before clicking Save Draft').toHaveCount(0);
   const responsePromise = page.waitForResponse((response) =>

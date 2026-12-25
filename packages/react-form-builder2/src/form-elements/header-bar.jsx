@@ -39,17 +39,17 @@ function getRmTypeEmoji(rmType) {
 }
 
 function getTypeLabel(element) {
-  if (element === 'FieldSet') return 'Group';
+  if (element === 'FieldSet') return 'Gruppe';
   if (element === 'TextInput') return 'Text';
-  if (element === 'NumberInput') return 'Number';
-  if (element === 'Dropdown') return 'Select';
-  if (element === 'DatePicker') return 'Date';
-  if (element === 'Checkboxes') return 'Checkbox';
-  if (element === 'RadioButtons') return 'Radio';
-  if (element === 'TextArea') return 'Textarea';
-  if (element === 'Paragraph') return 'Paragraph';
-  if (element === 'Header') return 'Header';
-  if (element === 'LineBreak') return 'Divider';
+  if (element === 'NumberInput') return 'Zahl';
+  if (element === 'Dropdown') return 'Auswahl';
+  if (element === 'DatePicker') return 'Datum';
+  if (element === 'Checkboxes') return 'Kontrollkästchen';
+  if (element === 'RadioButtons') return 'Optionen';
+  if (element === 'TextArea') return 'Mehrzeiliger Text';
+  if (element === 'Paragraph') return 'Absatz';
+  if (element === 'Header') return 'Überschrift';
+  if (element === 'LineBreak') return 'Trennlinie';
   if (element && element.includes('Column')) return 'Layout';
   return element || '';
 }
@@ -64,7 +64,7 @@ export default class HeaderBar extends React.Component {
     const hasRequiredLabel =
       this.props.data.hasOwnProperty('required') &&
       this.props.data.required === true;
-    const labelText = this.props.data.label || 'Field Label';
+    const labelText = this.props.data.label || 'Ohne Bezeichnung';
 
     const rmType = this.props.data.custom_metadata?.binding?.rmType;
     const emoji = getRmTypeEmoji(rmType);
@@ -79,7 +79,7 @@ export default class HeaderBar extends React.Component {
             <span className="field-title-emoji" style={{ marginRight: '0.2rem' }}>{emoji}</span>
             <span className="field-title-text" dangerouslySetInnerHTML={{ __html: myxss.process(labelText) }} />
             {hasRequiredLabel && (
-              <span className="label-required badge badge-danger">Required</span>
+              <span className="label-required badge badge-danger">Pflicht</span>
             )}
           </div>
         ) : (

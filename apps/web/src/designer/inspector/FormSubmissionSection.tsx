@@ -12,7 +12,7 @@ export function FormSubmissionSection({
 }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-      <h4>Submission Routing</h4>
+      <h4>Versand</h4>
       <p style={{ color: '#64748b', fontSize: '0.82rem', margin: 0 }}>
         Standardmäßig sendet die Runtime direkt an EHRbase. Ein Workflow-Plugin kann einzelne Lade-, Speicher- und Validierungsphasen erweitern; seine Submit-Route gilt nur, wenn sie aktiviert ist.
       </p>
@@ -28,7 +28,7 @@ export function FormSubmissionSection({
       <PluginHost
         slot="settings"
         scope="form"
-        title="Submission Plugins"
+        title="Erweiterungen für den Versand"
         context={{ formId, form: canonical, data: canonical.settings?.submission || {} }}
         onResult={(result) => {
           if (result.data) onPluginCanonical(result.data);

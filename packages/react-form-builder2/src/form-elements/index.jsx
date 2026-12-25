@@ -21,19 +21,19 @@ const FormElements = {};
  * Only shows for non-mutable (builder preview) mode.
  */
 function getUIFieldTypeLabel(element) {
-  if (element === 'TextInput') return 'Text Input';
-  if (element === 'NumberInput') return 'Number Input';
-  if (element === 'Dropdown') return 'Dropdown';
-  if (element === 'DatePicker') return 'Date Picker';
-  if (element === 'Checkboxes') return 'Checkbox';
-  if (element === 'RadioButtons') return 'Radio Buttons';
-  if (element === 'TextArea') return 'Text Area';
-  if (element === 'Paragraph') return 'Paragraph';
-  if (element === 'Header') return 'Header';
-  if (element === 'LineBreak') return 'Divider';
-  if (element === 'Rating') return 'Star Rating';
-  if (element === 'Range') return 'Slider / Range';
-  if (element === 'Tags') return 'Tags Input';
+  if (element === 'TextInput') return 'Textfeld';
+  if (element === 'NumberInput') return 'Zahlenfeld';
+  if (element === 'Dropdown') return 'Auswahlliste';
+  if (element === 'DatePicker') return 'Datum / Uhrzeit';
+  if (element === 'Checkboxes') return 'Kontrollkästchen';
+  if (element === 'RadioButtons') return 'Optionsfelder';
+  if (element === 'TextArea') return 'Mehrzeiliger Text';
+  if (element === 'Paragraph') return 'Absatz';
+  if (element === 'Header') return 'Überschrift';
+  if (element === 'LineBreak') return 'Trennlinie';
+  if (element === 'Rating') return 'Sterne';
+  if (element === 'Range') return 'Schieberegler';
+  if (element === 'Tags') return 'Schlagwörter';
   return element || '';
 }
 

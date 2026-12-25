@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { COMPOSITION_EXTENSION_KEY, COMPOSITION_SCHEMA_VERSION, type CompositionDefinition } from 'core';
 import { useCompositionHistory } from './useCompositionHistory';
@@ -527,26 +527,45 @@ describe('CompositionBuilder undo/redo integration', () => {
   it('clears the selected block and keeps the active page valid after undo/redo', async () => {
     await renderCompositionBuilder(baseComposition());
 
+    fireEvent.click(screen.getByRole('tab', { name: 'Layout' }));
     fireEvent.click(screen.getByRole('button', { name: /Text \/ Hinweis/ }));
-    expect(screen.getByText('TEXT-EIGENSCHAFTEN')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Entfernen' })).toBeInTheDocument();
 
     const undo = screen.getByRole('button', { name: 'Rückgängig' });
     await waitFor(() => expect(undo).toBeEnabled());
     fireEvent.click(undo);
-    expect(screen.queryByText('TEXT-EIGENSCHAFTEN')).not.toBeInTheDocument();
-    expect(screen.getByText('COMPOSITION-EIGENSCHAFTEN')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Entfernen' })).not.toBeInTheDocument();
 
-    const activePage = screen.getByLabelText('Aktive Seite') as HTMLSelectElement;
-    fireEvent.change(activePage, { target: { value: 'page-2' } });
+    const pages = within(screen.getByRole('navigation', { name: 'Seiten' }));
+    fireEvent.click(pages.getByRole('button', { name: /Zweite Seite/ }));
     expect((screen.getByLabelText('Seitentitel') as HTMLInputElement).value).toBe('Zweite Seite');
 
     fireEvent.click(screen.getByRole('button', { name: /Seite löschen/ }));
-    expect(screen.queryByRole('option', { name: /Zweite Seite/ })).not.toBeInTheDocument();
+    expect(pages.queryByRole('button', { name: /Zweite Seite/ })).not.toBeInTheDocument();
 
     const redo = screen.getByRole('button', { name: 'Wiederholen' });
     fireEvent.click(screen.getByRole('button', { name: 'Rückgängig' }));
-    const activeAfterUndo = screen.getByLabelText('Aktive Seite') as HTMLSelectElement;
-    expect([...activeAfterUndo.options].some((option) => option.value !== '' && option.value === activeAfterUndo.value)).toBe(true);
+    expect(pages.getByRole('button', { name: /Zweite Seite/ })).toBeInTheDocument();
+    expect(pages.getAllByRole('button').filter((button) => button.getAttribute('aria-current') === 'page')).toHaveLength(1);
     expect(redo).toBeEnabled();
+  });
+
+  it('stays on the page that is moved', async () => {
+    await renderCompositionBuilder(baseComposition());
+
+    const pages = within(screen.getByRole('navigation', { name: 'Seiten' }));
+    fireEvent.click(screen.getByRole('button', { name: /Nach hinten/ }));
+
+    expect(pages.getAllByRole('button').map((button) => button.getAttribute('aria-current'))).toEqual([null, 'page', null]);
+    expect((screen.getByLabelText('Seitentitel') as HTMLInputElement).value).toBe('Aufnahme');
+  });
+
+  it('opens although the queries cannot be loaded', async () => {
+    stubCompositionBackend(baseComposition());
+    const answer = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL) => String(input).endsWith('/functions/aql') ? Promise.resolve(jsonResponse({ error: 'EHRbase antwortet nicht' }, 502)) : answer(input)));
+    render(<MemoryRouter initialEntries={['/forms/comp-1']}><Routes><Route path="/forms/:id" element={<CompositionBuilder />} /></Routes></MemoryRouter>);
+
+    expect(await screen.findByLabelText('Seitentitel')).toHaveValue('Aufnahme');
   });
 });
