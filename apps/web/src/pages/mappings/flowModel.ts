@@ -2,6 +2,7 @@ import {
   describeFhirPath, fhirElementOf, fhirElements, fhirPathWords, fhirPlaceOf, suggestFhirPlan, withoutIntervals,
   type FhirElement, type MappingField, type MappingFieldResult, type MappingForm, type MappingOutcome, type MappingPlanEntry, type MappingTemplateDetail,
 } from 'core';
+import { contentAt } from './jsonLines';
 import { spread } from './spread';
 
 /** What became of a planned target: not built yet, built as planned, or the value arrives somewhere else. */
@@ -120,6 +121,10 @@ export interface FlowPlace {
   element?: FhirElement;
   /** Flat paths of the fields that lead here. */
   fields: string[];
+  /** What stands there in the document that is shown. */
+  values?: string[];
+  /** The last test changed it. */
+  fresh?: boolean;
 }
 
 export type FlowLinkKind = 'arrives' | 'unclear' | 'planned' | 'proposed';
@@ -130,7 +135,15 @@ export interface FlowView {
   show?: FlowFilter;
   query?: string;
   open?: Readonly<Record<string, Openness>>;
+  /** How far groups were open when someone began to change values. Without it, what a test finds out would open and close them. */
+  steady?: Readonly<Record<string, Openness>>;
   proposals?: ReadonlyMap<string, FhirElement>;
+  /** The FHIR resource whose values the places show. */
+  resource?: unknown;
+  /** Paths in it that the last test changed. */
+  changed?: ReadonlySet<string>;
+  /** Fields someone has given a value. They stay in sight, whatever became of it. */
+  edited?: ReadonlySet<string>;
 }
 export interface FlowLayout { height: number; rows: FlowRow[]; places: FlowPlace[]; links: FlowLink[] }
 
@@ -142,6 +155,8 @@ const REST_ROW = 30;
 const ROW_GAP = 4;
 const GROUP_GAP = 16;
 const PLACE = 52;
+/** With the value that stands there in a line of its own. */
+const TALL_PLACE = 68;
 const PLACE_GAP = 8;
 /** A template this small is shown whole when there is nothing to pick out yet. */
 const FEW = 40;
@@ -151,6 +166,9 @@ export function visibleFields(all: readonly FlowField[], { formId, show, query =
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   return ofForm(all, formId).filter((field) => (!show || FLOW_FILTERS[show](field)) && matches(field, words, resourceType));
 }
+
+/** How far each group is open at the moment. */
+export const opennessOf = ({ rows }: FlowLayout): Record<string, Openness> => Object.fromEntries(rows.flatMap((row) => (row.kind === 'group' ? [[row.key, row.openness]] : [])));
 
 /** Where every row, place and line of the field flow stands. */
 export function layoutFlow(all: readonly FlowField[], resourceType: string | null, view: FlowView = {}): FlowLayout {
@@ -170,9 +188,10 @@ export function layoutFlow(all: readonly FlowField[], resourceType: string | nul
   let parent = '';
   for (const [key, members] of groups) {
     const important = members.filter(matters);
-    const usual: Openness = picked || (nothingMatters && (fields.length <= FEW || rows.length === 0)) ? 'full' : important.length ? 'short' : 'closed';
+    const kept = members.filter((field) => matters(field) || view.edited?.has(field.flatPath));
+    const usual: Openness = picked ? 'full' : view.steady?.[key] ?? (nothingMatters && (fields.length <= FEW || rows.length === 0) ? 'full' : important.length ? 'short' : 'closed');
     const chosen = view.open?.[key] ?? usual;
-    const openness = chosen === 'short' && members.length - important.length <= 2 ? 'full' : chosen;
+    const openness = chosen === 'short' && members.length - kept.length <= 2 ? 'full' : chosen;
     const section = members[0].section;
     const above = section.slice(0, -1).join(' › ');
     const nested = above !== '' && above === parent;
@@ -184,7 +203,7 @@ export function layoutFlow(all: readonly FlowField[], resourceType: string | nul
     };
     rows.push(group);
     y += height + ROW_GAP;
-    const shown = openness === 'closed' ? [] : openness === 'short' ? important : members;
+    const shown = openness === 'closed' ? [] : openness === 'short' ? kept : members;
     for (const field of shown) {
       const row: FlowFieldRow = { kind: 'field', key: field.flatPath, y, height: FIELD_ROW, field };
       rows.push(row);
@@ -193,7 +212,7 @@ export function layoutFlow(all: readonly FlowField[], resourceType: string | nul
     }
     if (openness === 'closed') members.forEach((field) => rowOf.set(field.flatPath, group));
     if (openness === 'short') {
-      const rest = members.filter((field) => !matters(field));
+      const rest = members.filter((field) => !kept.includes(field));
       rows.push({ kind: 'rest', key: `${key}…`, y, height: REST_ROW, group: key, count: rest.length, lost: rest.filter(FLOW_FILTERS.lost).length });
       y += REST_ROW + ROW_GAP;
     }
@@ -223,6 +242,16 @@ export function layoutFlow(all: readonly FlowField[], resourceType: string | nul
     if (field.plan && field.plan.state !== 'done') connect(field, field.plan.targetPath, 'planned', field.plan.resourceType);
     const proposal = view.proposals?.get(field.flatPath);
     if (proposal && !field.plan && resourceType) connect(field, proposal.path, 'proposed', resourceType);
+  }
+
+  if (view.resource) {
+    for (const place of places.values()) {
+      if (place.state !== 'real') continue;
+      const targets = new Set(fields.filter(({ flatPath }) => place.fields.includes(flatPath)).flatMap(({ result }) => result?.targets.map(({ path }) => path) ?? []).filter((path) => fhirPlaceOf(path) === place.path));
+      const values = contentAt(view.resource, targets);
+      if (values.length) { place.values = values; place.height = TALL_PLACE; }
+      place.fresh = [...targets].some((path) => view.changed?.has(path));
+    }
   }
 
   // A place stands at the height of what leads to it. Lines that arrive together fan out in the order of their start.

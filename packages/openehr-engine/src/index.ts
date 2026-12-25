@@ -64,6 +64,7 @@ export {
 
 export { MOST_DOCUMENTS, MOST_DOCUMENTS_WHEN_BLOCKED, ProbeRefusal, runProbe, type ProbeOutcome, type ProbeProgress, type ProbeSystem } from './probe/runProbe';
 export { matchProbe, type ProbeMatch } from './probe/matchProbe';
+export { buildTestDocument, testUnits, TestValueError, type TestDocumentRequest } from './probe/testDocument';
 
 export const OPEN_EHR_FORM_EXTENSION = 'org.openehr.form' as const;
 

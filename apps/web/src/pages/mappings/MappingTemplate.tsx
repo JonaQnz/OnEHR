@@ -20,8 +20,10 @@ export default function MappingTemplate() {
   const title = templateTitle(templateId);
   useDocumentTitle(`${title} · FHIR-Mapping`);
   const mapping = useTemplateMapping(templateId);
-  const { detail, error, resourceType } = mapping;
-  const fields = useMemo(() => (detail ? describeFields(detail) : []), [detail]);
+  const { detail, shown, error, resourceType } = mapping;
+  const fields = useMemo(() => (shown ? describeFields(shown) : []), [shown]);
+  // What is passed on to others is what a run has proven, not what someone is just trying out.
+  const proven = useMemo(() => (!detail || detail === shown ? fields : describeFields(detail)), [detail, shown, fields]);
 
   const formId = params.get('form') ?? undefined;
   const fieldId = params.get('field');
@@ -37,20 +39,20 @@ export default function MappingTemplate() {
 
   const back = <Link to="/mappings" className="flow-back"><ArrowLeft size={14} /> Alle Mappings</Link>;
   const problem = error && <div className="studio-error" role="alert">{error}</div>;
-  if (!detail || !resourceType) return <div className="studio-page mapping-page">{back}{problem || <div className="studio-empty">Lädt …</div>}</div>;
+  if (!detail || !shown || !resourceType) return <div className="studio-page mapping-page">{back}{problem || <div className="studio-empty">Lädt …</div>}</div>;
 
   return <div className="studio-page mapping-page">
     <div className="studio-head">
       <div>{back}<h1>{title}</h1><TemplateRoute detail={detail} resourceType={resourceType} onWant={mapping.setWantedType} /></div>
       <div className="studio-actions">
         <SystemBadge system={detail.system} />
-        <ExportMenu detail={detail} fields={fields} shown={ofForm(fields, formId)} />
+        <ExportMenu detail={detail} fields={proven} shown={ofForm(proven, formId)} />
         {!detail.blocked && <button type="button" className="btn" disabled={mapping.running || mapping.saving} onClick={() => void mapping.probe()}><Play size={14} /> Probelauf starten</button>}
       </div>
     </div>
     {problem}
     <TemplateStatus mapping={mapping} />
-    <TemplateFlow key={templateId} detail={detail} resourceType={resourceType} fields={fields} forms={detail.forms} formId={formId} onForm={(form) => setParam({ form })}
+    <TemplateFlow key={templateId} detail={shown} test={mapping.test} resourceType={resourceType} fields={fields} forms={detail.forms} formId={formId} onForm={(form) => setParam({ form })}
       selection={selection} onSelect={select} saving={mapping.saving} running={mapping.running} onPlan={mapping.plan} />
     {mapping.dialog}
   </div>;

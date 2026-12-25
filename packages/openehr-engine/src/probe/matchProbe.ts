@@ -1,8 +1,5 @@
-import { flattenResource, type FhirLeaf, type MappingFieldResult, type MappingTarget } from 'core';
+import { flattenResource, isContentPath, type FhirLeaf, type MappingFieldResult, type MappingTarget } from 'core';
 import { splitsOf, type PlannedField, type ProbePlan, type ProbeValue } from './buildProbe';
-
-/** Says nothing about the form data: identity, bookkeeping and the human readable summary. */
-const IGNORED = /^(?:resourceType|id|language|implicitRules|contained)$|^(?:meta|text)\.|\.url$/;
 
 export interface ProbeMatch {
   results: MappingFieldResult[];
@@ -41,7 +38,7 @@ export function matchProbe(plan: ProbePlan, resources: unknown[]): ProbeMatch {
     for (const { flatPath } of plan.fields) results.push({ flatPath, outcome: 'untested', targets: [], reason: 'not-converted' });
     return { results: withIntervals(results, plan), unexplained: [] };
   }
-  const leaves = available.map((index) => flattenResource(resources[index]).filter(({ path }) => !IGNORED.test(path)));
+  const leaves = available.map((index) => flattenResource(resources[index]).filter(({ path }) => isContentPath(path)));
   const all = (1 << available.length) - 1;
   // With most documents missing, nearly any change looks like the rhythm of some selection.
   const enough = available.length === plan.documents.length || (available.length >= 4 && available.length * 4 >= plan.documents.length * 3);

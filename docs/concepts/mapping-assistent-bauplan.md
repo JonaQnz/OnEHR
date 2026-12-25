@@ -1,6 +1,6 @@
 # Mapping-Assistent: Bauplan für Prüfen, Suche und Probelauf
 
-Stand: 24.12.2026, Grundlage ist `develop` auf `e89f938`. **Status: umgesetzt am 25.12.2026, Abnahme im Sales-System offen.**
+Stand: 24.12.2026, Grundlage ist `develop` auf `e89f938`. **Status: umgesetzt am 25.12.2026, Abnahme im Sales-System begonnen.**
 
 Konzept: [mapping-assistent.md](mapping-assistent.md). Was heute gilt, steht in
 [FHIR mappings](../features/fhir-mappings.md). Der Plan unten bleibt als Begründung stehen, wie er freigegeben wurde.
@@ -224,7 +224,7 @@ Danach sind alle Testdokumente zurückgezogen. Weicht etwas ab, ist zuerst der V
 
 | Risiko | Umgang |
 |---|---|
-| Unbekannt, ob ein zurückgezogenes Dokument auch in FHIR verschwindet | Beim ersten Lauf prüfen. Wenn nicht, bleibt es beim Testpatienten sichtbar, das steht dann im Hinweis vor dem Start |
+| Unbekannt, ob ein zurückgezogenes Dokument auch in FHIR verschwindet | Geklärt: Nach den ersten drei Läufen war keines mehr in FHIR |
 | Ein voll ausgefülltes Dokument lässt sich eventuell nicht umwandeln | Wiederholung je Abschnitt |
 | Das Dienstkonto darf eventuell nicht löschen | Zustand „Aufräumen offen“, sichtbar statt still |
 | Der Testpatient erscheint in den Patientenlisten des Demosystems | Eindeutiger Name, keine echten Angaben |

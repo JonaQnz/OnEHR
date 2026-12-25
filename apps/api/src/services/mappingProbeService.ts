@@ -1,18 +1,18 @@
-import axios, { isAxiosError } from 'axios';
+import { isAxiosError } from 'axios';
 import { Prisma, type MappingProbeRun } from '@prisma/client';
 import { fhirMappingOf, type ConnectionMapping, type MappingProblem, type MappingRun, type MappingRunResult } from 'core';
-import { ProbeRefusal, runProbe, type ProbeOutcome, type ProbeProgress, type ProbeSystem } from 'openehr-engine';
+import { runProbe, type ProbeOutcome, type ProbeProgress, type ProbeSystem } from 'openehr-engine';
 import prisma from '../db/prisma';
-import { errorOrigin, safeStatus } from '../middleware/diagnostics';
+import { errorOrigin } from '../middleware/diagnostics';
 import { HttpError } from '../middleware/errorHandler';
 import { parseWebTemplate } from '../parsers/webTemplateParser';
 import { writeAuditEvent } from './auditService';
 import { getActiveEhrbaseConnection, getConfig, type EhrbaseConnection } from './configService';
-import { getEhrbaseRequestConfig } from './ehrbaseConnectionPlugins';
-import { getRemoteWebTemplate, rowsFromResultSet } from './ehrbaseService';
+import { getRemoteWebTemplate } from './ehrbaseService';
 import { fhirAddressOf, readFhirResources } from './fhirCdrService';
 import { loadMappingCatalog, type MappingCatalog } from './mappingCatalogService';
 import { formsByTemplate } from './mappingFormService';
+import { deleteTestDocument, describeFailure, findTestDocuments, pause, saveTestDocument, stillAllowed } from './mappingTestDocuments';
 import { ensureMappingTestPatient, systemAddressOf } from './mappingTestPatientService';
 
 /**
@@ -83,25 +83,14 @@ export async function closeLostRuns(): Promise<void> {
 /** Written as the author into every document of a run, so that it is found again whatever happens. */
 const authorOf = (runId: string): string => `onEHR Probelauf ${runId.slice(0, 8)}`;
 
-async function findDocuments(connection: EhrbaseConnection, run: Pick<MappingProbeRun, 'id' | 'ehrId' | 'templateId'>): Promise<string[]> {
-  if (!run.ehrId) return [];
-  const { ehrbaseUrl, headers, auth } = await getEhrbaseRequestConfig(connection);
-  const response = await axios.post(`${ehrbaseUrl}/query/aql`, {
-    q: 'SELECT c/uid/value AS uid FROM EHR e CONTAINS COMPOSITION c WHERE e/ehr_id/value = $ehr AND c/archetype_details/template_id/value = $template AND c/composer/name LIKE $author LIMIT 200',
-    query_parameters: { ehr: run.ehrId, template: run.templateId, author: `${authorOf(run.id)}*` },
-  }, { headers, auth, timeout: 30_000 });
-  return rowsFromResultSet(response.data).flatMap(({ uid }) => (typeof uid === 'string' ? [uid] : []));
-}
+const findDocuments = async (connection: EhrbaseConnection, run: Pick<MappingProbeRun, 'id' | 'ehrId' | 'templateId'>): Promise<string[]> =>
+  (run.ehrId ? (await findTestDocuments(connection, run.ehrId, authorOf(run.id), run.templateId)).map(({ uid }) => uid) : []);
 
 async function tidyUp(connection: EhrbaseConnection, run: Pick<MappingProbeRun, 'id' | 'ehrId' | 'templateId' | 'resourceType'>): Promise<{ remaining: number; leftInFhir: number | null }> {
   const documents = await findDocuments(connection, run);
   for (let start = 0; start < documents.length; start += AT_ONCE) {
-    await Promise.all(documents.slice(start, start + AT_ONCE).map(async (uid) => {
-      const { ehrbaseUrl, headers, auth } = await getEhrbaseRequestConfig(connection);
-      // One that could not be deleted is found by the second search below.
-      await axios.delete(`${ehrbaseUrl}/ehr/${encodeURIComponent(run.ehrId ?? '')}/composition/${encodeURIComponent(uid)}`, { headers, auth, timeout: 30_000 })
-        .catch((error: unknown) => console.warn('[mappingProbeService] Could not delete a test document', JSON.stringify(errorOrigin(error))));
-    }));
+    // One that could not be deleted is found by the second search below.
+    await Promise.all(documents.slice(start, start + AT_ONCE).map((uid) => deleteTestDocument(connection, run.ehrId ?? '', uid)));
   }
   const remaining = documents.length ? (await findDocuments(connection, run)).length : 0;
   // The connected system learns about the deletion a little later.
@@ -112,28 +101,6 @@ async function tidyUp(connection: EhrbaseConnection, run: Pick<MappingProbeRun, 
     if (leftInFhir === null) break;
   }
   return { remaining, leftInFhir };
-}
-
-const pause = (milliseconds: number): Promise<void> => new Promise((done) => { setTimeout(done, milliseconds); });
-
-/** The settings may change while a run is on. Then it must not write another document. */
-function stillAllowed(connection: EhrbaseConnection): boolean {
-  const now = getConfig().ehrbaseConnections?.find(({ id }) => id === connection.id);
-  return now?.systemPurpose === 'test' && now.url === connection.url && now.fhirBaseUrl === connection.fhirBaseUrl;
-}
-
-function describeFailure(error: unknown): string {
-  if (error instanceof HttpError) return error.message;
-  if (isAxiosError(error)) {
-    const target = /\/fhir\//.test(error.config?.url ?? '') ? 'Der FHIR-Server' : 'EHRbase';
-    return error.response ? `${target} hat mit HTTP ${safeStatus(error.response.status)} geantwortet.` : `${target} war nicht erreichbar.`;
-  }
-  return 'Unerwarteter Fehler auf dem Server.';
-}
-
-function refusalMessage(data: unknown): string {
-  const { message, error } = (data && typeof data === 'object' ? data : {}) as { message?: unknown; error?: unknown };
-  return String(message || error || 'ohne Begründung').slice(0, 500);
 }
 
 async function carryOut(run: MappingProbeRun, connection: EhrbaseConnection, request: Parameters<typeof runProbe>[0]): Promise<void> {
@@ -150,19 +117,8 @@ async function carryOut(run: MappingProbeRun, connection: EhrbaseConnection, req
   const system: ProbeSystem = {
     async save(document) {
       await goOn();
-      const { ehrbaseUrl, headers, auth } = await getEhrbaseRequestConfig(connection);
-      try {
-        const response = await axios.post(`${ehrbaseUrl}/ehr/${encodeURIComponent(ehrId ?? '')}/composition`, document, {
-          params: { templateId: run.templateId, format: 'FLAT' }, headers: { ...headers, Prefer: 'return=minimal' }, auth, timeout: 60_000,
-        });
-        const uid = String(response.headers.etag ?? '').replace(/^W\/|"/g, '') || String(response.headers.location ?? '').split('/').pop();
-        if (!uid) throw new HttpError(502, 'EHRbase hat ein Testdokument angenommen, aber keine Kennung dazu genannt.');
-        return uid.split('::')[0] ?? uid;
-      } catch (error) {
-        // EHRbase also answers with 500 to some values it cannot store.
-        if (isAxiosError(error) && [400, 422, 500].includes(error.response?.status ?? 0)) throw new ProbeRefusal(refusalMessage(error.response?.data));
-        throw error;
-      }
+      const uid = await saveTestDocument(connection, ehrId ?? '', run.templateId, document);
+      return uid.split('::')[0] ?? uid;
     },
     async find(ids) {
       try {
@@ -230,7 +186,7 @@ async function forgetOldRuns({ address, templateId }: MappingProbeRun): Promise<
   if (old.length) await prisma.mappingProbeRun.deleteMany({ where: { id: { in: old.map(({ id }) => id) } } });
 }
 
-function requireTestable(connection: EhrbaseConnection, catalog: MappingCatalog, templateId: string): ConnectionMapping {
+export function requireTestable(connection: EhrbaseConnection, catalog: MappingCatalog, templateId: string): ConnectionMapping {
   const problem = whyNoProbe(connection, catalog, templateId);
   const mapping = fhirMappingOf(catalog.mappings, templateId);
   if (problem || !mapping) throw new HttpError(409, problem?.message ?? 'Kein Mapping', { code: problem?.code ?? 'no-mapping' });

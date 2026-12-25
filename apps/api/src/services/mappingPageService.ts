@@ -15,6 +15,7 @@ import { describeTemplateFields, entryKindsOf } from './mappingFields';
 import { formsByTemplate, type TemplateForm } from './mappingFormService';
 import { closeLostRuns, publicRun, publicRunResult, whyNoProbe } from './mappingProbeService';
 import { systemAddressOf } from './mappingTestPatientService';
+import { mappingTestStart } from './mappingTestService';
 
 const describeSystem = (connection: EhrbaseConnection, catalog: MappingCatalog): MappingSystem => ({
   name: connection.name,
@@ -103,6 +104,7 @@ export async function getMappingTemplate(templateId: string): Promise<MappingTem
   const [run, previous] = finished;
   const parsed = parseWebTemplate(webTemplate);
   const fields = describeTemplateFields(parsed);
+  const sample = (run?.sample as { document?: Record<string, unknown> } | null | undefined)?.document;
   return {
     system: describeSystem(connection, catalog),
     templateId,
@@ -114,7 +116,7 @@ export async function getMappingTemplate(templateId: string): Promise<MappingTem
     ...(run ? { run: { ...publicRunResult(run), outdated: isOutdated(run.mappingVersion, mapping?.version) } } : {}),
     ...(previous ? { previous: { id: previous.id, startedAt: previous.startedAt.toISOString(), ...(previous.mappingVersion ? { mappingVersion: previous.mappingVersion } : {}), results: previous.results as unknown as MappingFieldResult[] } } : {}),
     ...(latest && (latest.id !== run?.id || !latest.finishedAt) ? { latest: publicRun(latest) } : {}),
-    ...(blocked ? { blocked } : {}),
+    ...(blocked ? { blocked } : { test: mappingTestStart(webTemplate, fields, forms.get(templateId) ?? [], sample) }),
     ...(mapping ? {} : { suggestion: suggestStart(templateId, parsed, fields, catalog) }),
   };
 }

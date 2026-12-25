@@ -110,6 +110,37 @@ Rules that protect the connected system, all checked on the server:
 
 Templates whose document exists once per patient (`vg_Person`) cannot be tested.
 
+## Changing a test value
+
+On a test system every field carries its test value: the one of the last run, or
+an invented one while there was no run. Whoever changes it sees at once what
+FHIR makes of it. Opening the page saves nothing.
+
+1. A change is sent 0.9 seconds after the last key, or at once with Enter, when
+   the field is left, or when something is chosen.
+2. The server saves one document with all values on the screen, waits up to
+   twelve seconds for it in FHIR, reads the resource and deletes the document.
+   On the stand-in this takes about two seconds.
+3. The page writes the values from FHIR on their places, marks what is new and
+   says which other fields arrive since then, or no longer.
+
+| Situation | What the page does |
+| --- | --- |
+| Free values (text, number, date) | Recognised in the resource by themselves, also without a run |
+| Selections | Their translation is known from the run, or as soon as only this field is changed |
+| Text that only arrives with a code | The details of the field add one: ICD-10-GM, SNOMED CT, OPS, ATC, LOINC or any other, attached to the text or as coded text |
+| A field that is emptied | It is left out of the document, unless the template demands it |
+| The value is refused, or the document does not arrive | The reason stands above the picture, and the picture stays as it was |
+
+The rules of a run apply here as well: test systems with a mapping only, only the
+invented patient, and not while a run is on. The author of the document names it
+as a test value. If it could not be deleted, the next test on this system does
+it. Every test remains in the version history of EHRbase. Before the first
+change the page says that a document is going to be saved.
+
+Results of single tests are not stored. Reloading the page, **Zurücksetzen** or a
+new run lead back to the last run, and exports always use the run.
+
 ## Planning and handing over
 
 For a lost field the page proposes FHIR elements by name and data type, and any
@@ -132,11 +163,14 @@ Base path `/api/mappings`.
 | `GET /templates/:templateId/findings` | Results and plan only, from the database. Used by the designer |
 | `PUT /templates/:templateId/plan` | `{ resourceType, targets: [{ flatPath, targetPath, note? }] }`; `targetPath: null` removes a target |
 | `POST /templates/:templateId/probes` | Starts a run, answers 202 |
+| `POST /templates/:templateId/tests` | `{ values: { [flatPath]: { value, unit?, code?, terminology?, coded? } } }`. Saves one document, answers with its resource, and deletes it |
 | `GET /probes/:id` | Progress |
 | `POST /probes/:id/cancel`, `POST /probes/:id/tidy` | Stops a run; deletes what a run left behind |
 
 A run that cannot start answers 409 with `no-mapping`, `one-per-patient`,
-`no-fhir-address`, `no-test-system` or `probe-running`.
+`no-fhir-address`, `no-test-system` or `probe-running`. A test answers the same,
+and 400 `wrong-value` with the field in `messages[].path` or 422 `refused` when
+EHRbase does not accept the document.
 
 ## Code
 
@@ -156,8 +190,11 @@ stands in for EHRbase, FHIR and the database in the API tests.
 
 - Results are only as good as the run: fixed values and conditions that a run
   does not hit stay unseen.
-- Checked so far against a local stand-in for the HIP with a real EHRbase. The
-  first run against a real HIP is still to come.
+- Runs were checked on a local stand-in for the HIP with a real EHRbase, and with
+  three templates on a real HIP test system (8 to 26 seconds). Changing single
+  values was only tried on the stand-in so far.
+- A value of one or two characters proves nothing by itself. Such a field counts
+  as arriving only where a run has found its place.
 - HL7v2 mappings are listed, not tested.
 - Of the resources, onEHR knows the elements that are usual for forms, not all
   of FHIR.

@@ -1,6 +1,6 @@
 # Mapping-Assistent: Konzept
 
-Stand: 25.12.2026. **Status: gebaut, Abnahme im Sales-Demosystem offen.** Offen ist außerdem „Nachricht testen“.
+Stand: 25.12.2026. **Status: gebaut, Abnahme im Sales-Demosystem begonnen.** Offen ist außerdem „Nachricht testen“.
 
 - So ist es umgesetzt: [FHIR mappings](../features/fhir-mappings.md)
 - So wurde es geplant, und was anders kam: [Bauplan](mapping-assistent-bauplan.md)
@@ -69,7 +69,7 @@ echte System.
 
 | # | Frage | Stand |
 |---|---|---|
-| 1 | Erster Probelauf im Sales-Demosystem | Testpatient ist freigegeben, der Lauf selbst noch nicht. Sollwerte stehen im [Bauplan](mapping-assistent-bauplan.md#abnahme-im-sales-system) |
-| 2 | Kommen Nebendiagnosen in FHIR an? | Im Demosystem gibt es kein Beispiel dafür. Der erste Probelauf mit `vg_Diagnosis.v1.2.0` klärt es |
+| 1 | Abnahme im Sales-Demosystem | Drei Templates sind geprüft, alle Testdokumente sind gelöscht und auch aus FHIR verschwunden. „Diagnose“ stimmt mit den Sollwerten im [Bauplan](mapping-assistent-bauplan.md#abnahme-im-sales-system) überein, bis auf Name und Körperstelle: Als reiner Text kommen sie nicht an, vermutlich fehlt ihnen ein Code. Medikation und Gewicht stehen noch aus |
+| 2 | Kommen Nebendiagnosen in FHIR an? | Im ersten Probelauf mit `vg_Diagnosis.v1.2.0` nicht: Keines ihrer Felder kam an. Ob das so gewollt ist, weiß das HIP-Team |
 | 3 | Wohin geht die Wunschliste? | Mit dem HIP-Team klären. Die Namen der Mappings enden auf `main\|8c06ece`, das sieht nach einem Git-Repository aus |
 | 4 | **Nachricht testen:** FHIR- oder HL7-Nachricht einfügen und sehen, welches Mapping greift und was fehlt | Nicht gebaut. Vorher vom HIP-Team bestätigen lassen, was eine Bedingung ohne erwarteten Wert bedeutet |

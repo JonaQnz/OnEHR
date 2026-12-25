@@ -4,7 +4,11 @@ import { describeFhirPath, fhirElements, plainFhirPath, suggestFhirTargets, type
 import type { NamedPlace } from './conditions';
 import { emptyElements, layoutFlow, linkPath, type FlowField, type FlowGroupRow, type FlowLayout, type FlowLink, type FlowPlace, type FlowRestRow, type FlowView, type Openness } from './flowModel';
 import { OutcomeIcon } from './parts';
+import { readableContent } from './testValue';
 import { formNames } from './titles';
+import type { ValueTest } from './useMappingTest';
+import { contentAt } from './jsonLines';
+import { InlineValue } from './ValueInput';
 
 /** What the page looks at: a field of the template or a place in the resource. */
 export type FlowSelection = { kind: 'field' | 'place'; id: string } | null;
@@ -26,10 +30,10 @@ function relatedTo(focus: Focus, { links }: FlowLayout): Related | null {
   };
 }
 
-const CHANGES = { new: ['neu', 'Kommt seit dem letzten Probelauf an'], gone: ['weg', 'Kam beim vorigen Probelauf noch an'] } as const;
+const CHANGES = { new: ['neu', 'Kam beim Probelauf davor nicht an'], gone: ['weg', 'Kam beim Probelauf davor noch an'] } as const;
 
-function FieldRow({ field, resourceType, className, planned, onSelect, onEnter, onGrab }: {
-  field: FlowField; resourceType: string | null; className: string; planned: boolean; onSelect: () => void; onEnter: () => void; onGrab?: (event: ReactPointerEvent) => void;
+function FieldRow({ field, test, resourceType, className, planned, onSelect, onEnter, onGrab }: {
+  field: FlowField; test?: ValueTest; resourceType: string | null; className: string; planned: boolean; onSelect: () => void; onEnter: () => void; onGrab?: (event: ReactPointerEvent) => void;
 }) {
   // On small screens there are no lines, so the row names its target itself.
   const targets = field.places.length ? field.places : field.plan ? [field.plan.targetPath] : [];
@@ -41,8 +45,9 @@ function FieldRow({ field, resourceType, className, planned, onSelect, onEnter, 
       {field.variant && <span className="flow-variant">{field.variant}</span>}
       {field.change && <span className={`flow-change is-${field.change}`} title={CHANGES[field.change][1]}>{CHANGES[field.change][0]}</span>}
       {used.length > 0 && <span className="flow-used" title={`In: ${used.join(', ')}`}><LayoutPanelTop size={13} />{used.length > 1 && used.length}</span>}
-      {targets.length > 0 && <span className="flow-inline"><ArrowRight size={12} />{targets.map((path) => describeFhirPath(resourceType ?? '', path)).join(', ')}{!field.places.length && ' (geplant)'}</span>}
+      {targets.length > 0 && <span className="flow-inline"><ArrowRight size={12} />{targets.map((path) => [describeFhirPath(resourceType ?? '', path), ...contentAt(test?.resource, [path]).slice(0, 1).map(readableContent)].join(' = ')).join(', ')}{!field.places.length && ' (geplant)'}</span>}
     </button>
+    {test && <InlineValue field={field} test={test} />}
     {onGrab && <span className="flow-port is-out" onPointerDown={onGrab} title="Auf ein FHIR-Element ziehen, um ein Ziel zu planen" aria-hidden="true" />}
     {field.outcome === 'lost' && !planned && <span className={`flow-stub${field.result?.reason === 'blocks' ? ' is-blocking' : ''}`} aria-hidden="true"><X size={11} /></span>}
   </>;
@@ -64,6 +69,7 @@ function PlaceNode({ place, className, onSelect, onEnter }: { place: FlowPlace; 
     <span className="flow-port is-in" aria-hidden="true" />
     <button type="button" onClick={onSelect} onFocus={onEnter}>
       <strong title={place.label}>{place.label}</strong>
+      {place.values && <q key={place.values.join()} className={place.fresh ? 'is-fresh' : undefined} title={place.values.join('\n')}>{place.values.map(readableContent).join(' · ')}</q>}
       <span>{place.state !== 'real' && <em>{place.state === 'planned' ? 'geplant' : 'Vorschlag'}</em>}{place.system && <b>{place.system}</b>}<code title={place.path}>{plainFhirPath(place.path)}</code></span>
     </button>
   </div>;
@@ -97,10 +103,12 @@ export interface FieldFlowProps {
   onPlan?: (flatPath: string, targetPath: string) => void;
   /** Marks what is about to be found out again. */
   running?: boolean;
+  /** Shows the test value of every field and lets it be changed. */
+  test?: ValueTest;
 }
 
 /** The fields of a template on the left, the FHIR resource on the right, and a line for every value that gets there. */
-export function FieldFlow({ fields, resourceType, named, view, selection, onSelect, onOpen, onPlan, running = false }: FieldFlowProps) {
+export function FieldFlow({ fields, resourceType, named, view, selection, onSelect, onOpen, onPlan, running = false, test }: FieldFlowProps) {
   const layout = useMemo(() => layoutFlow(fields, resourceType, view), [fields, resourceType, view]);
   const empty = useMemo(() => (resourceType ? emptyElements(fields, resourceType) : []), [fields, resourceType]);
   const others = useMemo(() => empty.filter(({ path }) => !named.some(({ element }) => element.path === path)), [empty, named]);
@@ -158,13 +166,13 @@ export function FieldFlow({ fields, resourceType, named, view, selection, onSele
 
   const last = layout.places[layout.places.length - 1];
 
-  return <div className={`flow-canvas${drag ? ' is-dragging' : ''}${running ? ' is-running' : ''}`} onMouseLeave={() => setHovered(null)}>
+  return <div className={`flow-canvas${drag ? ' is-dragging' : ''}${running ? ' is-running' : ''}${test ? ' has-values' : ''}${test?.problem ? ' is-stale' : ''}`} onMouseLeave={() => setHovered(null)}>
     <div className="flow" style={{ '--height': `${layout.height}px` } as CSSProperties}>
       <div className="flow-lane flow-fields">
         {layout.rows.map((row) => <div key={row.key} className={`flow-node ${state('rows', row.key)}`} style={at(row)}>
           {row.kind === 'group' ? <GroupRow row={row} onEnter={() => setHovered(row.openness === 'closed' && row.arrives ? { kind: 'row', id: row.key } : null)} onToggle={() => onOpen(row.key, row.openness === 'closed' ? 'short' : 'closed')} />
             : row.kind === 'rest' ? <button type="button" className="flow-rest" onClick={() => onOpen(row.group, 'full')} onMouseEnter={() => setHovered(null)}><Plus size={13} />{restText(row)}</button>
-              : <FieldRow field={row.field} resourceType={resourceType} planned={planned.has(row.key)} className={`flow-field is-${row.field.outcome}${selection?.kind === 'field' && selection.id === row.key ? ' is-selected' : ''}`}
+              : <FieldRow field={row.field} test={test} resourceType={resourceType} planned={planned.has(row.key)} className={`flow-field is-${row.field.outcome}${selection?.kind === 'field' && selection.id === row.key ? ' is-selected' : ''}`}
                 onSelect={() => select('field', row.key)} onEnter={() => setHovered({ kind: 'row', id: row.key })}
                 onGrab={onPlan && resourceType ? (event) => grab(event, row.field, row.y + row.height / 2) : undefined} />}
         </div>)}

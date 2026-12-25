@@ -1,7 +1,7 @@
 import type { CanonicalForm } from '../canonical';
 
 export {
-  flattenResource, readableConditionPath, codeSystemName, shortUrl, PROBE_CODE_SYSTEM, type FhirLeaf,
+  flattenResource, isContentPath, readableConditionPath, codeSystemName, shortUrl, PROBE_CODE_SYSTEM, type FhirLeaf,
 } from './resource';
 export {
   FHIR_RESOURCE_TYPES, describeFhirPath, fhirElementOf, fhirElements, fhirPathWords, fhirPlaceOf, fhirResourceLabel, plainFhirPath,
@@ -11,6 +11,10 @@ export {
   countMappingOutcomes, mergeMappingResults,
   type MappingCounts, type MappingFieldResult, type MappingOutcome, type MappingReason, type MappingTarget, type MappingTranslation,
 } from './result';
+export {
+  changedTestValues, otherTypesOf, readMappingTest, readTestValues, TEST_AUTHOR,
+  type MappingTest, type MappingTestStart, type MappingTestValue, type MappingTestValues, type TestReading, type TestState,
+} from './testValues';
 export { boundTemplateFields, fieldFindings, type BoundFields, type FieldFinding, type MappingFindings } from './forms';
 export { suggestFhirPlan, suggestFhirResourceType, suggestFhirTargets, type FhirSuggestion, type SuggestField } from './suggest';
 export {

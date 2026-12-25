@@ -1,12 +1,23 @@
-import type { FhirArrival, MappingFindings, MappingOverview, MappingPlanEntry, MappingRun, MappingTemplateDetail } from 'core';
+import type { FhirArrival, MappingFindings, MappingOverview, MappingPlanEntry, MappingRun, MappingTemplateDetail, MappingTest, MappingTestValues } from 'core';
 import { API_BASE_URL } from '../../integration/apiBaseUrl';
+
+/** What the server refused, with its reason and, where one is to blame, the field. */
+export class RequestError extends Error {
+  readonly code?: string;
+  readonly fields: string[];
+  constructor(message: string, { code, messages }: { code?: string; messages?: Array<{ path?: string }> } = {}) {
+    super(message);
+    this.code = code;
+    this.fields = (messages ?? []).flatMap(({ path }) => path ?? []);
+  }
+}
 
 async function request<T>(path: string, method = 'GET', body?: unknown, base = '/mappings'): Promise<T> {
   const response = await fetch(`${API_BASE_URL}${base}${path}`, {
     method, credentials: 'include', ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
   });
-  const answer = await response.json().catch(() => ({})) as T & { error?: string };
-  if (!response.ok) throw new Error(answer.error || `Anfrage fehlgeschlagen (${response.status})`);
+  const answer = await response.json().catch(() => ({})) as T & { error?: string; code?: string; messages?: Array<{ path?: string }> };
+  if (!response.ok) throw new RequestError(answer.error || `Anfrage fehlgeschlagen (${response.status})`, answer);
   return answer;
 }
 
@@ -26,6 +37,8 @@ export const startProbe = (templateId: string): Promise<MappingRun> => request(`
 export const loadProbe = (id: string): Promise<MappingRun> => request(`/probes/${encodeURIComponent(id)}`);
 export const cancelProbe = (id: string): Promise<MappingRun> => request(`/probes/${encodeURIComponent(id)}/cancel`, 'POST', {});
 export const tidyUpProbe = (id: string): Promise<MappingRun> => request(`/probes/${encodeURIComponent(id)}/tidy`, 'POST', {});
+/** Saves one document with these values, reads what FHIR has of it, and deletes it again. */
+export const testValues = (templateId: string, values: MappingTestValues): Promise<MappingTest> => request(`${template(templateId)}/tests`, 'POST', { values });
 export const planTargets = (templateId: string, resourceType: string, targets: TargetChange[]): Promise<{ plan: MappingPlanEntry[] }> =>
   request(`${template(templateId)}/plan`, 'PUT', { resourceType, targets });
 

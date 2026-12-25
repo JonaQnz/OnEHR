@@ -4,6 +4,7 @@ import { useConfirmation } from '../../hooks/useConfirmation';
 import { cancelProbe, followProbe, loadMappingTemplate, messageOf, planTargets, startProbe, tidyUpProbe, type TargetChange } from './mappingApi';
 import { TEST_NOTICE } from './probeSteps';
 import { templateTitle } from './titles';
+import { useMappingTest } from './useMappingTest';
 
 /** One template as the connected system maps it: its fields, its test runs and what is planned. */
 export function useTemplateMapping(templateId: string) {
@@ -39,6 +40,9 @@ export function useTemplateMapping(templateId: string) {
     return () => { current = false; following.current?.abort(); };
   }, [templateId, follow]);
 
+  const running = Boolean(run && !run.finishedAt);
+  const { shown, test } = useMappingTest(detail, running);
+
   /** What the template becomes in FHIR, or is meant to become. */
   const resourceType = detail && (detail.resourceType ?? (wantedType || detail.plan[0]?.resourceType || detail.suggestion?.resourceType || 'Observation'));
 
@@ -60,7 +64,10 @@ export function useTemplateMapping(templateId: string) {
   };
 
   return {
-    detail, error, saving, run, running: Boolean(run && !run.finishedAt), resourceType, dialog, setWantedType, plan, probe,
+    detail, error, saving, run, running, resourceType,
+    /** The same with what the last test of single values showed. */
+    shown, test,
+    dialog, setWantedType, plan, probe,
     cancel: () => { if (run) void act(() => cancelProbe(run.id)); },
     tidy: () => { if (run) void act(() => tidyUpProbe(run.id)); },
     closeRun: () => setRun(null),

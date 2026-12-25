@@ -70,7 +70,7 @@ export const DOCUMENT_AUTHOR = 'ctx/composer_name';
 
 type Node = Record<string, unknown>;
 
-interface Leaf {
+export interface Leaf {
   flatPath: string;
   rmType: string;
   node: Node;
@@ -170,6 +170,19 @@ function selectLeaves(request: ProbeRequest, intervals: ProbePlan['intervals'], 
   return leaves;
 }
 
+/** Every field of the template with its node, whatever a document may hold at the same time. */
+export function leavesByPath(tree: unknown, fields: ReadonlySet<string>): Map<string, Leaf> {
+  const leaves = new Map<string, Leaf>();
+  const visit = (node: Node, parent: string): void => {
+    const flatPath = pathOf(node, parent);
+    const rmType = wtRmType(node) ?? '';
+    if (!isLeafType(rmType)) children(node).filter((child) => child.inContext !== true).forEach((child) => visit(child, flatPath));
+    else if (fields.has(flatPath)) leaves.set(flatPath, { flatPath, rmType, node, optional: !isRequired(node) });
+  };
+  if (isNode(tree)) visit(tree, '');
+  return leaves;
+}
+
 /** Alternatives share one place in the document: "a quantity or a text". Only one of them can be there. */
 function byPlace(nodes: Node[]): Node[][] {
   const places = new Map<unknown, Node[]>();
@@ -265,9 +278,9 @@ function planRhythms(sizes: number[], maxDocuments: number, seed: number): { doc
   return { documents: Math.min(2, maxDocuments), rhythms: [] };
 }
 
-interface Selection { leaf: Leaf; options: ProbeOption[]; write: (out: Record<string, unknown>, option: number) => void }
+export interface Selection { leaf: Leaf; options: ProbeOption[]; write: (out: Record<string, unknown>, option: number) => void }
 
-function codedOptions(leaf: Leaf): Selection | undefined {
+export function codedOptions(leaf: Leaf): Selection | undefined {
   const input = wtCodeListInput(leaf.node);
   const list = (input?.list ?? []).filter(isNode).filter((entry) => typeof entry.value === 'string' && entry.value);
   if (!list.length) return undefined;
@@ -315,6 +328,9 @@ function numberSource(seed: number) {
   };
 }
 
+/** What stands before and after the number of a duration, by its unit. */
+export const DURATION_PARTS: Record<string, [string, string]> = { minute: ['PT', 'M'], second: ['PT', 'S'], hour: ['PT', 'H'], day: ['P', 'D'], week: ['P', 'W'], month: ['P', 'M'], year: ['P', 'Y'] };
+
 interface NumberLeaf { range: NumberRange; write: (out: Record<string, unknown>, value: number) => number[] }
 
 /** The lower bound of an interval stays in the lower half of what is permitted, so it never exceeds the upper one. */
@@ -328,7 +344,7 @@ function numeric(leaf: Leaf): NumberLeaf | undefined {
 }
 
 /** How a number-like leaf is written, and which values it allows. */
-function numberLeaf(leaf: Leaf): NumberLeaf | undefined {
+export function numberLeaf(leaf: Leaf): NumberLeaf | undefined {
   const { node, rmType, flatPath } = leaf;
   const inputs = wtInputs(node);
   if (rmType === 'DV_COUNT') {
@@ -361,11 +377,10 @@ function numberLeaf(leaf: Leaf): NumberLeaf | undefined {
     };
   }
   if (rmType === 'DV_DURATION') {
-    const designators: Record<string, [string, string]> = { minute: ['PT', 'M'], second: ['PT', 'S'], hour: ['PT', 'H'], day: ['P', 'D'], week: ['P', 'W'], month: ['P', 'M'], year: ['P', 'Y'] };
-    const units = inputs.map((input) => ({ unit: String(input.suffix ?? ''), ...wtNumericConstraint(input.validation) })).filter(({ unit }) => designators[unit]);
+    const units = inputs.map((input) => ({ unit: String(input.suffix ?? ''), ...wtNumericConstraint(input.validation) })).filter(({ unit }) => DURATION_PARTS[unit]);
     // A limit on one unit limits the whole duration: 24 hours at most rules out 1500 minutes, too.
     const chosen = units.find(({ max }) => max !== undefined) ?? units.find(({ unit }) => unit === 'minute' || unit === 'second') ?? units[0];
-    const [prefix, suffix] = designators[chosen?.unit ?? 'minute'] ?? ['PT', 'M'];
+    const [prefix, suffix] = DURATION_PARTS[chosen?.unit ?? 'minute'] ?? ['PT', 'M'];
     return {
       range: rangeOf(chosen ?? {}, true),
       write: (out, value) => { out[flatPath] = `${prefix}${value}${suffix}`; return [value]; },

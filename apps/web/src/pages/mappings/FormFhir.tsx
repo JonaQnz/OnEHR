@@ -1,8 +1,8 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { CircleAlert, ExternalLink, FolderTree, Lock, Play, Radar } from 'lucide-react';
 import {
   boundTemplateFields, countMappingOutcomes, FHIR_RESOURCE_TYPES, fhirResourceLabel, FORM_FHIR_MAPPING_EXTENSION_KEY, FORM_FOLDER_PATH_EXTENSION_KEY,
-  getFormFhirMapping, getFormFolderMapping, resolveFolderPath, type CanonicalForm,
+  getFormFhirMapping, getFormFolderMapping, resolveFolderPath, type CanonicalForm, type MappingTemplateDetail,
 } from 'core';
 import { DesignedForm } from './designedForm';
 import { ExportMenu } from './ExportMenu';
@@ -84,13 +84,16 @@ function FolderPath({ form, locked, onExtension }: SettingProps) {
 /** The designer's view of FHIR: what becomes of the fields of this form, and what happens after it is sent. */
 export default function FormFhir({ form, templateId, patients, ehrId, onPatient, field, onExtension }: FormFhirProps) {
   const mapping = useTemplateMapping(templateId);
-  const { detail, error, resourceType } = mapping;
+  const { detail, shown, error, resourceType } = mapping;
   const [onlyForm, setOnlyForm] = useState(true);
   const [selection, setSelection] = useState<FlowSelection>(field ? { kind: 'field', id: field } : null);
 
   // The form as it stands on the screen, which may be ahead of what the server knows.
   const own = useMemo(() => ({ id: form.id, lineageId: form.parent_id ?? form.id, name: form.name, version: form.version, status: form.status, fields: boundTemplateFields(form.canonical_json).get(templateId)?.fields ?? [] }), [form, templateId]);
-  const fields = useMemo(() => (detail ? describeFields({ ...detail, forms: [own, ...detail.forms.filter(({ lineageId }) => lineageId !== own.lineageId)] }) : []), [detail, own]);
+  const describe = useCallback((of: MappingTemplateDetail) => describeFields({ ...of, forms: [own, ...of.forms.filter(({ lineageId }) => lineageId !== own.lineageId)] }), [own]);
+  const fields = useMemo(() => (shown ? describe(shown) : []), [shown, describe]);
+  // What is passed on to others is what a run has proven, not what someone is just trying out.
+  const proven = useMemo(() => (!detail || detail === shown ? fields : describe(detail)), [detail, shown, fields, describe]);
   const inForm = useMemo(() => ofForm(fields, own.id), [fields, own.id]);
   const { arrives } = countMappingOutcomes(inForm);
   const locked = form.status !== 'draft';
@@ -99,21 +102,21 @@ export default function FormFhir({ form, templateId, patients, ehrId, onPatient,
 
   return <DesignedForm.Provider value={form.id}><div className="studio-page mapping-page form-fhir">
     {error && <div className="studio-error" role="alert">{error}</div>}
-    {!detail ? !error && <div className="studio-empty">Lädt …</div> : <>
+    {!detail || !shown ? !error && <div className="studio-empty">Lädt …</div> : <>
       <div className="studio-head">
         <div>
-          <h2>{detail.run ? `${arrives} von ${inForm.length} Feldern kommen in FHIR an` : mappingState(detail) === 'missing' ? 'Aus diesem Formular wird in FHIR noch nichts' : 'Was aus diesem Formular in FHIR wird'}</h2>
+          <h2>{shown.run ? `${arrives} von ${inForm.length} Feldern kommen in FHIR an` : mappingState(detail) === 'missing' ? 'Aus diesem Formular wird in FHIR noch nichts' : 'Was aus diesem Formular in FHIR wird'}</h2>
           {known && <TemplateRoute detail={detail} resourceType={resourceType} onWant={mapping.setWantedType} />}
         </div>
         <div className="studio-actions">
           <SystemBadge system={detail.system} />
           {known && <a className="btn btn-secondary" href={`/mappings/${encodeURIComponent(templateId)}`} target="_blank" rel="noreferrer" title="In neuem Tab: das ganze Template mit allen Formularen"><ExternalLink size={14} /> Ganzes Template</a>}
-          {known && <ExportMenu detail={detail} fields={fields} shown={inForm} />}
+          {known && <ExportMenu detail={detail} fields={proven} shown={ofForm(proven, own.id)} />}
           {!detail.blocked && <button type="button" className="btn" disabled={mapping.running || mapping.saving} onClick={() => void mapping.probe()}><Play size={14} /> Probelauf starten</button>}
         </div>
       </div>
       <TemplateStatus mapping={mapping} />
-      {known && <TemplateFlow detail={detail} resourceType={resourceType} fields={fields} forms={[own]} formId={onlyForm ? own.id : undefined} onForm={(id) => setOnlyForm(Boolean(id))}
+      {known && <TemplateFlow detail={shown} test={mapping.test} resourceType={resourceType} fields={fields} forms={[own]} formId={onlyForm ? own.id : undefined} onForm={(id) => setOnlyForm(Boolean(id))}
         selection={selection} onSelect={setSelection} saving={mapping.saving} running={mapping.running} onPlan={mapping.plan} />}
     </>}
     {(detail || error) && locked && <p className="form-fhir-locked"><Lock size={14} />Die folgenden Einstellungen gehören zu Version {form.version}. Die ist {form.status === 'published' ? 'veröffentlicht' : 'abgelegt'} und lässt sich nicht mehr ändern. Eine neue Version legst du in der Formularliste an.</p>}

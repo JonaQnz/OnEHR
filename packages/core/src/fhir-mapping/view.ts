@@ -1,4 +1,5 @@
 import type { MappingCounts, MappingFieldResult } from './result';
+import type { MappingTestStart } from './testValues';
 
 /** One conversion between two formats that a connected system carries out, as its configuration lists it. */
 export interface ConnectionMapping {
@@ -125,6 +126,8 @@ export interface MappingTemplateDetail {
   latest?: MappingRun;
   /** Why no run can be started. */
   blocked?: MappingProblem;
+  /** What single values are tested with. Missing where nothing can be tested. */
+  test?: MappingTestStart;
   /** Only for a template without a mapping. */
   suggestion?: {
     /** What it probably is in FHIR. */

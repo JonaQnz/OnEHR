@@ -22,6 +22,12 @@ function text(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() ? value.trim() : undefined;
 }
 
+/** Says nothing about the form data: identity, bookkeeping and the human readable summary. */
+const NO_CONTENT = /^(?:resourceType|id|language|implicitRules|contained)$|^(?:meta|text)\.|\.url$/;
+
+/** Whether a value at this path can come from what was filled in. */
+export const isContentPath = (path: string): boolean => !NO_CONTENT.test(path);
+
 /** The recognisable last part of a system or extension URL: `http://snomed.info/sct` becomes `sct`. */
 export function shortUrl(url: string): string {
   const parts = url.replace(/[/#]+$/, '').split(/[/#]/).filter(Boolean);

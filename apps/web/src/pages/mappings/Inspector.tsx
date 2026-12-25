@@ -8,12 +8,14 @@ import { readConditions, type NamedPlace } from './conditions';
 import { DesignedForm } from './designedForm';
 import type { FlowSelection } from './FieldFlow';
 import { FLOW_FILTERS, mappingState, sectionOf, type FlowField } from './flowModel';
-import { valuesAt } from './jsonLines';
+import { contentAt } from './jsonLines';
 import type { TargetChange } from './mappingApi';
 import { Fold, OutcomeIcon, PageLink } from './parts';
 import { SampleView } from './SampleView';
 import { TargetPlanner } from './TargetPlanner';
 import { segmentTitle, typeTitle } from './titles';
+import type { ValueTest } from './useMappingTest';
+import { ValueEditor } from './ValueInput';
 
 const HEADINGS = { arrives: 'Kommt in FHIR an', lost: 'Geht verloren', unclear: 'Nicht eindeutig', untested: 'Nicht geprüft' } as const;
 const REASONS: Record<MappingReason, string> = {
@@ -28,15 +30,14 @@ const REASONS: Record<MappingReason, string> = {
 
 function explain({ outcome, result }: FlowField, detail: MappingTemplateDetail): string {
   if (result?.reason) return REASONS[result.reason];
-  if (outcome === 'lost') return 'Im Probelauf war das Feld ausgefüllt. In der FHIR-Ressource taucht der Wert nirgends auf.';
+  if (result?.onlyAlone) return 'Kommt nur an, solange andere Felder leer sind. In einem voll ausgefüllten Dokument steht an derselben Stelle der Wert eines anderen Feldes.';
+  if (outcome === 'lost') return 'Das Feld war ausgefüllt, in der FHIR-Ressource taucht der Wert aber nirgends auf.';
   if (outcome === 'unclear') return 'Etwas in FHIR ändert sich mit diesem Feld, aber nicht eindeutig. Möglich sind die folgenden Stellen.';
   if (outcome === 'untested') {
     return mappingState(detail) === 'missing' ? `„${detail.system.name}“ setzt dieses Template nicht in FHIR um. Der Wert bleibt in openEHR.`
       : 'Ob und wo dieses Feld in FHIR ankommt, zeigt erst ein Probelauf.';
   }
-  return result?.onlyAlone
-    ? 'Kommt nur an, solange andere Felder leer sind. In einem voll ausgefüllten Dokument steht an derselben Stelle der Wert eines anderen Feldes.'
-    : 'Der Testwert dieses Feldes stand im Probelauf an dieser Stelle der FHIR-Ressource.';
+  return 'Der Testwert dieses Feldes steht an dieser Stelle der FHIR-Ressource.';
 }
 
 function CopyButton({ text, label }: { text: string; label: string }) {
@@ -52,11 +53,11 @@ function PlaceCard({ resourceType, place, targets, sample, labels }: { resourceT
   const translations = targets.find((target) => target.translations?.some(({ values }) => values.length))?.translations;
   const missing = translations?.filter(({ values }) => values.length === 0).length ?? 0;
   const condition = targets.find(({ when }) => when)?.when;
-  const values = sample ? [...new Set(valuesAt(sample, new Set(targets.map(({ path }) => path))).map(({ value }) => value))] : [];
+  const values = sample ? contentAt(sample, targets.map(({ path }) => path)) : [];
   return <div className="side-place">
     <div className="side-place-head"><strong>{describeFhirPath(resourceType, place)}</strong><CopyButton text={`${resourceType}.${place}`} label="Pfad kopieren" /></div>
     <code>{resourceType}.{place}</code>
-    {!translations && values.length > 0 && <p className="side-value">Im Probelauf: <q>{values.slice(0, 2).join(' · ')}</q></p>}
+    {values.length > 0 && <p className="side-value">In FHIR steht: <q>{values.slice(0, 3).join(' · ')}</q></p>}
     {condition && <p>Nur, solange „{labels.get(condition.flatPath)?.label ?? condition.flatPath}“ auf {condition.options.map((option) => `„${labels.get(condition.flatPath)?.options?.find(({ code }) => code === option)?.text ?? option}“`).join(' oder ')} steht.</p>}
     {translations && <>
       <table><thead><tr><th>Auswahl</th><th>wird in FHIR zu</th></tr></thead><tbody>
@@ -69,7 +70,7 @@ function PlaceCard({ resourceType, place, targets, sample, labels }: { resourceT
 
 const typeOf = ({ rmType, options }: MappingField): string => (options?.length ? `${typeTitle(rmType)} mit ${options.length} Werten` : typeTitle(rmType));
 
-function FieldDetails({ field, fields, detail, resourceType, filled, saving, onPlan }: { field: FlowField } & InspectorProps) {
+function FieldDetails({ field, fields, detail, resourceType, filled, test, saving, onPlan }: { field: FlowField } & InspectorProps) {
   const sample = detail.run?.sample?.resource;
   const labels = new Map(fields.map((candidate) => [candidate.flatPath, candidate]));
   const paths = field.result?.targets.map(({ path }) => path) ?? [];
@@ -83,6 +84,7 @@ function FieldDetails({ field, fields, detail, resourceType, filled, saving, onP
     <p className="side-origin">{sectionOf(field)} · {typeOf(field)}</p>
     {field.change && <p className={`side-change is-${field.change}`}>{field.change === 'new' ? <TrendingUp size={14} /> : <TrendingDown size={14} />}{field.change === 'new' ? 'Kam beim vorigen Probelauf noch nicht an.' : 'Kam beim vorigen Probelauf noch an.'}</p>}
     <p className={blocking ? 'side-alert' : undefined}>{explain(field, detail)}</p>
+    {test && <ValueEditor field={field} test={test} lost={field.outcome === 'lost'} />}
     {detail.resourceType && field.places.map((place) => <PlaceCard key={place} resourceType={detail.resourceType!} place={place} sample={sample} labels={labels}
       targets={field.result?.targets.filter(({ path }) => fhirPlaceOf(path) === place) ?? []} />)}
     {resourceType && <TargetPlanner field={field} resourceType={resourceType} filled={filled} saving={saving} early={state === 'listed'} onPlan={onPlan} />}
@@ -162,7 +164,7 @@ function Overview({ detail, fields, proposing, onSelect }: InspectorProps) {
     {unexplained.length > 0 && detail.resourceType && <Fold title={`${unexplained.length === 1 ? 'Eine Stelle füllt' : `${unexplained.length} Stellen füllt`} das System selbst`}>
       <ul className="side-paths">{unexplained.map((path) => <li key={path}>{describeFhirPath(detail.resourceType!, path)}<code>{path}</code></li>)}</ul></Fold>}
     {!listed && detail.mappings.length > 0 && <Fold title="Woran eingehende Daten erkannt werden">{detail.mappings.map((mapping) => <Conditions key={mapping.id} mapping={mapping} />)}</Fold>}
-    {detail.run?.sample && <Fold title="Ganze FHIR-Ressource aus dem Probelauf"><SampleView resource={detail.run.sample.resource} /></Fold>}
+    {detail.run?.sample && <Fold title="Ganze FHIR-Ressource"><SampleView resource={detail.run.sample.resource} /></Fold>}
   </>;
 }
 
@@ -178,6 +180,8 @@ export interface InspectorProps {
   /** Whether the picture shows proposals. */
   proposing: boolean;
   selection: FlowSelection;
+  /** Missing where nothing can be tested. */
+  test?: ValueTest;
   saving: boolean;
   onSelect: (selection: FlowSelection) => void;
   onPlan: (change: TargetChange) => void;

@@ -245,6 +245,9 @@
 .flow-place code { overflow: hidden; color: #5c7596; font-size: .68rem; text-overflow: ellipsis; white-space: nowrap; }
 .flow-place b { flex: none; padding: .02rem .34rem; border-radius: 4px; background: #e1ecfb; color: #1f5ba8; font-size: .63rem; font-weight: 640; }
 .flow-place em { flex: none; padding: .02rem .34rem; border-radius: 4px; background: var(--primary-light); color: var(--primary-hover); font-size: .64rem; font-style: normal; font-weight: 640; }
+.flow-place q { overflow: hidden; color: #164a8a; font-size: .77rem; font-weight: 600; line-height: 1.3; quotes: none; text-overflow: ellipsis; white-space: nowrap; }
+@keyframes value-fresh { from { background: #ffe9a8; box-shadow: 0 0 0 3px #ffe9a8; } to { background: transparent; box-shadow: 0 0 0 3px transparent; } }
+.flow-place q.is-fresh { border-radius: 4px; animation: value-fresh 2.6s ease-out; }
 .flow-place > button:hover, .flow-place.is-on > button { border-color: #9dc1f0; box-shadow: 0 3px 12px rgb(43 116 216 / .15); }
 .flow-place.is-planned > button, .flow-place.is-proposed > button { border: 1.5px dashed #b9b1f4; background: #fff; }
 .flow-place.is-proposed > button { border-style: dotted; background: rgb(255 255 255 / .8); }
@@ -261,6 +264,35 @@
 .flow-field.is-arrives ~ .flow-port { background: var(--ok); box-shadow: 0 0 0 1px #a9d8c5; }
 .flow-field.is-unclear ~ .flow-port { background: var(--warn); box-shadow: 0 0 0 1px #ecd08b; }
 .flow-node:hover > .flow-port.is-out { background: var(--primary); box-shadow: 0 0 0 1px var(--primary); transform: scale(1.35); }
+/* The test value lies on the row of its field. Clicking beside it still selects the field. */
+.has-values .flow { --value: clamp(142px, 14cqw, 180px); grid-template-columns: minmax(300px, 1.5fr) minmax(56px, .42fr) minmax(210px, 1fr); }
+.has-values .flow-field { padding-right: calc(var(--value) + 1.1rem); }
+.has-values .flow-used { margin-left: 0; }
+.flow-value { position: absolute; z-index: 1; top: 5px; right: .65rem; bottom: 5px; display: flex; align-items: center; gap: .3rem; box-sizing: border-box; width: var(--value); padding: 0 .4rem 0 0; border: 1px solid #dfe4ec; border-radius: 7px; background: #f7f9fc; transition: border-color .15s, background .15s; }
+.flow-value:hover { border-color: #b9b1f4; background: #fff; }
+.flow-value:focus-within { border-color: var(--primary); background: #fff; box-shadow: 0 0 0 3px var(--primary-light); }
+.flow-value.is-wrong { border-color: var(--bad); background: var(--bad-soft); }
+.flow-value :is(input, select) { flex: 1; min-width: 0; width: 100%; height: 100%; box-sizing: border-box; padding: 0 0 0 .5rem; border: 0; border-radius: 6px; outline: none; background: transparent; color: var(--text-main); font: inherit; font-size: .77rem; font-variant-numeric: tabular-nums; text-overflow: ellipsis; }
+.flow-value select { padding-left: .25rem; cursor: pointer; }
+/* No room for the calendar button; the details have it. */
+.flow-value input::-webkit-calendar-picker-indicator { display: none; }
+.flow-value select.is-empty, .flow-value input::placeholder { color: #98a2b3; }
+.flow-value :disabled { opacity: .6; cursor: default; }
+.flow-value small { flex: none; max-width: 45%; overflow: hidden; color: var(--text-muted); font-size: .68rem; text-overflow: ellipsis; white-space: nowrap; }
+.flow-value small.is-code { padding: .04rem .3rem; border-radius: 4px; background: #e1ecfb; color: #1f5ba8; font-weight: 640; }
+.flow-node.is-off .flow-value { opacity: .55; }
+/* The last document did not get through, so lines and places are those of the one before. */
+.flow-canvas.is-stale :is(.flow-lines, .flow-places) { opacity: .45; }
+
+.test-bar { position: sticky; z-index: 6; top: calc(-1 * var(--page-pad-y)); display: flex; align-items: center; gap: .7rem; min-height: 58px; box-sizing: border-box; padding: .5rem 1.1rem; border-block: 1px solid #dcd8fb; background: #f6f4ff; color: var(--primary); }
+.test-bar > svg { flex: none; }
+.test-bar p { flex: 1; min-width: 0; margin: 0; color: var(--ink-soft); font-size: .81rem; line-height: 1.45; overflow-wrap: anywhere; }
+.test-bar p > strong { color: var(--text-main); font-weight: 650; }
+.test-bar p > small { display: block; color: var(--text-muted); font-size: .74rem; }
+.test-bar .btn { flex: none; padding: .34rem .7rem; font-size: .77rem; }
+.test-bar.is-ok { border-color: #c3e6d6; background: #eef9f4; color: var(--ok); }
+.test-bar.is-lost, .test-bar.is-bad { border-color: #f3cdd0; background: #fdf3f3; color: var(--bad); }
+
 /* A value that goes nowhere: its line ends in the open. */
 .flow-stub { position: absolute; top: 50%; left: 100%; width: 34px; height: 2px; margin-top: -1px; background: linear-gradient(90deg, rgb(201 56 64 / .75), rgb(201 56 64 / .12)); color: var(--bad); }
 .flow-stub svg { position: absolute; top: -4.5px; left: 100%; opacity: .75; }
@@ -410,6 +442,24 @@
 .mapping-json .is-marked { background: rgb(18 138 102 / .38); box-shadow: inset 3px 0 #4fd1a5; }
 .mapping-json .is-marked i { color: #fff; }
 
+.side-value-editor h3 { display: flex; align-items: center; gap: .35rem; }
+.side-value-editor h3 button { display: inline-flex; align-items: center; gap: .25rem; margin-left: auto; padding: 0; border: 0; background: none; color: var(--text-muted); font-size: .74rem; font-weight: 520; cursor: pointer; }
+.side-value-editor h3 button:hover { color: var(--primary-hover); }
+.value-row { display: flex; align-items: center; gap: .5rem; margin-top: .5rem; }
+.value-row > :first-child { flex: 1; }
+.value-row > span { flex: none; color: var(--text-muted); }
+.side-value-editor :is(select, input:not([type=radio])) { box-sizing: border-box; min-width: 0; padding: .45rem .6rem; border: 1px solid #dfe4ec; border-radius: 8px; background: #fff; color: var(--text-main); font: inherit; font-size: .82rem; }
+.side-value-editor :is(select, input:not([type=radio])):focus { border-color: var(--primary); outline: none; box-shadow: 0 0 0 3px var(--primary-light); }
+.side-value-editor [aria-invalid=true] { border-color: var(--bad); background: var(--bad-soft); }
+.value-code { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem .6rem; margin-top: .6rem; }
+.value-code > label { display: block; color: var(--ink-soft); font-size: .75rem; font-weight: 560; }
+.value-code > label :is(select, input) { display: block; width: 100%; margin-top: .2rem; }
+.value-code > :is(.is-wide, fieldset) { grid-column: 1 / -1; }
+.value-code fieldset { margin: 0; padding: 0; border: 0; }
+.value-code legend { padding: 0; color: var(--ink-soft); font-size: .75rem; font-weight: 560; }
+.value-code fieldset label { display: flex; align-items: baseline; gap: .4rem; margin-top: .25rem; font-size: .78rem; cursor: pointer; }
+.value-code input[type=radio] { flex: none; margin: 0; accent-color: var(--primary); }
+
 /* Details move into a drawer when there is no room beside the flow. */
 @container mapping (max-width: 1040px) {
   .flow-body { grid-template-columns: minmax(0, 1fr); }
@@ -421,10 +471,16 @@
   .flow { display: block; min-height: 0; }
   .flow-lines, .flow-places, .flow-stub, .flow-port { display: none; }
   .flow-canvas { padding: .5rem .8rem 1rem; }
-  .flow-node { position: static; height: auto; min-height: var(--h); transform: none; }
+  .flow-node { position: relative; height: auto; min-height: var(--h); transform: none; }
   .flow-node + .flow-node { margin-top: 4px; }
+  .test-bar { flex-wrap: wrap; }
+  .test-bar:not([class*=' is-']) { position: static; }
+  .test-bar p { flex-basis: 75%; }
   .flow-field { flex-wrap: wrap; min-height: 40px; padding-block: .5rem; }
-  .flow-label { white-space: normal; }
+  .flow-label { flex: 1 1 0; min-width: 60%; white-space: normal; }
+  .has-values .flow-field { padding-right: .7rem; }
+  .has-values .flow-field:has(+ .flow-value) { padding-bottom: 47px; }
+  .flow-value { inset: auto .55rem 7px; width: auto; height: 34px; }
   .flow-inline { display: flex; align-items: center; gap: .3rem; flex-basis: 100%; padding-left: 1.45rem; color: #1f5ba8; font-size: .75rem; }
   .flow-inline svg { flex: none; }
   .flow-group { min-height: 40px; }

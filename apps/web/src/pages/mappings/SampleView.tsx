@@ -4,7 +4,7 @@ import { jsonLines, valuesAt } from './jsonLines';
 const NONE: readonly string[] = [];
 
 /** A document as JSON, with the values of the chosen target marked and scrolled into view. */
-export function SampleView({ resource, paths = NONE, label = 'FHIR-Ressource aus dem Probelauf' }: { resource: unknown; paths?: readonly string[]; label?: string }) {
+export function SampleView({ resource, paths = NONE, label = 'FHIR-Ressource' }: { resource: unknown; paths?: readonly string[]; label?: string }) {
   const lines = useMemo(() => jsonLines(resource), [resource]);
   const key = paths.join('\n');
   const marked = useMemo(() => new Set(valuesAt(resource, new Set(key.split('\n'))).map(({ pointer }) => pointer)), [resource, key]);

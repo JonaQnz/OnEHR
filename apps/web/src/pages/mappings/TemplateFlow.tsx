@@ -3,10 +3,12 @@ import { Search, Sparkles, Target, TrendingUp } from 'lucide-react';
 import { countMappingOutcomes, fhirElementOf, fhirMappingOf, type MappingForm, type MappingOutcome, type MappingTemplateDetail } from 'core';
 import { namedPlaces } from './conditions';
 import { FieldFlow, type FlowSelection } from './FieldFlow';
-import { FLOW_FILTERS, mappingState, ofForm, proposeTargets, visibleFields, type FlowField, type FlowFilter, type Openness } from './flowModel';
+import { FLOW_FILTERS, layoutFlow, mappingState, ofForm, opennessOf, proposeTargets, visibleFields, type FlowField, type FlowFilter, type Openness } from './flowModel';
 import { Inspector } from './Inspector';
 import type { TargetChange } from './mappingApi';
 import { OutcomeIcon, OutcomeMeter } from './parts';
+import { TestBar } from './TestBar';
+import type { ValueTest } from './useMappingTest';
 
 const OUTCOMES: Array<[MappingOutcome, string]> = [['arrives', 'kommen an'], ['unclear', 'unklar'], ['lost', 'gehen verloren'], ['untested', 'nicht geprüft']];
 const dateText = (iso: string): string => new Date(iso).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -23,11 +25,13 @@ export interface TemplateFlowProps {
   onSelect: (selection: FlowSelection) => void;
   saving: boolean;
   running: boolean;
+  /** Missing where nothing can be tested. */
+  test?: ValueTest;
   onPlan: (changes: TargetChange[]) => Promise<void>;
 }
 
 /** The flow with everything to find one's way in it, and the details beside it. */
-export function TemplateFlow({ detail, resourceType, fields, forms, formId, onForm, selection, onSelect, saving, running, onPlan }: TemplateFlowProps) {
+export function TemplateFlow({ detail, resourceType, fields, forms, formId, onForm, selection, onSelect, saving, running, test, onPlan }: TemplateFlowProps) {
   const [show, setShow] = useState<FlowFilter>();
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<Record<string, Openness>>({});
@@ -46,7 +50,12 @@ export function TemplateFlow({ detail, resourceType, fields, forms, formId, onFo
     return !show && !query && !formId && visible.some(({ forms: used }) => used.length) ? visible.filter(({ forms: used }) => used.length) : visible;
   }, [fields, formId, show, query, resourceType]);
   const proposals = useMemo(() => (candidates.length ? proposeTargets(candidates, fields, resourceType) : new Map()), [candidates, fields, resourceType]);
-  const view = useMemo(() => ({ formId, show, query, open, ...(proposing ? { proposals } : {}) }), [formId, show, query, open, proposing, proposals]);
+  const { resource, changed, edited } = test ?? {};
+  // From the first change on nothing may open or close by itself, whatever the tests find out.
+  const trying = Boolean(edited?.size);
+  const [steady, setSteady] = useState<Record<string, Openness>>();
+  if (trying !== Boolean(steady)) setSteady(trying ? opennessOf(layoutFlow(fields, resourceType, { open })) : undefined);
+  const view = useMemo(() => ({ formId, show, query, open, steady, resource, changed, edited, ...(proposing ? { proposals } : {}) }), [formId, show, query, open, steady, resource, changed, edited, proposing, proposals]);
   const acceptAll = async () => {
     await onPlan([...proposals].map(([flatPath, element]) => ({ flatPath, targetPath: element.path })));
     setProposing(false);
@@ -66,7 +75,7 @@ export function TemplateFlow({ detail, resourceType, fields, forms, formId, onFo
             {key === 'planned' ? <Target size={15} /> : key === 'changed' ? <TrendingUp size={15} /> : <OutcomeIcon outcome={key} silent />}<strong>{count}</strong> {text}
           </button>)}
         </div>
-        {detail.run && <small className="studio-muted">Geprüft am {dateText(detail.run.startedAt)}</small>}
+        {detail.run && <small className="studio-muted">{test?.news ? 'Mit deinen Testwerten' : `Geprüft am ${dateText(detail.run.startedAt)}`}</small>}
         {detail.run && <OutcomeMeter counts={counts} />}
       </div>
       <div className="flow-tools">
@@ -77,8 +86,9 @@ export function TemplateFlow({ detail, resourceType, fields, forms, formId, onFo
         {(proposals.size > 0 || proposing) && <button type="button" className="btn btn-secondary" aria-pressed={proposing} onClick={() => setProposing(!proposing)}>
           <Sparkles size={14} /> {proposing ? 'Vorschläge ausblenden' : `${amount} zeigen`}</button>}
       </div>
+      {test && <TestBar test={test} system={detail.system.name} fields={fields} resourceType={resourceType} />}
       {visibleFields(fields, view, resourceType).length === 0 ? <div className="studio-empty"><Search size={30} /><div>Kein Feld passt dazu.</div></div>
-        : <FieldFlow key={detail.run?.id ?? 'untested'} fields={fields} resourceType={resourceType} named={named} view={view} selection={selection} running={running} onSelect={onSelect}
+        : <FieldFlow key={detail.run?.id || 'untested'} test={test} fields={fields} resourceType={resourceType} named={named} view={view} selection={selection} running={running} onSelect={onSelect}
           onOpen={(group, openness) => setOpen((current) => ({ ...current, [group]: openness }))} onPlan={(flatPath, targetPath) => void onPlan([{ flatPath, targetPath }])} />}
       {proposing && <div className="flow-proposals" role="status">
         <Sparkles size={16} />
@@ -89,6 +99,6 @@ export function TemplateFlow({ detail, resourceType, fields, forms, formId, onFo
         {proposals.size > 0 && state !== 'listed' && <button type="button" className="btn" disabled={saving} onClick={() => void acceptAll()}>{proposals.size === 1 ? 'Als Ziel planen' : 'Alle als Ziel planen'}</button>}
       </div>}
     </section>
-    <Inspector detail={detail} resourceType={resourceType} fields={fields} filled={filled} named={named} proposing={proposing && proposals.size > 0} selection={selection} saving={saving} onSelect={onSelect} onPlan={(change) => void onPlan([change])} />
+    <Inspector detail={detail} test={test} resourceType={resourceType} fields={fields} filled={filled} named={named} proposing={proposing && proposals.size > 0} selection={selection} saving={saving} onSelect={onSelect} onPlan={(change) => void onPlan([change])} />
   </div>;
 }

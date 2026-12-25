@@ -111,8 +111,8 @@ function installFakeHip(t, { connection = {}, mappings, save = () => undefined, 
   t.mock.method(axios, 'post', async (url, body) => {
     if (url.endsWith('/query/aql')) {
       const { ehr, template, author } = body.query_parameters;
-      const own = [...documents].filter(([, saved]) => saved.ehr === ehr && template === TEMPLATE_ID && saved.document['ctx/composer_name'].startsWith(author.slice(0, -1)));
-      return { data: { columns: [{ name: 'uid' }], rows: own.map(([id]) => [`${id}::demo::1`]) } };
+      const own = [...documents].filter(([, saved]) => saved.ehr === ehr && [undefined, TEMPLATE_ID].includes(template) && saved.document['ctx/composer_name'].startsWith(author.slice(0, -1)));
+      return { data: { columns: [{ name: 'uid' }, { name: 'author' }], rows: own.map(([id, saved]) => [`${id}::demo::1`, saved.document['ctx/composer_name']]) } };
     }
     const ehr = /\/ehr\/([^/]+)\/composition$/.exec(url)?.[1];
     if (!ehr) throw failure(404);

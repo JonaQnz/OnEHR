@@ -30,6 +30,10 @@ export function jsonLines(value: unknown): JsonLine[] {
   return lines;
 }
 
+/** What people would call the content of these places. The code system is named beside the path already. */
+export const contentAt = (resource: unknown, paths: Iterable<string>): string[] =>
+  [...new Set(valuesAt(resource, new Set([...paths].filter((path) => !path.endsWith('.system')))).map(({ value }) => value))];
+
 /** The values of a resource that stand at one of the given paths. */
 export function valuesAt(resource: unknown, paths: ReadonlySet<string>): Array<{ pointer: string; value: string }> {
   return flattenResource(resource).filter(({ path }) => paths.has(path)).map(({ pointer, value }) => ({ pointer, value: String(value) }));

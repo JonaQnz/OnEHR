@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MappingField, MappingFieldResult, MappingTemplateDetail } from 'core';
-import { describeFields, emptyElements, layoutFlow, linkPath, proposeTargets, visibleFields } from './flowModel';
+import { describeFields, emptyElements, layoutFlow, linkPath, opennessOf, proposeTargets, visibleFields } from './flowModel';
 
 const field = (flatPath: string, section: string[], extra: Partial<MappingField> = {}): MappingField => ({ flatPath, label: flatPath.split('/').pop()!, rmType: 'DV_TEXT', section, repeatable: false, ...extra });
 const arrives = (flatPath: string, ...paths: string[]): MappingFieldResult => ({ flatPath, outcome: 'arrives', targets: paths.map((path) => ({ path })) });
@@ -100,6 +100,25 @@ describe('layoutFlow', () => {
     expect(paths({ formId: 'f', show: 'lost' })).toEqual(['t/d/severity', 't/d/x/period/upper']);
     expect(paths({ query: 'körperstelle' })).toEqual(['t/d/side']);
     expect(paths({ query: 'verlauf ende' })).toEqual(['t/d/x/period/upper']);
+  });
+
+  it('keeps the groups as they were while values are being changed', () => {
+    const many = describeFields({ ...detail, fields: [...detail.fields, field('t/d/even_more', ['Diagnose']), field('t/d/most', ['Diagnose'])] });
+    const rows = (view: Parameters<typeof layoutFlow>[2]) => layoutFlow(many, 'Condition', view).rows.flatMap((row) => (row.kind === 'field' ? [row.field.flatPath] : []));
+    const steady = opennessOf(layoutFlow(many, 'Condition'));
+    expect(steady).toEqual({ Diagnose: 'short', 'Diagnose › Verlauf': 'full' });
+    expect(rows({ steady })).not.toContain('t/d/course');
+    expect(rows({ steady, edited: new Set(['t/d/course']) }), 'a field somebody changed stays in sight').toEqual(expect.arrayContaining(['t/d/course', 't/d/name']));
+    expect(rows({ steady: { Diagnose: 'closed' } })).not.toContain('t/d/name');
+    expect(rows({ steady: { Diagnose: 'closed' }, open: { Diagnose: 'full' } }), 'who opens a group has the last word').toContain('t/d/name');
+  });
+
+  it('writes the values from FHIR on their places and marks what is new', () => {
+    const resource = { resourceType: 'Condition', code: { text: 'Asthma' }, onsetDateTime: '2026-01-02' };
+    const { places } = layoutFlow(fields, 'Condition', { resource, changed: new Set(['code.text']) });
+    const named = Object.fromEntries(places.map(({ path, values, fresh }) => [path, [values, Boolean(fresh)]]));
+    expect(named['code.text']).toEqual([['Asthma'], true]);
+    expect(named.onsetDateTime).toEqual([['2026-01-02'], false]);
   });
 
   it('shows a small template whole while nothing is known about it', () => {
