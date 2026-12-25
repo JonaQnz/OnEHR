@@ -133,19 +133,23 @@ async function send(answers, { fhirBaseUrl = 'https://fhir.invalid', extensions 
   const asked = [];
   const logged = [];
   let failure;
-  await withMocks([
-    [prisma.form, 'findUnique', async () => formRow(extensions)],
-    [prisma.patient, 'findUnique', async () => ({ patientId: 'p-1' })],
-    [config, 'getActiveEhrbaseConnection', () => ({ id: 'one', name: 'Testsystem', fhirBaseUrl })],
-    [connections, 'getEhrbaseRequestConfig', async () => ({ headers: {} })],
-    [axios, 'get', async (url, { params }) => {
-      asked.push([url, params._id]);
-      const answer = answers[Math.min(asked.length, answers.length) - 1];
-      if (answer instanceof Error) throw answer;
-      return answer;
-    }],
-    [callLog, 'logIntegrationCall', async (entry) => { logged.push(entry); }],
-  ], () => checkArrivalInFhir({ formId: 'form-1', ehrId: 'ehr-1', formSessionId: 'session-1', versionUid: 'doc::hip.example::2' }, [0, 0, 0]).catch((error) => { failure = error; }));
+  // The wait does not keep a process alive. A server is, by its open port; here this does it.
+  const running = setInterval(() => undefined, 1_000);
+  try {
+    await withMocks([
+      [prisma.form, 'findUnique', async () => formRow(extensions)],
+      [prisma.patient, 'findUnique', async () => ({ patientId: 'p-1' })],
+      [config, 'getActiveEhrbaseConnection', () => ({ id: 'one', name: 'Testsystem', fhirBaseUrl })],
+      [connections, 'getEhrbaseRequestConfig', async () => ({ headers: {} })],
+      [axios, 'get', async (url, { params }) => {
+        asked.push([url, params._id]);
+        const answer = answers[Math.min(asked.length, answers.length) - 1];
+        if (answer instanceof Error) throw answer;
+        return answer;
+      }],
+      [callLog, 'logIntegrationCall', async (entry) => { logged.push(entry); }],
+    ], () => checkArrivalInFhir({ formId: 'form-1', ehrId: 'ehr-1', formSessionId: 'session-1', versionUid: 'doc::hip.example::2' }, [0, 0, 0]).catch((error) => { failure = error; }));
+  } finally { clearInterval(running); }
   return { asked, logged, failure };
 }
 
