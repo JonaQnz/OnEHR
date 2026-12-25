@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
-import { canTakeField, widgetTakeFields, widgetTakeProblems, type CanonicalForm, type RuntimeFieldDescriptor, type WidgetTake, type WidgetTakeField } from 'core';
+import { canTakeField, widgetTakeFields, widgetTakeProblems, widgetTakeRequired, type CanonicalForm, type RuntimeFieldDescriptor, type WidgetTake, type WidgetTakeField } from 'core';
 
 type FormOption = { id: string; name: string; version: string };
 
@@ -68,7 +68,8 @@ export function WidgetTakeEditor({ sourceId, targetId, forms, take, loadForm, on
   const suggestion = (field: RuntimeFieldDescriptor) => from.filter((item) => canTakeField(item, field))
     .find((item) => (pathOf(item) && pathOf(item) === pathOf(field)) || item.label.trim().toLowerCase() === field.label.trim().toLowerCase());
   const open = to.filter((field) => !entryOf(field.id) && suggestion(field));
-  const visible = showAll ? to : to.filter((field) => field.required || entryOf(field.id) || typing === field.id);
+  const required = target ? widgetTakeRequired(target, take) : new Set<string>();
+  const visible = showAll ? to : to.filter((field) => required.has(field.id) || entryOf(field.id) || typing === field.id);
   const isText = (field: RuntimeFieldDescriptor) => ['input-text', 'textarea', 'input-textarea'].includes(field.type) && !field.codeMappings?.enabled && !field.repeatable;
   const canFix = (field: RuntimeFieldDescriptor) => !field.repeatable && !field.codeMappings?.enabled && (field.options.length > 0 || isText(field) || ['input-boolean', 'input-number'].includes(field.type));
 
@@ -107,7 +108,7 @@ export function WidgetTakeEditor({ sourceId, targetId, forms, take, loadForm, on
             const choice = typing === field.id ? 'fixed' : choiceOf(entry);
             const fitting = from.filter((item) => canTakeField(item, field));
             return <tr key={field.id}>
-              <td>{field.label}{field.required && <span className="wa-take-required"> Pflichtfeld</span>}</td>
+              <td>{field.label}{required.has(field.id) && <span className="wa-take-required"> Pflichtfeld</span>}</td>
               <td><div className="wa-take-source">
                 <select className="form-input" aria-label={`Wert für ${field.label}`} value={choice} onChange={(event) => choose(field, event.target.value)}>
                   <option value="">nicht übernehmen</option>

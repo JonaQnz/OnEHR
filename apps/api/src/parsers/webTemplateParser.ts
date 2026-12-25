@@ -161,6 +161,31 @@ function getRepeatMeta(node: any): { repeatMin: number; repeatMax: number; repea
   const c = wtCardinality(node);
   return { repeatMin: c.min, repeatMax: c.max, repeatable: c.repeatable };
 }
+
+type Demand = Pick<FieldRegistryItem, 'required' | 'requiredWithin'>;
+
+/** What the template demands of each of its nodes. `min` counts inside the node
+ * above, so a node is needed in every document only if all above it are. Below
+ * one that can be left out it is needed as soon as that part is used, see
+ * FormElementLayout.requiredWithin. A node without `min` is not known to be
+ * one of those. */
+function demandsOf(tree: any): Map<any, Demand> {
+  const demands = new Map<any, Demand>();
+  const visit = (node: any, min: number | undefined, part?: string, oneOfSeveral = false): void => {
+    const needed = (min ?? 0) >= 1;
+    demands.set(node, { required: needed && !part, ...(needed && part ? { requiredWithin: part } : {}) });
+    // The children of an ELEMENT are the types its value can have. Each is as
+    // mandatory as the element, and left out when another one is chosen.
+    const isChoice = node.rmType === 'ELEMENT';
+    // Every document has its context, whatever the template says.
+    const canBeLeftOut = (min === 0 || oneOfSeveral) && !isChoice && node.rmType !== 'EVENT_CONTEXT';
+    const inside = canBeLeftOut ? node.aqlPath || part : part;
+    (node.children || []).forEach((child: any) => visit(child, isChoice ? min : child.min, inside, isChoice));
+  };
+  if (tree) visit(tree, 1);
+  return demands;
+}
+
 function getDataType(rmType: string): string {
   // DV_INTERVAL<X> - the WebTemplate reports the full generic instantiation
   // as one string (e.g. "DV_INTERVAL<DV_QUANTITY>"), not a bare "DV_INTERVAL"
@@ -229,6 +254,15 @@ export function parseWebTemplate(webTemplate: any): {
   const alias = webTemplate.tree?.id || 'T0';
   const fields: FieldRegistryItem[] = [];
   const idCounts: Record<string, number> = {};
+  const demands = demandsOf(webTemplate.tree);
+
+  /** The repetition of a container or field, empty for one that occurs once. */
+  function repeatOf(node: any): Pick<FormElementLayout, 'repeatMin' | 'repeatMax' | 'repeatable' | 'requiredWithin'> {
+    const repeat = getRepeatMeta(node);
+    if (!repeat.repeatable) return {};
+    const { requiredWithin } = demands.get(node)!;
+    return { ...repeat, ...(requiredWithin ? { requiredWithin } : {}) };
+  }
 
   // 1. First, build the flat fields registry (traversing leaves only)
   function traverseFlat(
@@ -265,7 +299,7 @@ export function parseWebTemplate(webTemplate: any): {
     // one of those still came out of this function with parentRepeatable
     // unset - correct data for a hand-authored form, silently wrong
     // metadata for anything reflecting on a generated one.
-    parentRepeat?: { repeatable: boolean; repeatMin: number; repeatMax: number },
+    parentRepeat?: ReturnType<typeof repeatOf>,
   ) {
     if (!node) return;
     if (isContextOrIgnoredNode(node)) return;
@@ -285,8 +319,8 @@ export function parseWebTemplate(webTemplate: any): {
       nextParentTechnicalName = node.id;
     }
     if (isClusterLikeNode(node) || isEntryNode(node) || isTechnicalWrapper(node)) {
-      const repeatMeta = getRepeatMeta(node);
-      if (repeatMeta.repeatable) nextParentRepeat = repeatMeta;
+      const repeat = repeatOf(node);
+      if (repeat.repeatable) nextParentRepeat = repeat;
     }
 
     let nextFlatPath = currentFlatPath;
@@ -313,7 +347,7 @@ export function parseWebTemplate(webTemplate: any): {
           rmType: node.rmType,
           dataType: dataType,
           openehrPath: node.aqlPath,
-          required: node.min >= 1,
+          ...demands.get(node)!,
           maxOccurrences: typeof node.max === 'number' ? node.max : -1,
           technicalName: node.id || '',
           parentName: parentName || 'Other',
@@ -324,6 +358,7 @@ export function parseWebTemplate(webTemplate: any): {
             parentRepeatable: true,
             parentRepeatMin: parentRepeat.repeatMin,
             parentRepeatMax: parentRepeat.repeatMax,
+            ...(parentRepeat.requiredWithin ? { parentRequiredWithin: parentRepeat.requiredWithin } : {}),
           } : {}),
         };
 
@@ -526,15 +561,12 @@ export function parseWebTemplate(webTemplate: any): {
         // Treat as a visible container (like a cluster) — don't collapse
         const children = buildChildren(node);
         if (children.length === 0) return null;
-        const repeat = getRepeatMeta(node);
         return {
           type: 'container',
           id: node.id ? getUniqueContainerId(node.id) : uuidv4(),
           label: preferredLabel(node, node.id || 'Group'),
           children: children,
-          repeatMin: repeat.repeatMin,
-          repeatMax: repeat.repeatMax,
-          repeatable: repeat.repeatable,
+          ...repeatOf(node),
           binding: containerBinding(node, alias, templateId)
         };
       }
@@ -564,45 +596,33 @@ export function parseWebTemplate(webTemplate: any): {
     if (isEntryNode(node)) {
       const children = buildChildren(node);
       if (children.length === 0) return null;
-      const repeat = getRepeatMeta(node);
-      const result: FormElementLayout = {
+      return {
         type: 'container',
         id: node.id ? getUniqueContainerId(node.id) : uuidv4(),
         label: preferredLabel(node, node.id || 'Section'),
         children: children,
+        ...repeatOf(node),
         binding: containerBinding(node, alias, templateId)
       };
-      if (repeat.repeatable) {
-        result.repeatMin = repeat.repeatMin;
-        result.repeatMax = repeat.repeatMax;
-        result.repeatable = true;
-      }
-      return result;
     }
 
     if (isClusterLikeNode(node)) {
       const children = buildChildren(node);
       if (children.length === 0) return null;
-      const repeat = getRepeatMeta(node);
       
       // If it has exactly 1 child AND is NOT repeatable, collapse
-      if (children.length === 1 && !repeat.repeatable) {
+      if (children.length === 1 && !isRepeatable(node)) {
         return children[0];
       }
 
-      const result: FormElementLayout = {
+      return {
         type: 'container',
         id: node.id ? getUniqueContainerId(node.id) : uuidv4(),
         label: preferredLabel(node, node.id || 'Group'),
         children: children,
+        ...repeatOf(node),
         binding: containerBinding(node, alias, templateId)
       };
-      if (repeat.repeatable) {
-        result.repeatMin = repeat.repeatMin;
-        result.repeatMax = repeat.repeatMax;
-        result.repeatable = true;
-      }
-      return result;
     }
 
     if (isElementNode(node)) {
@@ -631,13 +651,13 @@ export function parseWebTemplate(webTemplate: any): {
       // "entlassbrief_comment_2") without a second, independent counter.
       const uniqueId = fieldName.startsWith(`${alias}_`) ? fieldName.slice(alias.length + 1) : fieldName;
 
-      const repeat = getRepeatMeta(node);
       const layoutNode: FormElementLayout = {
         type: inputType,
         id: uniqueId || node.id || uuidv4(),
         name: matchedField.fieldName,
         label: preferredLabel(node, node.id || ''),
-        required: node.min >= 1,
+        ...demands.get(node)!,
+        ...repeatOf(node),
         // The leaf's binding, straight from its own FieldRegistryItem -
         // previously never set here at all, only in the separate top-level
         // `bindings` dict populated later by formGenerator.ts, which is
@@ -653,12 +673,6 @@ export function parseWebTemplate(webTemplate: any): {
           ...(matchedField.rmVersion ? { rmVersion: matchedField.rmVersion } : {}),
         }
       };
-
-      if (repeat.repeatable) {
-        layoutNode.repeatMin = repeat.repeatMin;
-        layoutNode.repeatMax = repeat.repeatMax;
-        layoutNode.repeatable = true;
-      }
 
       if (inputType === 'input-quantity' && matchedField.constraints?.units) {
         // constraints.unitOptions (built above, per-unit min/max/precision
@@ -707,20 +721,14 @@ export function parseWebTemplate(webTemplate: any): {
     // Fallback wrapper node
     const children = buildChildren(node);
     if (children.length === 0) return null;
-    const repeat = getRepeatMeta(node);
-    const result: FormElementLayout = {
+    return {
       type: 'container',
       id: node.id ? getUniqueContainerId(node.id) : uuidv4(),
       label: preferredLabel(node, node.id || ''),
       children: children,
+      ...repeatOf(node),
       binding: containerBinding(node, alias, templateId)
     };
-    if (repeat.repeatable) {
-      result.repeatMin = repeat.repeatMin;
-      result.repeatMax = repeat.repeatMax;
-      result.repeatable = true;
-    }
-    return result;
   }
 
   function buildChildren(node: any): FormElementLayout[] {

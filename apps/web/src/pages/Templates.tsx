@@ -7,7 +7,7 @@ import './studio.css';
 
 type LocalTemplate = { id: string; template_id: string; version: string; alias: string; createdAt: string; parsed_registry_json?: { fields?: unknown[] } | unknown[] };
 type RemoteTemplate = { template_id: string; concept?: string; archetype_id?: string; created_timestamp?: string };
-type Field = { fieldName: string; label: string; rmType: string; openehrPath?: string; required?: boolean; parentName?: string; maxOccurrences?: number };
+type Field = { fieldName: string; label: string; rmType: string; openehrPath?: string; required?: boolean; requiredWithin?: string; parentName?: string; maxOccurrences?: number };
 type FormRow = { id: string; parent_id?: string | null; name: string; version: string; status: string; canonical_json?: { sourceTemplates?: Array<{ id?: string }>; extensions?: Record<string, unknown> } };
 type Tab = 'local' | 'remote';
 type Selection = { kind: Tab; templateId: string } | null;
@@ -202,7 +202,7 @@ export default function Templates() {
               {groupedFields.map(([group, list]) => <div key={group}>
                 <div className="tpl-field-group">{group}</div>
                 {list.map((field) => <div key={field.fieldName} className="tpl-field" title={field.openehrPath}>
-                  <strong>{field.label}{field.required && <span className="tpl-required" title="Pflichtfeld">*</span>}</strong>
+                  <strong>{field.label}{field.required ? <span className="tpl-required" title="Pflichtfeld">*</span> : field.requiredWithin && <span className="tpl-required" title="Pflichtfeld, wenn dieser Teil des Dokuments ausgefüllt wird">(*)</span>}</strong>
                   <span className="tpl-rm">{field.rmType}</span>
                   <code>{pathTail(field.openehrPath)}</code>
                 </div>)}

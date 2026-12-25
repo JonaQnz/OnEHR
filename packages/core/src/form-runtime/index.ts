@@ -34,6 +34,8 @@ const PROPORTION_KIND_DENOMINATOR: Partial<Record<ProportionKind, number>> = { u
 export interface RuntimeFieldDescriptor {
   id: string; name: string; type: string; label: string; description?: string | undefined;
   required: boolean; readOnly: boolean; options: RuntimeOption[]; unitOptions: RuntimeUnitOption[];
+  /** See FormElementLayout.requiredWithin. */
+  requiredWithin?: string | undefined;
   validation?: { min?: number; max?: number; regex?: string; regexSeverity?: 'error' | 'warning' | 'info'; regexMessage?: string } | undefined; visibility?: unknown;
   repeatable: boolean; repeatMin: number; repeatMax: number; defaultValue?: RuntimeJsonValue | undefined;
   repeatableGroupId?: string | undefined;
@@ -63,6 +65,8 @@ export interface RuntimeGroupDescriptor {
   label: string;
   repeatMin: number;
   repeatMax: number;
+  /** Limits `repeatMin`, see FormElementLayout.requiredWithin. */
+  requiredWithin?: string;
   /** The immediately-enclosing repeatable group's own id, when this group
    * is nested inside another one - undefined for a top-level group (P0.2
    * audit, 2026-09-05: nested repeats - "Repeat innerhalb Repeat" - were a
@@ -143,6 +147,7 @@ function toDescriptor(node: FormElementLayout, locales: RuntimeLocales, repeatab
     validation: node.validation, visibility: node.visibility ?? node.enableWhen,
     repeatable: node.repeatable === true, repeatMin: node.repeatMin ?? 0, repeatMax: node.repeatMax ?? -1,
     ...(repeatableGroupId ? { repeatableGroupId } : {}),
+    ...(node.requiredWithin ? { requiredWithin: node.requiredWithin } : {}),
     // node.binding.path IS the AQL path (EHRbase's own WebTemplate aqlPath,
     // verbatim) - previously this read three properties that were never
     // actually set on FormElementLayout (dead code); binding is the real,
@@ -242,6 +247,7 @@ export function collectRuntimeGroups(form: Pick<CanonicalForm, 'layout' | 'local
         label: resolveLabel(node, id, form.locales),
         repeatMin: node.repeatMin ?? 0,
         repeatMax: node.repeatMax ?? -1,
+        ...(node.requiredWithin ? { requiredWithin: node.requiredWithin } : {}),
         ...(parentGroupId ? { parentGroupId } : {}),
       });
     }
@@ -324,6 +330,16 @@ export function isRuntimeFieldVisible(field: RuntimeFieldDescriptor, values: Run
 }
 
 const empty = (value: RuntimeValue): boolean => value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0);
+
+/** What a widget fills in before anyone has answered. */
+const PRESELECTED = new Set(['unit', 'denominator', 'terminologyId', 'terminology', 'match']);
+
+/** Whether someone answered. A unit without a number is no answer. */
+export function isAnswered(value: unknown): boolean {
+  if (Array.isArray(value)) return value.some(isAnswered);
+  if (isRecord(value)) return Object.entries(value).some(([key, part]) => !PRESELECTED.has(key) && isAnswered(part));
+  return value !== undefined && value !== null && value !== '';
+}
 
 function asNumber(value: unknown): number | undefined {
   return typeof value === 'number' ? value : (typeof value === 'string' && value.trim() ? Number(value) : undefined);
@@ -754,12 +770,72 @@ export interface RuntimeValidationOptions {
   mode?: 'draft' | 'final';
 }
 
+/**
+ * What is mandatory right now, because the optional part of the template around
+ * it is in use: fields with `requiredWithin`, by the path their issues have, and
+ * groups that need another entry. A part without any answer needs nothing, it is
+ * left out of the document. So is a blank row, unless its group has too few.
+ */
+export function requiredInStartedParts(form: Pick<CanonicalForm, 'layout' | 'locales'>, values: RuntimeValues): Set<string> {
+  const required = new Set<string>();
+  const fields = collectRuntimeFields(form);
+  const groups = collectRuntimeGroups(form);
+  if (![...fields, ...groups].some((item) => item.requiredWithin)) return required;
+
+  const fieldsOf = (groupId?: string) => fields.filter((field) => field.repeatableGroupId === groupId);
+  const groupsOf = (groupId?: string) => groups.filter((group) => group.parentGroupId === groupId);
+  const rowsOf = (value: RuntimeValue) => (Array.isArray(value) ? value : []).map((row) => (isRecord(row) ? row as RuntimeValues : {}));
+  // The places in the template a row can have answers at, and those it has some
+  // at, one for each answer. What is not bound to a place does not get stored.
+  const placesOf = (groupId?: string): string[] => [
+    ...fieldsOf(groupId).flatMap((field) => field.aqlPath ?? []),
+    ...groupsOf(groupId).flatMap((group) => placesOf(group.id)),
+  ];
+  const answeredIn = (scope: RuntimeValues, groupId?: string): string[] => [
+    ...fieldsOf(groupId).flatMap(({ id, aqlPath }) => (aqlPath ? [scope[id]].flat().filter(isAnswered).map(() => aqlPath) : [])),
+    ...groupsOf(groupId).flatMap((group) => rowsOf(scope[group.id]).flatMap((row) => answeredIn(row, group.id))),
+  ];
+
+  /** Goes through a row and the rows in it, tells whether anything is missing. */
+  const visit = (scope: RuntimeValues, prefix: string, groupId?: string, needed = false): boolean => {
+    let gaps = false;
+    const answered = answeredIn(scope, groupId);
+    const started = (part?: string): boolean => part !== undefined && (
+      answered.some((path) => path.startsWith(`${part}/`))
+      // A row that has to be there will start every part all of it lies in.
+      || (needed && placesOf(groupId).every((path) => path.startsWith(`${part}/`))));
+
+    for (const field of fieldsOf(groupId)) {
+      if (!started(field.requiredWithin)) continue;
+      // Several fields at one place are the types one element can have. The one
+      // that is answered will do.
+      const given = answered.filter((path) => path === field.aqlPath || path.startsWith(`${field.aqlPath}/`));
+      const gap = given.length < Math.max(field.repeatMin, 1);
+      if (gap || isAnswered(scope[field.id])) required.add(prefix + field.id);
+      gaps ||= gap;
+    }
+    for (const group of groupsOf(groupId)) {
+      const rows = rowsOf(scope[group.id]);
+      const filled = rows.map((row) => answeredIn(row, group.id).length > 0);
+      const lacking = filled.filter(Boolean).length < group.repeatMin && (!group.requiredWithin || started(group.requiredWithin));
+      const named = rows.map((row, index) => (filled[index] || lacking) && visit(row, `${prefix}${group.id}[${index}].`, group.id, lacking)).some(Boolean);
+      // The fields of a blank row say more than the group could.
+      if (group.requiredWithin && lacking && !named) required.add(prefix + group.id);
+      gaps ||= named || required.has(prefix + group.id);
+    }
+    return gaps;
+  };
+  visit(values, '');
+  return required;
+}
+
 const DRAFT_EXEMPT_ISSUE_CODES: ReadonlySet<RuntimeValidationIssue['code']> = new Set(['required', 'repeat-min']);
 
 export function validateRuntimeValues(form: Pick<CanonicalForm, 'layout' | 'locales'>, values: RuntimeValues, options?: RuntimeValidationOptions): RuntimeValidationResult {
   const issues: RuntimeValidationIssue[] = [];
   const allGroups = collectRuntimeGroups(form);
   const allFields = collectRuntimeFields(form);
+  const requiredNow = requiredInStartedParts(form, values);
   // Recursive group-tree validation (P0.2 audit, 2026-09-05) - replaces two
   // separate flat passes (one over every group checking `values[group.id]`,
   // one over every field checking `values[field.repeatableGroupId]`) that
@@ -795,7 +871,7 @@ export function validateRuntimeValues(form: Pick<CanonicalForm, 'layout' | 'loca
       issue(issues, groupPath, 'type', `${group.label}: Die Einträge sind nicht lesbar.`);
       return;
     }
-    if (repeated.length < group.repeatMin) issue(issues, groupPath, 'repeat-min', `${group.label}: Mindestens ${entries(group.repeatMin)} nötig.`);
+    if (group.requiredWithin ? requiredNow.has(groupPath) : repeated.length < group.repeatMin) issue(issues, groupPath, 'repeat-min', `${group.label}: Mindestens ${entries(group.repeatMin)} nötig.`);
     if (group.repeatMax !== -1 && repeated.length > group.repeatMax) issue(issues, groupPath, 'repeat-max', `${group.label}: Höchstens ${entries(group.repeatMax)} erlaubt.`);
     const directFields = fieldsByGroup.get(group.id) || [];
     const nestedGroups = groupsByParent.get(group.id) || [];
@@ -805,10 +881,11 @@ export function validateRuntimeValues(form: Pick<CanonicalForm, 'layout' | 'loca
         issue(issues, rowPath, 'type', `${group.label}: Ein Eintrag ist nicht lesbar.`);
         return;
       }
-      directFields.forEach((field) => {
+      directFields.forEach((descriptor) => {
+        const path = `${rowPath}.${descriptor.id}`;
+        const field = requiredNow.has(path) ? { ...descriptor, required: true } : descriptor;
         if (!isRuntimeFieldVisible(field, values)) return;
         const value = row[field.id] as RuntimeValue;
-        const path = `${rowPath}.${field.id}`;
         if (!field.repeatable) {
           validateOne(field, value, path, issues);
           return;
@@ -818,7 +895,7 @@ export function validateRuntimeValues(form: Pick<CanonicalForm, 'layout' | 'loca
           issue(issues, path, 'type', `${field.label}: Die Einträge sind nicht lesbar.`);
           return;
         }
-        if (fieldRepeated.length < field.repeatMin) issue(issues, path, 'repeat-min', `${field.label}: Mindestens ${entries(field.repeatMin)} nötig.`);
+        if (fieldRepeated.length < field.repeatMin && (field.required || !field.requiredWithin)) issue(issues, path, 'repeat-min', `${field.label}: Mindestens ${entries(field.repeatMin)} nötig.`);
         if (field.repeatMax !== -1 && fieldRepeated.length > field.repeatMax) issue(issues, path, 'repeat-max', `${field.label}: Höchstens ${entries(field.repeatMax)} erlaubt.`);
         fieldRepeated.forEach((entry, entryIndex) => validateOne(field, entry, `${path}[${entryIndex}]`, issues));
       });
@@ -826,14 +903,15 @@ export function validateRuntimeValues(form: Pick<CanonicalForm, 'layout' | 'loca
     });
   }
   (groupsByParent.get(undefined) || []).forEach((group) => validateGroup(group, values, undefined));
-  allFields.forEach((field) => {
+  allFields.forEach((descriptor) => {
+    const field = requiredNow.has(descriptor.id) ? { ...descriptor, required: true } : descriptor;
     if (field.repeatableGroupId) return;
     if (!isRuntimeFieldVisible(field, values)) return;
     const value = values[field.id];
     if (!field.repeatable) { validateOne(field, value, field.id, issues); return; }
     const repeated = value === undefined ? [] : value;
     if (!Array.isArray(repeated)) { issue(issues, field.id, 'type', `${field.label}: Die Einträge sind nicht lesbar.`); return; }
-    if (repeated.length < field.repeatMin) issue(issues, field.id, 'repeat-min', `${field.label}: Mindestens ${entries(field.repeatMin)} nötig.`);
+    if (repeated.length < field.repeatMin && (field.required || !field.requiredWithin)) issue(issues, field.id, 'repeat-min', `${field.label}: Mindestens ${entries(field.repeatMin)} nötig.`);
     if (field.repeatMax !== -1 && repeated.length > field.repeatMax) issue(issues, field.id, 'repeat-max', `${field.label}: Höchstens ${entries(field.repeatMax)} erlaubt.`);
     repeated.forEach((item, index) => validateOne(field, item, `${field.id}[${index}]`, issues));
   });

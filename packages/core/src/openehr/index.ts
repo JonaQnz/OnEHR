@@ -66,7 +66,10 @@ export interface FieldRegistryItem {
   rmType: string;
   dataType: string;
   openehrPath: string;
+  /** Whether every document needs this field, not just a part of it. */
   required: boolean;
+  /** See FormElementLayout.requiredWithin. */
+  requiredWithin?: string;
   maxOccurrences?: number;
   technicalName?: string;
   parentName?: string;
@@ -97,6 +100,8 @@ export interface FieldRegistryItem {
   parentRepeatable?: boolean;
   parentRepeatMin?: number;
   parentRepeatMax?: number;
+  /** Limits `parentRepeatMin`, see FormElementLayout.requiredWithin. */
+  parentRequiredWithin?: string;
   /** The neutral OPT constraint engine's own view of this same field -
    * additive and optional (absent on templates parsed before this existed).
    * Attached at parse time by webTemplateParser.ts, from openehr-engine's

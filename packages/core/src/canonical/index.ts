@@ -134,6 +134,14 @@ export interface FormElementLayout {
   allowFreeText?: boolean;
   content?: string;
   required?: boolean;
+  /** Mandatory only once a part of the document is used: the AQL path of that
+   * part, the nearest node above this one that the template allows to leave
+   * out. A minimum in openEHR counts inside its parent. That every 24 hour mean
+   * needs a method does not mean every document needs a 24 hour mean.
+   * `required` stays what holds for the form as a whole. On a repeatable
+   * container this limits `repeatMin` in the same way. See
+   * requiredInStartedParts (form-runtime). */
+  requiredWithin?: string;
   readOnly?: boolean;
   uiElement?: string;
   step?: number;

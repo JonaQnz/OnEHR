@@ -184,6 +184,7 @@ export function canonicalToFormBuilder(form: CanonicalForm): any[] {
         repeatable: node.repeatable || false,
         ...(node.codeMappings ? { codeMappings: node.codeMappings } : {}),
         ...(node.allowFreeText ? { allowFreeText: true } : {}),
+        ...(node.requiredWithin ? { requiredWithin: node.requiredWithin } : {}),
         // Only set when it differs from the canvas-visible `element` above
         // (i.e. exactly the CodedWithOther/Autocomplete case) - see the
         // comment where `realUiElement` is computed.
@@ -291,6 +292,7 @@ export function canonicalToFormBuilder(form: CanonicalForm): any[] {
           repeatMin: node.repeatMin,
           repeatMax: node.repeatMax,
           repeatable: node.repeatable || false,
+          ...(node.requiredWithin ? { requiredWithin: node.requiredWithin } : {}),
           collapsible: (node as any).collapsible,
           initiallyCollapsed: (node as any).initiallyCollapsed,
           displayMode: node.displayMode
@@ -503,6 +505,7 @@ export function formBuilderToCanonical(items: any[], originalForm: CanonicalForm
       // `realUiElement`, the mirror of this read.
       uiElement: meta.uiElement || item.element,
       required: item.required ?? false,
+      ...(meta.requiredWithin ? { requiredWithin: meta.requiredWithin } : {}),
       readOnly: item.readOnly || false,
       id: item.id,
       label: item.label || item.text || '',
@@ -613,6 +616,7 @@ export function formBuilderToCanonical(items: any[], originalForm: CanonicalForm
         result.repeatMin = meta.repeatMin;
         result.repeatMax = meta.repeatMax;
         result.repeatable = true;
+        if (meta.requiredWithin) result.requiredWithin = meta.requiredWithin;
       }
       if (meta.collapsible !== undefined) {
         (result as any).collapsible = meta.collapsible;

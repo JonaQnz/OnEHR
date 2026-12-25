@@ -135,7 +135,8 @@ defineFormScript(({ form, ui, events, logger, context, state, api }) => {
 - Werte mit `persist: false` bleiben im Worker und Renderer verfügbar, werden
   aber aus Save-/Submit-Werten entfernt.
 - `form.isValid()` richtet sich nach denselben Regeln wie das Formular:
-  Warnungen zählen nicht, ausgeblendete Pflichtfelder auch nicht.
+  Warnungen zählen nicht, ausgeblendete Pflichtfelder auch nicht. Was nur in
+  einem angefangenen Teil des Templates Pflicht ist, prüft erst das Formular.
 - Ja/Nein-Felder mit Auswahlliste liefern die Texte `"true"` und `"false"`.
   In einer Bedingung ist auch `"false"` wahr, deshalb immer vergleichen:
   `value === "true"`.

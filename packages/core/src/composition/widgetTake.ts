@@ -1,5 +1,5 @@
 import type { CanonicalForm } from '../canonical';
-import { collectRuntimeFields, type RuntimeFieldDescriptor, type RuntimeJsonValue, type RuntimeValues } from '../form-runtime';
+import { collectRuntimeFields, requiredInStartedParts, type RuntimeFieldDescriptor, type RuntimeJsonValue, type RuntimeValues } from '../form-runtime';
 
 /**
  * Taking a stored document over into a new one of another form, e.g. a known
@@ -78,6 +78,12 @@ function canHoldFixed(field: RuntimeFieldDescriptor, value: string | number | bo
   return isText(field) && typeof value === 'string';
 }
 
+/** The fields the new document cannot do without, given what the mapping fills in. */
+export function widgetTakeRequired(target: Form, take: Pick<WidgetTake, 'fields'>): Set<string> {
+  const started = requiredInStartedParts(target, Object.fromEntries(take.fields.map((entry) => [entry.to, true])));
+  return new Set(widgetTakeFields(target).filter((field) => field.required || started.has(field.id)).map((field) => field.id));
+}
+
 /**
  * Why the mapping cannot be used, as sentences for the person who designs it.
  * Empty means complete: everything it names exists and fits, and every
@@ -101,9 +107,10 @@ export function widgetTakeProblems(source: Form, target: Form, take: Pick<Widget
   }
   if (!take.fields.some((entry) => entry.from)) problems.push('Es ist noch kein Feld des Dokuments zugeordnet.');
   const filled = new Set(take.fields.map((entry) => entry.to));
+  const required = widgetTakeRequired(target, take);
   for (const field of targets) {
     // Shown only under a condition, or filled by the form itself: not the mapping's task.
-    if (field.required && !field.visibility && !field.readOnly && field.defaultValue === undefined && !filled.has(field.id)) problems.push(`Das Pflichtfeld „${field.label}“ ist nicht zugeordnet.`);
+    if (required.has(field.id) && !field.visibility && !field.readOnly && field.defaultValue === undefined && !filled.has(field.id)) problems.push(`Das Pflichtfeld „${field.label}“ ist nicht zugeordnet.`);
   }
   return problems;
 }

@@ -277,6 +277,10 @@ Hinweise für den Betrieb:
   das Feld, z. B. eine zweite Zeile an einer Stelle, die das Template nur einmal erlaubt.
 - Jede Zeile einer wiederholten Messung wird im Dokument eine eigene Messung. Ohne eigenes Zeitfeld trägt sie die Zeit
   des Dokuments.
+- Ein Pflichtfeld des Templates ist im Formular nur dann Pflicht, wenn der Teil ausgefüllt wird, zu dem es gehört: Ohne
+  24-Stunden-Mittel fragt niemand nach dessen Dauer. Ist der Teil angefangen, nennt die Meldung das fehlende Feld. Immer
+  Pflicht ist, was jedes Dokument braucht oder im Designer als Pflichtfeld angekreuzt ist. Die Regel gilt für Formulare
+  und Felder, die nach einem neuen Import des Templates entstehen. Bestehende Formulare ändern sich nicht.
 - Die Auswahl zeigt höchstens 20 Dokumente, die neuesten zuerst.
 - Bei einem Nur-Anzeige-Abschnitt entsteht je Öffnen eine Sitzung in der Datenbank. Aufgeräumt werden sie noch nicht.
 

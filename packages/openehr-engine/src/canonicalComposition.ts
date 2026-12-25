@@ -24,7 +24,8 @@
  * app doesn't otherwise support as editable fields.
  */
 import type { CanonicalForm, RuntimeFieldDescriptor, RuntimeValues } from 'core';
-import { collectAnswers, isAnswered, isWithin, type Answer } from './answers';
+import { isAnswered } from 'core';
+import { collectAnswers, isWithin, type Answer } from './answers';
 import { codeMappedText } from './codeMappedText';
 import { RuntimeValueError } from './opt/runtimeValue';
 import { booleanValue, countMagnitude, proportionParts } from './rmNumeric';

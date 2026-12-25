@@ -52,6 +52,14 @@ describe('FieldInspectorHeader', () => {
     expect(screen.getByText('DV_TEXT')).toBeInTheDocument();
     expect(screen.getByText('↻ 0..*')).toBeInTheDocument();
   });
+
+  it('says that a field is mandatory only within its part, unless the author made it so for good', () => {
+    const element = { element: 'TextInput', label: 'Arzneimittel', required: false, custom_metadata: { binding: { rmType: 'DV_TEXT' }, requiredWithin: '/order' } };
+    const { rerender } = render(<FieldInspectorHeader element={element} />);
+    expect(screen.getByText('Pflicht im Teil')).toBeInTheDocument();
+    rerender(<FieldInspectorHeader element={{ ...element, required: true }} />);
+    expect(screen.queryByText('Pflicht im Teil')).toBeNull();
+  });
 });
 
 describe('FormExportSection', () => {

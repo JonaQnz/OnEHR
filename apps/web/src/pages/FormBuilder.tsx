@@ -34,6 +34,7 @@ import { SaveStatusBanner } from '../designer/SaveStatusBanner';
 import { isSaveDirty, useUnsavedChangesGuard } from '../designer/useUnsavedChangesGuard';
 import { InspectorScopeHeader } from '../designer/inspector/InspectorScopeHeader';
 import { FieldInspectorHeader } from '../designer/inspector/FieldInspectorHeader';
+import { REQUIRED_WITHIN_HINT } from '../designer/inspector/elementDisplay';
 import { FieldPropertiesEditor } from '../designer/inspector/FieldPropertiesEditor';
 import { FieldJsonSection } from '../designer/inspector/FieldJsonSection';
 import { FormSubmissionSection } from '../designer/inspector/FormSubmissionSection';
@@ -438,6 +439,7 @@ export function templateDrag(field: any, usedNames?: Set<string>) {
         // the moment a field is dropped onto the canvas, matching what
         // formBuilderToCanonical now writes back into node.binding.
         binding: fieldBinding(field),
+        ...(field.requiredWithin ? { requiredWithin: field.requiredWithin } : {}),
         unitOptions: (field.constraints?.unitOptions && field.constraints.unitOptions.length > 0)
           ? field.constraints.unitOptions
           : (field.rmType === 'DV_QUANTITY' ? [{ unit: 'cm' }] : undefined),
@@ -504,8 +506,8 @@ function DraggableFieldNode({ field, inForm, findings }: { field: any; inForm: b
           <span style={{ color: inForm ? '#10b981' : '#94a3b8', fontSize: '0.75rem', display: 'inline-flex', alignItems: 'center' }}>●</span>
           {field.label}
         </span>
-        {field.required && (
-          <span style={{
+        {(field.required || field.requiredWithin) && (
+          <span title={field.required ? 'In jedem Dokument nötig' : REQUIRED_WITHIN_HINT} style={{
             fontSize: '0.62rem',
             fontWeight: 700,
             textTransform: 'uppercase',
@@ -517,7 +519,7 @@ function DraggableFieldNode({ field, inForm, findings }: { field: any; inForm: b
             borderRadius: '4px',
             flexShrink: 0
           }}>
-            Pflicht
+            {field.required ? 'Pflicht' : 'Pflicht im Teil'}
           </span>
         )}
       </div>
@@ -539,7 +541,7 @@ function DraggableFolderHeader({
   groupName, repeatMeta, childFields, isExpanded, onClick,
 }: {
   groupName: string;
-  repeatMeta?: { repeatMin?: number; repeatMax?: number };
+  repeatMeta?: { repeatMin?: number; repeatMax?: number; requiredWithin?: string };
   childFields: any[];
   isExpanded: boolean;
   onClick: () => void;
@@ -563,6 +565,7 @@ function DraggableFolderHeader({
             repeatable: !!repeatMeta,
             repeatMin: repeatMeta?.repeatMin ?? 0,
             repeatMax: repeatMeta?.repeatMax ?? -1,
+            ...(repeatMeta?.requiredWithin ? { requiredWithin: repeatMeta.requiredWithin } : {}),
             technicalName: parentTechName
           }
         },
@@ -1859,7 +1862,7 @@ function FormBuilderContent() {
       const inForm = fieldIsPlaced(field);
 
       // 2. Required Only
-      if (filterRequired && !field.required) {
+      if (filterRequired && !field.required && !field.requiredWithin) {
         return false;
       }
 
@@ -2199,7 +2202,7 @@ function FormBuilderContent() {
                           const groupName = first.parentName || 'Weitere';
                           const isExpanded = expandedGroups[groupKey] ?? true;
                           const repeatMeta = first.parentRepeatable
-                            ? { repeatMin: first.parentRepeatMin, repeatMax: first.parentRepeatMax }
+                            ? { repeatMin: first.parentRepeatMin, repeatMax: first.parentRepeatMax, requiredWithin: first.parentRequiredWithin }
                             : repeatableContainers[groupName];
                           return (
                             <div 

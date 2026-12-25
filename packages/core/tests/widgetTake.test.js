@@ -25,6 +25,15 @@ test('required fields have to be mapped unless the form fills them itself', () =
   assert.match(problems(source, form(field('a')))[0], /kein Feld/);
 });
 
+test('a mapping that starts an optional part has to fill its mandatory fields', () => {
+  const source = form(field('name'));
+  const at = (path, requiredWithin) => ({ binding: { path }, ...(requiredWithin ? { requiredWithin } : {}) });
+  const target = form(field('severity', 'input-text', at('/diagnosis/severity')), field('title', 'input-text', at('/diagnosis/title', '/diagnosis')), field('note', 'input-text', at('/note')));
+  assert.deepEqual(problems(source, target, { to: 'note', from: 'name' }), []);
+  assert.match(problems(source, target, { to: 'severity', from: 'name' })[0], /Pflichtfeld „title“/);
+  assert.deepEqual(problems(source, target, { to: 'severity', from: 'name' }, { to: 'title', value: 'x' }), []);
+});
+
 test('only values that fit without conversion can be mapped', () => {
   const one = (from, to, entry = { from: 'x' }) => problems(form({ ...from, id: 'x', name: 'x' }), form(field('any'), { ...to, id: 'y', name: 'y' }), { to: 'y', ...entry });
   assert.deepEqual(one(field(''), field('', 'textarea')), []);

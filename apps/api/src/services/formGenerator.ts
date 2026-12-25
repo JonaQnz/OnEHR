@@ -127,6 +127,7 @@ export function generateCanonicalForm(
         repeatable: true,
         repeatMin: group.repeatMin,
         repeatMax: group.repeatMax,
+        ...(field.parentRequiredWithin ? { requiredWithin: field.parentRequiredWithin } : {}),
         children: [],
       });
     }

@@ -1,3 +1,6 @@
+/** For a field with `requiredWithin`, see FormElementLayout in core. */
+export const REQUIRED_WITHIN_HINT = 'Nur nötig, wenn dieser Teil des Dokuments ausgefüllt wird';
+
 export function elementIconClass(element?: string): string {
   if (element === 'FieldSet') return 'fas fa-folder';
   if (element === 'TextInput') return 'fas fa-font';

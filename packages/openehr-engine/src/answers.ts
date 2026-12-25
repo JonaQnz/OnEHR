@@ -8,7 +8,7 @@
  * each node its answers, and an answer without a place is known, not forgotten.
  */
 import type { CanonicalForm, FormElementLayout, RuntimeFieldDescriptor, RuntimeValues } from 'core';
-import { collectRuntimeFields } from 'core';
+import { collectRuntimeFields, isAnswered } from 'core';
 import type { WebTemplateTreeNode } from './canonicalComposition';
 import { fieldBinding, indexFlatPaths } from './webTemplate/binding';
 import { buildOpenEhrPathMap } from './webTemplate/pathIndex';
@@ -44,16 +44,6 @@ type Binding = { path?: string; flatPath?: string };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const isRepeating = (node: WebTemplateTreeNode | undefined): boolean => node?.max !== undefined && node.max !== 1;
-
-/** What a widget fills in before anyone has answered. */
-const PRESELECTED = new Set(['unit', 'denominator', 'terminologyId', 'terminology', 'match']);
-
-/** Whether someone answered. A unit without a number is no answer. */
-export function isAnswered(value: unknown): boolean {
-  if (Array.isArray(value)) return value.some(isAnswered);
-  if (isRecord(value)) return Object.entries(value).some(([key, part]) => !PRESELECTED.has(key) && isAnswered(part));
-  return value !== undefined && value !== null && value !== '';
-}
 
 /** Whether a path leads to a node or to something below it. */
 export function isWithin(path: string, node: string): boolean {

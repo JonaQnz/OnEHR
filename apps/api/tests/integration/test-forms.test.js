@@ -580,6 +580,43 @@ test('repeated measurements and orders are stored and changed in a shared form',
   assert.deepEqual(statements(await stored(patient, submitted.providerReference)), SERIES_STORED);
 });
 
+/** Sends one section on its own, or as part of a shared form. */
+async function send(begin, section, patient, values, together) {
+  const parent = await begin();
+  const session = await fill(await open(parent, 'messreihe', section, patient), values);
+  if (!together) return call('POST', `/form-sessions/${session.id}/provider/submit`, {});
+  const prepared = await call('POST', `/composition-sessions/${parent.id}/transaction`, {});
+  return prepared.status < 300 ? call('POST', `/composition-sessions/transaction/${prepared.body.id}/commit`) : prepared;
+}
+const referenceOf = ({ status, body }) => {
+  assert.equal(status, 200, JSON.stringify(body));
+  return body.session?.providerReference ?? body.operations[0].resultVersionUid;
+};
+
+test('what a template demands within an optional part is demanded once the part is started', { skip }, async () => {
+  const section = await generate('test_messreihe.v1');
+  const { patient, versions } = await scenario();
+  const begin = await start({ messreihe: section }, patient);
+  for (const together of [false, true]) {
+    const way = together ? 'together' : 'alone';
+    const reference = referenceOf(await send(begin, section, patient, { messung: [{ systolisch: mmHg(120) }] }, together));
+    assert.deepEqual(statements(await stored(patient, reference)), { Blutdruck: { Messung: [[120]] } }, way);
+    const before = await versions();
+    for (const [started, missing] of [
+      // The live form shows one row of the orders, which is still blank.
+      [{ auftragsnummer: '4711', verordnung: [{}] }, ['Arzneimittel ist ein Pflichtfeld']],
+      [{ auftragsnummer: '4711' }, ['Verordnung: Mindestens ein Eintrag nötig']],
+      [{ systolisch_2: mmHg(125) }, ['math_function ist ein Pflichtfeld', 'width ist ein Pflichtfeld']],
+      [{ befund: [{ untersuchung: 'Blutbild', analyt: [{ kommentar: 'erhöht' }] }] }, ['Bezeichnung ist ein Pflichtfeld']],
+    ]) {
+      const refused = await send(begin, section, patient, { messung: [{ systolisch: mmHg(120) }], ...started }, together);
+      assert.equal(refused.status, 422, JSON.stringify(refused.body));
+      for (const message of missing) assert.match(JSON.stringify(refused.body), new RegExp(message), way);
+    }
+    assert.deepEqual(await versions(), before, `${way}: nothing refused is stored`);
+  }
+});
+
 test('several kinds of measurements beside each other are stored in a shared form', { skip }, async () => {
   const perMinute = (magnitude) => ({ magnitude, unit: '/min' });
   const values = {

@@ -886,6 +886,10 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
     check,
   }));
 
+  // Mandatory always, or since the part of the template around it is in use.
+  const requiredNow = useMemo(() => CoreRuntime.requiredInStartedParts(definition, values), [definition, values]);
+  const isRequired = (field: RuntimeFieldDescriptor, path: string) => field.required || requiredNow.has(path);
+
   const validation = useMemo(() => {
     const base = CoreRuntime.validateRuntimeValues(definition, values);
     const issues = base.issues.filter((issue) => {
@@ -1274,19 +1278,19 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
     if (!id) return null;
     const field = fieldById.get(id);
     const dynamic = uiStates[`fields:${id}`];
-    if (!field || field.alwaysHidden || (!field.required && hiddenFieldIds.includes(id)) || !CoreRuntime.isRuntimeFieldVisible(field, values) || dynamic?.visible === false) return null;
+    const basePath = groupContext ? `${groupContext.groupId}[${groupContext.index}].${id}` : id;
+    if (!field || field.alwaysHidden || (!isRequired(field, basePath) && hiddenFieldIds.includes(id)) || !CoreRuntime.isRuntimeFieldVisible(field, values) || dynamic?.visible === false) return null;
     const effectiveField: RuntimeFieldDescriptor = {
       ...field,
       label: dynamic?.label || fieldLabelOverrides[id] || field.label,
       description: dynamic?.helpText || field.description,
-      required: dynamic?.required ?? field.required,
+      required: dynamic?.required ?? isRequired(field, basePath),
       readOnly: groupContext?.disabled || dynamic?.readonly || field.readOnly,
       options: dynamic?.options?.map((option) => ({ value: option.value, text: option.label })) || field.options,
     };
     const effectiveNode = { ...node, placeholder: dynamic?.placeholder || node.placeholder };
     const nodeIssues = issuesFor(id, groupContext);
     const fieldValue = groupContext ? groupContext.row[id] : values[id];
-    const basePath = groupContext ? `${groupContext.groupId}[${groupContext.index}].${id}` : id;
     const commit = (next: unknown) => {
       if (groupContext) updateGroupField(groupContext.groupId, groupContext.index, id, next);
       else update(id, next);
@@ -1455,7 +1459,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
           const excluded = (item: FormElementLayout): boolean => {
             if (item.children?.length) return item.children.every(excluded);
             const field = fieldById.get(idOf(item) || '');
-            return !!field && !field.required && hiddenFieldIds.includes(field.id);
+            return !!field && !isRequired(field, field.id) && hiddenFieldIds.includes(field.id);
           };
           if (!node.repeatable && hiddenFieldIds.length && excluded(node)) return null;
           const invalid = new Set((submitted || alwaysShowValidation) ? validation.issues.filter(isBlockingIssue).map(issue => fieldIdFromIssuePath(issue.path)) : []);
@@ -1604,7 +1608,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
                         return (
                           <th key={idOf(column) || columnIndex} style={{ textAlign: 'left', padding: '0.4rem 0.5rem', borderBottom: '2px solid #e2e8f0', fontSize: '0.85rem', color: '#475569' }}>
                             {columnField?.label || column.label || idOf(column)}
-                            {columnField?.required && <span style={{ color: '#dc2626' }}> *</span>}
+                            {columnField && (columnField.required || rows.some((_row, index) => requiredNow.has(`${id}[${index}].${columnField.id}`))) && <span style={{ color: '#dc2626' }}> *</span>}
                           </th>
                         );
                       })}
