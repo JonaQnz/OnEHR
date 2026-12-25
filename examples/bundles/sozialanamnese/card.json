@@ -1,0 +1,16 @@
+{
+  "source": "Mitgeliefert",
+  "packageId": "org.onehr.sozialanamnese",
+  "name": "Sozialanamnese",
+  "description": "Wohnen, Versorgung und Pflegegrad, Beruf und Alltag sowie Tabak und Alkohol. Packungsjahre werden berechnet.",
+  "category": "Anamnese",
+  "language": "DE",
+  "license": "Projektbeispiel · siehe Repository",
+  "author": "onEHR",
+  "version": "1.0.0",
+  "lineage": "bfd8564d-1231-41e6-a6af-269a18bf449a",
+  "rootHash": "sha256:d09ebefd97942487ddb2af722689cf081942082a97b816944341e21072ed9ff1",
+  "sha256": "afb55922e77f29741112078cc747d3814c6c0f80fe018fb732bd05183dc0c5ef",
+  "file": "",
+  "example": "Wohnsituation und Pflegegrad erfassen. Bei Tabak 20 Zigaretten am Tag über 15 Jahre ergeben 15 Packungsjahre."
+}

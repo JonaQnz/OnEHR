@@ -1,0 +1,1334 @@
+{
+  "templateId": "onehr_sozialanamnese.v1",
+  "version": "2.3",
+  "defaultLanguage": "de",
+  "languages": [
+    "de"
+  ],
+  "tree": {
+    "id": "sozialanamnese",
+    "name": "Sozialanamnese",
+    "localizedName": "Sozialanamnese",
+    "rmType": "COMPOSITION",
+    "nodeId": "openEHR-EHR-COMPOSITION.encounter.v1",
+    "min": 1,
+    "max": 1,
+    "localizedNames": {
+      "de": "Sozialanamnese"
+    },
+    "localizedDescriptions": {
+      "de": "Sozialanamnese"
+    },
+    "children": [
+      {
+        "id": "category",
+        "name": "category",
+        "localizedName": "category",
+        "rmType": "DV_CODED_TEXT",
+        "min": 1,
+        "max": 1,
+        "aqlPath": "/category",
+        "inputs": [
+          {
+            "suffix": "code",
+            "type": "CODED_TEXT",
+            "list": [
+              {
+                "value": "433",
+                "label": "event",
+                "localizedLabels": {
+                  "de": "event"
+                }
+              }
+            ],
+            "terminology": "openehr"
+          }
+        ],
+        "inContext": true
+      },
+      {
+        "id": "context",
+        "name": "context",
+        "localizedName": "context",
+        "rmType": "EVENT_CONTEXT",
+        "min": 1,
+        "max": 1,
+        "aqlPath": "/context",
+        "children": [
+          {
+            "id": "start_time",
+            "name": "start_time",
+            "localizedName": "start_time",
+            "rmType": "DV_DATE_TIME",
+            "min": 1,
+            "max": 1,
+            "aqlPath": "/context/start_time",
+            "inputs": [
+              {
+                "type": "DATETIME"
+              }
+            ],
+            "inContext": true
+          },
+          {
+            "id": "setting",
+            "name": "setting",
+            "rmType": "DV_CODED_TEXT",
+            "min": 1,
+            "max": 1,
+            "aqlPath": "/context/setting",
+            "inputs": [
+              {
+                "suffix": "code",
+                "type": "TEXT"
+              },
+              {
+                "suffix": "value",
+                "type": "TEXT"
+              }
+            ],
+            "inContext": true
+          }
+        ]
+      },
+      {
+        "id": "wohnen_und_versorgung",
+        "name": "Wohnen und Versorgung",
+        "localizedName": "Wohnen und Versorgung",
+        "rmType": "EVALUATION",
+        "nodeId": "openEHR-EHR-EVALUATION.onehr_wohnen_versorgung.v0",
+        "min": 0,
+        "max": 1,
+        "localizedNames": {
+          "de": "Wohnen und Versorgung"
+        },
+        "localizedDescriptions": {
+          "de": "Wohnen und Versorgung"
+        },
+        "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_wohnen_versorgung.v0]",
+        "children": [
+          {
+            "id": "erfasst_am",
+            "name": "Erfasst am",
+            "localizedName": "Erfasst am",
+            "rmType": "DV_DATE_TIME",
+            "nodeId": "at0002",
+            "min": 1,
+            "max": 1,
+            "localizedNames": {
+              "de": "Erfasst am"
+            },
+            "localizedDescriptions": {
+              "de": "Erfasst am"
+            },
+            "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_wohnen_versorgung.v0]/data[at0001]/items[at0002]/value",
+            "inputs": [
+              {
+                "type": "DATETIME"
+              }
+            ]
+          },
+          {
+            "id": "wohnsituation",
+            "name": "Wohnsituation",
+            "localizedName": "Wohnsituation",
+            "rmType": "DV_CODED_TEXT",
+            "nodeId": "at0003",
+            "min": 0,
+            "max": 1,
+            "localizedNames": {
+              "de": "Wohnsituation"
+            },
+            "localizedDescriptions": {
+              "de": "Wohnsituation"
+            },
+            "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_wohnen_versorgung.v0]/data[at0001]/items[at0003]/value",
+            "inputs": [
+              {
+                "suffix": "code",
+                "type": "CODED_TEXT",
+                "list": [
+                  {
+                    "value": "at0300",
+                    "label": "Allein",
+                    "localizedLabels": {
+                      "de": "Allein"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Allein"
+                    }
+                  },
+                  {
+                    "value": "at0301",
+                    "label": "Mit Partner oder Familie",
+                    "localizedLabels": {
+                      "de": "Mit Partner oder Familie"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Mit Partner oder Familie"
+                    }
+                  },
+                  {
+                    "value": "at0302",
+                    "label": "Wohngemeinschaft",
+                    "localizedLabels": {
+                      "de": "Wohngemeinschaft"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Wohngemeinschaft"
+                    }
+                  },
+                  {
+                    "value": "at0303",
+                    "label": "Betreutes Wohnen",
+                    "localizedLabels": {
+                      "de": "Betreutes Wohnen"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Betreutes Wohnen"
+                    }
+                  },
+                  {
+                    "value": "at0304",
+                    "label": "Pflegeheim",
+                    "localizedLabels": {
+                      "de": "Pflegeheim"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Pflegeheim"
+                    }
+                  },
+                  {
+                    "value": "at0305",
+                    "label": "Ohne feste Wohnung",
+                    "localizedLabels": {
+                      "de": "Ohne feste Wohnung"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Ohne feste Wohnung"
+                    }
+                  },
+                  {
+                    "value": "at0306",
+                    "label": "Andere",
+                    "localizedLabels": {
+                      "de": "Andere"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Andere"
+                    }
+                  }
+                ],
+                "terminology": "local"
+              }
+            ]
+          },
+          {
+            "id": "versorgung_zu_hause",
+            "name": "Versorgung zu Hause",
+            "localizedName": "Versorgung zu Hause",
+            "rmType": "DV_CODED_TEXT",
+            "nodeId": "at0004",
+            "min": 0,
+            "max": 1,
+            "localizedNames": {
+              "de": "Versorgung zu Hause"
+            },
+            "localizedDescriptions": {
+              "de": "Versorgung zu Hause"
+            },
+            "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_wohnen_versorgung.v0]/data[at0001]/items[at0004]/value",
+            "inputs": [
+              {
+                "suffix": "code",
+                "type": "CODED_TEXT",
+                "list": [
+                  {
+                    "value": "at0400",
+                    "label": "Versorgt sich selbst",
+                    "localizedLabels": {
+                      "de": "Versorgt sich selbst"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Versorgt sich selbst"
+                    }
+                  },
+                  {
+                    "value": "at0401",
+                    "label": "Durch Angehörige",
+                    "localizedLabels": {
+                      "de": "Durch Angehörige"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Durch Angehörige"
+                    }
+                  },
+                  {
+                    "value": "at0402",
+                    "label": "Durch einen Pflegedienst",
+                    "localizedLabels": {
+                      "de": "Durch einen Pflegedienst"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Durch einen Pflegedienst"
+                    }
+                  },
+                  {
+                    "value": "at0403",
+                    "label": "Durch Angehörige und Pflegedienst",
+                    "localizedLabels": {
+                      "de": "Durch Angehörige und Pflegedienst"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Durch Angehörige und Pflegedienst"
+                    }
+                  },
+                  {
+                    "value": "at0404",
+                    "label": "Rund um die Uhr",
+                    "localizedLabels": {
+                      "de": "Rund um die Uhr"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Rund um die Uhr"
+                    }
+                  },
+                  {
+                    "value": "at0405",
+                    "label": "Nicht gesichert",
+                    "localizedLabels": {
+                      "de": "Nicht gesichert"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Nicht gesichert"
+                    }
+                  }
+                ],
+                "terminology": "local"
+              }
+            ]
+          },
+          {
+            "id": "pflegegrad",
+            "name": "Pflegegrad",
+            "localizedName": "Pflegegrad",
+            "rmType": "DV_CODED_TEXT",
+            "nodeId": "at0005",
+            "min": 0,
+            "max": 1,
+            "localizedNames": {
+              "de": "Pflegegrad"
+            },
+            "localizedDescriptions": {
+              "de": "Pflegegrad"
+            },
+            "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_wohnen_versorgung.v0]/data[at0001]/items[at0005]/value",
+            "inputs": [
+              {
+                "suffix": "code",
+                "type": "CODED_TEXT",
+                "list": [
+                  {
+                    "value": "at0500",
+                    "label": "Keiner",
+                    "localizedLabels": {
+                      "de": "Keiner"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Keiner"
+                    }
+                  },
+                  {
+                    "value": "at0501",
+                    "label": "Pflegegrad 1",
+                    "localizedLabels": {
+                      "de": "Pflegegrad 1"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Pflegegrad 1"
+                    }
+                  },
+                  {
+                    "value": "at0502",
+                    "label": "Pflegegrad 2",
+                    "localizedLabels": {
+                      "de": "Pflegegrad 2"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Pflegegrad 2"
+                    }
+                  },
+                  {
+                    "value": "at0503",
+                    "label": "Pflegegrad 3",
+                    "localizedLabels": {
+                      "de": "Pflegegrad 3"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Pflegegrad 3"
+                    }
+                  },
+                  {
+                    "value": "at0504",
+                    "label": "Pflegegrad 4",
+                    "localizedLabels": {
+                      "de": "Pflegegrad 4"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Pflegegrad 4"
+                    }
+                  },
+                  {
+                    "value": "at0505",
+                    "label": "Pflegegrad 5",
+                    "localizedLabels": {
+                      "de": "Pflegegrad 5"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Pflegegrad 5"
+                    }
+                  },
+                  {
+                    "value": "at0506",
+                    "label": "Beantragt",
+                    "localizedLabels": {
+                      "de": "Beantragt"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Beantragt"
+                    }
+                  },
+                  {
+                    "value": "at0507",
+                    "label": "Unbekannt",
+                    "localizedLabels": {
+                      "de": "Unbekannt"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Unbekannt"
+                    }
+                  }
+                ],
+                "terminology": "local"
+              }
+            ]
+          },
+          {
+            "id": "stufen_aufzug_und_zugang",
+            "name": "Stufen, Aufzug und Zugang",
+            "localizedName": "Stufen, Aufzug und Zugang",
+            "rmType": "DV_TEXT",
+            "nodeId": "at0006",
+            "min": 0,
+            "max": 1,
+            "localizedNames": {
+              "de": "Stufen, Aufzug und Zugang"
+            },
+            "localizedDescriptions": {
+              "de": "Stufen, Aufzug und Zugang"
+            },
+            "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_wohnen_versorgung.v0]/data[at0001]/items[at0006]/value",
+            "inputs": [
+              {
+                "type": "TEXT"
+              }
+            ]
+          },
+          {
+            "id": "pflegt_selbst_angehörige",
+            "name": "Pflegt selbst Angehörige",
+            "localizedName": "Pflegt selbst Angehörige",
+            "rmType": "DV_BOOLEAN",
+            "nodeId": "at0007",
+            "min": 0,
+            "max": 1,
+            "localizedNames": {
+              "de": "Pflegt selbst Angehörige"
+            },
+            "localizedDescriptions": {
+              "de": "Pflegt selbst Angehörige"
+            },
+            "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_wohnen_versorgung.v0]/data[at0001]/items[at0007]/value",
+            "inputs": [
+              {
+                "type": "BOOLEAN"
+              }
+            ]
+          },
+          {
+            "id": "offene_punkte_zur_versorgung",
+            "name": "Offene Punkte zur Versorgung",
+            "localizedName": "Offene Punkte zur Versorgung",
+            "rmType": "DV_TEXT",
+            "nodeId": "at0008",
+            "min": 0,
+            "max": 1,
+            "localizedNames": {
+              "de": "Offene Punkte zur Versorgung"
+            },
+            "localizedDescriptions": {
+              "de": "Offene Punkte zur Versorgung"
+            },
+            "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_wohnen_versorgung.v0]/data[at0001]/items[at0008]/value",
+            "inputs": [
+              {
+                "type": "TEXT"
+              }
+            ]
+          },
+          {
+            "id": "subject",
+            "name": "subject",
+            "rmType": "PARTY_PROXY",
+            "min": 1,
+            "max": 1,
+            "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_wohnen_versorgung.v0]/subject",
+            "inputs": [
+              {
+                "suffix": "id",
+                "type": "TEXT"
+              },
+              {
+                "suffix": "id_scheme",
+                "type": "TEXT"
+              },
+              {
+                "suffix": "id_namespace",
+                "type": "TEXT"
+              },
+              {
+                "suffix": "name",
+                "type": "TEXT"
+              }
+            ],
+            "inContext": true
+          },
+          {
+            "id": "language",
+            "name": "language",
+            "rmType": "CODE_PHRASE",
+            "min": 1,
+            "max": 1,
+            "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_wohnen_versorgung.v0]/language",
+            "inContext": true
+          },
+          {
+            "id": "encoding",
+            "name": "encoding",
+            "rmType": "CODE_PHRASE",
+            "min": 1,
+            "max": 1,
+            "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_wohnen_versorgung.v0]/encoding",
+            "inContext": true
+          }
+        ]
+      },
+      {
+        "id": "beruf_und_alltag",
+        "name": "Beruf und Alltag",
+        "localizedName": "Beruf und Alltag",
+        "rmType": "EVALUATION",
+        "nodeId": "openEHR-EHR-EVALUATION.onehr_beruf_alltag.v0",
+        "min": 0,
+        "max": 1,
+        "localizedNames": {
+          "de": "Beruf und Alltag"
+        },
+        "localizedDescriptions": {
+          "de": "Beruf und Alltag"
+        },
+        "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_beruf_alltag.v0]",
+        "children": [
+          {
+            "id": "erfasst_am",
+            "name": "Erfasst am",
+            "localizedName": "Erfasst am",
+            "rmType": "DV_DATE_TIME",
+            "nodeId": "at0002",
+            "min": 1,
+            "max": 1,
+            "localizedNames": {
+              "de": "Erfasst am"
+            },
+            "localizedDescriptions": {
+              "de": "Erfasst am"
+            },
+            "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_beruf_alltag.v0]/data[at0001]/items[at0002]/value",
+            "inputs": [
+              {
+                "type": "DATETIME"
+              }
+            ]
+          },
+          {
+            "id": "erwerbssituation",
+            "name": "Erwerbssituation",
+            "localizedName": "Erwerbssituation",
+            "rmType": "DV_CODED_TEXT",
+            "nodeId": "at0003",
+            "min": 0,
+            "max": 1,
+            "localizedNames": {
+              "de": "Erwerbssituation"
+            },
+            "localizedDescriptions": {
+              "de": "Erwerbssituation"
+            },
+            "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_beruf_alltag.v0]/data[at0001]/items[at0003]/value",
+            "inputs": [
+              {
+                "suffix": "code",
+                "type": "CODED_TEXT",
+                "list": [
+                  {
+                    "value": "at0300",
+                    "label": "Berufstätig",
+                    "localizedLabels": {
+                      "de": "Berufstätig"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Berufstätig"
+                    }
+                  },
+                  {
+                    "value": "at0301",
+                    "label": "In Ausbildung oder Studium",
+                    "localizedLabels": {
+                      "de": "In Ausbildung oder Studium"
+                    },
+                    "localizedDescriptions": {
+                      "de": "In Ausbildung oder Studium"
+                    }
+                  },
+                  {
+                    "value": "at0302",
+                    "label": "Arbeitsuchend",
+                    "localizedLabels": {
+                      "de": "Arbeitsuchend"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Arbeitsuchend"
+                    }
+                  },
+                  {
+                    "value": "at0303",
+                    "label": "In Rente",
+                    "localizedLabels": {
+                      "de": "In Rente"
+                    },
+                    "localizedDescriptions": {
+                      "de": "In Rente"
+                    }
+                  },
+                  {
+                    "value": "at0304",
+                    "label": "Dauerhaft erwerbsgemindert",
+                    "localizedLabels": {
+                      "de": "Dauerhaft erwerbsgemindert"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Dauerhaft erwerbsgemindert"
+                    }
+                  },
+                  {
+                    "value": "at0305",
+                    "label": "Haushalt oder Familie",
+                    "localizedLabels": {
+                      "de": "Haushalt oder Familie"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Haushalt oder Familie"
+                    }
+                  },
+                  {
+                    "value": "at0306",
+                    "label": "Andere",
+                    "localizedLabels": {
+                      "de": "Andere"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Andere"
+                    }
+                  }
+                ],
+                "terminology": "local"
+              }
+            ]
+          },
+          {
+            "id": "aktueller_oder_letzter_beruf",
+            "name": "Aktueller oder letzter Beruf",
+            "localizedName": "Aktueller oder letzter Beruf",
+            "rmType": "DV_TEXT",
+            "nodeId": "at0004",
+            "min": 0,
+            "max": 1,
+            "localizedNames": {
+              "de": "Aktueller oder letzter Beruf"
+            },
+            "localizedDescriptions": {
+              "de": "Aktueller oder letzter Beruf"
+            },
+            "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_beruf_alltag.v0]/data[at0001]/items[at0004]/value",
+            "inputs": [
+              {
+                "type": "TEXT"
+              }
+            ]
+          },
+          {
+            "id": "belastungen_und_schadstoffe_im_beruf",
+            "name": "Belastungen und Schadstoffe im Beruf",
+            "localizedName": "Belastungen und Schadstoffe im Beruf",
+            "rmType": "DV_TEXT",
+            "nodeId": "at0005",
+            "min": 0,
+            "max": 1,
+            "localizedNames": {
+              "de": "Belastungen und Schadstoffe im Beruf"
+            },
+            "localizedDescriptions": {
+              "de": "Belastungen und Schadstoffe im Beruf"
+            },
+            "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_beruf_alltag.v0]/data[at0001]/items[at0005]/value",
+            "inputs": [
+              {
+                "type": "TEXT"
+              }
+            ]
+          },
+          {
+            "id": "bevorzugte_sprache",
+            "name": "Bevorzugte Sprache",
+            "localizedName": "Bevorzugte Sprache",
+            "rmType": "DV_TEXT",
+            "nodeId": "at0006",
+            "min": 0,
+            "max": 1,
+            "localizedNames": {
+              "de": "Bevorzugte Sprache"
+            },
+            "localizedDescriptions": {
+              "de": "Bevorzugte Sprache"
+            },
+            "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_beruf_alltag.v0]/data[at0001]/items[at0006]/value",
+            "inputs": [
+              {
+                "type": "TEXT"
+              }
+            ]
+          },
+          {
+            "id": "dolmetschen_nötig",
+            "name": "Dolmetschen nötig",
+            "localizedName": "Dolmetschen nötig",
+            "rmType": "DV_BOOLEAN",
+            "nodeId": "at0007",
+            "min": 0,
+            "max": 1,
+            "localizedNames": {
+              "de": "Dolmetschen nötig"
+            },
+            "localizedDescriptions": {
+              "de": "Dolmetschen nötig"
+            },
+            "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_beruf_alltag.v0]/data[at0001]/items[at0007]/value",
+            "inputs": [
+              {
+                "type": "BOOLEAN"
+              }
+            ]
+          },
+          {
+            "id": "alltag_bewegung_und_belastungen",
+            "name": "Alltag, Bewegung und Belastungen",
+            "localizedName": "Alltag, Bewegung und Belastungen",
+            "rmType": "DV_TEXT",
+            "nodeId": "at0008",
+            "min": 0,
+            "max": 1,
+            "localizedNames": {
+              "de": "Alltag, Bewegung und Belastungen"
+            },
+            "localizedDescriptions": {
+              "de": "Alltag, Bewegung und Belastungen"
+            },
+            "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_beruf_alltag.v0]/data[at0001]/items[at0008]/value",
+            "inputs": [
+              {
+                "type": "TEXT"
+              }
+            ]
+          },
+          {
+            "id": "subject",
+            "name": "subject",
+            "rmType": "PARTY_PROXY",
+            "min": 1,
+            "max": 1,
+            "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_beruf_alltag.v0]/subject",
+            "inputs": [
+              {
+                "suffix": "id",
+                "type": "TEXT"
+              },
+              {
+                "suffix": "id_scheme",
+                "type": "TEXT"
+              },
+              {
+                "suffix": "id_namespace",
+                "type": "TEXT"
+              },
+              {
+                "suffix": "name",
+                "type": "TEXT"
+              }
+            ],
+            "inContext": true
+          },
+          {
+            "id": "language",
+            "name": "language",
+            "rmType": "CODE_PHRASE",
+            "min": 1,
+            "max": 1,
+            "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_beruf_alltag.v0]/language",
+            "inContext": true
+          },
+          {
+            "id": "encoding",
+            "name": "encoding",
+            "rmType": "CODE_PHRASE",
+            "min": 1,
+            "max": 1,
+            "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_beruf_alltag.v0]/encoding",
+            "inContext": true
+          }
+        ]
+      },
+      {
+        "id": "tabak_und_alkohol",
+        "name": "Tabak und Alkohol",
+        "localizedName": "Tabak und Alkohol",
+        "rmType": "EVALUATION",
+        "nodeId": "openEHR-EHR-EVALUATION.onehr_genussmittel.v0",
+        "min": 0,
+        "max": 1,
+        "localizedNames": {
+          "de": "Tabak und Alkohol"
+        },
+        "localizedDescriptions": {
+          "de": "Tabak und Alkohol"
+        },
+        "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_genussmittel.v0]",
+        "children": [
+          {
+            "id": "erfasst_am",
+            "name": "Erfasst am",
+            "localizedName": "Erfasst am",
+            "rmType": "DV_DATE_TIME",
+            "nodeId": "at0002",
+            "min": 1,
+            "max": 1,
+            "localizedNames": {
+              "de": "Erfasst am"
+            },
+            "localizedDescriptions": {
+              "de": "Erfasst am"
+            },
+            "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_genussmittel.v0]/data[at0001]/items[at0002]/value",
+            "inputs": [
+              {
+                "type": "DATETIME"
+              }
+            ]
+          },
+          {
+            "id": "rauchen",
+            "name": "Rauchen",
+            "localizedName": "Rauchen",
+            "rmType": "DV_CODED_TEXT",
+            "nodeId": "at0003",
+            "min": 0,
+            "max": 1,
+            "localizedNames": {
+              "de": "Rauchen"
+            },
+            "localizedDescriptions": {
+              "de": "Rauchen"
+            },
+            "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_genussmittel.v0]/data[at0001]/items[at0003]/value",
+            "inputs": [
+              {
+                "suffix": "code",
+                "type": "CODED_TEXT",
+                "list": [
+                  {
+                    "value": "at0300",
+                    "label": "Nie",
+                    "localizedLabels": {
+                      "de": "Nie"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Nie"
+                    }
+                  },
+                  {
+                    "value": "at0301",
+                    "label": "Früher",
+                    "localizedLabels": {
+                      "de": "Früher"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Früher"
+                    }
+                  },
+                  {
+                    "value": "at0302",
+                    "label": "Aktuell",
+                    "localizedLabels": {
+                      "de": "Aktuell"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Aktuell"
+                    }
+                  },
+                  {
+                    "value": "at0303",
+                    "label": "Keine Angabe",
+                    "localizedLabels": {
+                      "de": "Keine Angabe"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Keine Angabe"
+                    }
+                  }
+                ],
+                "terminology": "local"
+              }
+            ]
+          },
+          {
+            "id": "zigaretten_pro_tag",
+            "name": "Zigaretten pro Tag",
+            "localizedName": "Zigaretten pro Tag",
+            "rmType": "DV_COUNT",
+            "nodeId": "at0004",
+            "min": 0,
+            "max": 1,
+            "localizedNames": {
+              "de": "Zigaretten pro Tag"
+            },
+            "localizedDescriptions": {
+              "de": "Zigaretten pro Tag"
+            },
+            "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_genussmittel.v0]/data[at0001]/items[at0004]/value",
+            "inputs": [
+              {
+                "type": "INTEGER",
+                "validation": {
+                  "range": {
+                    "min": 0,
+                    "minOp": ">=",
+                    "max": 200,
+                    "maxOp": "<="
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "id": "dauer_des_rauchens",
+            "name": "Dauer des Rauchens",
+            "localizedName": "Dauer des Rauchens",
+            "rmType": "DV_QUANTITY",
+            "nodeId": "at0005",
+            "min": 0,
+            "max": 1,
+            "localizedNames": {
+              "de": "Dauer des Rauchens"
+            },
+            "localizedDescriptions": {
+              "de": "Dauer des Rauchens"
+            },
+            "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_genussmittel.v0]/data[at0001]/items[at0005]/value",
+            "inputs": [
+              {
+                "suffix": "magnitude",
+                "type": "DECIMAL",
+                "validation": {
+                  "precision": {
+                    "min": 0,
+                    "minOp": ">=",
+                    "max": 1,
+                    "maxOp": "<="
+                  },
+                  "range": {
+                    "min": 0,
+                    "minOp": ">=",
+                    "max": 100,
+                    "maxOp": "<="
+                  }
+                }
+              },
+              {
+                "suffix": "unit",
+                "type": "CODED_TEXT",
+                "list": [
+                  {
+                    "value": "a",
+                    "label": "a",
+                    "validation": {
+                      "precision": {
+                        "min": 0,
+                        "minOp": ">=",
+                        "max": 1,
+                        "maxOp": "<="
+                      },
+                      "range": {
+                        "min": 0,
+                        "minOp": ">=",
+                        "max": 100,
+                        "maxOp": "<="
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "packungsjahre",
+            "name": "Packungsjahre",
+            "localizedName": "Packungsjahre",
+            "rmType": "DV_QUANTITY",
+            "nodeId": "at0006",
+            "min": 0,
+            "max": 1,
+            "localizedNames": {
+              "de": "Packungsjahre"
+            },
+            "localizedDescriptions": {
+              "de": "Packungsjahre"
+            },
+            "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_genussmittel.v0]/data[at0001]/items[at0006]/value",
+            "inputs": [
+              {
+                "suffix": "magnitude",
+                "type": "DECIMAL",
+                "validation": {
+                  "precision": {
+                    "min": 0,
+                    "minOp": ">=",
+                    "max": 1,
+                    "maxOp": "<="
+                  },
+                  "range": {
+                    "min": 0,
+                    "minOp": ">=",
+                    "max": 1000,
+                    "maxOp": "<="
+                  }
+                }
+              },
+              {
+                "suffix": "unit",
+                "type": "CODED_TEXT",
+                "list": [
+                  {
+                    "value": "1",
+                    "label": "1",
+                    "validation": {
+                      "precision": {
+                        "min": 0,
+                        "minOp": ">=",
+                        "max": 1,
+                        "maxOp": "<="
+                      },
+                      "range": {
+                        "min": 0,
+                        "minOp": ">=",
+                        "max": 1000,
+                        "maxOp": "<="
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "rauchfrei_seit",
+            "name": "Rauchfrei seit",
+            "localizedName": "Rauchfrei seit",
+            "rmType": "DV_TEXT",
+            "nodeId": "at0007",
+            "min": 0,
+            "max": 1,
+            "localizedNames": {
+              "de": "Rauchfrei seit"
+            },
+            "localizedDescriptions": {
+              "de": "Rauchfrei seit"
+            },
+            "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_genussmittel.v0]/data[at0001]/items[at0007]/value",
+            "inputs": [
+              {
+                "type": "TEXT"
+              }
+            ]
+          },
+          {
+            "id": "alkohol",
+            "name": "Alkohol",
+            "localizedName": "Alkohol",
+            "rmType": "DV_CODED_TEXT",
+            "nodeId": "at0008",
+            "min": 0,
+            "max": 1,
+            "localizedNames": {
+              "de": "Alkohol"
+            },
+            "localizedDescriptions": {
+              "de": "Alkohol"
+            },
+            "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_genussmittel.v0]/data[at0001]/items[at0008]/value",
+            "inputs": [
+              {
+                "suffix": "code",
+                "type": "CODED_TEXT",
+                "list": [
+                  {
+                    "value": "at0800",
+                    "label": "Nie",
+                    "localizedLabels": {
+                      "de": "Nie"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Nie"
+                    }
+                  },
+                  {
+                    "value": "at0801",
+                    "label": "Seltener als einmal im Monat",
+                    "localizedLabels": {
+                      "de": "Seltener als einmal im Monat"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Seltener als einmal im Monat"
+                    }
+                  },
+                  {
+                    "value": "at0802",
+                    "label": "Mehrmals im Monat",
+                    "localizedLabels": {
+                      "de": "Mehrmals im Monat"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Mehrmals im Monat"
+                    }
+                  },
+                  {
+                    "value": "at0803",
+                    "label": "Mehrmals pro Woche",
+                    "localizedLabels": {
+                      "de": "Mehrmals pro Woche"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Mehrmals pro Woche"
+                    }
+                  },
+                  {
+                    "value": "at0804",
+                    "label": "Täglich",
+                    "localizedLabels": {
+                      "de": "Täglich"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Täglich"
+                    }
+                  },
+                  {
+                    "value": "at0805",
+                    "label": "Früher, jetzt nicht mehr",
+                    "localizedLabels": {
+                      "de": "Früher, jetzt nicht mehr"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Früher, jetzt nicht mehr"
+                    }
+                  },
+                  {
+                    "value": "at0806",
+                    "label": "Keine Angabe",
+                    "localizedLabels": {
+                      "de": "Keine Angabe"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Keine Angabe"
+                    }
+                  }
+                ],
+                "terminology": "local"
+              }
+            ]
+          },
+          {
+            "id": "übliche_menge_und_getränk",
+            "name": "Übliche Menge und Getränk",
+            "localizedName": "Übliche Menge und Getränk",
+            "rmType": "DV_TEXT",
+            "nodeId": "at0009",
+            "min": 0,
+            "max": 1,
+            "localizedNames": {
+              "de": "Übliche Menge und Getränk"
+            },
+            "localizedDescriptions": {
+              "de": "Übliche Menge und Getränk"
+            },
+            "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_genussmittel.v0]/data[at0001]/items[at0009]/value",
+            "inputs": [
+              {
+                "type": "TEXT"
+              }
+            ]
+          },
+          {
+            "id": "andere_substanzen",
+            "name": "Andere Substanzen",
+            "localizedName": "Andere Substanzen",
+            "rmType": "DV_TEXT",
+            "nodeId": "at0010",
+            "min": 0,
+            "max": 1,
+            "localizedNames": {
+              "de": "Andere Substanzen"
+            },
+            "localizedDescriptions": {
+              "de": "Andere Substanzen"
+            },
+            "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_genussmittel.v0]/data[at0001]/items[at0010]/value",
+            "inputs": [
+              {
+                "type": "TEXT"
+              }
+            ]
+          },
+          {
+            "id": "notiz",
+            "name": "Notiz",
+            "localizedName": "Notiz",
+            "rmType": "DV_TEXT",
+            "nodeId": "at0011",
+            "min": 0,
+            "max": 1,
+            "localizedNames": {
+              "de": "Notiz"
+            },
+            "localizedDescriptions": {
+              "de": "Notiz"
+            },
+            "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_genussmittel.v0]/data[at0001]/items[at0011]/value",
+            "inputs": [
+              {
+                "type": "TEXT"
+              }
+            ]
+          },
+          {
+            "id": "subject",
+            "name": "subject",
+            "rmType": "PARTY_PROXY",
+            "min": 1,
+            "max": 1,
+            "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_genussmittel.v0]/subject",
+            "inputs": [
+              {
+                "suffix": "id",
+                "type": "TEXT"
+              },
+              {
+                "suffix": "id_scheme",
+                "type": "TEXT"
+              },
+              {
+                "suffix": "id_namespace",
+                "type": "TEXT"
+              },
+              {
+                "suffix": "name",
+                "type": "TEXT"
+              }
+            ],
+            "inContext": true
+          },
+          {
+            "id": "language",
+            "name": "language",
+            "rmType": "CODE_PHRASE",
+            "min": 1,
+            "max": 1,
+            "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_genussmittel.v0]/language",
+            "inContext": true
+          },
+          {
+            "id": "encoding",
+            "name": "encoding",
+            "rmType": "CODE_PHRASE",
+            "min": 1,
+            "max": 1,
+            "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_genussmittel.v0]/encoding",
+            "inContext": true
+          }
+        ]
+      },
+      {
+        "id": "composer",
+        "name": "composer",
+        "rmType": "PARTY_PROXY",
+        "min": 1,
+        "max": 1,
+        "aqlPath": "/composer",
+        "inputs": [
+          {
+            "suffix": "id",
+            "type": "TEXT"
+          },
+          {
+            "suffix": "id_scheme",
+            "type": "TEXT"
+          },
+          {
+            "suffix": "id_namespace",
+            "type": "TEXT"
+          },
+          {
+            "suffix": "name",
+            "type": "TEXT"
+          }
+        ],
+        "inContext": true
+      },
+      {
+        "id": "language",
+        "name": "language",
+        "rmType": "CODE_PHRASE",
+        "min": 1,
+        "max": 1,
+        "aqlPath": "/language",
+        "inContext": true
+      },
+      {
+        "id": "territory",
+        "name": "territory",
+        "rmType": "CODE_PHRASE",
+        "min": 1,
+        "max": 1,
+        "aqlPath": "/territory",
+        "inContext": true
+      }
+    ]
+  }
+}

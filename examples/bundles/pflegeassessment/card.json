@@ -1,0 +1,16 @@
+{
+  "source": "Mitgeliefert",
+  "packageId": "org.onehr.pflegeassessment",
+  "name": "Pflege-Assessment",
+  "description": "Barthel-Index mit automatischer Summe, Sturzrisiko-Faktoren und Hilfsmittel. Die Matrix zeigt, welcher Bereich sich seit der Aufnahme verändert hat.",
+  "category": "Pflege",
+  "language": "DE",
+  "license": "Projektbeispiel · siehe Repository",
+  "author": "onEHR",
+  "version": "1.0.0",
+  "lineage": "110f5faa-5de1-4dda-a5ab-cda8b079a2e0",
+  "rootHash": "sha256:d6401eef359d8921e43e3faff1a6cefd25cb06d5005beb773c68911b89ae6069",
+  "sha256": "f381ab70f0855a60b5dd31d701b2eb5059800d5540636edbf3a93748bdb3acd6",
+  "file": "",
+  "example": "Bei Aufnahme und einige Tage später je einen Barthel-Index erfassen und die Bereiche in der Matrix vergleichen."
+}
