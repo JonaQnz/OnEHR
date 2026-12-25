@@ -16,6 +16,11 @@ Engine-Fixtures): neu und ändern in einer CONTRIBUTION, Ablehnung bei veraltete
 Verlustschutz, unveränderter Zeitpunkt und Ordnerablage. Der Test legt eigene EHRs an und
 gehört nur gegen eine Wegwerf-EHRbase. Eine andere Adresse setzt `EHRBASE_TEST_URL`.
 
+**Kein Test liest oder überschreibt die `config.json` des Repositorys**, denn sie führt oft zu einem echten System. In
+Dateien, die mit `node --test` laufen, zählt nur der Ordner in `DATA_DIR`, ohne Angabe ein leerer Temp-Ordner. Das gilt
+nicht für Prozesse, die ein Test mit eigener Umgebung startet, und nicht für Skripte, die man von Hand aufruft. Diese
+brauchen ein `DATA_DIR` mit eigener `config.json`.
+
 `composition-save-plan.test.js` prüft den ganzen Ablauf eines zusammengesetzten Formulars mit echter
 Datenbank: Sitzungen, Speicherplan, Auswahl bei mehreren Dokumenten, Prüfung
 fremder Verweise, Konfliktauflösung, Nur-Anzeige-Abschnitte, Widget-Aktionen, Übernehmen mit Herkunft, technische Details,
@@ -35,6 +40,9 @@ gemeinsam gespeichert, als Entwurf, einzeln, ohne Codes und mit einem aus dem Te
 dazu, die gespeichert, wieder geöffnet, geändert, ergänzt und entfernt werden. Die Codes prüft ein Ersatz im Test. Mit
 `TERMINOLOGY_TEST_URL=http://…/fhir` (Wegwerf-HAPI-Server) kommen sie im letzten Test aus einem echten
 Terminologieserver.
+Ein weiterer Test legt lückenhafte Dokumente an, wie sie vor Dezember 2026 entstanden, und lässt das Kommando zur
+[Prüfung älterer Dokumente](../concepts/datenverhalten.md#ältere-dokumente-prüfen-befund-13) laufen. Datenbank und
+EHRbase müssen danach unverändert sein.
 Dieselben Formulare füllt `apps/web/src/components/FormRuntime.testForms.test.tsx` in der Oberfläche aus, mit dem
 echten Script-Worker. Beide Tests teilen sich die erwarteten Werte in `values.json`.
 

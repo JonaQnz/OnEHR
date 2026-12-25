@@ -206,7 +206,7 @@ function encodeComposition<T>(serialize: () => T): T {
  * commitContribution's canonical (nested RM) JSON path instead, which this
  * CDR does accept for `mappings` (confirmed against a real production
  * Composition - see canonicalComposition.ts's buildLeafDvValue). */
-function hasCodeMappings(definition: CanonicalForm): boolean {
+export function hasCodeMappings(definition: CanonicalForm): boolean {
   let found = false;
   const walk = (node: CanonicalForm['layout']): void => {
     if ((node as unknown as { codeMappings?: { enabled?: boolean } }).codeMappings?.enabled) found = true;

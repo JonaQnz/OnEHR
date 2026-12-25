@@ -8,7 +8,8 @@
     "test": "npm run build && node --test --test-concurrency=1 tests/*.test.js tests/http/*.test.js",
     "test:integration:ehrbase": "node --test tests/integration/*.test.js",
     "bundle:basis": "node scripts/basis/index.js && node scripts/basisdiagnosen-bundle.js",
-    "bundle:basisdiagnosen": "node scripts/basisdiagnosen-bundle.js"
+    "bundle:basisdiagnosen": "node scripts/basisdiagnosen-bundle.js",
+    "check:stored-documents": "node scripts/check-stored-documents.js"
   },
   "keywords": [],
   "author": "",

@@ -1,4 +1,6 @@
+import { randomUUID } from 'crypto';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 
 /** `disabled-development-only` is intentionally explicit and is rejected in production. */
@@ -156,11 +158,17 @@ export function parseAdminAllowlist(value: string | undefined): string[] {
   return (value || '').split(',').map((entry) => entry.trim().toLowerCase()).filter(Boolean);
 }
 
+/** Stands in for DATA_DIR in a test that names none. Nothing lies there. */
+const testDirectory = path.join(os.tmpdir(), `onehr-test-${randomUUID()}`);
+
 function getCandidateConfigFiles(): string[] {
   const candidates: string[] = [];
   if (process.env.DATA_DIR) {
     candidates.push(path.join(process.env.DATA_DIR, 'config.json'));
   }
+  // Node sets this for every file it runs as a test. The config.json of a checkout often leads
+  // to a real system, so a test must neither read nor replace it.
+  if (process.env.NODE_TEST_CONTEXT) return candidates.length ? candidates : [path.join(testDirectory, 'config.json')];
   candidates.push(path.resolve(__dirname, '..', '..', '..', 'data', 'config.json'));
   candidates.push(path.resolve(__dirname, '..', '..', 'data', 'config.json'));
   candidates.push(path.resolve(process.cwd(), 'data', 'config.json'));
@@ -338,11 +346,18 @@ function safeConnection(connection: EhrbaseConnection): EhrbaseConnection {
   };
 }
 
+/**
+ * The file the settings come from, if there is one. It is the one that is saved to. Another place
+ * only counts while that file does not exist yet, so older installations keep their settings
+ * until the first save.
+ */
+export function settingsFile(): string | undefined {
+  return [getSaveConfigFile(), ...getCandidateConfigFiles()].find((candidate) => fs.existsSync(candidate));
+}
+
 export function initConfig() {
-  // The file that is saved to is the one that is read. Another place only counts while that
-  // file does not exist yet, so older installations keep their settings until the first save.
   const own = getSaveConfigFile();
-  const file = fs.existsSync(own) ? own : getCandidateConfigFiles().find((candidate) => fs.existsSync(candidate));
+  const file = settingsFile();
   if (!file) return;
   try {
     persistedConfig = { ...persistedConfig, ...JSON.parse(fs.readFileSync(file, 'utf8')) };

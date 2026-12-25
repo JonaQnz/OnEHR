@@ -395,7 +395,7 @@ function templateMapping(binding: FieldBinding, pathMap?: Map<string, OpenEhrPat
   return resolveOpenEhrPath(binding.path ? pathMap?.get(binding.path) : undefined, binding);
 }
 
-function resolveFlatPath(binding: FieldBinding, pathMap?: Map<string, OpenEhrPathMapping>): string | undefined {
+export function resolveFlatPath(binding: FieldBinding, pathMap?: Map<string, OpenEhrPathMapping>): string | undefined {
   return templateMapping(binding, pathMap)?.flatPath || text(binding.flatPath) || text(binding.path);
 }
 

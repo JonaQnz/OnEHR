@@ -56,12 +56,88 @@ geändert hat. Erster Anwendungsfall sind die Basisdiagnosen.
 | 10 | Aus einem Versionskonflikt führt kein Weg heraus | Behoben |
 | 11 | Widgets sind reine Anzeige | Behoben (Stufe 3) |
 | 12 | Der Template-Import lässt den gesamten Dokumentkontext weg, auch die Fallkennung. Formulare können sie deshalb weder zeigen noch setzen | Behoben für neu importierte Templates |
-| 13 | Beim gemeinsamen Speichern fehlten wiederholte Messungen und Anordnungen im Dokument, z. B. Blutdruck, Labor und Medikation, dazu Angaben wie die Körperlage und Mittelwerte. Gemeldet wurde trotzdem Erfolg | Behoben: jede Zeile wird ein eigener Eintrag, eine Angabe ohne Platz im Dokument wird abgelehnt statt weggelassen |
+| 13 | Beim gemeinsamen Speichern fehlten wiederholte Messungen und Anordnungen im Dokument, z. B. Blutdruck, Labor und Medikation, dazu Angaben wie die Körperlage und Mittelwerte. Gemeldet wurde trotzdem Erfolg | Behoben: jede Zeile wird ein eigener Eintrag, eine Angabe ohne Platz im Dokument wird abgelehnt statt weggelassen. Ältere Dokumente [lassen sich prüfen](#ältere-dokumente-prüfen-befund-13) |
 
 Weitere offene Punkte:
 
 - Entwürfe anderer werden bei der Suche nach dem neuesten Dokument nicht ausgeschlossen. Dieses CDR kennzeichnet
   Entwürfe nicht als solche (siehe Kommentare in `ehrbaseDataProvider.ts`), eine Abfrage kann sie also nicht erkennen.
+
+### Ältere Dokumente prüfen (Befund 13)
+
+Angaben fehlen können in Dokumenten, die ab dem 26.08.2026 und vor dem Einspielen der Reparatur vom 25.12.2026
+gespeichert wurden. Die Eingaben stehen noch in der Datenbank von onEHR. Ein Kommando vergleicht sie mit den Dokumenten
+in EHRbase und nennt die Felder, die dort fehlen.
+
+In einer Installation, deren Image das Kommando schon enthält:
+
+```bash
+docker compose -p onehr-prod exec app node apps/api/scripts/check-stored-documents.js
+```
+
+Im Entwicklungsstack, nach einem neuen Build der API:
+
+```bash
+docker compose -f docker-compose.yml exec api node apps/api/scripts/check-stored-documents.js
+```
+
+Ohne Container im Repository. Dann müssen `DATABASE_URL` und `DATA_DIR` gesetzt sein, in der Umgebung oder in
+`apps/api/.env`. `DATA_DIR` ist der vollständige Pfad des Ordners mit der `config.json`:
+
+```bash
+npm run build --workspace=api && npm run check:stored-documents --workspace=api
+```
+
+Die Ausgabe nennt nur, was Aufmerksamkeit braucht, und am Ende die Summen:
+
+```text
+Verbindung: Klinik
+
+LÜCKENHAFT: Vitalzeichen 1.2.0, Patient P-1001 (default), gespeichert 2026-10-14 09:12 UTC
+  Dokument: 6f1c0a52-3d1e-4a55-9a44-1f0f5a8f7c10::cdr.example.org::1
+  Neuere Version: nein
+  Es fehlen: Systolisch (2 von 3), Beurteilung (1 von 1)
+
+NICHT GEPRÜFT: Medikation 1.0.0, Patient P-1002 (default), gespeichert 2026-11-02 14:40 UTC
+  Dokument: 0b7e6a1d-58c2-4c0b-8a3f-7d2f9f1e2b34::cdr.example.org::1
+  Grund: EHRbase kennt das Dokument nicht
+
+Dokumente: 128. Vollständig: 126, lückenhaft: 1, nicht geprüft: 1.
+Nicht betroffen, weil anders gespeichert: 54.
+```
+
+- **Das Kommando liest nur.** EHRbase bekommt ausschließlich Leseanfragen, und Postgres lehnt auf dieser Verbindung jede
+  Änderung ab.
+- **Geprüft wird die aktive Verbindung.** Sie steht in der ersten Zeile der Ausgabe. Liegt in `DATA_DIR` keine
+  `config.json` und fände onEHR eine an anderer Stelle, bricht das Kommando ab, statt ein anderes System zu lesen.
+- **Geprüft wird jedes Dokument, das den betroffenen Weg genommen haben kann:** gemeinsam gespeicherte Formularteile sowie
+  einzeln gesendete Formulare mit zugeordneten Codes, mit übernommenen Werten oder nach „Bearbeiten“. Alle übrigen zählt
+  nur die letzte Zeile.
+- **Verglichen wird, wie viele Angaben je Feld im Dokument stehen**, nicht ob jeder Wert stimmt. Nur wo onEHR selbst etwas
+  einträgt, z. B. eine Zeit, zählt der Wert.
+- **Die Ausgabe enthält Patientennummern**, aber keine eingegebenen Werte und keine Zugangsdaten.
+- **Rückgabewert:** 0, wenn alle Dokumente vollständig sind. 2, wenn eines lückenhaft oder nicht geprüft ist. 1, wenn die
+  Prüfung abgebrochen ist.
+
+„Nicht geprüft“ heißt nicht „in Ordnung“. Die Gründe, die sich nicht selbst erklären:
+
+| Grund | Was dahintersteckt |
+|---|---|
+| EHRbase kennt das Dokument nicht | Es liegt in einem anderen System als dem der aktiven Verbindung oder wurde dort endgültig gelöscht |
+| Die Eingaben wurden nach dem Speichern geändert | Das Formular wurde weiter ausgefüllt, die Eingaben von damals gibt es nicht mehr. Wurde es erneut gespeichert, ist die neuere Version eigens geprüft |
+| Es ist nicht bekannt, ob und wo das Dokument gespeichert wurde | Die Antwort von EHRbase ging verloren. onEHR klärt das, sobald jemand das Formular noch einmal speichert |
+| Es scheinen Angaben zu fehlen, aber das Template wurde seit dem Speichern geändert | Vielleicht steht die Angabe nur an einer anderen Stelle. Von Hand vergleichen |
+
+**Wiederherstellen gibt es noch nicht.** Möglich wäre es über den vorhandenen Weg zum Bearbeiten, je Dokument und erst nach
+Freigabe:
+
+1. Prüfen, ob die lückenhafte Version noch die neueste ist. Sonst hat schon jemand weitergearbeitet, und ein Mensch muss
+   beide Stände vergleichen.
+2. Das Dokument zum Bearbeiten öffnen und die damaligen Eingaben aus `form_sessions.values` einsetzen.
+3. Als Korrektur (`amendment`) mit Begründung speichern. EHRbase lehnt ab, wenn inzwischen doch eine neuere Version
+   entstanden ist. Der Zeitpunkt des Originals bleibt, auch für die nachgetragenen Zeilen ohne eigene Zeit, und die alte
+   Version bleibt lesbar.
+4. Die neue Version mit demselben Vergleich prüfen.
 
 ## Prüfung von `vg_Diagnosis.v1.2.0`
 

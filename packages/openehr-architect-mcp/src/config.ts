@@ -29,6 +29,8 @@ export interface EhrbaseConnection {
 function candidateConfigFiles(): string[] {
   const candidates: string[] = [];
   if (process.env.DATA_DIR) candidates.push(path.join(process.env.DATA_DIR, 'config.json'));
+  // As there: a test never reads the config.json of the checkout, which often leads to a real system.
+  if (process.env.NODE_TEST_CONTEXT) return candidates;
   const here = path.dirname(new URL(import.meta.url).pathname);
   candidates.push(path.resolve(here, '..', '..', '..', 'data', 'config.json'));
   candidates.push(path.resolve(process.cwd(), 'data', 'config.json'));

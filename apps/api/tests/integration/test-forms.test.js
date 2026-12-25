@@ -1,6 +1,8 @@
 const assert = require('node:assert/strict');
-const { readFileSync } = require('node:fs');
+const { execFile } = require('node:child_process');
+const { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } = require('node:fs');
 const http = require('node:http');
+const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const test = require('node:test');
 const { testForm, testValues } = require('../support/testForms');
@@ -24,15 +26,19 @@ let server; let login; let prisma;
 // connection: `network(request)` returns 'lost' (EHRbase works, the answer
 // does not arrive), 'unsent' or a promise to wait for after answering.
 let network = () => undefined;
+/** Changes a document on its way to EHRbase. */
+let alter;
 const proxy = http.createServer((request, response) => {
   const chunks = [];
   request.on('data', (chunk) => chunks.push(chunk)).on('end', async () => {
     const { hostname, port, host } = new URL(baseUrl);
     const disturbed = network(request);
+    let body = Buffer.concat(chunks);
+    if (alter && isWrite(request)) body = Buffer.from(JSON.stringify(JSON.parse(body), alter));
     if (disturbed && disturbed !== 'lost') response.writeHead(504).end('{}');
     if (disturbed === 'unsent') return;
     await disturbed;
-    const forwarded = http.request({ hostname, port, method: request.method, path: request.url, headers: { ...request.headers, host } }, (answer) => {
+    const forwarded = http.request({ hostname, port, method: request.method, path: request.url, headers: { ...request.headers, host, ...(body.length ? { 'content-length': body.length } : {}) } }, (answer) => {
       const parts = [];
       answer.on('data', (part) => parts.push(part)).on('end', () => {
         if (response.writableEnded) return;
@@ -40,7 +46,7 @@ const proxy = http.createServer((request, response) => {
         else response.writeHead(answer.statusCode, answer.headers).end(Buffer.concat(parts));
       });
     });
-    forwarded.end(Buffer.concat(chunks));
+    forwarded.end(body);
   });
 });
 
@@ -613,6 +619,109 @@ test('an answer the template has no room for stops a shared form and is named', 
   assert.equal(status, 422, JSON.stringify(body));
   assert.match(body.error, /Eintrag 2.*Das openEHR-Template erlaubt hier nur einen Eintrag/);
   assert.deepEqual(await versions(), []);
+});
+
+/** Everything in the database, table by table. */
+async function databaseContents() {
+  const tables = await prisma.$queryRaw`SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename`;
+  return Promise.all(tables.map(async ({ tablename }) => [
+    tablename, (await prisma.$queryRawUnsafe(`SELECT md5(string_agg(t::text, '' ORDER BY t::text)) AS sum FROM "${tablename}" t`))[0].sum,
+  ]));
+}
+/** Runs the command of the operator, with settings that lead to the proxy. */
+async function checkStoredDocuments(t) {
+  const directory = mkdtempSync(join(tmpdir(), 'onehr-check-'));
+  t.after(() => rmSync(directory, { recursive: true }));
+  const url = `http://127.0.0.1:${proxy.address().port}${new URL(baseUrl).pathname}`;
+  writeFileSync(join(directory, 'config.json'), JSON.stringify({ ehrbaseConnections: [{ id: 'test', name: 'Test', url, authPlugin: 'basic', ...auth }] }));
+  const env = { PATH: process.env.PATH, DATABASE_URL: databaseUrl, DATA_DIR: directory, APP_ENV: '', DEBUG_EHRBASE_ACTIVE: '' };
+  const result = await new Promise((resolve) => {
+    execFile(process.execPath, [join(root, 'apps/api/scripts/check-stored-documents.js')], { env }, (error, stdout, stderr) => resolve({ code: error?.code ?? 0, output: stdout, errors: stderr }));
+  });
+  assert.deepEqual(readdirSync(directory), ['config.json']);
+  return result;
+}
+
+test('the check of stored documents finds what the writer before December 2026 lost, and only reads', { skip }, async (t) => {
+  t.after(() => { alter = undefined; network = () => undefined; });
+  const section = await generate('test_messreihe.v1');
+  const withCodes = await generate('test_messreihe.v1', (form) => {
+    const attach = (node) => { if (node.id === 'messort') node.codeMappings = { enabled: true }; node.children?.forEach(attach); };
+    attach(form.layout);
+    return form;
+  });
+  // Of all rows it kept one at best, and reported success.
+  const loseRows = (key, value) => (['events', 'activities'].includes(key) ? value.slice(0, 1) : value);
+  const LOST = 'Systolisch (1 von 2), Diastolisch (1 von 2), Beurteilung (1 von 1), math_function (1 von 1), width (1 von 1), Systolisch (1 von 1), '
+    + 'Frequenz (1 von 2), Klinische Beurteilung (2 von 2), Untersuchung (1 von 2), Bezeichnung (1 von 3), Arzneimittel (1 von 2), Menge (1 von 3)';
+
+  const documents = {};
+  const together = async (name, form = section, change) => {
+    const patient = await person();
+    const begin = await start({ messreihe: form }, patient);
+    alter = change;
+    const parent = await begin();
+    await fill(await open(parent, 'messreihe', form, patient), SERIES);
+    const saved = await save(parent);
+    alter = undefined;
+    assert.equal(saved.status, 'committed');
+    documents[name] = { ...patient, begin, uid: saved.operations[0].resultVersionUid };
+  };
+  const alone = async (name, form, change, origin) => {
+    const patient = await person();
+    const session = await fill(await open(await (await start({ messreihe: form }, patient))(), 'messreihe', form, patient), SERIES);
+    if (origin) await prisma.formSession.update({ where: { id: session.id }, data: { sourceReference: origin } });
+    alter = change;
+    const { session: { providerReference } } = await api('POST', `/form-sessions/${session.id}/provider/submit`, {});
+    alter = undefined;
+    documents[name] = { ...patient, uid: providerReference };
+  };
+  await together('complete');
+  await together('gappy', section, loseRows);
+  await together('changed since', section, loseRows);
+  await together('unreadable');
+  await alone('complete alone', withCodes);
+  await alone('gappy alone', withCodes, loseRows);
+  await alone('gappy copy', section, loseRows, documents.complete.uid);
+  // Somebody noticed and entered it all again.
+  const { begin, uid, ...patient } = documents['changed since'];
+  const later = await begin('edit');
+  await fill(await open(later, 'messreihe', section, patient, uid), SERIES);
+  documents['entered again'] = { ...patient, uid: (await save(later)).operations[0].resultVersionUid };
+  // The app records every version a moment after it has answered.
+  const uids = Object.values(documents).map((document) => document.uid);
+  await eventually(() => prisma.compositionVersionEvent.count({ where: { versionUid: { in: uids } } }), (recorded) => recorded === uids.length);
+
+  const versions = () => Promise.all(Object.values(documents).map(({ ehrId, uid: version }) => cdr('GET', `/ehr/${ehrId}/versioned_composition/${version.split('::')[0]}/revision_history`)));
+  const before = { database: await databaseContents(), versions: await versions() };
+  const requests = [];
+  network = (request) => { requests.push(request); return request.url.includes(encodeURIComponent(documents.unreadable.uid)) ? 'unsent' : undefined; };
+  const { code, output, errors } = await checkStoredDocuments(t);
+  network = () => undefined;
+
+  assert.equal(code, 2, output + errors);
+  const said = Object.fromEntries(Object.entries(documents).map(([name, document]) => {
+    const [heading, id, ...lines] = output.split('\n\n').find((block) => block.includes(`Dokument: ${document.uid}\n`))?.split('\n') ?? [];
+    if (heading) assert.match(heading, new RegExp(`: Aus dem Template 1\\.0\\.0, Patient ${document.patientId} \\(default\\), gespeichert \\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d UTC$`));
+    return [name, heading && [heading.split(':')[0], ...lines.map((line) => line.trim())]];
+  }));
+  assert.deepEqual(said, {
+    complete: undefined,
+    gappy: ['LÜCKENHAFT', 'Neuere Version: nein', `Es fehlen: ${LOST}`],
+    'changed since': ['LÜCKENHAFT', 'Neuere Version: ja', `Es fehlen: ${LOST}`],
+    unreadable: ['NICHT GEPRÜFT', 'Grund: Das Dokument ist nicht lesbar (HTTP 504)'],
+    'complete alone': undefined,
+    'gappy alone': ['LÜCKENHAFT', 'Neuere Version: nein', `Es fehlen: ${LOST}`],
+    'gappy copy': ['LÜCKENHAFT', 'Neuere Version: nein', `Es fehlen: ${LOST}`],
+    'entered again': undefined,
+  });
+  // Not in the output means compared and complete, not left out.
+  assert.deepEqual(uids.filter((version) => !requests.some(({ url }) => url.includes(encodeURIComponent(version)))), []);
+  assert.match(output, /Vollständig: \d+, lückenhaft: \d+, nicht geprüft: \d+\./);
+  assert.doesNotMatch(output, /Oberarm|Ramipril|nach Belastung/, 'no answers');
+  // Nothing has changed on either side.
+  assert.deepEqual([...new Set(requests.map(({ method }) => method))], ['GET']);
+  assert.deepEqual({ database: await databaseContents(), versions: await versions() }, before);
 });
 
 const terminologyUrl = process.env.TERMINOLOGY_TEST_URL;

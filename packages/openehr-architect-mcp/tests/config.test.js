@@ -66,3 +66,17 @@ test('getActiveEhrbaseConnection falls back to the persisted active connection w
   assert.equal(connection.name, 'local');
   assert.equal(connection.url, 'http://localhost:8080/ehrbase/rest/openehr/v1');
 });
+
+test('a test never reads a config.json lying elsewhere', () => {
+  const cwd = process.cwd();
+  fs.mkdirSync(path.join(tempDir, 'data'));
+  fs.renameSync(path.join(tempDir, 'config.json'), path.join(tempDir, 'data', 'config.json'));
+  try {
+    process.chdir(tempDir);
+    assert.throws(getActiveEhrbaseConnection, /No EHRbase connection configured/);
+    delete process.env.DATA_DIR;
+    assert.throws(getActiveEhrbaseConnection, /No EHRbase connection configured/);
+  } finally {
+    process.chdir(cwd);
+  }
+});

@@ -5,12 +5,14 @@ const os = require('node:os');
 const path = require('node:path');
 
 const {
+  dataDirectory,
   getActiveEhrbaseConnection,
   getConfig,
   getEhrbaseConnections,
   getSafeConfig,
   parseAdminAllowlist,
   saveConfig,
+  settingsFile,
   initConfig,
 } = require('../dist/services/configService');
 const { getEhrbaseRequestConfig } = require('../dist/services/ehrbaseConnectionPlugins');
@@ -286,8 +288,43 @@ test('the mark as test system only holds for the address it was given for', () =
   }
 });
 
+test('a test neither reads nor replaces a config.json lying elsewhere; an installation still finds it', () => {
+  const previous = snapshotEnv(['DATA_DIR', 'NODE_TEST_CONTEXT']);
+  const cwd = process.cwd();
+  const elsewhere = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'onehr-config-cwd-')));
+  const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'onehr-config-test-'));
+  const other = path.join(elsewhere, 'data', 'config.json');
+  fs.mkdirSync(path.dirname(other));
+  fs.writeFileSync(other, '{"note":"other installation"}');
+  try {
+    assert.ok(process.env.NODE_TEST_CONTEXT, 'node --test marks its files');
+    process.chdir(elsewhere);
+    process.env.DATA_DIR = empty;
+    assert.equal(settingsFile(), undefined);
+
+    delete process.env.DATA_DIR;
+    assert.equal(settingsFile(), undefined);
+    saveConfig({});
+    assert.equal(settingsFile(), path.join(dataDirectory(), 'config.json'));
+    assert.equal(path.dirname(dataDirectory()), os.tmpdir());
+    fs.rmSync(dataDirectory(), { recursive: true });
+    assert.equal(fs.readFileSync(other, 'utf8'), '{"note":"other installation"}');
+
+    // Outside of a test. A checkout may have settings of its own, which come first.
+    delete process.env.NODE_TEST_CONTEXT;
+    process.env.DATA_DIR = empty;
+    const ofCheckout = ['../../data/config.json', '../data/config.json'].map((file) => path.resolve(__dirname, file));
+    assert.equal(settingsFile(), [...ofCheckout, other].find((file) => fs.existsSync(file)));
+  } finally {
+    process.chdir(cwd);
+    restoreEnv(previous);
+    fs.rmSync(elsewhere, { recursive: true, force: true });
+    fs.rmSync(empty, { recursive: true, force: true });
+  }
+});
+
 test('a named DATA_DIR wins over a config.json lying elsewhere, and an unreadable one is kept', () => {
-  const previous = snapshotEnv(['DATA_DIR']);
+  const previous = snapshotEnv(['DATA_DIR', 'NODE_TEST_CONTEXT']);
   const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'onehr-config-cwd-'));
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'onehr-config-test-'));
   const cwd = process.cwd();
@@ -299,6 +336,8 @@ test('a named DATA_DIR wins over a config.json lying elsewhere, and an unreadabl
   try {
     process.chdir(elsewhere);
     process.env.DATA_DIR = dataDir;
+    // As in an installation: a test would not look elsewhere at all.
+    delete process.env.NODE_TEST_CONTEXT;
     saveConfig({ pluginSettings: { demo: { a: 1 } } });
     assert.deepEqual(JSON.parse(read(dataDir)).pluginSettings, { demo: { a: 1 } });
     assert.equal(read(path.join(elsewhere, 'data')), '{"note":"other installation"}');

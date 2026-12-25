@@ -47,6 +47,8 @@ export { toOpenEhrFlatComposition, fromOpenEhrFlatComposition, type OpenEhrCompo
 
 export { checkCompositionPreservation, type CompositionPreservation } from './flat/preservation';
 
+export { findMissingAnswers, type MissingAnswer } from './flat/missingAnswers';
+
 export { buildOpenEhrPathMap, type OpenEhrPathMapping } from './webTemplate/pathIndex';
 
 export { hasFixedNames, withNameCodes } from './webTemplate/nameCodes';
