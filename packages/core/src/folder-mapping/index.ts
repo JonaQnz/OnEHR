@@ -3,7 +3,7 @@ import type { CanonicalForm } from '../canonical';
 /**
  * Which FOLDER path a Form's submitted Compositions should be filed under in
  * the EHR's RM `FOLDER`/`VERSIONED_FOLDER` directory - set by a designer via
- * the FormBuilder "FHIR Debug" tab's "Ordner-Pfad" field. Filing itself
+ * the FormBuilder "FHIR" tab's "Ordner-Pfad" field. Filing itself
  * happens fire-and-forget right after a real submit (see
  * apps/api/src/services/ehrDirectoryService.ts and
  * formSessionService.ts's submitFormSessionToProvider) - Forms never reads

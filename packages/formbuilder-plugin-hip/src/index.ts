@@ -3,6 +3,7 @@ import { decodeJwt } from 'jose';
 import type { ConnectionAuthConnection, ConnectionAuthProvider, FormBuilderPlugin } from 'plugin-api';
 import { buildIsikPatientResource } from './isikPatient';
 import { determineHipAdminAccess, extractKeycloakRoles, keycloakSettings, requestToken } from './keycloak';
+import { fetchHipMappings, mappingServiceAddress } from './mappings';
 
 export { buildIsikPatientResource } from './isikPatient';
 export { determineHipAdminAccess, extractKeycloakRoles } from './keycloak';
@@ -47,12 +48,17 @@ export const hipConnectionProvider: ConnectionAuthProvider = {
     { key: 'keycloakClientId', label: 'Client-ID', required: true },
     { key: 'keycloakGrantType', label: 'Grant-Typ', placeholder: 'password' },
     { key: 'keycloakAdminRole', label: 'Administrator-Rolle', description: 'Wer in Keycloak genau diese Rolle hat, wird in onEHR Administrator. Leer: Keine Rolle zählt, dann entscheidet allein die Liste FORMS_HIP_ADMIN_EMAILS auf dem Server.' },
-    { key: 'fhirBaseUrl', label: 'FHIR-Connector-URL', type: 'url', description: 'Nur für die Patientenanlage.' },
+    { key: 'fhirBaseUrl', label: 'FHIR-Connector-URL', type: 'url', description: 'Für Patientenanlage, FHIR-Prüfung und Probelauf.' },
     { key: 'fhirPatientProfile', label: 'ISiK-Patientenprofil', type: 'url' },
+    { key: 'mappingBaseUrl', label: 'Mapping-Service-URL', type: 'url', description: 'Liefert die Liste der Umwandlungen für die Seite „FHIR-Mappings“. onEHR liest dort nur.' },
   ],
   clearCache() { tokenCache.clear(); },
   async createRequestConfig(connection) {
     return { headers: bearerHeaders(await bearerToken(connection)) };
+  },
+  async listMappings(connection) {
+    const address = mappingServiceAddress(connection);
+    return fetchHipMappings(address, bearerHeaders(await bearerToken(connection)));
   },
   async createFhirPatient(connection, values, host) {
     const fhirBaseUrl = typeof connection.fhirBaseUrl === 'string' ? connection.fhirBaseUrl.trim().replace(/\/$/, '') : '';

@@ -8,10 +8,9 @@ Patient creation follows the active system connection:
   are incomplete.
 
 The HIP connection settings provide the FHIR API base URL, optional Mapping
-Service API URL, ISiK profile, published Person form and
-the source-field mapping. Forms appends `/fhir/R4/Patient` when the configured
-FHIR API is a service root. A complete R4 base or Patient endpoint is accepted
-as well.
+Service API URL (see [FHIR mappings](fhir-mappings.md)), ISiK profile,
+published Person form and the source-field mapping. The FHIR API base URL is
+the service root: Forms always appends `/fhir/R4`.
 
 The FHIR request reuses the same server-side Keycloak token cache as EHRbase.
 Tokens and service credentials never reach the browser. The PoC sends no

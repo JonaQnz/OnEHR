@@ -21,8 +21,8 @@ const BUILT_IN: AuthMethod[] = [
   { id: 'basic', label: 'HTTP Basic', login: false, fhirPatient: false, fields: [] },
 ];
 export const injected = (c: Connection) => ['debug-ehrbase', 'test-ehrbase'].includes(c.id);
-export function Connections({ connections, activeId, update, methods = BUILT_IN }: {
-  connections: Connection[]; activeId: string; update: (fn: (rows: Connection[], active: string) => [Connection[], string]) => void; methods?: AuthMethod[];
+export function Connections({ connections, saved = [], activeId, update, methods = BUILT_IN }: {
+  connections: Connection[]; saved?: Connection[]; activeId: string; update: (fn: (rows: Connection[], active: string) => [Connection[], string]) => void; methods?: AuthMethod[];
 }) {
   const count = connections.filter(c => !injected(c)).length;
   const forced = connections.some(c => injected(c) && c.id === activeId);
@@ -36,6 +36,9 @@ export function Connections({ connections, activeId, update, methods = BUILT_IN 
         <label key={key}>{label}<input className="form-input" type={type} required={required} placeholder={placeholder} autoComplete={type === 'password' ? 'new-password' : 'off'}
           value={String(c[key] ?? '')} onChange={event => set(key, event.target.value)} />{description && <small className="studio-muted">{description}</small>}</label>;
       const method = methods.find(m => m.id === c.authPlugin);
+      const before = saved.find(row => row.id === c.id);
+      // The server forgets the mark with the address it was given for, so it is chosen again afterwards.
+      const moved = Boolean(before) && (before!.url !== c.url || (before!.fhirBaseUrl || '') !== (c.fhirBaseUrl || ''));
       return <section className="cfg-box" key={c.id}>
         <div className="cfg-line">
           <label><input type="radio" name="active" disabled={forced || injected(c)} checked={c.id === activeId}
@@ -54,6 +57,9 @@ export function Connections({ connections, activeId, update, methods = BUILT_IN 
           </select></label>
           {!method && <p className="cfg-note" role="alert">Diese Verbindung meldet sich mit „{c.authPlugin}“ an. Die Anmeldeart kommt aus einem Plugin, das gerade aus ist{c.authPlugin === 'hip-keycloak' ? ' (HIP-Integration)' : ''}. Unter „Plugins“ einschalten.</p>}
           {field('url', 'EHRbase REST-URL', 'url', true)}
+          <label>Art des Systems<select className="form-input" disabled={moved} value={moved ? '' : String(c.systemPurpose ?? '')} onChange={e => set('systemPurpose', e.target.value)}>
+            <option value="">Nicht angegeben</option><option value="test">Testsystem</option><option value="production">Echtbetrieb</option>
+          </select><small className="studio-muted">{moved ? 'Mit der neuen Adresse zuerst speichern, danach wieder wählbar.' : 'Nur in ein Testsystem schreibt onEHR Testdokumente für den Probelauf der FHIR-Mappings.'}</small></label>
           {field('subjectNamespace', 'Patienten-Namensraum')}
           {field('defaultEhrId', 'Standard-EHR-ID für Vorschauen')}
           {method?.fields.filter(f => !['fhirBaseUrl', 'fhirPatientProfile'].includes(f.key) || !method.fhirPatient)

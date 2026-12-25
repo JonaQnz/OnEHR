@@ -8,10 +8,10 @@ import type {
   TerminologyProvider,
   TerminologySource,
 } from 'core';
-import type { Principal } from 'core';
+import type { ConnectionMapping, Principal } from 'core';
 import type { PLUGIN_API_VERSION, PluginHostInfo, PluginManifest, PluginPermission } from './manifest';
 
-export type { FormDataProvider, TerminologyProvider, TerminologySource, TerminologySourceContent, TerminologySourceVersion } from 'core';
+export type { ConnectionMapping, FormDataProvider, TerminologyProvider, TerminologySource, TerminologySourceContent, TerminologySourceVersion } from 'core';
 
 export type JsonPrimitive = CoreJsonPrimitive;
 export type JsonValue = CoreJsonValue;
@@ -319,6 +319,11 @@ export interface ConnectionAuthProvider {
   authenticateLogin?(connection: ConnectionAuthConnection, credentials: { username: string; password: string }, host: ConnectionAuthHost): Promise<ConnectionLoginIdentity>;
   /** Present if patients are created on a FHIR server instead of EHRbase's /ehr endpoint. */
   createFhirPatient?(connection: ConnectionAuthConnection, values: Record<string, unknown>, host: ConnectionAuthHost): Promise<ConnectionFhirPatientResult>;
+  /**
+   * Present if the system says which formats it converts into which. Read only.
+   * An error with `code: 'NOT_CONFIGURED'` means that the address is missing.
+   */
+  listMappings?(connection: ConnectionAuthConnection): Promise<ConnectionMapping[]>;
   /** Forgets cached tokens, e.g. after the connection was changed. */
   clearCache?(): void;
 }

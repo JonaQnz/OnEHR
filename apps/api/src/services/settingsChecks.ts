@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { getActiveEhrbaseConnection, getConfig } from './configService';
 import { getEhrbaseRequestConfig } from './ehrbaseConnectionPlugins';
+import { loadMappingCatalog } from './mappingCatalogService';
 import { getPatientCreationConfiguration } from './patientService';
 import { terminologyProviderRegistry } from './terminologyProviderRegistry';
 
@@ -31,6 +32,11 @@ export async function checkSetting(service: string) {
       const { headers } = await getEhrbaseRequestConfig(connection);
       const { data } = await axios.get(connection.fhirBaseUrl!.replace(/\/+$/, '') + '/fhir/R4/metadata', { ...limits, headers });
       return data?.resourceType === 'CapabilityStatement' ? result('ok', 'FHIR-Metadaten erreichbar') : result('error', 'Ungültige FHIR-Antwort');
+    }
+    if (service === 'mapping') {
+      const { mappings, unavailable } = await loadMappingCatalog({ refresh: true });
+      return unavailable ? result(unavailable.code === 'not-configured' ? 'warning' : 'error', unavailable.message)
+        : result('ok', `Erreichbar · ${mappings.length} ${mappings.length === 1 ? 'Mapping' : 'Mappings'}`);
     }
     if (service === 'ai') {
       const { scriptAiBaseUrl, scriptAiModel, scriptAiApiKey } = getConfig();

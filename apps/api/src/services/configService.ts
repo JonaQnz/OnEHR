@@ -40,7 +40,12 @@ export interface EhrbaseConnection {
     fhirPatientMapping?: Record<string, string>;
     /** parent_id of the Person Form Section whose submitted values feed buildIsikPatientResource. */
     fhirPatientFormId?: string;
+    /** What the system is there for. Only a system marked as a test system may receive test documents. */
+    systemPurpose?: SystemPurpose;
 }
+
+export const SYSTEM_PURPOSES = ['test', 'production'] as const;
+export type SystemPurpose = typeof SYSTEM_PURPOSES[number];
 
 export interface HubSettings { sources: { name: string; url: string }[]; submissionRepository: string }
 
@@ -57,7 +62,6 @@ export interface AppConfig {
     keycloakClientId?: string;
     pluginSettings?: Record<string, Record<string, unknown>>;
     keycloakGrantType?: string;
-    mappingServiceApi?: string;
     pluginPackages?: string[];
     userAuthMode?: UserAuthMode;
     sessionLifetimeMinutes?: number;
@@ -188,7 +192,7 @@ function stringValue(value: unknown): string | undefined {
 }
 
 const OWN_CONNECTION_FIELDS = new Set(['id', 'name', 'url', 'authPlugin', 'username', 'password', 'keycloakBaseUrl', 'keycloakRealm', 'keycloakClientId',
-  'keycloakGrantType', 'subjectNamespace', 'defaultEhrId', 'fhirBaseUrl', 'fhirPatientProfile', 'fhirPatientMapping', 'fhirPatientFormId']);
+  'keycloakGrantType', 'subjectNamespace', 'defaultEhrId', 'fhirBaseUrl', 'fhirPatientProfile', 'fhirPatientMapping', 'fhirPatientFormId', 'systemPurpose']);
 /** Fields a sign-in plugin declared for its connections (`ConnectionAuthProvider.fields`) beyond the ones listed above. */
 function pluginConnectionFields(raw: object): [string, string][] {
   return Object.entries(raw).flatMap(([key, value]) => (!OWN_CONNECTION_FIELDS.has(key) && /^[a-z][A-Za-z0-9]{0,63}$/.test(key) && stringValue(value) ? [[key, stringValue(value)!] as [string, string]] : []));
@@ -224,6 +228,7 @@ function normalizeConnection(value: unknown): EhrbaseConnection | undefined {
       ? { fhirPatientMapping: Object.fromEntries(Object.entries(raw.fhirPatientMapping as Record<string, unknown>).flatMap(([k, v]) => (stringValue(v) ? [[k, stringValue(v)!]] : []))) }
       : {}),
     ...(stringValue(raw.fhirPatientFormId) ? { fhirPatientFormId: stringValue(raw.fhirPatientFormId) } : {}),
+    ...(SYSTEM_PURPOSES.includes(raw.systemPurpose as SystemPurpose) ? { systemPurpose: raw.systemPurpose as SystemPurpose } : {}),
     ...Object.fromEntries(pluginConnectionFields(raw)),
   };
 }
@@ -313,6 +318,8 @@ function mergeMaskedConnections(updates: unknown): EhrbaseConnection[] | undefin
     const raw = entry as Record<string, unknown>;
     const previous = existing.get(normalized.id);
     if (raw.password === '***' && previous?.password) normalized.password = previous.password;
+    // "Test system" was said about the old address. A new one has to be marked again.
+    if (previous && (previous.url !== normalized.url || previous.fhirBaseUrl !== normalized.fhirBaseUrl)) delete normalized.systemPurpose;
     for (const [key, entry] of pluginConnectionFields(raw)) {
       if (entry !== '***') continue;
       const kept = (previous as Record<string, unknown> | undefined)?.[key];
@@ -368,7 +375,6 @@ export function getConfig(): AppConfig {
         keycloakTenantName: activeConnection.keycloakRealm,
         keycloakClientId: activeConnection.keycloakClientId,
         keycloakGrantType: activeConnection.keycloakGrantType || 'password',
-        mappingServiceApi: resolve(persistedConfig.mappingServiceApi, process.env.MAPPING_SERVICE_API),
         pluginPackages: Array.isArray(persistedConfig.pluginPackages) ? persistedConfig.pluginPackages.filter((value): value is string => typeof value === 'string') : [],
         userAuthMode: resolve(persistedConfig.userAuthMode, process.env.USER_AUTH_MODE, 'local') as UserAuthMode,
         sessionLifetimeMinutes: Number(resolve(persistedConfig.sessionLifetimeMinutes?.toString(), process.env.SESSION_LIFETIME_MINUTES, '480')) || 480,
@@ -500,7 +506,6 @@ export function getSafeConfig(): Partial<AppConfig> {
         keycloakGrantType: activeConnection.keycloakGrantType || '',
         ehrbaseConnections: full.ehrbaseConnections?.map(safeConnection) || [],
         activeEhrbaseConnectionId: activeConnection.id,
-        mappingServiceApi: full.mappingServiceApi || '',
         pluginPackages: full.pluginPackages || [],
         userAuthMode: full.userAuthMode || 'local',
         sessionLifetimeMinutes: full.sessionLifetimeMinutes || 480,

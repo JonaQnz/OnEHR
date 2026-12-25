@@ -5,7 +5,7 @@ import prisma from '../db/prisma';
 import { HttpError } from '../middleware/errorHandler';
 import { getConfig } from './configService';
 import { fileCompositionIntoFolder } from './ehrDirectoryService';
-import { verifyFhirForSubmission } from './fhirVerificationService';
+import { checkArrivalInFhir } from './fhirVerificationService';
 
 /**
  * Everything that follows a successful commit, shared by the single submit,
@@ -54,11 +54,11 @@ export async function recordPostCommitSteps(db: Prisma.TransactionClient, commit
 }
 
 /** Starts the recorded steps without making the caller wait for them, plus
- * the read-only FHIR check whose result is only shown in the debug tab. */
-export function startPostCommitSteps(commits: Array<Pick<CommittedVersion, 'ehrId' | 'formSessionId'> & { formId: string }>): void {
+ * the read-only FHIR check whose result is only shown in the designer's FHIR tab. */
+export function startPostCommitSteps(commits: Array<Pick<CommittedVersion, 'ehrId' | 'formSessionId' | 'versionUid'> & { formId: string }>): void {
   void runPostCommitSteps();
   for (const commit of commits) {
-    void verifyFhirForSubmission(commit.formId, commit.ehrId, { sessionId: commit.formSessionId, operation: 'verify-after-submit' })
+    void checkArrivalInFhir(commit)
       .catch((error) => console.warn('[postCommitSteps] FHIR verification after submit failed', JSON.stringify(errorOrigin(error))));
   }
 }

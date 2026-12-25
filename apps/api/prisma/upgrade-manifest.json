@@ -80,6 +80,10 @@
     {
       "name": "20261222020000_take_over_source",
       "checksum": "ba511fbfe81e838433ed58ac9a344d325190b1c4f83784c266726a912fdaec4c"
+    },
+    {
+      "name": "20261224000000_mapping_probe",
+      "checksum": "36cd6dea51fe17e6177033f683a61af20395c8dfd70586a9f621579bfdf7aefb"
     }
   ]
 }

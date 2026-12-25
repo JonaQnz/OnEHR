@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import Config from './Config';
 
 const connection = { id: 'one', name: 'Testsystem', url: 'https://ehr.example', authPlugin: 'none' };
@@ -76,6 +76,30 @@ describe('Systemeinstellungen', () => {
     fireEvent.change(screen.getByLabelText('Authentifizierung'), { target: { value: 'hip-keycloak' } });
     expect(screen.getByLabelText('Realm')).toBeRequired();
     expect(await screen.findByText('HIP APIs und FHIR-Patientenanlage')).toBeVisible();
+  });
+  it('lets the mark as test system rest while the address is being changed', async () => {
+    const posts = await setup({ ehrbaseConnections: [{ ...connection, systemPurpose: 'test' }] });
+    fireEvent.click(button('Verbindungen'));
+    const purpose = screen.getByLabelText(/Art des Systems/);
+    expect(purpose).toHaveValue('test');
+    const address = screen.getByLabelText('EHRbase REST-URL');
+    fireEvent.change(address, { target: { value: 'https://other.example' } });
+    expect(purpose).toBeDisabled();
+    expect(purpose).toHaveValue('');
+    fireEvent.change(address, { target: { value: connection.url } });
+    expect(purpose).toHaveValue('test');
+    fireEvent.change(purpose, { target: { value: 'production' } });
+    fireEvent.click(button('System speichern'));
+    await screen.findByText('Systemeinstellungen gespeichert.');
+    expect(posts).toEqual([{ ehrbaseConnections: [{ ...connection, systemPurpose: 'production' }] }]);
+  });
+  it('checks the list of mappings only where the sign-in method has one', async () => {
+    const hip = { id: 'hip-keycloak', label: 'HIP', login: true, fhirPatient: true, fields: [{ key: 'mappingBaseUrl', label: 'Mapping-Service-URL', type: 'url' }] };
+    await setup({ connectionAuthMethods: [hip] });
+    expect(screen.queryByText('FHIR-Mappings')).toBeNull();
+    cleanup();
+    await setup({ connectionAuthMethods: [hip], ehrbaseConnections: [{ ...connection, authPlugin: 'hip-keycloak' }] });
+    expect(screen.getByText('FHIR-Mappings')).toBeVisible();
   });
   it('offers HIP only while its plugin is on and flags a connection that still uses it', async () => {
     await setup({ ehrbaseConnections: [{ ...connection, authPlugin: 'hip-keycloak' }] });

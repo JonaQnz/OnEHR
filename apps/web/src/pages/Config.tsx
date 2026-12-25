@@ -25,7 +25,7 @@ type Settings = {
 };
 type Summary = { id: string; parent_id?: string; name: string; kind: string; version: string };
 type Result = { state: 'ok' | 'warning' | 'error' | 'pending'; message: string };
-const probes = { ehrbase: 'EHRbase', fhir: 'FHIR-Patientenanlage', terminology: 'HAPI-Terminologie', ai: 'KI-Modell' };
+const probes = { ehrbase: 'EHRbase', fhir: 'FHIR-Patientenanlage', terminology: 'HAPI-Terminologie', ai: 'KI-Modell', mapping: 'FHIR-Mappings' };
 type Service = keyof typeof probes;
 const api = API_BASE_URL + '/config';
 
@@ -112,6 +112,7 @@ export default function Config() {
     <div><strong>{probes[key]}</strong><span role="status" data-state={checks[key]?.state}>{checks[key]?.message || 'Noch nicht geprüft'}</span></div>
     <button type="button" className="btn btn-secondary" disabled={checks[key]?.state === 'pending'} onClick={() => void check(key)}>Prüfen</button>
   </div>;
+  const listsMappings = saved.connectionAuthMethods?.find(m => m.id === active?.authPlugin)?.fields.some(field => field.key === 'mappingBaseUrl');
   const hub = saved.hub ?? defaults;
   return <div className="cfg">
     <header className="cfg-line"><div><h1>Einstellungen</h1><p>Systemverwaltung · {active?.name || 'Kein aktives System'}</p></div>
@@ -131,7 +132,7 @@ export default function Config() {
           <h2>{sections[section][0]}</h2>
           {section === 'overview' && <>
             <p>Die Prüfungen verwenden den gespeicherten Stand und übertragen keine Formulardaten.</p>
-            {(Object.keys(probes) as Service[]).map(probe)}
+            {(Object.keys(probes) as Service[]).filter(key => key !== 'mapping' || listsMappings).map(probe)}
             <div className="cfg-probe"><div><strong>Anmeldung</strong><span>{saved.userAuthMode === 'hip' ? 'HIP / Keycloak' : saved.userAuthMode === 'local' ? 'Lokale Konten' : 'Entwicklungsmodus'}</span></div></div>
             <div className="cfg-probe"><div><strong>Formular-Hub</strong><span>{hub ? `Lokal · ${hub.sources.length} ${hub.sources.length === 1 ? 'externe Quelle' : 'externe Quellen'}` : 'Dateivorgaben nicht verfügbar'}</span></div></div>
           </>}
@@ -140,7 +141,7 @@ export default function Config() {
           }}>
             <fieldset disabled={busy} className="cfg-fields">
               <div data-section="connections" hidden={section !== 'connections'}>
-                <Connections connections={config.ehrbaseConnections} activeId={config.activeEhrbaseConnectionId} methods={saved.connectionAuthMethods} update={fn => {
+                <Connections connections={config.ehrbaseConnections} saved={saved.ehrbaseConnections} activeId={config.activeEhrbaseConnectionId} methods={saved.connectionAuthMethods} update={fn => {
                   setDraft(old => {
                     if (!old) return old;
                     const [ehrbaseConnections, activeEhrbaseConnectionId] = fn(old.ehrbaseConnections, old.activeEhrbaseConnectionId);

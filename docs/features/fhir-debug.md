@@ -1,8 +1,10 @@
-# FHIR Debug
+# FHIR check after sending
 
 Lets a designer check, per Form Section, whether HIP's server-side openEHR
 → FHIR conversion actually produced the expected FHIR resource - without
-Postman/Bruno, directly in the Form Builder. This **verifies**, it never
+Postman/Bruno, directly in the Form Builder's **FHIR** tab (called "FHIR
+Debug" before it also showed the [mappings](fhir-mappings.md) of the form's
+fields). This **verifies**, it never
 **writes**: HIP itself converts a committed Composition into FHIR
 server-side (see `fhirCdrService.ts`'s own doc comment on the
 Patient/Encounter-vs-clinical-templates split), so Forms' job here is only
@@ -40,18 +42,21 @@ metadata alongside `ehrId`, which was already a `Patient` column.
 ### `FORM_FHIR_MAPPING_EXTENSION_KEY` (`packages/core/src/fhir-mapping`)
 
 `'formbuilder.fhir-mapping'` on a form's `extensions` - `{ resourceType:
-string; searchParams?: Record<string, string> }`. Set via the FHIR Debug
-tab's "FHIR-Ressourcenzuordnung" field (a plain text input, not a fixed
-enum - HIP's actual resource-type vocabulary isn't hardcoded anywhere in
-this app), saved through the same generic `PUT /forms/:id` every other
-FormBuilder tab already uses (`LiveJsonEditor`'s save call is the same
-shape).
+string; searchParams?: Record<string, string> }`. Set by the switch "Nach
+jedem Absenden prüfen" in the FHIR tab. The resource type comes from the
+connection's list of mappings; only where there is none it is typed in (free
+text with suggestions - HIP's actual resource-type vocabulary isn't hardcoded
+anywhere in this app). A form that still looks for another type than the
+mapping produces gets a hint with a button. Saved through the same generic
+`PUT /forms/:id` every other FormBuilder tab already uses, so it can only be
+changed in a draft.
 
 ### `fhirVerificationService.ts` (`apps/api/src/services/`)
 
 `verifyFhirForSubmission(formId, ehrId, options)` → one of:
-- `{ status: 'unmapped' }` - no `FORM_FHIR_MAPPING_EXTENSION_KEY` set (the
-  default for a form that hasn't opted in yet).
+- `{ status: 'unmapped' }` - neither `FORM_FHIR_MAPPING_EXTENSION_KEY` nor the
+  caller names a resource type (the default for a form that hasn't opted in
+  yet).
 - `{ status: 'no-fhir-patient' }` - the form is mapped, but this patient
   has no `fhirPatientId` on file (only patients created through the FHIR
   CDR connector have one).
@@ -71,16 +76,42 @@ caller's searches get logged via `logIntegrationCall()` the same way
 caller (the raw admin `/fhir-cdr/:resourceType` route) omits it and stays
 unlogged, unchanged.
 
-Two callers:
-- **Manual** - `POST /api/forms/:id/fhir-verify` (`formRoutes.ts`, same
-  `form.design` permission gate as the rest of that router), the FHIR
-  Debug tab's "Jetzt prüfen" button. Callable any time, including against
-  a draft, for on-demand debugging.
-- **Automatic** - `formSessionService.ts`'s `submitFormSessionToProvider`,
-  fire-and-forget right after the existing `afterSubmit` hook point (same
-  spot as the pre-existing `markPatientHasPersonArchetype` call). Never
-  awaited before returning the submit result, never allowed to fail the
-  submit itself.
+Called by `POST /api/forms/:id/fhir-verify` (`form.design`), the FHIR tab's
+"Jetzt prüfen" button. Callable any time, including against a draft, for
+on-demand debugging. The body may name a `resourceType`: the tab passes the one
+from the list of mappings, so the check also works for a form that hasn't opted
+in. The saved `searchParams` only apply to the saved type.
+
+### After every submit: `checkArrivalInFhir()`
+
+Started by `postCommitSteps.ts`'s `startPostCommitSteps()` for every document
+that was saved, on its own or as part of a Composition. Never awaited before
+the submit is answered, never allowed to fail it.
+
+- It looks for exactly this document: `GET /{resourceType}?_id=<first part of
+  the version uid>`. HIP keeps the id of the document and counts
+  `meta.versionId` along with its versions. Checked read-only on the real
+  system on 2026-12-25 with 71 documents of the clinical templates, 66 of them
+  in version 2: all found, all with the number of their version. So a change
+  only counts as arrived once the new version is there (`isConvertedFrom()` in
+  `core`). The patient needs no `fhirPatientId`.
+- Not for `Patient`. A person has an id of their own in FHIR, so the document of
+  a Person form cannot be found there. The tab says so instead of offering the
+  check.
+- HIP converts after saving. The check looks again after 1, 2, 4, 8 and 15
+  seconds, half a minute in all, and only logs the last look: one
+  `IntegrationCallLog` row with `operation: 'verify-arrival'`. `success` is the
+  answer. Status 200 without success means the document was not there, any other
+  status means FHIR could not be asked.
+- A server that stops within that half minute leaves no answer. The check is
+  not repeated.
+- `GET /api/forms/:id/fhir-arrivals` (`form.design`) lists the last ten answers
+  over all versions of the form, because documents are sent with the published
+  version while designers look at the draft. The tab shows the latest one and
+  loads them again when its window gets the focus back.
+
+Until 2026-12-25 this check ran at the moment of saving, before HIP had
+converted anything, and the tab did not say what it had found.
 
 Deliberately **not** wired to draft autosave, despite the literal request
 covering "submit or save as draft": `LiveForm.tsx`'s `saveDraftNow()` is
@@ -94,24 +125,24 @@ want to check" case instead.
 
 ### `IntegrationCallLog.formId` / `.sessionId`
 
-Added so a FHIR Debug verification call is traceable back to the form/
+Added so a verification call is traceable back to the form/
 session that triggered it - every other call site (patient creation, a
 normal Composition commit, the raw admin explorer) leaves both unset, same
 as `ehrId`/`patientId` already do for calls that aren't about a specific
-patient. `GET /admin/ehrbase/call-logs` gained a `formId` filter; the FHIR
-Debug tab's "Letzte FHIR-Prüfungen" history section uses it (admin-gated,
-`system.configure`, same as the rest of that router - unlike the verify
-action itself, which only needs `form.design`).
+patient. `GET /admin/ehrbase/call-logs` has a `formId` filter for them
+(`system.configure`, same as the rest of that router).
+
+### Which FHIR server is asked
+
+The one of the active connection (`fhirBaseUrl`, service root without
+`/fhir/R4`). `FHIR_CDR_URL` only fills in where the connection names none.
+Address and token always belong to the same connection. Without an address the
+call ends with 409 `FHIR_NOT_CONFIGURED` before anything is sent.
 
 ## Deliberately out of scope (for now)
 
 - Forms never authors/writes a FHIR resource itself - see "Why this
   shape" above.
-- No enum/autocomplete for `resourceType` - HIP's actual per-Form-Section
-  FHIR mappings come from the HIP FHIR mapping docs (the same source used
-  to build the Form Sections in the first place, see
-  `docs/concepts/fhir-mapping-form-rework-method` in memory), set by a
-  designer per form via the tab, not guessed or hardcoded here.
 - `searchParams` beyond `patient=` is API-/extension-level only for now -
   no dedicated UI to edit it yet (edit `formbuilder.fhir-mapping` directly
   via the Live JSON tab if a form needs one).
@@ -123,7 +154,13 @@ action itself, which only needs `form.design`).
 - `apps/api/tests/fhir-verification-service.test.js` - all three result
   statuses, search-parameter/context construction, and that a failed
   best-effort composition-context lookup never hides a successful result.
-- Live-tested against the real HIP sandbox FHIR CDR: created a real
+  After a submit: waiting for the right version, one answer in the log, a
+  missing document, an unreachable server, and the list over all versions.
+- `apps/api/tests/fhir-cdr-service.test.js` - address and token of the active
+  connection, and no call without an address.
+- `apps/web/src/pages/mappings/FormFhir.test.tsx` - the tab itself.
+- Live-tested against the real HIP sandbox FHIR CDR (before the tab was
+  rebuilt): created a real
   FHIR-CDR-backed test patient (confirmed `fhirPatientId` persisted),
   mapped a real form to `Observation` via the FHIR Debug tab, ran "Jetzt
   prüfen" - real Bundle response rendered, call log appeared in the tab's

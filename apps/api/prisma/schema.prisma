@@ -551,3 +551,68 @@ model AuditEvent {
   @@index([action])
   @@map("audit_events")
 }
+
+// FHIR mappings belong to the connected system, onEHR only reads them. These tables hold
+// what onEHR found out about them and where a field is meant to arrive.
+
+enum MappingProbeStatus {
+  running
+  finished
+  failed
+  cancelled
+}
+
+// The invented patient that test documents are written to, one per EHRbase.
+model MappingTestPatient {
+  address       String   @id
+  ehrId         String   @map("ehr_id")
+  fhirPatientId String?  @map("fhir_patient_id")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@map("mapping_test_patients")
+}
+
+model MappingProbeRun {
+  id             String             @id @default(uuid())
+  // The EHRbase that was written to. A result only counts for connections that lead there.
+  address        String
+  // Holds the address while the run is active, so that the database allows one at a time.
+  activeAddress  String?            @unique @map("active_address")
+  ehrId          String?            @map("ehr_id")
+  templateId     String             @map("template_id")
+  resourceType   String             @map("resource_type")
+  // Version of the mapping that was tested; a newer one makes the result outdated.
+  mappingVersion String?            @map("mapping_version")
+  status         MappingProbeStatus @default(running)
+  step           String             @default("patient")
+  progress       Json               @default("{}")
+  message        String?
+  results        Json               @default("[]")
+  unexplained    Json               @default("[]")
+  // One invented document and the FHIR resource it became.
+  sample         Json?
+  // Test documents that still have to be deleted from the EHRbase.
+  remaining      Int                @default(0)
+  leftInFhir     Int?               @map("left_in_fhir")
+  startedBy      String?            @map("started_by")
+  startedAt      DateTime           @default(now()) @map("started_at")
+  updatedAt      DateTime           @updatedAt @map("updated_at")
+  finishedAt     DateTime?          @map("finished_at")
+
+  @@index([address, templateId, startedAt])
+  @@map("mapping_probe_runs")
+}
+
+// Where a field is meant to arrive: a request to whoever maintains the mapping, not the mapping itself.
+model MappingTargetPlan {
+  templateId   String   @map("template_id")
+  flatPath     String   @map("flat_path")
+  resourceType String   @map("resource_type")
+  targetPath   String   @map("target_path")
+  note         String?
+  updatedBy    String?  @map("updated_by")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@id([templateId, flatPath])
+  @@map("mapping_target_plans")
+}

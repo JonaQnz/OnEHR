@@ -41,8 +41,13 @@ import { FormExportSection } from '../designer/inspector/FormExportSection';
 import { createDebouncedDraftSave } from '../integration/debouncedDraftSave';
 import { resendLocalDraftAfterConflict } from '../integration/resendLocalDraftAfterConflict';
 import type { FormSessionRuntimeContext } from 'core';
-import { resolveFolderPath, compileValidationPattern } from 'core';
+import { compileValidationPattern } from 'core';
 import { ArrowLeft, Undo2, Redo2, Search, X, ChevronUp, ChevronDown } from 'lucide-react';
+import { FhirMark, FieldFhir } from './mappings/FieldFhir';
+import { reachesFhir, useFindings, type FormFindings } from './mappings/useFindings';
+
+// The FHIR tab brings the whole mapping view along, so it is only loaded when someone opens it.
+const FormFhir = React.lazy(() => import('./mappings/FormFhir'));
 
 interface JsonDraftSaveTarget {
   formId: string;
@@ -467,7 +472,7 @@ export function templateDrag(field: any, usedNames?: Set<string>) {
 }
 
 // Draggable node for openEHR Template tree fields
-function DraggableFieldNode({ field, inForm }: { field: any; inForm: boolean }) {
+function DraggableFieldNode({ field, inForm, findings }: { field: any; inForm: boolean; findings: FormFindings | null }) {
   const [{ isDragging }, drag, preview] = useDrag({
     type: 'card',
     item: () => templateDrag(field),
@@ -520,7 +525,8 @@ function DraggableFieldNode({ field, inForm }: { field: any; inForm: boolean }) 
         <span style={{ fontFamily: 'monospace', color: '#64748b', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={field.technicalName}>
           {field.technicalName}
         </span>
-        <span style={{ fontWeight: 500, fontSize: '0.7rem', color: '#94a3b8', flexShrink: 0 }}>
+        <span style={{ fontWeight: 500, fontSize: '0.7rem', color: '#94a3b8', flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
+          {findings && field.flatPath && <FhirMark flatPath={field.flatPath} findings={findings} />}
           {field.rmType}
         </span>
       </div>
@@ -945,14 +951,15 @@ function FormBuilderContent() {
   const [filterRequired, setFilterRequired] = useState(false);
   const [filterUnused, setFilterUnused] = useState(false);
   const [filterInForm, setFilterInForm] = useState(false);
+  const [filterFhir, setFilterFhir] = useState(false);
   const [expertMode, setExpertMode] = useState(false);
   const [filterMenuOpen, setFilterMenuOpen] = useState(false);
 
   // Active element editing state and the canvas updateElement fn are provided
   // by useCanvasBridge below.
 
-  // One integrated workbench per form: Designer | Preview | TypeScript | Logs | Live JSON
-  const [previewMode, setPreviewMode] = useState<'edit' | 'runtime' | 'typescript' | 'logs' | 'clinical' | 'export' | 'json' | 'fhirDebug'>('edit');
+  // One integrated workbench per form: Designer | Preview | TypeScript | Logs | Live JSON | FHIR
+  const [previewMode, setPreviewMode] = useState<'edit' | 'runtime' | 'typescript' | 'logs' | 'clinical' | 'export' | 'json' | 'fhir'>('edit');
   // Leaving the Live JSON tab publishes the local draft (kept in formRef by
   // the editor) back into the normal form state, without ever doing that on
   // each keystroke - which would reset the editor's textarea.
@@ -1010,98 +1017,25 @@ function FormBuilderContent() {
     })();
   }, []);
 
-  // FHIR Debug tab: which FHIR resource type this form's submitted data
-  // should show up as on the FHIR CDR (formbuilder.fhir-mapping extension -
-  // see packages/core/src/fhir-mapping), plus the manual "Jetzt prüfen"
-  // result. Reuses appliedPreviewEhrId from the Preview tab's own
-  // patient-picker above - one patient chosen, usable in both tabs.
-  const [fhirResourceTypeDraft, setFhirResourceTypeDraft] = useState('');
-  const [fhirMappingSaving, setFhirMappingSaving] = useState(false);
-  const [fhirVerifyLoading, setFhirVerifyLoading] = useState(false);
-  const [fhirVerifyResult, setFhirVerifyResult] = useState<any>(null);
-  const [fhirVerifyError, setFhirVerifyError] = useState<string | null>(null);
-  const [fhirCallLogs, setFhirCallLogs] = useState<any[]>([]);
-  useEffect(() => {
-    setFhirResourceTypeDraft(form?.canonical_json?.extensions?.['formbuilder.fhir-mapping']?.resourceType || '');
-  }, [form?.id]);
-
-  // FHIR Debug tab: optional FOLDER path this form's submitted Compositions
-  // get filed under (formbuilder.folder-path extension - see
-  // packages/core/src/folder-mapping) - exact same draft/save pattern as
-  // the FHIR resource-type mapping above, just a different extension key.
-  const [folderPathDraft, setFolderPathDraft] = useState('');
-  const [folderMappingSaving, setFolderMappingSaving] = useState(false);
-  useEffect(() => {
-    setFolderPathDraft(form?.canonical_json?.extensions?.['formbuilder.folder-path']?.path || '');
-  }, [form?.id]);
-  const saveFolderMapping = async (path: string) => {
+  // FHIR tab: what becomes of this form's fields in FHIR, and what happens
+  // after a submission (pages/mappings/FormFhir.tsx). It shares the patient
+  // with the Preview tab above - one patient chosen, usable in both tabs.
+  const fhirTemplateId: string = form?.canonical_json?.sourceTemplates?.[0]?.id || '';
+  const fhirFindings = useFindings(fhirTemplateId, previewMode === 'edit');
+  const [fhirField, setFhirField] = useState<string | undefined>(undefined);
+  const saveExtension = async (key: string, value: Record<string, unknown> | undefined) => {
     if (!formRef.current || exclusiveActionRef.current || idRef.current !== String(id)) return;
-    setFolderMappingSaving(true);
-    try {
-      const trimmed = path.trim();
-      const nextExtensions = { ...(formRef.current.canonical_json.extensions || {}) };
-      if (trimmed) nextExtensions['formbuilder.folder-path'] = { path: trimmed };
-      else delete nextExtensions['formbuilder.folder-path'];
-      const nextCanonical = { ...formRef.current.canonical_json, extensions: nextExtensions };
-      // Adopt the newest canvas/JSON draft synchronously before the mapping
-      // save is queued: a PUT still in flight must not make this request send
-      // the old canonical definition without the other edits.
-      adoptLocalCanonical(nextCanonical);
-      const result = await persistCanonical(nextCanonical);
-      if (result.status === 'error') console.error('Konnte Ordner-Zuordnung nicht speichern:', result.error);
-    } catch (error) {
-      console.error('Konnte Ordner-Zuordnung nicht speichern:', error);
-    } finally {
-      setFolderMappingSaving(false);
-    }
+    const extensions = { ...(formRef.current.canonical_json.extensions || {}) };
+    if (value) extensions[key] = value;
+    else delete extensions[key];
+    const nextCanonical = { ...formRef.current.canonical_json, extensions };
+    // Adopt the newest canvas/JSON draft synchronously before the save is
+    // queued: a PUT still in flight must not make this request send the old
+    // canonical definition without the other edits.
+    adoptLocalCanonical(nextCanonical);
+    // An error shows up in the save banner like that of every other save.
+    await persistCanonical(nextCanonical);
   };
-  const saveFhirMapping = async (resourceType: string) => {
-    if (!formRef.current || exclusiveActionRef.current || idRef.current !== String(id)) return;
-    setFhirMappingSaving(true);
-    try {
-      const trimmed = resourceType.trim();
-      const nextExtensions = { ...(formRef.current.canonical_json.extensions || {}) };
-      if (trimmed) nextExtensions['formbuilder.fhir-mapping'] = { resourceType: trimmed };
-      else delete nextExtensions['formbuilder.fhir-mapping'];
-      const nextCanonical = { ...formRef.current.canonical_json, extensions: nextExtensions };
-      adoptLocalCanonical(nextCanonical);
-      const result = await persistCanonical(nextCanonical);
-      if (result.status === 'error') console.error('Konnte FHIR-Ressourcenzuordnung nicht speichern:', result.error);
-    } catch (error) {
-      console.error('Konnte FHIR-Ressourcenzuordnung nicht speichern:', error);
-    } finally {
-      setFhirMappingSaving(false);
-    }
-  };
-  const runFhirVerify = async () => {
-    if (!appliedPreviewEhrId) { setFhirVerifyError('Bitte zuerst einen Patienten/EHR-ID auswählen (oben im Preview-Tab).'); return; }
-    setFhirVerifyLoading(true);
-    setFhirVerifyError(null);
-    try {
-      const res = await fetch(`${API_BASE_URL}/forms/${id}/fhir-verify`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ehrId: appliedPreviewEhrId }),
-      });
-      if (!res.ok) throw new Error((await res.json().catch(() => ({})))?.message || `HTTP ${res.status}`);
-      setFhirVerifyResult(await res.json());
-    } catch (error: any) {
-      setFhirVerifyError(error?.message || 'Prüfung fehlgeschlagen.');
-    } finally {
-      setFhirVerifyLoading(false);
-    }
-  };
-  useEffect(() => {
-    if (previewMode !== 'fhirDebug' || !id) return;
-    fetch(`${API_BASE_URL}/admin/ehrbase/call-logs?formId=${encodeURIComponent(String(id))}&protocol=fhir&limit=10`)
-      .then((res) => (res.ok ? res.json() : { logs: [] }))
-      .then((data) => setFhirCallLogs(Array.isArray(data?.logs) ? data.logs : []))
-      // Admin-gated (system.configure) - a non-admin form designer gets a
-      // 403 here, which just means "no history shown", not an error worth
-      // surfacing; the resource-type picker and "Jetzt prüfen" above stay
-      // fully usable either way.
-      .catch(() => setFhirCallLogs([]));
-  }, [previewMode, id, fhirVerifyResult]);
 
   // The actual context.aql/context.composition a beforeLoad prefill script
   // reads - fetched fresh whenever the applied preview patient/EHR changes
@@ -1939,11 +1873,17 @@ function FormBuilderContent() {
         return false;
       }
 
+      // 6. Reaches FHIR
+      if (filterFhir && fhirFindings?.tested && !(field.flatPath && reachesFhir(fhirFindings.of(field.flatPath)))) {
+        return false;
+      }
+
       return true;
     });
   };
 
   const filteredFields = getFilteredFields();
+  const activeFilters = [filterRequired, filterUnused, filterInForm, filterFhir && fhirFindings?.tested].filter(Boolean).length;
   const groupedTree = groupFieldsByParent(filteredFields);
 
   // Statistics Calculations
@@ -2000,7 +1940,7 @@ function FormBuilderContent() {
             <button type="button" className={`btn-workbench secondary ${previewMode === 'runtime' ? 'active' : ''}`} onClick={() => setPreviewMode('runtime')}>Vorschau</button>
             <button type="button" className={`btn-workbench secondary ${previewMode === 'typescript' ? 'active' : ''}`} onClick={() => setPreviewMode('typescript')}>TypeScript</button>
             <button type="button" className={`btn-workbench secondary ${previewMode === 'logs' ? 'active' : ''}`} onClick={() => setPreviewMode('logs')}>Logs</button>
-            <button type="button" className={`btn-workbench secondary ${previewMode === 'fhirDebug' ? 'active' : ''}`} onClick={() => setPreviewMode('fhirDebug')}>FHIR Debug</button>
+            <button type="button" className={`btn-workbench secondary ${previewMode === 'fhir' ? 'active' : ''}`} onClick={() => { setFhirField(undefined); setPreviewMode('fhir'); }}>FHIR</button>
           </nav>
           {previewMode === 'edit' && (
             <div style={{ display: 'flex', gap: '0.25rem' }}>
@@ -2115,120 +2055,23 @@ function FormBuilderContent() {
               <div style={{ maxWidth: '960px', margin: '0 auto', color: '#64748b' }}>Patientenkontext wird geladen…</div>
             )}
           </div>
-        ) : previewMode === 'fhirDebug' ? (
-          <div className="workbench-scripting-view" style={{ padding: '1.25rem', maxWidth: '960px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-            <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '1rem 1.1rem' }}>
-              <h3 style={{ margin: '0 0 0.5rem', fontSize: '0.95rem' }}>FHIR-Ressourcenzuordnung</h3>
-              <p style={{ margin: '0 0 0.75rem', fontSize: '0.82rem', color: '#64748b' }}>
-                Welche FHIR-Ressource soll für die eingereichten Daten dieses Formulars auf der FHIR-CDR gesucht werden? HIP konvertiert die Composition serverseitig - hier wird nur geprüft, was dabei ankam, nicht selbst geschrieben.
-              </p>
-              <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'center', flexWrap: 'wrap' }}>
-                <input
-                  className="form-input"
-                  style={{ minWidth: '220px' }}
-                  placeholder="z. B. ServiceRequest, Procedure, Observation"
-                  value={fhirResourceTypeDraft}
-                  onChange={(event) => setFhirResourceTypeDraft(event.target.value)}
-                />
-                <button type="button" className="btn-workbench secondary" disabled={fhirMappingSaving} onClick={() => saveFhirMapping(fhirResourceTypeDraft)}>
-                  {fhirMappingSaving ? 'Speichert…' : 'Speichern'}
-                </button>
-              </div>
-            </div>
-
-            <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '1rem 1.1rem' }}>
-              <h3 style={{ margin: '0 0 0.5rem', fontSize: '0.95rem' }}>Ordner-Pfad</h3>
-              <p style={{ margin: '0 0 0.75rem', fontSize: '0.82rem', color: '#64748b' }}>
-                Wo im EHR-Directory (FOLDER) sollen abgesendete Compositions dieses Formulars einsortiert werden? Optional - leer lassen, wenn keine Ablage gewünscht ist. Einziger unterstützter Platzhalter: <code>{'{year}'}</code>.
-              </p>
-              <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'center', flexWrap: 'wrap' }}>
-                <input
-                  className="form-input"
-                  style={{ minWidth: '220px' }}
-                  placeholder="z. B. Tumorboard/{year}"
-                  value={folderPathDraft}
-                  onChange={(event) => setFolderPathDraft(event.target.value)}
-                />
-                <button type="button" className="btn-workbench secondary" disabled={folderMappingSaving} onClick={() => saveFolderMapping(folderPathDraft)}>
-                  {folderMappingSaving ? 'Speichert…' : 'Speichern'}
-                </button>
-              </div>
-              {folderPathDraft.trim() && (
-                <p style={{ margin: '0.6rem 0 0', fontSize: '0.78rem', color: '#94a3b8' }}>
-                  Aufgelöst: <code>{resolveFolderPath(folderPathDraft.trim())}</code>
-                </p>
-              )}
-            </div>
-
-            <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '1rem 1.1rem' }}>
-              <h3 style={{ margin: '0 0 0.5rem', fontSize: '0.95rem' }}>Jetzt prüfen</h3>
-              <p style={{ margin: '0 0 0.75rem', fontSize: '0.82rem', color: '#64748b' }}>
-                Nutzt den im Preview-Tab oben gewählten Test-Patienten
-                {appliedPreviewEhrId ? <> (EHR-ID <code>{appliedPreviewEhrId}</code>)</> : ' - dort ist aktuell keiner ausgewählt'}.
-                Läuft außerdem automatisch nach jedem echten "Absenden" dieses Formulars.
-              </p>
-              <button type="button" className="btn-workbench success" disabled={fhirVerifyLoading} onClick={runFhirVerify}>
-                {fhirVerifyLoading ? 'Prüft…' : 'Jetzt prüfen'}
-              </button>
-              {fhirVerifyError && <p style={{ color: '#dc2626', fontSize: '0.82rem', marginTop: '0.6rem' }}>{fhirVerifyError}</p>}
-              {fhirVerifyResult && (
-                <div style={{ marginTop: '0.85rem' }}>
-                  {fhirVerifyResult.status === 'unmapped' && (
-                    <p style={{ fontSize: '0.85rem', color: '#b45309' }}>Kein Ressourcentyp zugeordnet - oben zuerst eintragen und speichern.</p>
-                  )}
-                  {fhirVerifyResult.status === 'no-fhir-patient' && (
-                    <p style={{ fontSize: '0.85rem', color: '#b45309' }}>Dieser Patient hat keine hinterlegte FHIR-Patient-ID (nur Patienten, die über die HIP-FHIR-API angelegt wurden, haben eine).</p>
-                  )}
-                  {fhirVerifyResult.status === 'ok' && (
-                    <>
-                      <p style={{ fontSize: '0.85rem', color: '#16a34a', fontWeight: 600 }}>
-                        {fhirVerifyResult.resourceType} - {Array.isArray(fhirVerifyResult.bundle?.entry) ? fhirVerifyResult.bundle.entry.length : 0} Treffer
-                      </p>
-                      <details style={{ marginTop: '0.5rem' }}>
-                        <summary style={{ cursor: 'pointer', fontSize: '0.82rem', color: '#334155' }}>FHIR-Antwort (Bundle)</summary>
-                        <pre style={{ maxHeight: '320px', overflow: 'auto', background: '#0f172a', color: '#e2e8f0', padding: '0.75rem', borderRadius: '8px', fontSize: '0.75rem' }}>
-                          {JSON.stringify(fhirVerifyResult.bundle, null, 2)}
-                        </pre>
-                      </details>
-                      {fhirVerifyResult.composition && (
-                        <details style={{ marginTop: '0.5rem' }}>
-                          <summary style={{ cursor: 'pointer', fontSize: '0.82rem', color: '#334155' }}>Zuletzt gesendete Composition (Flat)</summary>
-                          <pre style={{ maxHeight: '320px', overflow: 'auto', background: '#0f172a', color: '#e2e8f0', padding: '0.75rem', borderRadius: '8px', fontSize: '0.75rem' }}>
-                            {JSON.stringify(fhirVerifyResult.composition.flat, null, 2)}
-                          </pre>
-                        </details>
-                      )}
-                    </>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {fhirCallLogs.length > 0 && (
-              <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '1rem 1.1rem' }}>
-                <h3 style={{ margin: '0 0 0.5rem', fontSize: '0.95rem' }}>Letzte FHIR-Prüfungen</h3>
-                <table style={{ width: '100%', fontSize: '0.8rem', borderCollapse: 'collapse' }}>
-                  <thead>
-                    <tr style={{ textAlign: 'left', color: '#64748b' }}>
-                      <th style={{ padding: '0.3rem 0.5rem' }}>Zeitpunkt</th>
-                      <th style={{ padding: '0.3rem 0.5rem' }}>Ressource</th>
-                      <th style={{ padding: '0.3rem 0.5rem' }}>Operation</th>
-                      <th style={{ padding: '0.3rem 0.5rem' }}>Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {fhirCallLogs.map((log) => (
-                      <tr key={log.id} style={{ borderTop: '1px solid #f1f5f9' }}>
-                        <td style={{ padding: '0.3rem 0.5rem' }}>{new Date(log.createdAt).toLocaleString('de-DE')}</td>
-                        <td style={{ padding: '0.3rem 0.5rem' }}>{log.resourceType}</td>
-                        <td style={{ padding: '0.3rem 0.5rem' }}>{log.operation}</td>
-                        <td style={{ padding: '0.3rem 0.5rem', color: log.success ? '#16a34a' : '#dc2626' }}>{log.success ? 'OK' : 'Fehler'}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+        ) : previewMode === 'fhir' ? (
+          <div className="workbench-scripting-view">
+            <React.Suspense fallback={<div className="studio-empty">Lädt …</div>}>
+              <FormFhir
+                key={form.id}
+                form={form}
+                templateId={templateId}
+                field={fhirField}
+                patients={previewPatients}
+                ehrId={appliedPreviewEhrId}
+                onPatient={(patient) => {
+                  setPreviewPatientId(patient?.patientId ?? ''); setPreviewEhrId(patient?.ehrId ?? '');
+                  setAppliedPreviewPatientId(patient?.patientId ?? ''); setAppliedPreviewEhrId(patient?.ehrId ?? '');
+                }}
+                onExtension={saveExtension}
+              />
+            </React.Suspense>
           </div>
         ) : previewMode === 'json' ? (
           <div className="workbench-scripting-view">
@@ -2271,7 +2114,7 @@ function FormBuilderContent() {
                         <div className="filter-dropdown-wrapper" style={{ position: 'relative' }}>
                           <button
                             type="button"
-                            className={`btn-filter-toggle ${filterRequired || filterUnused || filterInForm ? 'active' : ''}`}
+                            className={`btn-filter-toggle ${activeFilters ? 'active' : ''}`}
                             onClick={() => setFilterMenuOpen(!filterMenuOpen)}
                             style={{
                               padding: '0.45rem 0.65rem',
@@ -2289,7 +2132,7 @@ function FormBuilderContent() {
                           >
                             <i className="fas fa-filter" style={{ fontSize: '0.72rem' }}></i>
                             Filter
-                            {(filterRequired || filterUnused || filterInForm) && (
+                            {activeFilters > 0 && (
                               <span style={{
                                 background: '#3b82f6',
                                 color: 'white',
@@ -2298,7 +2141,7 @@ function FormBuilderContent() {
                                 borderRadius: '999px',
                                 fontWeight: 700
                               }}>
-                                {[filterRequired, filterUnused, filterInForm].filter(Boolean).length}
+                                {activeFilters}
                               </span>
                             )}
                           </button>
@@ -2330,6 +2173,12 @@ function FormBuilderContent() {
                                 <input type="checkbox" checked={filterInForm} onChange={(e) => setFilterInForm(e.target.checked)} />
                                 <span>Im Baustein</span>
                               </label>
+                              {fhirFindings?.tested && (
+                                <label className="filter-option" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', margin: 0, cursor: 'pointer', fontSize: '0.76rem', color: '#334155', fontWeight: 500, whiteSpace: 'nowrap' }}>
+                                  <input type="checkbox" checked={filterFhir} onChange={(e) => setFilterFhir(e.target.checked)} />
+                                  <span>Kommt in FHIR an</span>
+                                </label>
+                              )}
                               <div style={{ height: '1px', background: '#e2e8f0', margin: '0.2rem 0' }} />
                               <label className="filter-option" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', margin: 0, cursor: 'pointer', fontSize: '0.76rem', color: '#0f172a', fontWeight: 600 }}>
                                 <input type="checkbox" checked={expertMode} onChange={(e) => setExpertMode(e.target.checked)} />
@@ -2377,6 +2226,7 @@ function FormBuilderContent() {
                                         key={`${field.fieldName}_${idx}`}
                                         field={field}
                                         inForm={inForm}
+                                        findings={fhirFindings}
                                       />
                                     );
                                   })}
@@ -2518,6 +2368,13 @@ function FormBuilderContent() {
                     {activeEditElement ? (
                       <div className="inspector-tab-content">
                         <FieldInspectorHeader element={activeEditElement} />
+                        {fhirFindings && activeEditElement.custom_metadata?.binding?.flatPath && (
+                          <FieldFhir
+                            flatPath={activeEditElement.custom_metadata.binding.flatPath}
+                            findings={fhirFindings}
+                            onOpen={() => { setFhirField(activeEditElement.custom_metadata.binding.flatPath); setPreviewMode('fhir'); }}
+                          />
+                        )}
                         {/* PROPERTIES TAB */}
                         {rightTab === 'properties' && (
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>

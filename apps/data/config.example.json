@@ -8,7 +8,6 @@
   "keycloakTenantName": "",
   "keycloakClientId": "",
   "keycloakGrantType": "password",
-  "mappingServiceApi": "",
   "pluginPackages": [],
   "userAuthMode": "local",
   "localUsername": "",
