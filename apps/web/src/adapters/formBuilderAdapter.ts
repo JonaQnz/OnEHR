@@ -96,8 +96,54 @@ function numberOf(value: unknown): number | undefined {
  * the scale and the rule. */
 function limitOf(item: any, end: 'min' | 'max'): { scale?: number; rule?: number } {
   const shown = numberOf(item[`${end}_value`]);
-  const loaded = item.custom_metadata?.limits?.[end];
-  return loaded && numberOf(loaded.scale ?? loaded.rule) === shown ? loaded : { scale: shown, rule: shown };
+  const node: FormElementLayout | undefined = item.custom_metadata?.loaded?.node;
+  const scale = node?.[`${end}_value`];
+  const rule = node?.validation?.[end];
+  return numberOf(scale ?? rule) === shown ? { scale, rule } : { scale: shown, rule: shown };
+}
+
+/** A field or group as the form had it when it was opened, and what a save
+ * would have written for it right then, once that is known. */
+interface Loaded {
+  node: FormElementLayout;
+  saved?: FormElementLayout;
+  /** Its label in `locales.en`. */
+  translation?: { label: string };
+}
+
+const isNumberElement = (element: string) => ['NumberInput', 'Range', 'Rating'].includes(element);
+
+/** Notes on a canvas item what it was made from. */
+function rememberLoaded(item: any, node: FormElementLayout, translation?: { label: string }): void {
+  const own = { ...node };
+  delete own.children;
+  const loaded: Loaded = { node: own, ...(translation ? { translation } : {}) };
+  item.custom_metadata.loaded = loaded;
+  const form = { layout: { type: 'form' }, bindings: {}, locales: {} } as CanonicalForm;
+  loaded.saved = formBuilderToCanonical([{ ...item, parentId: undefined }], form).layout.children![0].children![0];
+  // The kind of number follows from the template, whatever the form said.
+  if (isNumberElement(item.element) && node.type !== 'input-range') own.type = loaded.saved.type;
+}
+
+/** The builder knows less about a field than the form says, and it says some of
+ * it in its own way. So a save does not replace what was loaded: it changes what
+ * would come out differently now than right after opening. */
+function onlyChanges(now: FormElementLayout, loaded?: Loaded): FormElementLayout {
+  if (!loaded?.saved) return now;
+  const { node, saved } = loaded;
+  const differs = (key: string) => JSON.stringify((now as any)[key]) !== JSON.stringify((saved as any)[key]);
+  // These make sense only together: a yes or no question has no options, the
+  // same question as a list needs them.
+  const kind = ['type', 'uiElement', 'options'];
+  const newKind = kind.some(differs);
+  const result: any = { ...node };
+  for (const key of new Set([...Object.keys(saved), ...Object.keys(now)])) {
+    if (!(kind.includes(key) ? newKind : differs(key))) continue;
+    if ((now as any)[key] === undefined) delete result[key];
+    else result[key] = (now as any)[key];
+  }
+  // Every field gets an id and all there is to know about its place.
+  return { ...result, id: now.id, ...(now.binding ? { binding: now.binding } : {}), ...(now.children ? { children: now.children } : {}) };
 }
 
 export function canonicalToFormBuilder(form: CanonicalForm): any[] {
@@ -114,9 +160,10 @@ export function canonicalToFormBuilder(form: CanonicalForm): any[] {
 
   // Helper to map a layoutNode back to a Form Builder element
   function mapLayoutNodeToItem(node: FormElementLayout, parentId?: string, colIdx?: number): any {
-    const fieldName = node.name || 'field';
-    const labelSelector = `[name='${fieldName}']`;
-    const label = form.locales?.en?.[labelSelector]?.label || node.label || fieldName;
+    const fieldName = node.name || node.id || 'field';
+    const translation = form.locales?.en?.[`[name='${fieldName}']`];
+    // As the finished form reads it, see resolveLabel in core's form-runtime.
+    const label = node.label || translation?.label || fieldName;
     // node.binding is the single source of truth going forward (see
     // packages/core/canonical's OpenEhrBinding doc comment) - the legacy
     // top-level bindings map is only a fallback for a node that predates
@@ -138,6 +185,8 @@ export function canonicalToFormBuilder(form: CanonicalForm): any[] {
         element = 'HyperLink';
       } else if (node.type === 'input-quantity' || node.type === 'input-proportion' || node.type === 'input-number') {
         element = 'NumberInput';
+      } else if (node.type === 'input-range') {
+        element = 'Range';
       } else if (node.type === 'input-date' || node.type === 'input-date-time' || node.type === 'input-time') {
         element = 'DatePicker';
       } else if (node.type === 'input-select' || node.type === 'input-boolean' || node.type === 'input-ordinal') {
@@ -178,7 +227,7 @@ export function canonicalToFormBuilder(form: CanonicalForm): any[] {
       canHaveOptionValue: true,
       canPopulateFromApi: needsOptions,
       placeholder: node.placeholder || '',
-      description: node.description || '',
+      description: node.description || node.helpText || '',
       required: node.required ?? false,
       readOnly: node.readOnly || false,
       // Round-trips through the builder's own "Hidden by default" checkbox
@@ -194,13 +243,8 @@ export function canonicalToFormBuilder(form: CanonicalForm): any[] {
           : ((node as any).unitoptions && (node as any).unitoptions.length > 0)
             ? (node as any).unitoptions
             : undefined,
-        ...(node.unit ? { unit: node.unit } : {}),
         ...(node.proportionType && { proportionType: node.proportionType }),
         ...(node.numberRange ? { numberRange: node.numberRange } : {}),
-        limits: {
-          min: { scale: node.min_value, rule: node.validation?.min },
-          max: { scale: node.max_value, rule: node.validation?.max },
-        },
         repeatMin: node.repeatMin,
         repeatMax: node.repeatMax,
         repeatable: node.repeatable || false,
@@ -226,6 +270,11 @@ export function canonicalToFormBuilder(form: CanonicalForm): any[] {
         ...opt,
         key: opt.key || `${node.id || fieldName}_option_${index}`
       }));
+    } else if (node.type === 'input-boolean') {
+      // The canvas has no single checkbox. It shows the two answers there are,
+      // which is also what a list or radio buttons would offer.
+      item.options = [{ value: 'true', text: 'Ja' }, { value: 'false', text: 'Nein' }]
+        .map((option) => ({ ...option, key: `${node.id || fieldName}_option_${option.value}` }));
     } else if (needsOptions) {
       // Dropdown/Checkboxes/RadioButtons/Tags all iterate element.options
       // unconditionally in react-form-builder2's own renderers - leaving it
@@ -235,17 +284,10 @@ export function canonicalToFormBuilder(form: CanonicalForm): any[] {
       item.options = [];
     }
 
-    if (node.showTimeSelect !== undefined) {
-      item.showTimeSelect = node.showTimeSelect;
-    } else {
-      item.showTimeSelect = binding?.rmType === 'DV_DATE_TIME' || binding?.rmType === 'DV_TIME';
-    }
-
-    if (node.showTimeSelectOnly !== undefined) {
-      item.showTimeSelectOnly = node.showTimeSelectOnly;
-    } else {
-      item.showTimeSelectOnly = binding?.rmType === 'DV_TIME';
-    }
+    const dateType = ['input-date', 'input-date-time', 'input-time'].includes(node.type) ? node.type
+      : ({ DV_DATE_TIME: 'input-date-time', DV_TIME: 'input-time' } as Record<string, string>)[binding?.rmType ?? ''];
+    item.showTimeSelect = node.showTimeSelect ?? (dateType === 'input-date-time' || dateType === 'input-time');
+    item.showTimeSelectOnly = node.showTimeSelectOnly ?? dateType === 'input-time';
 
     if (element === 'DatePicker') {
       item.dateFormat = node.dateFormat || 'dd.MM.yyyy';
@@ -284,6 +326,7 @@ export function canonicalToFormBuilder(form: CanonicalForm): any[] {
       item.key = node.type;
     }
 
+    rememberLoaded(item, node, translation);
     return item;
   }
 
@@ -330,6 +373,7 @@ export function canonicalToFormBuilder(form: CanonicalForm): any[] {
       if (colIdx !== undefined) {
         containerItem.col = colIdx;
       }
+      rememberLoaded(containerItem, node, form.locales?.en?.[`[name='${containerItem.field_name}']`]);
       items.push(containerItem);
 
       if (node.children) {
@@ -525,13 +569,14 @@ export function formBuilderToCanonical(items: any[], originalForm: CanonicalForm
     const layoutNode: FormElementLayout = {
       type: type,
       name: fieldName,
-      // custom_metadata.uiElement wins when present: the canvas-visible
+      // custom_metadata.uiElement wins while the canvas still shows its
+      // stand-in, another kind of input is an author's choice: the canvas-visible
       // `item.element` is a downgraded stand-in (currently only for
       // CodedWithOther/Autocomplete - react-form-builder2 has no native
       // palette entry for either) rather than the real widget the deployed
       // clinical form should render - see canonicalToFormBuilder's
       // `realUiElement`, the mirror of this read.
-      uiElement: meta.uiElement || item.element,
+      uiElement: (item.element === 'Dropdown' && meta.uiElement) || item.element,
       required: item.required ?? false,
       ...(meta.requiredWithin ? { requiredWithin: meta.requiredWithin } : {}),
       readOnly: item.readOnly || false,
@@ -544,7 +589,7 @@ export function formBuilderToCanonical(items: any[], originalForm: CanonicalForm
       dateFormat: item.element === 'DatePicker' ? (item.dateFormat || 'dd.MM.yyyy') : undefined,
       timeFormat: item.element === 'DatePicker' ? (item.timeFormat || 'HH:mm') : undefined,
       defaultValue: item.defaultValue ?? item.default_value,
-      unit: (meta.unitOptions && meta.unitOptions[0]) ? (typeof meta.unitOptions[0] === 'string' ? meta.unitOptions[0] : meta.unitOptions[0].unit) : (meta.unit || ''),
+      unit: (meta.unitOptions && meta.unitOptions[0]) ? (typeof meta.unitOptions[0] === 'string' ? meta.unitOptions[0] : meta.unitOptions[0].unit) : '',
       ...(meta.allowFreeText ? { allowFreeText: true } : {}),
       // rmType/archetypeNodeId live on `binding` now, not as separate
       // top-level fields (see OpenEhrBinding) - binding is the single
@@ -592,7 +637,7 @@ export function formBuilderToCanonical(items: any[], originalForm: CanonicalForm
     if (item.showTimeSelectOnly !== undefined) {
       layoutNode.showTimeSelectOnly = item.showTimeSelectOnly;
     }
-    if (['NumberInput', 'Range', 'Rating'].includes(item.element)) {
+    if (isNumberElement(item.element)) {
       const step = numberOf(item.step);
       if (step !== undefined) layoutNode.step = step;
       if (min.scale !== undefined) layoutNode.min_value = min.scale;
@@ -621,7 +666,7 @@ export function formBuilderToCanonical(items: any[], originalForm: CanonicalForm
       layoutNode.alwaysHidden = true;
     }
 
-    return layoutNode;
+    return onlyChanges(layoutNode, meta.loaded);
   }
 
   function mapItemOrRowToLayoutNode(item: any, ancestors: Set<string> = new Set()): FormElementLayout {
@@ -657,7 +702,7 @@ export function formBuilderToCanonical(items: any[], originalForm: CanonicalForm
       if (meta.displayMode !== undefined) {
         result.displayMode = meta.displayMode;
       }
-      return result;
+      return onlyChanges(result, meta.loaded);
     }
 
     const isTwoCol = item.element === 'TwoColumnRow';
@@ -783,9 +828,13 @@ export function formBuilderToCanonical(items: any[], originalForm: CanonicalForm
     }
 
 
-    localesEn[`[name='${fieldName}']`] = {
-      label: item.label || cleanLabel(item.text) || fieldName
-    };
+    const label = item.label || cleanLabel(item.text) || fieldName;
+    const loaded: Loaded | undefined = meta.loaded;
+    if (loaded?.saved && loaded.saved.label === label) {
+      if (loaded.translation) localesEn[`[name='${fieldName}']`] = loaded.translation;
+    } else {
+      localesEn[`[name='${fieldName}']`] = { label };
+    }
   });
 
   return {

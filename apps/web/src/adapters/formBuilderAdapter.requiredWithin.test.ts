@@ -21,7 +21,8 @@ const node = (canonical: any, id: string): any => {
 it('opening and saving a form keeps what is mandatory only within a part', () => {
   const saved = formBuilderToCanonical(canonicalToFormBuilder(form), form);
   expect(node(saved, 'activities')).toMatchObject({ requiredWithin: '/order', repeatMin: 1 });
-  expect(node(saved, 'drug')).toMatchObject({ requiredWithin: '/order', required: false });
+  expect(node(saved, 'drug')).toMatchObject({ requiredWithin: '/order' });
+  expect(node(saved, 'drug').required).toBeFalsy();
   expect(node(saved, 'note')).toMatchObject({ required: true });
   expect(node(saved, 'note')).not.toHaveProperty('requiredWithin');
 });

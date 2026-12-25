@@ -107,10 +107,9 @@ type RuntimeLocales = CanonicalForm['locales'] | undefined;
 // straight to the internal field name (or raw id) for any such form, which
 // is what actually rendered in the Live Form.
 //
-// node.label wins when present, unlike formBuilderAdapter.ts's own
-// locale-first order: locales.en is regenerated wholesale from the canvas on
-// every designer save, but nothing keeps it in sync with a node.label that
-// was set some other way (e.g. a direct API edit) - live data has forms
+// node.label wins when present, here and in formBuilderAdapter.ts: nothing
+// keeps locales.en in sync with a node.label that was set some other way
+// than in the designer (e.g. a direct API edit) - live data has forms
 // where the two have drifted apart. Preferring node.label here can't be
 // wrong when it's present; it's only ever absent in the fallback case this
 // exists for, where locale is the sole source anyway.

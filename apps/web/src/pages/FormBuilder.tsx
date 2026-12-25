@@ -392,6 +392,12 @@ function fieldBinding(field: any) {
   };
 }
 
+/** The limits the template sets for a plain number, see FormElementLayout.numberRange. */
+function numberRange({ min, max, minexclusive, maxexclusive, precision }: any = {}) {
+  if (min === undefined && max === undefined && precision === undefined) return undefined;
+  return { min, max, minexclusive, maxexclusive, precision };
+}
+
 // Calls onUnmount when the Designer canvas goes away (tab switch, route change
 // or generation-key remount), so stale inspector bindings never write into an
 // unmounted Preview.
@@ -440,9 +446,9 @@ export function templateDrag(field: any, usedNames?: Set<string>) {
         // formBuilderToCanonical now writes back into node.binding.
         binding: fieldBinding(field),
         ...(field.requiredWithin ? { requiredWithin: field.requiredWithin } : {}),
-        unitOptions: (field.constraints?.unitOptions && field.constraints.unitOptions.length > 0)
-          ? field.constraints.unitOptions
-          : (field.rmType === 'DV_QUANTITY' ? [{ unit: 'cm' }] : undefined),
+        // Without a unit in the template the canvas asks the author for one.
+        unitOptions: field.constraints?.unitOptions?.length > 0 ? field.constraints.unitOptions : undefined,
+        ...(customType === 'input-number' ? { numberRange: numberRange(field.constraints) } : {}),
       }
     },
     onCreate: (data: any) => {
