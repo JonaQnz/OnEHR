@@ -10,39 +10,39 @@ What the suites need and how to run them: [EHRbase integration tests](ehrbase-in
 
 ## EHRbase 2.38.0
 
-2026-12-29 · commit `5eb5a1d` plus changes not committed at the time · Node.js 26.13.1
+2026-12-29 · commit `49aea78` · Node.js 26.13.1
 
 | | Suite | Passed | Failed | Skipped | Time |
 | --- | --- | ---: | ---: | ---: | ---: |
-| ✅ | [Saving new and changed documents](../../apps/api/tests/integration/ehrbase-clinical-save.test.js) | 7 | 0 | 0 | 12 s |
-| ✅ | [Forms made of several sections](../../apps/api/tests/integration/composition-save-plan.test.js) | 17 | 0 | 0 | 8 s |
-| ✅ | [Forms with scripts and codes](../../apps/api/tests/integration/test-forms.test.js) | 18 | 0 | 0 | 74 s |
-| ✅ | [Clinical example "Stationäre Aufnahme"](../../tests/integration/admission-package.test.js) | 5 | 0 | 0 | 27 s |
-| ✅ | [Basic packages](../../tests/integration/basis-packages.test.js) | 6 | 0 | 0 | 25 s |
-| ✅ | [History packages](../../apps/api/tests/integration/basis-bundles.test.js) | 5 | 0 | 0 | 12 s |
-| ✅ | [openEHR data types](../../tests/integration/rm-types.test.js) | 22 | 0 | 0 | 52 s |
-| ✅ | [Drinking and sleep diaries](../../apps/api/tests/integration/diary-bundles.test.js) | 3 | 0 | 0 | 8 s |
-| ✅ | [Mobility package](../../apps/api/tests/integration/mobilitaet-bundle.test.js) | 1 | 0 | 0 | 3 s |
-| ✅ | [Import into the terminology server](../../packages/formbuilder-plugin-hapi-terminology/tests/import.integration.test.js) | 6 | 0 | 0 | 3 s |
-| ✅ | [Two people editing at once](../../apps/api/tests/integration/form-concurrency.test.js) | 15 | 0 | 0 | 11 s |
+| ✅ | [Saving new and changed documents](../../apps/api/tests/integration/ehrbase-clinical-save.test.js) | 7 | 0 | 0 | 9 s |
+| ✅ | [Forms made of several sections](../../apps/api/tests/integration/composition-save-plan.test.js) | 17 | 0 | 0 | 10 s |
+| ✅ | [Forms with scripts and codes](../../apps/api/tests/integration/test-forms.test.js) | 18 | 0 | 0 | 103 s |
+| ✅ | [Clinical example "Stationäre Aufnahme"](../../tests/integration/admission-package.test.js) | 5 | 0 | 0 | 25 s |
+| ✅ | [Basic packages](../../tests/integration/basis-packages.test.js) | 6 | 0 | 0 | 22 s |
+| ✅ | [History packages](../../apps/api/tests/integration/basis-bundles.test.js) | 5 | 0 | 0 | 20 s |
+| ✅ | [openEHR data types](../../tests/integration/rm-types.test.js) | 22 | 0 | 0 | 45 s |
+| ✅ | [Drinking and sleep diaries](../../apps/api/tests/integration/diary-bundles.test.js) | 3 | 0 | 0 | 9 s |
+| ✅ | [Mobility package](../../apps/api/tests/integration/mobilitaet-bundle.test.js) | 1 | 0 | 0 | 8 s |
+| ✅ | [Import into the terminology server](../../packages/formbuilder-plugin-hapi-terminology/tests/import.integration.test.js) | 6 | 0 | 0 | 6 s |
+| ✅ | [Two people editing at once](../../apps/api/tests/integration/form-concurrency.test.js) | 15 | 0 | 0 | 24 s |
 
 ## EHRbase 2.30.0
 
-2026-12-29 · commit `5eb5a1d` plus changes not committed at the time · Node.js 26.13.1
+2026-12-29 · commit `49aea78` · Node.js 26.13.1
 
 | | Suite | Passed | Failed | Skipped | Time |
 | --- | --- | ---: | ---: | ---: | ---: |
 | ✅ | [Saving new and changed documents](../../apps/api/tests/integration/ehrbase-clinical-save.test.js) | 7 | 0 | 0 | 5 s |
 | ✅ | [Forms made of several sections](../../apps/api/tests/integration/composition-save-plan.test.js) | 17 | 0 | 0 | 6 s |
-| ✅ | [Forms with scripts and codes](../../apps/api/tests/integration/test-forms.test.js) | 18 | 0 | 0 | 61 s |
-| ✅ | [Clinical example "Stationäre Aufnahme"](../../tests/integration/admission-package.test.js) | 5 | 0 | 0 | 13 s |
-| ✅ | [Basic packages](../../tests/integration/basis-packages.test.js) | 6 | 0 | 0 | 15 s |
-| ✅ | [History packages](../../apps/api/tests/integration/basis-bundles.test.js) | 5 | 0 | 0 | 11 s |
-| ✅ | [openEHR data types](../../tests/integration/rm-types.test.js) | 22 | 0 | 0 | 30 s |
-| ✅ | [Drinking and sleep diaries](../../apps/api/tests/integration/diary-bundles.test.js) | 3 | 0 | 0 | 7 s |
-| ✅ | [Mobility package](../../apps/api/tests/integration/mobilitaet-bundle.test.js) | 1 | 0 | 0 | 3 s |
-| ✅ | [Import into the terminology server](../../packages/formbuilder-plugin-hapi-terminology/tests/import.integration.test.js) | 6 | 0 | 0 | 4 s |
-| ✅ | [Two people editing at once](../../apps/api/tests/integration/form-concurrency.test.js) | 15 | 0 | 0 | 12 s |
+| ✅ | [Forms with scripts and codes](../../apps/api/tests/integration/test-forms.test.js) | 18 | 0 | 0 | 96 s |
+| ✅ | [Clinical example "Stationäre Aufnahme"](../../tests/integration/admission-package.test.js) | 5 | 0 | 0 | 14 s |
+| ✅ | [Basic packages](../../tests/integration/basis-packages.test.js) | 6 | 0 | 0 | 23 s |
+| ✅ | [History packages](../../apps/api/tests/integration/basis-bundles.test.js) | 5 | 0 | 0 | 16 s |
+| ✅ | [openEHR data types](../../tests/integration/rm-types.test.js) | 22 | 0 | 0 | 37 s |
+| ✅ | [Drinking and sleep diaries](../../apps/api/tests/integration/diary-bundles.test.js) | 3 | 0 | 0 | 10 s |
+| ✅ | [Mobility package](../../apps/api/tests/integration/mobilitaet-bundle.test.js) | 1 | 0 | 0 | 5 s |
+| ✅ | [Import into the terminology server](../../packages/formbuilder-plugin-hapi-terminology/tests/import.integration.test.js) | 6 | 0 | 0 | 5 s |
+| ✅ | [Two people editing at once](../../apps/api/tests/integration/form-concurrency.test.js) | 15 | 0 | 0 | 23 s |
 
 ## What the suites check
 
