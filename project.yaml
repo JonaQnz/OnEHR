@@ -1,0 +1,58 @@
+# Created by AI Dev Home project init - review type, test command and docs.
+schema_version: 1
+id: OnEHR
+name: OnEHR
+description: openEHR form builder and runtime (API + web)
+type: webapp
+repository:
+  default_branch: main
+  integration_branch: develop
+stack:
+- node
+- docker
+build:
+  command: docker build -t onehr:$(git rev-parse --short HEAD) .
+healthcheck:
+  path: /api/health/ready
+  expect_status: 200
+environments:
+  test:
+    branch: develop
+    compose_project: onehr-test
+    port: 18114
+  production:
+    branch: main
+    compose_project: onehr-prod
+    port: 18115
+    requires_approval: true
+deploy:
+  mechanism: compose
+  compose_file: compose.yaml
+  artifact: docker-image
+rollback:
+  mechanism: previous-artifact
+  keep: 3
+test:
+  unit: npm ci --no-audit --no-fund --loglevel=error && npm test
+  integration: bash scripts/integration-smoke.sh
+docs:
+  readme: README.md
+  agents: AGENTS.md
+  claude: CLAUDE.md
+# Claude's app tools (AI Dev Home agent_tools): run via docker exec -i inside the
+# running TEST app container only, never against production.
+agent_tools:
+- name: formbuilder
+  service: app
+  command: [node, packages/mcp-server/dist/index.js]
+  env:
+    FORMBUILDER_API_URL: http://127.0.0.1:3001
+    FORMBUILDER_MCP_USERNAME: admin
+    FORMBUILDER_MCP_PASSWORD: admin  # documented TEST-only default account (apps/api user-auth), not a secret
+  description: Formulare, Templates, Patienten, Form-Sessions auf TEST.
+- name: openehr-architect
+  service: app
+  command: [node, packages/openehr-architect-mcp/dist/index.js]
+  env:
+    EHRBASE_URL: http://ehrbase:8080/ehrbase/rest/openehr/v1
+  description: openEHR-Templates (OPT/Webtemplate) im TEST-EHRbase.

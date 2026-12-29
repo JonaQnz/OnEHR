@@ -1,0 +1,126 @@
+# OnEHR production compose stack (TEST and PROD share this file).
+# One image (built from the root Dockerfile) runs the API, which also serves
+# the SPA. The platform starts it per environment:
+#
+#   IMAGE=onehr:<sha> HOST_PORT=18114 APP_ENV=test \
+#     docker compose -p onehr-test up -d
+#
+# The app port is published on loopback only; the database is reachable
+# only on the compose project network (no host port). That is why the
+# internal default password is acceptable - set ONEHR_DB_PASSWORD in the
+# CI/CD environment to override it. Never publish db ports here: the
+# platform policy (and tests/deploy/contract.test.js) rejects that.
+#
+# APP_ENV has no default on purpose: "test" brings a known admin password and
+# the TEST EHRbase, so a forgotten variable must stop the start instead.
+#
+# EHRbase and its DB are TEST-only: gated by APP_ENV they run in TEST and
+# stay idle (and healthy) in production. PROD keeps using an external
+# EHRbase via EHRBASE_URL. Both services are reachable only on the compose
+# network and publish no host ports.
+services:
+  app:
+    image: ${IMAGE:-onehr:dev}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${HOST_PORT:?HOST_PORT required}:3001"
+    environment:
+      APP_ENV: ${APP_ENV:?APP_ENV required}
+      DATABASE_URL: postgresql://onehr:${ONEHR_DB_PASSWORD:-onehr-internal}@db:5432/onehr?schema=public
+      WEB_ORIGIN: ${WEB_ORIGIN:-}
+      # The port is bound to loopback, so one proxy always stands in front.
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-}
+      SESSION_LIFETIME_MINUTES: ${SESSION_LIFETIME_MINUTES:-}
+      USER_AUTH_MODE: ${USER_AUTH_MODE:-}
+      FORMS_PLATFORM_ADMIN_EMAILS: ${FORMS_PLATFORM_ADMIN_EMAILS:-}
+      EHRBASE_URL: ${EHRBASE_URL:-}
+      EHRBASE_USER: ${EHRBASE_USER:-}
+      EHRBASE_PASS: ${EHRBASE_PASS:-}
+      ONEHR_TEST_EHRBASE_URL: http://ehrbase:8080
+      FORMS_BOOTSTRAP_ADMIN_USERNAME: ${FORMS_BOOTSTRAP_ADMIN_USERNAME:-admin}
+      FORMS_BOOTSTRAP_ADMIN_PASSWORD: ${FORMS_BOOTSTRAP_ADMIN_PASSWORD:-}
+      FORMS_BOOTSTRAP_ADMIN_DISPLAY_NAME: ${FORMS_BOOTSTRAP_ADMIN_DISPLAY_NAME:-}
+      FORMS_BOOTSTRAP_ADMIN_EMAIL: ${FORMS_BOOTSTRAP_ADMIN_EMAIL:-}
+      FORM_BUILDER_PLUGINS: ${FORM_BUILDER_PLUGINS:-}
+      TERMINOLOGY_SERVER_URL: ${TERMINOLOGY_SERVER_URL:-}
+      FORM_SCRIPT_AI_BASE_URL: ${FORM_SCRIPT_AI_BASE_URL:-}
+      FORM_SCRIPT_AI_MODEL: ${FORM_SCRIPT_AI_MODEL:-}
+      FORM_SCRIPT_AI_API_KEY: ${FORM_SCRIPT_AI_API_KEY:-}
+      AID_NOTIFY_TOKEN: ${AID_NOTIFY_TOKEN:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+    volumes:
+      - app_data:/app/data
+    depends_on:
+      db:
+        condition: service_healthy
+      ehrbase:
+        condition: service_healthy
+  db:
+    image: postgres:15-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: onehr
+      POSTGRES_PASSWORD: ${ONEHR_DB_PASSWORD:-onehr-internal}
+      POSTGRES_DB: onehr
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U onehr -d onehr"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  ehrbase-db:
+    image: ehrbase/ehrbase-v2-postgres:16.2
+    restart: unless-stopped
+    environment:
+      APP_ENV: ${APP_ENV:?APP_ENV required}
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${ONEHR_EHRBASE_DB_PASSWORD:-ehrbase-internal}
+      EHRBASE_USER_ADMIN: ehrbase
+      EHRBASE_PASSWORD_ADMIN: ${ONEHR_EHRBASE_DB_PASSWORD:-ehrbase-internal}
+      EHRBASE_USER: ehrbase_restricted
+      EHRBASE_PASSWORD: ${ONEHR_EHRBASE_DB_PASSWORD:-ehrbase-internal}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        if [ "$$APP_ENV" != "test" ]; then echo "ehrbase-db: TEST-only, idle (APP_ENV=$$APP_ENV)"; exec tail -f /dev/null; fi
+        exec docker-entrypoint.sh postgres
+    volumes:
+      - ehrbase_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "[ \"$$APP_ENV\" != test ] || pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  ehrbase:
+    image: ehrbase/ehrbase:2.38.0
+    restart: unless-stopped
+    depends_on:
+      ehrbase-db:
+        condition: service_healthy
+    environment:
+      APP_ENV: ${APP_ENV:?APP_ENV required}
+      DB_URL: jdbc:postgresql://ehrbase-db:5432/ehrbase
+      DB_USER_ADMIN: ehrbase
+      DB_PASS_ADMIN: ${ONEHR_EHRBASE_DB_PASSWORD:-ehrbase-internal}
+      DB_USER: ehrbase_restricted
+      DB_PASS: ${ONEHR_EHRBASE_DB_PASSWORD:-ehrbase-internal}
+      SECURITY_AUTHTYPE: NONE
+      SERVER_NODENAME: onehr-test.ehrbase.local
+      JAVA_TOOL_OPTIONS: -Xmx384m
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        if [ "$$APP_ENV" != "test" ]; then echo "ehrbase: TEST-only, idle (APP_ENV=$$APP_ENV)"; exec tail -f /dev/null; fi
+        exec /app/docker-entrypoint
+    healthcheck:
+      test: ["CMD-SHELL", "[ \"$$APP_ENV\" != test ] || nc -z 127.0.0.1 8080 || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 60
+      start_period: 30s
+volumes:
+  pgdata:
+  app_data:
+  ehrbase_pgdata:

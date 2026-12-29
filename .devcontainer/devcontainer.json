@@ -1,0 +1,27 @@
+// Demo in GitHub Codespaces or VS Code Dev Containers, see docs/demo.md.
+// The container only holds Node.js and Docker; the demo itself runs as the
+// compose project "onehr-demo" inside it.
+{
+  "name": "OnEHR demo",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:22-bookworm",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:4": {}
+  },
+  // The smallest codespace is enough.
+  "hostRequirements": { "cpus": 2, "memory": "8gb", "storage": "32gb" },
+  // Runs at every start and only adds what is missing, so stopping, restarting
+  // and rebuilding are safe. The browser opens as soon as the app port answers;
+  // until OnEHR is ready it shows a waiting page.
+  "postStartCommand": "npm run --silent demo:start",
+  // Shows the address, the accounts and any problem in the terminal.
+  "postAttachCommand": "npm run --silent demo:status",
+  "forwardPorts": [3001],
+  "portsAttributes": {
+    "3001": { "label": "OnEHR demo", "onAutoForward": "openBrowser", "protocol": "http" }
+  },
+  "otherPortsAttributes": { "onAutoForward": "ignore" },
+  "customizations": {
+    "codespaces": { "openFiles": ["docs/demo.md"] },
+    "vscode": { "extensions": ["ms-azuretools.vscode-docker"] }
+  }
+}

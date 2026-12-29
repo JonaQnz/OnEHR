@@ -1,0 +1,1333 @@
+{
+  "bundleVersion": "2.0",
+  "manifest": {
+    "format": "onehr.form-bundle",
+    "bundleId": "6339a2b7-a13f-4ec2-a48b-503916d2f8a4",
+    "name": "Laborbefunde",
+    "version": "1.0.0",
+    "description": "Laborbefund mit beliebig vielen Messwerten in einer Tabelle, dazu Verlaufsmatrix und Kurven für CRP und Kreatinin.",
+    "createdAt": "2026-12-25T00:00:00.000Z",
+    "source": {
+      "instance": "onEHR",
+      "application": "onEHR",
+      "formId": "e27a3682-0abb-4dab-a6ff-951ca31776d4",
+      "lineageId": "e27a3682-0abb-4dab-a6ff-951ca31776d4"
+    },
+    "root": "form:e27a3682-0abb-4dab-a6ff-951ca31776d4",
+    "items": [
+      {
+        "key": "form:e27a3682-0abb-4dab-a6ff-951ca31776d4",
+        "type": "composition",
+        "id": "e27a3682-0abb-4dab-a6ff-951ca31776d4",
+        "name": "Laborbefunde",
+        "version": "1.0.0",
+        "checksum": "sha256:7ea65d1d230edf03404000ed30d8395613d97a75c5c60915a4f7619027680874",
+        "embedded": true
+      },
+      {
+        "key": "form:202d9ba3-8049-4f9b-ac00-6644dbb3bca4",
+        "type": "form",
+        "id": "202d9ba3-8049-4f9b-ac00-6644dbb3bca4",
+        "name": "Laborbefund",
+        "version": "1.0.0",
+        "checksum": "sha256:5bd519334f366566722feb5331a603270946f4c3ce51215a04e8092083ba9fcd",
+        "embedded": true
+      },
+      {
+        "key": "template:onehr_demo_labor.v1",
+        "type": "template",
+        "id": "onehr_demo_labor.v1",
+        "name": "onehr_demo_labor.v1",
+        "version": "1.0.0",
+        "checksum": "sha256:d63ad6b7d13b63e3edd2c3494a50575bca468303a8d5af13ab04a5d5f568d2a6",
+        "embedded": true
+      },
+      {
+        "key": "stored-query:onehr_demo_labor::befunde",
+        "type": "stored-query",
+        "id": "onehr_demo_labor::befunde",
+        "name": "onehr_demo_labor::befunde",
+        "version": "1.0.0",
+        "checksum": "sha256:88003104c0709c7c64c16daf57fe3912d082c6d42db6dce26ce1b365a0a7b992",
+        "embedded": true
+      },
+      {
+        "key": "stored-query:onehr_demo_labor::crp",
+        "type": "stored-query",
+        "id": "onehr_demo_labor::crp",
+        "name": "onehr_demo_labor::crp",
+        "version": "1.0.0",
+        "checksum": "sha256:fe21d6a646381e27c0099a1ed89eac2988e5e15306053081846b9744b1d0dd60",
+        "embedded": true
+      },
+      {
+        "key": "stored-query:onehr_demo_labor::messwerte",
+        "type": "stored-query",
+        "id": "onehr_demo_labor::messwerte",
+        "name": "onehr_demo_labor::messwerte",
+        "version": "1.0.0",
+        "checksum": "sha256:8b10fd97d17f0484062566e784e69f7d341e913def3fa82b3d8de2c0aaf5b6db",
+        "embedded": true
+      },
+      {
+        "key": "stored-query:onehr_demo_labor::kreatinin",
+        "type": "stored-query",
+        "id": "onehr_demo_labor::kreatinin",
+        "name": "onehr_demo_labor::kreatinin",
+        "version": "1.0.0",
+        "checksum": "sha256:5a68789776c8d9f53deae233b421d1e45c566e48dac59f113d5f789e2a166d99",
+        "embedded": true
+      },
+      {
+        "key": "widget:3d4d765e-5dc7-48fc-abde-3e2a93025c5c",
+        "type": "widget",
+        "id": "3d4d765e-5dc7-48fc-abde-3e2a93025c5c",
+        "name": "Laborwerte im Verlauf",
+        "version": "",
+        "checksum": "sha256:bce4da531b24caae5720298895ae5d487018a1ef7e79f8928d807b0e7b97a7cd",
+        "embedded": true
+      },
+      {
+        "key": "widget:4e538efb-56f4-487e-a76c-d91e90bceb7f",
+        "type": "widget",
+        "id": "4e538efb-56f4-487e-a76c-d91e90bceb7f",
+        "name": "Laborbefunde · Einträge",
+        "version": "",
+        "checksum": "sha256:4eed40387c92bc4ff15e854d53d3c209eef4231d1e8ed1845ed1b528470ff6a3",
+        "embedded": true
+      },
+      {
+        "key": "widget:7caa171b-a49d-4749-ab07-27f329e4c264",
+        "type": "widget",
+        "id": "7caa171b-a49d-4749-ab07-27f329e4c264",
+        "name": "CRP (mg/l)",
+        "version": "",
+        "checksum": "sha256:c8a6ad890c462bda78a0c5490ab4469091e9378065a4e5e6d6441c4ef529049d",
+        "embedded": true
+      },
+      {
+        "key": "widget:ec833380-3818-42da-a15e-f87f50a6e226",
+        "type": "widget",
+        "id": "ec833380-3818-42da-a15e-f87f50a6e226",
+        "name": "Kreatinin (mg/dl)",
+        "version": "",
+        "checksum": "sha256:56f28d0f558a3c38ca03cb8bc2bb9d23235929f896467fa4ffcdc071967c4726",
+        "embedded": true
+      }
+    ],
+    "dependencies": [
+      {
+        "from": "form:e27a3682-0abb-4dab-a6ff-951ca31776d4",
+        "to": "widget:4e538efb-56f4-487e-a76c-d91e90bceb7f"
+      },
+      {
+        "from": "widget:4e538efb-56f4-487e-a76c-d91e90bceb7f",
+        "to": "form:202d9ba3-8049-4f9b-ac00-6644dbb3bca4"
+      },
+      {
+        "from": "form:e27a3682-0abb-4dab-a6ff-951ca31776d4",
+        "to": "form:202d9ba3-8049-4f9b-ac00-6644dbb3bca4"
+      },
+      {
+        "from": "form:e27a3682-0abb-4dab-a6ff-951ca31776d4",
+        "to": "widget:3d4d765e-5dc7-48fc-abde-3e2a93025c5c"
+      },
+      {
+        "from": "form:e27a3682-0abb-4dab-a6ff-951ca31776d4",
+        "to": "widget:7caa171b-a49d-4749-ab07-27f329e4c264"
+      },
+      {
+        "from": "form:e27a3682-0abb-4dab-a6ff-951ca31776d4",
+        "to": "widget:ec833380-3818-42da-a15e-f87f50a6e226"
+      },
+      {
+        "from": "form:202d9ba3-8049-4f9b-ac00-6644dbb3bca4",
+        "to": "template:onehr_demo_labor.v1"
+      },
+      {
+        "from": "widget:3d4d765e-5dc7-48fc-abde-3e2a93025c5c",
+        "to": "stored-query:onehr_demo_labor::messwerte"
+      },
+      {
+        "from": "widget:4e538efb-56f4-487e-a76c-d91e90bceb7f",
+        "to": "stored-query:onehr_demo_labor::befunde"
+      },
+      {
+        "from": "widget:7caa171b-a49d-4749-ab07-27f329e4c264",
+        "to": "stored-query:onehr_demo_labor::crp"
+      },
+      {
+        "from": "widget:ec833380-3818-42da-a15e-f87f50a6e226",
+        "to": "stored-query:onehr_demo_labor::kreatinin"
+      }
+    ],
+    "requirements": {
+      "scriptConnectors": [],
+      "terminologyProviders": [],
+      "externalTerminologies": []
+    }
+  },
+  "content": {
+    "forms": [
+      {
+        "key": "form:e27a3682-0abb-4dab-a6ff-951ca31776d4",
+        "id": "e27a3682-0abb-4dab-a6ff-951ca31776d4",
+        "lineageId": "e27a3682-0abb-4dab-a6ff-951ca31776d4",
+        "name": "Laborbefunde",
+        "version": "1.0.0",
+        "status": "published",
+        "isComposition": true,
+        "definition": {
+          "id": "e27a3682-0abb-4dab-a6ff-951ca31776d4",
+          "name": "Laborbefunde",
+          "version": "1.0.0",
+          "schemaVersion": "1.0",
+          "revision": 0,
+          "bindings": {},
+          "locales": {},
+          "settings": {
+            "description": "Laborbefund mit beliebig vielen Messwerten in einer Tabelle, dazu Verlaufsmatrix und Kurven für CRP und Kreatinin."
+          },
+          "extensions": {
+            "watehr.composition": {
+              "schemaVersion": "1.0",
+              "pages": [
+                {
+                  "id": "erfassen",
+                  "title": "Laborbefund",
+                  "blocks": [
+                    {
+                      "id": "widget-liste",
+                      "type": "data",
+                      "widgetId": "4e538efb-56f4-487e-a76c-d91e90bceb7f",
+                      "title": "Laborbefunde · Einträge",
+                      "display": "list",
+                      "valueColumn": "Untersuchung",
+                      "limit": 20
+                    },
+                    {
+                      "id": "form-befund",
+                      "type": "form",
+                      "formId": "202d9ba3-8049-4f9b-ac00-6644dbb3bca4",
+                      "title": "Laborbefund",
+                      "mode": "create",
+                      "load": "never",
+                      "optional": true
+                    }
+                  ],
+                  "layout": [
+                    {
+                      "id": "layout-widget-liste",
+                      "element": "block",
+                      "blockId": "widget-liste"
+                    },
+                    {
+                      "id": "layout-form-befund",
+                      "element": "block",
+                      "blockId": "form-befund"
+                    }
+                  ]
+                },
+                {
+                  "id": "verlauf",
+                  "title": "Verlauf",
+                  "columns": 2,
+                  "blocks": [
+                    {
+                      "id": "widget-matrix",
+                      "type": "data",
+                      "widgetId": "3d4d765e-5dc7-48fc-abde-3e2a93025c5c",
+                      "title": "Laborwerte im Verlauf",
+                      "display": "matrix",
+                      "valueColumn": "Wert",
+                      "labelColumn": "Messwert",
+                      "timeColumn": "Zeitpunkt",
+                      "limit": 200
+                    },
+                    {
+                      "id": "widget-crp",
+                      "type": "data",
+                      "widgetId": "7caa171b-a49d-4749-ab07-27f329e4c264",
+                      "title": "CRP (mg/l)",
+                      "display": "trend",
+                      "chartType": "line",
+                      "valueColumn": "Wert",
+                      "timeColumn": "Zeitpunkt",
+                      "limit": 100,
+                      "referenceRange": {
+                        "min": 0,
+                        "max": 5
+                      }
+                    },
+                    {
+                      "id": "widget-kreatinin",
+                      "type": "data",
+                      "widgetId": "ec833380-3818-42da-a15e-f87f50a6e226",
+                      "title": "Kreatinin (mg/dl)",
+                      "display": "trend",
+                      "chartType": "line",
+                      "valueColumn": "Wert",
+                      "timeColumn": "Zeitpunkt",
+                      "limit": 100
+                    }
+                  ],
+                  "layout": [
+                    {
+                      "id": "layout-widget-matrix",
+                      "element": "block",
+                      "blockId": "widget-matrix"
+                    },
+                    {
+                      "id": "layout-widget-crp",
+                      "element": "block",
+                      "blockId": "widget-crp"
+                    },
+                    {
+                      "id": "layout-widget-kreatinin",
+                      "element": "block",
+                      "blockId": "widget-kreatinin"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "layout": {
+            "type": "form",
+            "children": []
+          },
+          "sourceTemplates": [],
+          "formScript": {
+            "language": "typescript",
+            "source": "import { defineFormScript } from \"@formbuilder/runtime\";\n\nexport default defineFormScript(({ form, ui, events, logger }) => {\n  // Formularspezifische Logik\n});\n",
+            "compiled": "",
+            "generatedTypes": "declare module \"@formbuilder/runtime\" {\n  export type MaybePromise<T> = T | Promise<T>;\n  export type ChangeSource = \"user\" | \"script\" | \"load\" | \"api\" | \"computed\";\n  export type FieldId = never;\n  export type GroupId = never;\n  export type RepeatableGroupId = never;\n  export type SectionId = never;\n  export type TabId = never;\n  export type ButtonId = never;\n  export type TextId = never;\n  export type AlertId = never;\n  export type ConnectorOperation = never;\n\n  export interface GroupItems {\n    [groupId: string]: never;\n  }\n\n  export interface FormValues {\n    [fieldId: string]: never;\n\n  }\n\n  export interface ConnectorInputs {\n    [operation: string]: never;\n  }\n\n  export interface ConnectorOutputs {\n    [operation: string]: never;\n  }\n\n  export interface ConnectorCatalog {\n    [connector: string]: never;\n  }\n\n  export interface ChangeEvent<T> {\n    value: T;\n    previousValue: T;\n    source: ChangeSource;\n    initialLoad: boolean;\n    signal: AbortSignal;\n  }\n\n  export interface SetValueOptions { emitChange?: boolean; }\n  export interface ChangeHandlerOptions { debounce?: number; cancelPrevious?: boolean; }\n  export interface PrefillMeta {\n    /** Shown next to the field as this value's provenance - typically the\n     * imported AQL function's \"package.name\", but any short label works. */\n    source: string;\n    timestamp?: string;\n  }\n\n  /** A validator's return value. A plain string (or the old bare-string\n   * return every existing script already uses) is always treated as a\n   * blocking error, unchanged from before - only the object form is new,\n   * for a non-blocking warning (or an explicit error with a message). */\n  export type FieldValidatorResult = string | { message: string; severity?: 'error' | 'warning' } | null | undefined;\n\n  export interface FieldApi<T> {\n    readonly value: T | undefined;\n    setValue(value: T, options?: SetValueOptions): void;\n    clear(options?: SetValueOptions): void;\n    /** Applies an AQL-sourced value, or - if the field already holds a\n     * different, non-prefill value (a clinician's own entry) - asks the\n     * host via a conflict dialog first. Resolves once the value actually\n     * landed (or the clinician declined). See docs/features/aql-prefill.md. */\n    prefill(value: T, meta: PrefillMeta): Promise<{ applied: boolean }>;\n    onChange(handler: (event: ChangeEvent<T>) => MaybePromise<void>, options?: ChangeHandlerOptions): void;\n    /** Return a plain string (or throw) for a blocking error, exactly as\n     * before - or { message, severity: 'warning' } for a non-blocking\n     * warning shown at the field without preventing submit. */\n    validate(handler: (value: T | undefined, context: ValidationContext) => MaybePromise<FieldValidatorResult>): void;\n  }\n\n  export interface GroupChangeEvent<T> {\n    index: number;\n    field: keyof T & FieldId;\n    fieldId: keyof T & FieldId;\n    value: T[keyof T];\n    previousValue: T[keyof T];\n    source: ChangeSource;\n  }\n\n  export interface GroupApi<T extends Record<string, unknown>> {\n    readonly items: readonly Readonly<T>[];\n    addItem(initial?: Partial<T>): number;\n    removeItem(index: number): void;\n    replaceItems(items: readonly T[]): void;\n    onAddItem(handler: (event: { index: number; item: Readonly<T> }) => MaybePromise<void>): void;\n    onRemoveItem(handler: (event: { index: number; item: Readonly<T> }) => MaybePromise<void>): void;\n    onItemChange(handler: (event: GroupChangeEvent<T>) => MaybePromise<void>): void;\n  }\n\n  export interface ComputedConfig<K extends FieldId, D extends readonly FieldId[]> {\n    dependsOn: D;\n    persist?: boolean;\n    calculate(values: Pick<FormValues, D[number]>): MaybePromise<FormValues[K]>;\n  }\n\n  export interface ValidationContext {\n    readonly form: FormApi;\n  }\n\n  export interface FormApi {\n    readonly values: Partial<FormValues>;\n    readonly errors: Partial<Record<FieldId, string>>;\n    field<K extends FieldId>(id: K): FieldApi<FormValues[K]>;\n    group<K extends RepeatableGroupId>(id: K): GroupApi<GroupItems[K]>;\n    updateValues(values: Partial<FormValues>): void;\n    computed<K extends FieldId, D extends readonly FieldId[]>(id: K, config: ComputedConfig<K, D>): void;\n    setErrors(errors: Partial<Record<FieldId, string | null | undefined>>): void;\n    isValid(): boolean;\n  }\n\n  export interface UiState {\n    visible?: boolean;\n    enabled?: boolean;\n    readonly?: boolean;\n    required?: boolean;\n  }\n\n  export interface UiComponentApi {\n    show(): void;\n    hide(): void;\n    enable(): void;\n    disable(): void;\n    setVisible(value: boolean): void;\n    setEnabled(value: boolean): void;\n    setReadonly(value: boolean): void;\n    setRequired(value: boolean): void;\n    setState(state: UiState): void;\n  }\n\n  export interface UiFieldApi extends UiComponentApi {\n    setLabel(value: string): void;\n    setPlaceholder(value: string): void;\n    setHelpText(value: string): void;\n    setOptions(options: readonly { value: string; label: string }[]): void;\n    onFocus(handler: () => MaybePromise<void>): void;\n    onBlur(handler: () => MaybePromise<void>): void;\n  }\n\n  export interface UiButtonApi extends UiComponentApi {\n    onClick(handler: () => MaybePromise<void>): void;\n    setLoading(value: boolean): void;\n  }\n\n  export interface UiApi {\n    field<K extends FieldId>(id: K): UiFieldApi;\n    group(id: GroupId): UiComponentApi;\n    section(id: SectionId): UiComponentApi;\n    tab(id: TabId): UiComponentApi;\n    button(id: ButtonId): UiButtonApi;\n    toast: {\n      success(message: string): void;\n      error(message: string): void;\n      info(message: string): void;\n      warning(message: string): void;\n    };\n  }\n\n  export interface LifecycleEvent {\n    cancel(message?: string): void;\n  }\n\n  export interface EventApi {\n    beforeLoad(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterLoad(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    beforeSave(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterSave(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    beforeSubmit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterSubmit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onInit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onReset(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onValidation(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onDestroy(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n  }\n\n  export interface FormScriptContext {\n    formId: string;\n    formVersion: string;\n    templateId?: string;\n    patientId?: string;\n    ehrId?: string;\n    encounterId?: string;\n    sessionId?: string;\n    locale: string;\n    mode: \"create\" | \"edit\" | \"view\" | \"preview\";\n    user: { id?: string; displayName?: string; roles: string[] };\n    /** Latest Flat Composition for the form template. It is read-only context, never field values. */\n    composition?: {\n      ehrId: string;\n      templateId: string;\n      reference?: string;\n      flat: Record<string, unknown>;\n      loadedAt: string;\n    };\n    /** Results of enabled, autoloaded AQL functions, keyed as \"package.name\". */\n    aql: Record<string, unknown>;\n  }\n\n  export interface StateApi {\n    get<T = unknown>(key: string): T | undefined;\n    set<T = unknown>(key: string, value: T): void;\n    delete(key: string): void;\n  }\n\n  export interface LoggerApi {\n    debug(message: string, details?: unknown): void;\n    info(message: string, details?: unknown): void;\n    warn(message: string, details?: unknown): void;\n    error(message: string | unknown, error?: unknown): void;\n  }\n\n  export interface ApiCallOptions {\n    signal?: AbortSignal;\n    timeoutMs?: number;\n  }\n\n  export interface Api {\n    call<K extends ConnectorOperation>(\n      operation: K,\n      input: ConnectorInputs[K],\n      options?: ApiCallOptions,\n    ): Promise<ConnectorOutputs[K]>;\n    request<C extends keyof ConnectorCatalog & string, O extends keyof ConnectorCatalog[C] & string>(\n      request: {\n        connector: C;\n        operation: O;\n        input: ConnectorCatalog[C][O] extends { input: infer I } ? I : never;\n      },\n      options?: ApiCallOptions,\n    ): Promise<ConnectorCatalog[C][O] extends { output: infer R } ? R : never>;\n  }\n\n  /** Built-in helper for resolving a value out of an AQL result row - see\n   * context.aql above for where the row data itself comes from. Not a\n   * function package (functions.*) - always available, core runtime. */\n  export interface AqlApi {\n    resolvePath(result: unknown, path: string): unknown;\n  }\n\n  export interface FormScriptSdk {\n    form: FormApi;\n    ui: UiApi;\n    api: Api;\n    context: FormScriptContext;\n    /** Synchronous, browser-safe functions contributed by installed function packages. */\n    functions: Record<string, Record<string, (...args: unknown[]) => unknown>>;\n    aql: AqlApi;\n    state: StateApi;\n    events: EventApi;\n    logger: LoggerApi;\n  }\n\n  export function defineFormScript(\n    setup: (sdk: FormScriptSdk) => MaybePromise<void>,\n  ): (sdk: FormScriptSdk) => MaybePromise<void>;\n}\n",
+            "diagnostics": []
+          }
+        }
+      },
+      {
+        "key": "form:202d9ba3-8049-4f9b-ac00-6644dbb3bca4",
+        "id": "202d9ba3-8049-4f9b-ac00-6644dbb3bca4",
+        "lineageId": "202d9ba3-8049-4f9b-ac00-6644dbb3bca4",
+        "name": "Laborbefund",
+        "version": "1.0.0",
+        "status": "published",
+        "isComposition": false,
+        "definition": {
+          "id": "202d9ba3-8049-4f9b-ac00-6644dbb3bca4",
+          "name": "Laborbefund",
+          "version": "1.0.0",
+          "schemaVersion": "1.0",
+          "revision": 0,
+          "bindings": {},
+          "locales": {},
+          "settings": {
+            "description": "Laborbefund mit beliebig vielen Messwerten in einer Tabelle, dazu Verlaufsmatrix und Kurven für CRP und Kreatinin."
+          },
+          "extensions": {},
+          "layout": {
+            "type": "form",
+            "children": [
+              {
+                "type": "row",
+                "children": [
+                  {
+                    "type": "column",
+                    "spanLarge": 4,
+                    "spanMedium": 4,
+                    "spanSmall": 12,
+                    "children": [
+                      {
+                        "type": "input-date-time",
+                        "id": "zeit",
+                        "name": "zeit",
+                        "label": "Probe entnommen am",
+                        "required": true,
+                        "binding": {
+                          "path": "/content[openEHR-EHR-OBSERVATION.laboratory_test_result.v1]/data[at0001]/events[at0002]/time",
+                          "flatPath": "laborbefunde/laborbefund/time",
+                          "rmType": "DV_DATE_TIME",
+                          "templateAlias": "demo_labor"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": "column",
+                    "spanLarge": 4,
+                    "spanMedium": 4,
+                    "spanSmall": 12,
+                    "children": [
+                      {
+                        "type": "input-text",
+                        "id": "untersuchung",
+                        "name": "untersuchung",
+                        "label": "Untersuchung",
+                        "required": true,
+                        "binding": {
+                          "path": "/content[openEHR-EHR-OBSERVATION.laboratory_test_result.v1]/data[at0001]/events[at0002]/data[at0003]/items[at0005]/value",
+                          "flatPath": "laborbefunde/laborbefund/untersuchung",
+                          "rmType": "DV_TEXT",
+                          "templateAlias": "demo_labor"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": "column",
+                    "spanLarge": 4,
+                    "spanMedium": 4,
+                    "spanSmall": 12,
+                    "children": [
+                      {
+                        "type": "input-select",
+                        "id": "befundstatus",
+                        "name": "befundstatus",
+                        "label": "Befundstatus",
+                        "required": false,
+                        "binding": {
+                          "path": "/content[openEHR-EHR-OBSERVATION.laboratory_test_result.v1]/data[at0001]/events[at0002]/data[at0003]/items[at0073]/value",
+                          "flatPath": "laborbefunde/laborbefund/befundstatus",
+                          "rmType": "DV_CODED_TEXT",
+                          "templateAlias": "demo_labor"
+                        },
+                        "options": [
+                          {
+                            "value": "at0120",
+                            "text": "Vorläufig"
+                          },
+                          {
+                            "value": "at0037",
+                            "text": "Teilbefund"
+                          },
+                          {
+                            "value": "at0038",
+                            "text": "Endbefund"
+                          },
+                          {
+                            "value": "at0115",
+                            "text": "Korrigiert"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "container",
+                "id": "werte",
+                "name": "werte",
+                "label": "Messwerte",
+                "repeatable": true,
+                "repeatMin": 0,
+                "repeatMax": -1,
+                "displayMode": "table",
+                "binding": {
+                  "path": "/content[openEHR-EHR-OBSERVATION.laboratory_test_result.v1]/data[at0001]/events[at0002]/data[at0003]/items[openEHR-EHR-CLUSTER.laboratory_test_analyte.v1]",
+                  "flatPath": "laborbefunde/laborbefund/messwerte",
+                  "rmType": "CLUSTER",
+                  "templateAlias": "demo_labor"
+                },
+                "children": [
+                  {
+                    "type": "input-select",
+                    "id": "analyt",
+                    "name": "analyt",
+                    "label": "Messgröße",
+                    "required": true,
+                    "binding": {
+                      "path": "/content[openEHR-EHR-OBSERVATION.laboratory_test_result.v1]/data[at0001]/events[at0002]/data[at0003]/items[openEHR-EHR-CLUSTER.laboratory_test_analyte.v1]/items[at0024]/value",
+                      "flatPath": "laborbefunde/laborbefund/messwerte/messgröße",
+                      "rmType": "DV_TEXT",
+                      "templateAlias": "demo_labor"
+                    },
+                    "options": [
+                      {
+                        "value": "Leukozyten",
+                        "text": "Leukozyten"
+                      },
+                      {
+                        "value": "CRP",
+                        "text": "CRP"
+                      },
+                      {
+                        "value": "Hämoglobin",
+                        "text": "Hämoglobin"
+                      },
+                      {
+                        "value": "Kreatinin",
+                        "text": "Kreatinin"
+                      },
+                      {
+                        "value": "Natrium",
+                        "text": "Natrium"
+                      },
+                      {
+                        "value": "Kalium",
+                        "text": "Kalium"
+                      },
+                      {
+                        "value": "Glukose",
+                        "text": "Glukose"
+                      },
+                      {
+                        "value": "HbA1c",
+                        "text": "HbA1c"
+                      },
+                      {
+                        "value": "NT-proBNP",
+                        "text": "NT-proBNP"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "input-quantity",
+                    "id": "ergebnis",
+                    "name": "ergebnis",
+                    "label": "Ergebnis",
+                    "required": true,
+                    "binding": {
+                      "path": "/content[openEHR-EHR-OBSERVATION.laboratory_test_result.v1]/data[at0001]/events[at0002]/data[at0003]/items[openEHR-EHR-CLUSTER.laboratory_test_analyte.v1]/items[at0001]/value",
+                      "flatPath": "laborbefunde/laborbefund/messwerte/ergebnis",
+                      "rmType": "DV_QUANTITY",
+                      "templateAlias": "demo_labor"
+                    },
+                    "unitOptions": [
+                      {
+                        "unit": "mg/dl",
+                        "min": 0,
+                        "max": 5000,
+                        "precision": 2
+                      },
+                      {
+                        "unit": "g/dl",
+                        "min": 0,
+                        "max": 50,
+                        "precision": 1
+                      },
+                      {
+                        "unit": "mmol/l",
+                        "min": 0,
+                        "max": 500,
+                        "precision": 1
+                      },
+                      {
+                        "unit": "10*3/ul",
+                        "min": 0,
+                        "max": 1000,
+                        "precision": 1
+                      },
+                      {
+                        "unit": "mg/l",
+                        "min": 0,
+                        "max": 1000,
+                        "precision": 1
+                      },
+                      {
+                        "unit": "pg/ml",
+                        "min": 0,
+                        "max": 100000,
+                        "precision": 0
+                      },
+                      {
+                        "unit": "%",
+                        "min": 0,
+                        "max": 100,
+                        "precision": 1
+                      }
+                    ],
+                    "defaultValue": {
+                      "magnitude": null,
+                      "unit": "mg/dl"
+                    }
+                  },
+                  {
+                    "type": "input-text",
+                    "id": "referenz",
+                    "name": "referenz",
+                    "label": "Referenzbereich",
+                    "required": false,
+                    "binding": {
+                      "path": "/content[openEHR-EHR-OBSERVATION.laboratory_test_result.v1]/data[at0001]/events[at0002]/data[at0003]/items[openEHR-EHR-CLUSTER.laboratory_test_analyte.v1]/items[at0004]/value",
+                      "flatPath": "laborbefunde/laborbefund/messwerte/referenzbereich",
+                      "rmType": "DV_TEXT",
+                      "templateAlias": "demo_labor"
+                    }
+                  },
+                  {
+                    "type": "input-text",
+                    "id": "hinweis",
+                    "name": "hinweis",
+                    "label": "Kommentar",
+                    "required": false,
+                    "binding": {
+                      "path": "/content[openEHR-EHR-OBSERVATION.laboratory_test_result.v1]/data[at0001]/events[at0002]/data[at0003]/items[openEHR-EHR-CLUSTER.laboratory_test_analyte.v1]/items[at0003]/value",
+                      "flatPath": "laborbefunde/laborbefund/messwerte/kommentar",
+                      "rmType": "DV_TEXT",
+                      "templateAlias": "demo_labor"
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "row",
+                "children": [
+                  {
+                    "type": "column",
+                    "spanLarge": 12,
+                    "spanMedium": 12,
+                    "spanSmall": 12,
+                    "children": [
+                      {
+                        "type": "input-textarea",
+                        "id": "beurteilung",
+                        "name": "beurteilung",
+                        "label": "Beurteilung",
+                        "required": false,
+                        "binding": {
+                          "path": "/content[openEHR-EHR-OBSERVATION.laboratory_test_result.v1]/data[at0001]/events[at0002]/data[at0003]/items[at0057]/value",
+                          "flatPath": "laborbefunde/laborbefund/beurteilung",
+                          "rmType": "DV_TEXT",
+                          "templateAlias": "demo_labor"
+                        },
+                        "uiElement": "TextArea"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "sourceTemplates": [
+            {
+              "id": "onehr_demo_labor.v1",
+              "alias": "demo_labor",
+              "version": "1.0.0",
+              "type": "openEhrWebTemplate"
+            }
+          ],
+          "formScript": {
+            "language": "typescript",
+            "source": "import { defineFormScript } from \"@formbuilder/runtime\";\n\nexport default defineFormScript(({ form, ui, events, logger }) => {\n  // Formularspezifische Logik\n});\n",
+            "compiled": "",
+            "generatedTypes": "declare module \"@formbuilder/runtime\" {\n  export type MaybePromise<T> = T | Promise<T>;\n  export type ChangeSource = \"user\" | \"script\" | \"load\" | \"api\" | \"computed\";\n  export type FieldId = \"analyt\" | \"befundstatus\" | \"beurteilung\" | \"ergebnis\" | \"hinweis\" | \"referenz\" | \"untersuchung\" | \"zeit\";\n  export type GroupId = \"werte\";\n  export type RepeatableGroupId = \"werte\";\n  export type SectionId = never;\n  export type TabId = never;\n  export type ButtonId = never;\n  export type TextId = never;\n  export type AlertId = never;\n  export type ConnectorOperation = never;\n\n  export interface GroupItems {\n    \"werte\": {\n      \"analyt\": \"Leukozyten\" | \"CRP\" | \"Hämoglobin\" | \"Kreatinin\" | \"Natrium\" | \"Kalium\" | \"Glukose\" | \"HbA1c\" | \"NT-proBNP\" | null;\n      \"ergebnis\": { magnitude: number; unit: string } | null;\n      \"referenz\": string | null;\n      \"hinweis\": string | null;\n    };\n  }\n\n  export interface FormValues {\n    \"zeit\": string | null;\n    \"untersuchung\": string | null;\n    \"befundstatus\": \"at0120\" | \"at0037\" | \"at0038\" | \"at0115\" | null;\n    \"analyt\": \"Leukozyten\" | \"CRP\" | \"Hämoglobin\" | \"Kreatinin\" | \"Natrium\" | \"Kalium\" | \"Glukose\" | \"HbA1c\" | \"NT-proBNP\" | null;\n    \"ergebnis\": { magnitude: number; unit: string } | null;\n    \"referenz\": string | null;\n    \"hinweis\": string | null;\n    \"beurteilung\": string | null;\n\n    \"werte\": GroupItems[\"werte\"][];\n  }\n\n  export interface ConnectorInputs {\n    [operation: string]: never;\n  }\n\n  export interface ConnectorOutputs {\n    [operation: string]: never;\n  }\n\n  export interface ConnectorCatalog {\n    [connector: string]: never;\n  }\n\n  export interface ChangeEvent<T> {\n    value: T;\n    previousValue: T;\n    source: ChangeSource;\n    initialLoad: boolean;\n    signal: AbortSignal;\n  }\n\n  export interface SetValueOptions { emitChange?: boolean; }\n  export interface ChangeHandlerOptions { debounce?: number; cancelPrevious?: boolean; }\n  export interface PrefillMeta {\n    /** Shown next to the field as this value's provenance - typically the\n     * imported AQL function's \"package.name\", but any short label works. */\n    source: string;\n    timestamp?: string;\n  }\n\n  /** A validator's return value. A plain string (or the old bare-string\n   * return every existing script already uses) is always treated as a\n   * blocking error, unchanged from before - only the object form is new,\n   * for a non-blocking warning (or an explicit error with a message). */\n  export type FieldValidatorResult = string | { message: string; severity?: 'error' | 'warning' } | null | undefined;\n\n  export interface FieldApi<T> {\n    readonly value: T | undefined;\n    setValue(value: T, options?: SetValueOptions): void;\n    clear(options?: SetValueOptions): void;\n    /** Applies an AQL-sourced value, or - if the field already holds a\n     * different, non-prefill value (a clinician's own entry) - asks the\n     * host via a conflict dialog first. Resolves once the value actually\n     * landed (or the clinician declined). See docs/features/aql-prefill.md. */\n    prefill(value: T, meta: PrefillMeta): Promise<{ applied: boolean }>;\n    onChange(handler: (event: ChangeEvent<T>) => MaybePromise<void>, options?: ChangeHandlerOptions): void;\n    /** Return a plain string (or throw) for a blocking error, exactly as\n     * before - or { message, severity: 'warning' } for a non-blocking\n     * warning shown at the field without preventing submit. */\n    validate(handler: (value: T | undefined, context: ValidationContext) => MaybePromise<FieldValidatorResult>): void;\n  }\n\n  export interface GroupChangeEvent<T> {\n    index: number;\n    field: keyof T & FieldId;\n    fieldId: keyof T & FieldId;\n    value: T[keyof T];\n    previousValue: T[keyof T];\n    source: ChangeSource;\n  }\n\n  export interface GroupApi<T extends Record<string, unknown>> {\n    readonly items: readonly Readonly<T>[];\n    addItem(initial?: Partial<T>): number;\n    removeItem(index: number): void;\n    replaceItems(items: readonly T[]): void;\n    onAddItem(handler: (event: { index: number; item: Readonly<T> }) => MaybePromise<void>): void;\n    onRemoveItem(handler: (event: { index: number; item: Readonly<T> }) => MaybePromise<void>): void;\n    onItemChange(handler: (event: GroupChangeEvent<T>) => MaybePromise<void>): void;\n  }\n\n  export interface ComputedConfig<K extends FieldId, D extends readonly FieldId[]> {\n    dependsOn: D;\n    persist?: boolean;\n    calculate(values: Pick<FormValues, D[number]>): MaybePromise<FormValues[K]>;\n  }\n\n  export interface ValidationContext {\n    readonly form: FormApi;\n  }\n\n  export interface FormApi {\n    readonly values: Partial<FormValues>;\n    readonly errors: Partial<Record<FieldId, string>>;\n    field<K extends FieldId>(id: K): FieldApi<FormValues[K]>;\n    group<K extends RepeatableGroupId>(id: K): GroupApi<GroupItems[K]>;\n    updateValues(values: Partial<FormValues>): void;\n    computed<K extends FieldId, D extends readonly FieldId[]>(id: K, config: ComputedConfig<K, D>): void;\n    setErrors(errors: Partial<Record<FieldId, string | null | undefined>>): void;\n    isValid(): boolean;\n  }\n\n  export interface UiState {\n    visible?: boolean;\n    enabled?: boolean;\n    readonly?: boolean;\n    required?: boolean;\n  }\n\n  export interface UiComponentApi {\n    show(): void;\n    hide(): void;\n    enable(): void;\n    disable(): void;\n    setVisible(value: boolean): void;\n    setEnabled(value: boolean): void;\n    setReadonly(value: boolean): void;\n    setRequired(value: boolean): void;\n    setState(state: UiState): void;\n  }\n\n  export interface UiFieldApi extends UiComponentApi {\n    setLabel(value: string): void;\n    setPlaceholder(value: string): void;\n    setHelpText(value: string): void;\n    setOptions(options: readonly { value: string; label: string }[]): void;\n    onFocus(handler: () => MaybePromise<void>): void;\n    onBlur(handler: () => MaybePromise<void>): void;\n  }\n\n  export interface UiButtonApi extends UiComponentApi {\n    onClick(handler: () => MaybePromise<void>): void;\n    setLoading(value: boolean): void;\n  }\n\n  export interface UiApi {\n    field<K extends FieldId>(id: K): UiFieldApi;\n    group(id: GroupId): UiComponentApi;\n    section(id: SectionId): UiComponentApi;\n    tab(id: TabId): UiComponentApi;\n    button(id: ButtonId): UiButtonApi;\n    toast: {\n      success(message: string): void;\n      error(message: string): void;\n      info(message: string): void;\n      warning(message: string): void;\n    };\n  }\n\n  export interface LifecycleEvent {\n    cancel(message?: string): void;\n  }\n\n  export interface EventApi {\n    beforeLoad(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterLoad(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    beforeSave(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterSave(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    beforeSubmit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterSubmit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onInit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onReset(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onValidation(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onDestroy(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n  }\n\n  export interface FormScriptContext {\n    formId: string;\n    formVersion: string;\n    templateId?: string;\n    patientId?: string;\n    ehrId?: string;\n    encounterId?: string;\n    sessionId?: string;\n    locale: string;\n    mode: \"create\" | \"edit\" | \"view\" | \"preview\";\n    user: { id?: string; displayName?: string; roles: string[] };\n    /** Latest Flat Composition for the form template. It is read-only context, never field values. */\n    composition?: {\n      ehrId: string;\n      templateId: string;\n      reference?: string;\n      flat: Record<string, unknown>;\n      loadedAt: string;\n    };\n    /** Results of enabled, autoloaded AQL functions, keyed as \"package.name\". */\n    aql: Record<string, unknown>;\n  }\n\n  export interface StateApi {\n    get<T = unknown>(key: string): T | undefined;\n    set<T = unknown>(key: string, value: T): void;\n    delete(key: string): void;\n  }\n\n  export interface LoggerApi {\n    debug(message: string, details?: unknown): void;\n    info(message: string, details?: unknown): void;\n    warn(message: string, details?: unknown): void;\n    error(message: string | unknown, error?: unknown): void;\n  }\n\n  export interface ApiCallOptions {\n    signal?: AbortSignal;\n    timeoutMs?: number;\n  }\n\n  export interface Api {\n    call<K extends ConnectorOperation>(\n      operation: K,\n      input: ConnectorInputs[K],\n      options?: ApiCallOptions,\n    ): Promise<ConnectorOutputs[K]>;\n    request<C extends keyof ConnectorCatalog & string, O extends keyof ConnectorCatalog[C] & string>(\n      request: {\n        connector: C;\n        operation: O;\n        input: ConnectorCatalog[C][O] extends { input: infer I } ? I : never;\n      },\n      options?: ApiCallOptions,\n    ): Promise<ConnectorCatalog[C][O] extends { output: infer R } ? R : never>;\n  }\n\n  /** Built-in helper for resolving a value out of an AQL result row - see\n   * context.aql above for where the row data itself comes from. Not a\n   * function package (functions.*) - always available, core runtime. */\n  export interface AqlApi {\n    resolvePath(result: unknown, path: string): unknown;\n  }\n\n  export interface FormScriptSdk {\n    form: FormApi;\n    ui: UiApi;\n    api: Api;\n    context: FormScriptContext;\n    /** Synchronous, browser-safe functions contributed by installed function packages. */\n    functions: Record<string, Record<string, (...args: unknown[]) => unknown>>;\n    aql: AqlApi;\n    state: StateApi;\n    events: EventApi;\n    logger: LoggerApi;\n  }\n\n  export function defineFormScript(\n    setup: (sdk: FormScriptSdk) => MaybePromise<void>,\n  ): (sdk: FormScriptSdk) => MaybePromise<void>;\n}\n",
+            "diagnostics": []
+          }
+        }
+      }
+    ],
+    "templates": [
+      {
+        "key": "template:onehr_demo_labor.v1",
+        "templateId": "onehr_demo_labor.v1",
+        "version": "1.0.0",
+        "webTemplate": {
+          "templateId": "onehr_demo_labor.v1",
+          "version": "2.3",
+          "defaultLanguage": "de",
+          "languages": [
+            "de"
+          ],
+          "tree": {
+            "id": "laborbefunde",
+            "name": "Laborbefunde",
+            "localizedName": "Laborbefunde",
+            "rmType": "COMPOSITION",
+            "nodeId": "openEHR-EHR-COMPOSITION.encounter.v1",
+            "min": 1,
+            "max": 1,
+            "localizedNames": {
+              "de": "Laborbefunde"
+            },
+            "localizedDescriptions": {
+              "de": "Laborbefunde"
+            },
+            "children": [
+              {
+                "id": "category",
+                "name": "category",
+                "localizedName": "category",
+                "rmType": "DV_CODED_TEXT",
+                "min": 1,
+                "max": 1,
+                "aqlPath": "/category",
+                "inputs": [
+                  {
+                    "suffix": "code",
+                    "type": "CODED_TEXT",
+                    "list": [
+                      {
+                        "value": "433",
+                        "label": "event",
+                        "localizedLabels": {
+                          "de": "event"
+                        }
+                      }
+                    ],
+                    "terminology": "openehr"
+                  }
+                ],
+                "inContext": true
+              },
+              {
+                "id": "context",
+                "name": "context",
+                "localizedName": "context",
+                "rmType": "EVENT_CONTEXT",
+                "min": 1,
+                "max": 1,
+                "aqlPath": "/context",
+                "children": [
+                  {
+                    "id": "start_time",
+                    "name": "start_time",
+                    "localizedName": "start_time",
+                    "rmType": "DV_DATE_TIME",
+                    "min": 1,
+                    "max": 1,
+                    "aqlPath": "/context/start_time",
+                    "inputs": [
+                      {
+                        "type": "DATETIME"
+                      }
+                    ],
+                    "inContext": true
+                  },
+                  {
+                    "id": "setting",
+                    "name": "setting",
+                    "rmType": "DV_CODED_TEXT",
+                    "min": 1,
+                    "max": 1,
+                    "aqlPath": "/context/setting",
+                    "inputs": [
+                      {
+                        "suffix": "code",
+                        "type": "TEXT"
+                      },
+                      {
+                        "suffix": "value",
+                        "type": "TEXT"
+                      }
+                    ],
+                    "inContext": true
+                  }
+                ]
+              },
+              {
+                "id": "laborbefund",
+                "name": "Laborbefund",
+                "localizedName": "Laborbefund",
+                "rmType": "OBSERVATION",
+                "nodeId": "openEHR-EHR-OBSERVATION.laboratory_test_result.v1",
+                "min": 1,
+                "max": 1,
+                "localizedNames": {
+                  "de": "Laborbefund"
+                },
+                "localizedDescriptions": {
+                  "de": "Laborbefund"
+                },
+                "aqlPath": "/content[openEHR-EHR-OBSERVATION.laboratory_test_result.v1]",
+                "children": [
+                  {
+                    "id": "untersuchung",
+                    "name": "Untersuchung",
+                    "localizedName": "Untersuchung",
+                    "rmType": "DV_TEXT",
+                    "nodeId": "at0005",
+                    "min": 0,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Untersuchung"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Untersuchung"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-OBSERVATION.laboratory_test_result.v1]/data[at0001]/events[at0002]/data[at0003]/items[at0005]/value",
+                    "inputs": [
+                      {
+                        "type": "TEXT"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "befundstatus",
+                    "name": "Befundstatus",
+                    "localizedName": "Befundstatus",
+                    "rmType": "DV_CODED_TEXT",
+                    "nodeId": "at0073",
+                    "min": 0,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Befundstatus"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Befundstatus"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-OBSERVATION.laboratory_test_result.v1]/data[at0001]/events[at0002]/data[at0003]/items[at0073]/value",
+                    "inputs": [
+                      {
+                        "suffix": "code",
+                        "type": "CODED_TEXT",
+                        "list": [
+                          {
+                            "value": "at0120",
+                            "label": "Vorläufig",
+                            "localizedLabels": {
+                              "de": "Vorläufig"
+                            },
+                            "localizedDescriptions": {
+                              "de": "Vorläufig"
+                            }
+                          },
+                          {
+                            "value": "at0037",
+                            "label": "Teilbefund",
+                            "localizedLabels": {
+                              "de": "Teilbefund"
+                            },
+                            "localizedDescriptions": {
+                              "de": "Teilbefund"
+                            }
+                          },
+                          {
+                            "value": "at0038",
+                            "label": "Endbefund",
+                            "localizedLabels": {
+                              "de": "Endbefund"
+                            },
+                            "localizedDescriptions": {
+                              "de": "Endbefund"
+                            }
+                          },
+                          {
+                            "value": "at0115",
+                            "label": "Korrigiert",
+                            "localizedLabels": {
+                              "de": "Korrigiert"
+                            },
+                            "localizedDescriptions": {
+                              "de": "Korrigiert"
+                            }
+                          }
+                        ],
+                        "terminology": "local"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "messwerte",
+                    "name": "Messwerte",
+                    "localizedName": "Messwerte",
+                    "rmType": "CLUSTER",
+                    "nodeId": "openEHR-EHR-CLUSTER.laboratory_test_analyte.v1",
+                    "min": 0,
+                    "max": -1,
+                    "localizedNames": {
+                      "de": "Messwerte"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Messwerte"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-OBSERVATION.laboratory_test_result.v1]/data[at0001]/events[at0002]/data[at0003]/items[openEHR-EHR-CLUSTER.laboratory_test_analyte.v1]",
+                    "children": [
+                      {
+                        "id": "messgröße",
+                        "name": "Messgröße",
+                        "localizedName": "Messgröße",
+                        "rmType": "DV_TEXT",
+                        "nodeId": "at0024",
+                        "min": 0,
+                        "max": 1,
+                        "localizedNames": {
+                          "de": "Messgröße"
+                        },
+                        "localizedDescriptions": {
+                          "de": "Messgröße"
+                        },
+                        "aqlPath": "/content[openEHR-EHR-OBSERVATION.laboratory_test_result.v1]/data[at0001]/events[at0002]/data[at0003]/items[openEHR-EHR-CLUSTER.laboratory_test_analyte.v1]/items[at0024]/value",
+                        "inputs": [
+                          {
+                            "type": "TEXT"
+                          }
+                        ]
+                      },
+                      {
+                        "id": "ergebnis",
+                        "name": "Ergebnis",
+                        "localizedName": "Ergebnis",
+                        "rmType": "DV_QUANTITY",
+                        "nodeId": "at0001",
+                        "min": 0,
+                        "max": 1,
+                        "localizedNames": {
+                          "de": "Ergebnis"
+                        },
+                        "localizedDescriptions": {
+                          "de": "Ergebnis"
+                        },
+                        "aqlPath": "/content[openEHR-EHR-OBSERVATION.laboratory_test_result.v1]/data[at0001]/events[at0002]/data[at0003]/items[openEHR-EHR-CLUSTER.laboratory_test_analyte.v1]/items[at0001]/value",
+                        "inputs": [
+                          {
+                            "suffix": "magnitude",
+                            "type": "DECIMAL"
+                          },
+                          {
+                            "suffix": "unit",
+                            "type": "CODED_TEXT",
+                            "list": [
+                              {
+                                "value": "mg/dl",
+                                "label": "mg/dl",
+                                "validation": {
+                                  "precision": {
+                                    "min": 0,
+                                    "minOp": ">=",
+                                    "max": 2,
+                                    "maxOp": "<="
+                                  },
+                                  "range": {
+                                    "min": 0,
+                                    "minOp": ">=",
+                                    "max": 5000,
+                                    "maxOp": "<="
+                                  }
+                                }
+                              },
+                              {
+                                "value": "g/dl",
+                                "label": "g/dl",
+                                "validation": {
+                                  "precision": {
+                                    "min": 0,
+                                    "minOp": ">=",
+                                    "max": 1,
+                                    "maxOp": "<="
+                                  },
+                                  "range": {
+                                    "min": 0,
+                                    "minOp": ">=",
+                                    "max": 50,
+                                    "maxOp": "<="
+                                  }
+                                }
+                              },
+                              {
+                                "value": "mmol/l",
+                                "label": "mmol/l",
+                                "validation": {
+                                  "precision": {
+                                    "min": 0,
+                                    "minOp": ">=",
+                                    "max": 1,
+                                    "maxOp": "<="
+                                  },
+                                  "range": {
+                                    "min": 0,
+                                    "minOp": ">=",
+                                    "max": 500,
+                                    "maxOp": "<="
+                                  }
+                                }
+                              },
+                              {
+                                "value": "10*3/ul",
+                                "label": "10*3/ul",
+                                "validation": {
+                                  "precision": {
+                                    "min": 0,
+                                    "minOp": ">=",
+                                    "max": 1,
+                                    "maxOp": "<="
+                                  },
+                                  "range": {
+                                    "min": 0,
+                                    "minOp": ">=",
+                                    "max": 1000,
+                                    "maxOp": "<="
+                                  }
+                                }
+                              },
+                              {
+                                "value": "mg/l",
+                                "label": "mg/l",
+                                "validation": {
+                                  "precision": {
+                                    "min": 0,
+                                    "minOp": ">=",
+                                    "max": 1,
+                                    "maxOp": "<="
+                                  },
+                                  "range": {
+                                    "min": 0,
+                                    "minOp": ">=",
+                                    "max": 1000,
+                                    "maxOp": "<="
+                                  }
+                                }
+                              },
+                              {
+                                "value": "pg/ml",
+                                "label": "pg/ml",
+                                "validation": {
+                                  "precision": {
+                                    "min": 0,
+                                    "minOp": ">=",
+                                    "max": 0,
+                                    "maxOp": "<="
+                                  },
+                                  "range": {
+                                    "min": 0,
+                                    "minOp": ">=",
+                                    "max": 100000,
+                                    "maxOp": "<="
+                                  }
+                                }
+                              },
+                              {
+                                "value": "%",
+                                "label": "%",
+                                "validation": {
+                                  "precision": {
+                                    "min": 0,
+                                    "minOp": ">=",
+                                    "max": 1,
+                                    "maxOp": "<="
+                                  },
+                                  "range": {
+                                    "min": 0,
+                                    "minOp": ">=",
+                                    "max": 100,
+                                    "maxOp": "<="
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "id": "referenzbereich",
+                        "name": "Referenzbereich",
+                        "localizedName": "Referenzbereich",
+                        "rmType": "DV_TEXT",
+                        "nodeId": "at0004",
+                        "min": 0,
+                        "max": 1,
+                        "localizedNames": {
+                          "de": "Referenzbereich"
+                        },
+                        "localizedDescriptions": {
+                          "de": "Referenzbereich"
+                        },
+                        "aqlPath": "/content[openEHR-EHR-OBSERVATION.laboratory_test_result.v1]/data[at0001]/events[at0002]/data[at0003]/items[openEHR-EHR-CLUSTER.laboratory_test_analyte.v1]/items[at0004]/value",
+                        "inputs": [
+                          {
+                            "type": "TEXT"
+                          }
+                        ]
+                      },
+                      {
+                        "id": "kommentar",
+                        "name": "Kommentar",
+                        "localizedName": "Kommentar",
+                        "rmType": "DV_TEXT",
+                        "nodeId": "at0003",
+                        "min": 0,
+                        "max": 1,
+                        "localizedNames": {
+                          "de": "Kommentar"
+                        },
+                        "localizedDescriptions": {
+                          "de": "Kommentar"
+                        },
+                        "aqlPath": "/content[openEHR-EHR-OBSERVATION.laboratory_test_result.v1]/data[at0001]/events[at0002]/data[at0003]/items[openEHR-EHR-CLUSTER.laboratory_test_analyte.v1]/items[at0003]/value",
+                        "inputs": [
+                          {
+                            "type": "TEXT"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "id": "beurteilung",
+                    "name": "Beurteilung",
+                    "localizedName": "Beurteilung",
+                    "rmType": "DV_TEXT",
+                    "nodeId": "at0057",
+                    "min": 0,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Beurteilung"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Beurteilung"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-OBSERVATION.laboratory_test_result.v1]/data[at0001]/events[at0002]/data[at0003]/items[at0057]/value",
+                    "inputs": [
+                      {
+                        "type": "TEXT"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "time",
+                    "name": "time",
+                    "rmType": "DV_DATE_TIME",
+                    "min": 1,
+                    "max": 1,
+                    "aqlPath": "/content[openEHR-EHR-OBSERVATION.laboratory_test_result.v1]/data[at0001]/events[at0002]/time",
+                    "inputs": [
+                      {
+                        "type": "DATETIME"
+                      }
+                    ],
+                    "inContext": true
+                  },
+                  {
+                    "id": "subject",
+                    "name": "subject",
+                    "rmType": "PARTY_PROXY",
+                    "min": 1,
+                    "max": 1,
+                    "aqlPath": "/content[openEHR-EHR-OBSERVATION.laboratory_test_result.v1]/subject",
+                    "inputs": [
+                      {
+                        "suffix": "id",
+                        "type": "TEXT"
+                      },
+                      {
+                        "suffix": "id_scheme",
+                        "type": "TEXT"
+                      },
+                      {
+                        "suffix": "id_namespace",
+                        "type": "TEXT"
+                      },
+                      {
+                        "suffix": "name",
+                        "type": "TEXT"
+                      }
+                    ],
+                    "inContext": true
+                  },
+                  {
+                    "id": "language",
+                    "name": "language",
+                    "rmType": "CODE_PHRASE",
+                    "min": 1,
+                    "max": 1,
+                    "aqlPath": "/content[openEHR-EHR-OBSERVATION.laboratory_test_result.v1]/language",
+                    "inContext": true
+                  },
+                  {
+                    "id": "encoding",
+                    "name": "encoding",
+                    "rmType": "CODE_PHRASE",
+                    "min": 1,
+                    "max": 1,
+                    "aqlPath": "/content[openEHR-EHR-OBSERVATION.laboratory_test_result.v1]/encoding",
+                    "inContext": true
+                  }
+                ]
+              },
+              {
+                "id": "composer",
+                "name": "composer",
+                "rmType": "PARTY_PROXY",
+                "min": 1,
+                "max": 1,
+                "aqlPath": "/composer",
+                "inputs": [
+                  {
+                    "suffix": "id",
+                    "type": "TEXT"
+                  },
+                  {
+                    "suffix": "id_scheme",
+                    "type": "TEXT"
+                  },
+                  {
+                    "suffix": "id_namespace",
+                    "type": "TEXT"
+                  },
+                  {
+                    "suffix": "name",
+                    "type": "TEXT"
+                  }
+                ],
+                "inContext": true
+              },
+              {
+                "id": "language",
+                "name": "language",
+                "rmType": "CODE_PHRASE",
+                "min": 1,
+                "max": 1,
+                "aqlPath": "/language",
+                "inContext": true
+              },
+              {
+                "id": "territory",
+                "name": "territory",
+                "rmType": "CODE_PHRASE",
+                "min": 1,
+                "max": 1,
+                "aqlPath": "/territory",
+                "inContext": true
+              }
+            ]
+          }
+        },
+        "opt": "<template xmlns=\"http://schemas.openehr.org/v1\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">\n  <language>\n    <terminology_id>\n      <value>ISO_639-1</value>\n    </terminology_id>\n    <code_string>de</code_string>\n  </language>\n  <description>\n    <original_author id=\"date\">2026-12-25</original_author>\n    <lifecycle_state>unmanaged</lifecycle_state>\n    <other_details id=\"sem_ver\">1.0.0</other_details>\n    <details>\n      <language>\n        <terminology_id>\n          <value>ISO_639-1</value>\n        </terminology_id>\n        <code_string>de</code_string>\n      </language>\n      <purpose>Laborbefund mit beliebig vielen Messwerten in einer Tabelle, dazu Verlaufsmatrix und Kurven für CRP und Kreatinin.</purpose>\n    </details>\n  </description>\n  <uid>\n    <value>b82ba99f-6c01-4289-ac9b-89c0fa549d53</value>\n  </uid>\n  <template_id>\n    <value>onehr_demo_labor.v1</value>\n  </template_id>\n  <concept>onehr_demo_labor.v1</concept>\n  <definition>\n    <rm_type_name>COMPOSITION</rm_type_name>\n    <occurrences>\n      <lower_included>true</lower_included>\n      <upper_included>true</upper_included>\n      <lower_unbounded>false</lower_unbounded>\n      <upper_unbounded>false</upper_unbounded>\n      <lower>1</lower>\n      <upper>1</upper>\n    </occurrences>\n    <node_id>at0000</node_id>\n    <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n      <rm_attribute_name>category</rm_attribute_name>\n      <existence>\n        <lower_included>true</lower_included>\n        <upper_included>true</upper_included>\n        <lower_unbounded>false</lower_unbounded>\n        <upper_unbounded>false</upper_unbounded>\n        <lower>1</lower>\n        <upper>1</upper>\n      </existence>\n      <match_negated>false</match_negated>\n      <children xsi:type=\"C_COMPLEX_OBJECT\">\n        <rm_type_name>DV_CODED_TEXT</rm_type_name>\n        <occurrences>\n          <lower_included>true</lower_included>\n          <upper_included>true</upper_included>\n          <lower_unbounded>false</lower_unbounded>\n          <upper_unbounded>false</upper_unbounded>\n          <lower>1</lower>\n          <upper>1</upper>\n        </occurrences>\n        <node_id />\n        <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n          <rm_attribute_name>defining_code</rm_attribute_name>\n          <existence>\n            <lower_included>true</lower_included>\n            <upper_included>true</upper_included>\n            <lower_unbounded>false</lower_unbounded>\n            <upper_unbounded>false</upper_unbounded>\n            <lower>1</lower>\n            <upper>1</upper>\n          </existence>\n          <match_negated>false</match_negated>\n          <children xsi:type=\"C_CODE_PHRASE\">\n            <rm_type_name>CODE_PHRASE</rm_type_name>\n            <occurrences>\n              <lower_included>true</lower_included>\n              <upper_included>true</upper_included>\n              <lower_unbounded>false</lower_unbounded>\n              <upper_unbounded>false</upper_unbounded>\n              <lower>1</lower>\n              <upper>1</upper>\n            </occurrences>\n            <node_id />\n            <terminology_id>\n              <value>openehr</value>\n            </terminology_id>\n            <code_list>433</code_list>\n          </children>\n        </attributes>\n      </children>\n    </attributes>\n    <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n      <rm_attribute_name>context</rm_attribute_name>\n      <existence>\n        <lower_included>true</lower_included>\n        <upper_included>true</upper_included>\n        <lower_unbounded>false</lower_unbounded>\n        <upper_unbounded>false</upper_unbounded>\n        <lower>0</lower>\n        <upper>1</upper>\n      </existence>\n      <match_negated>false</match_negated>\n      <children xsi:type=\"C_COMPLEX_OBJECT\">\n        <rm_type_name>EVENT_CONTEXT</rm_type_name>\n        <occurrences>\n          <lower_included>true</lower_included>\n          <upper_included>true</upper_included>\n          <lower_unbounded>false</lower_unbounded>\n          <upper_unbounded>false</upper_unbounded>\n          <lower>1</lower>\n          <upper>1</upper>\n        </occurrences>\n        <node_id />\n        <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n          <rm_attribute_name>start_time</rm_attribute_name>\n          <existence>\n            <lower_included>true</lower_included>\n            <upper_included>true</upper_included>\n            <lower_unbounded>false</lower_unbounded>\n            <upper_unbounded>false</upper_unbounded>\n            <lower>1</lower>\n            <upper>1</upper>\n          </existence>\n          <match_negated>false</match_negated>\n          <children xsi:type=\"C_COMPLEX_OBJECT\">\n            <rm_type_name>DV_DATE_TIME</rm_type_name>\n            <occurrences>\n              <lower_included>true</lower_included>\n              <upper_included>true</upper_included>\n              <lower_unbounded>false</lower_unbounded>\n              <upper_unbounded>false</upper_unbounded>\n              <lower>1</lower>\n              <upper>1</upper>\n            </occurrences>\n            <node_id />\n          </children>\n        </attributes>\n      </children>\n    </attributes>\n    <attributes xsi:type=\"C_MULTIPLE_ATTRIBUTE\">\n      <rm_attribute_name>content</rm_attribute_name>\n      <existence>\n        <lower_included>true</lower_included>\n        <upper_included>true</upper_included>\n        <lower_unbounded>false</lower_unbounded>\n        <upper_unbounded>false</upper_unbounded>\n        <lower>1</lower>\n        <upper>1</upper>\n      </existence>\n      <match_negated>false</match_negated>\n      <children xsi:type=\"C_ARCHETYPE_ROOT\">\n        <rm_type_name>OBSERVATION</rm_type_name>\n        <occurrences>\n          <lower_included>true</lower_included>\n          <upper_included>true</upper_included>\n          <lower_unbounded>false</lower_unbounded>\n          <upper_unbounded>false</upper_unbounded>\n          <lower>1</lower>\n          <upper>1</upper>\n        </occurrences>\n        <node_id>at0000</node_id>\n        <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n          <rm_attribute_name>data</rm_attribute_name>\n          <existence>\n            <lower_included>true</lower_included>\n            <upper_included>true</upper_included>\n            <lower_unbounded>false</lower_unbounded>\n            <upper_unbounded>false</upper_unbounded>\n            <lower>1</lower>\n            <upper>1</upper>\n          </existence>\n          <match_negated>false</match_negated>\n          <children xsi:type=\"C_COMPLEX_OBJECT\">\n            <rm_type_name>HISTORY</rm_type_name>\n            <occurrences>\n              <lower_included>true</lower_included>\n              <upper_included>true</upper_included>\n              <lower_unbounded>false</lower_unbounded>\n              <upper_unbounded>false</upper_unbounded>\n              <lower>1</lower>\n              <upper>1</upper>\n            </occurrences>\n            <node_id>at0001</node_id>\n            <attributes xsi:type=\"C_MULTIPLE_ATTRIBUTE\">\n              <rm_attribute_name>events</rm_attribute_name>\n              <existence>\n                <lower_included>true</lower_included>\n                <upper_included>true</upper_included>\n                <lower_unbounded>false</lower_unbounded>\n                <upper_unbounded>false</upper_unbounded>\n                <lower>1</lower>\n                <upper>1</upper>\n              </existence>\n              <match_negated>false</match_negated>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>POINT_EVENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>1</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0002</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>data</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_COMPLEX_OBJECT\">\n                    <rm_type_name>ITEM_TREE</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id>at0003</node_id>\n                    <attributes xsi:type=\"C_MULTIPLE_ATTRIBUTE\">\n                      <rm_attribute_name>items</rm_attribute_name>\n                      <existence>\n                        <lower_included>true</lower_included>\n                        <upper_included>true</upper_included>\n                        <lower_unbounded>false</lower_unbounded>\n                        <upper_unbounded>false</upper_unbounded>\n                        <lower>0</lower>\n                        <upper>1</upper>\n                      </existence>\n                      <match_negated>false</match_negated>\n                      <children xsi:type=\"C_COMPLEX_OBJECT\">\n                        <rm_type_name>ELEMENT</rm_type_name>\n                        <occurrences>\n                          <lower_included>true</lower_included>\n                          <upper_included>true</upper_included>\n                          <lower_unbounded>false</lower_unbounded>\n                          <upper_unbounded>false</upper_unbounded>\n                          <lower>0</lower>\n                          <upper>1</upper>\n                        </occurrences>\n                        <node_id>at0005</node_id>\n                        <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                          <rm_attribute_name>value</rm_attribute_name>\n                          <existence>\n                            <lower_included>true</lower_included>\n                            <upper_included>true</upper_included>\n                            <lower_unbounded>false</lower_unbounded>\n                            <upper_unbounded>false</upper_unbounded>\n                            <lower>1</lower>\n                            <upper>1</upper>\n                          </existence>\n                          <match_negated>false</match_negated>\n                          <children xsi:type=\"C_COMPLEX_OBJECT\">\n                            <rm_type_name>DV_TEXT</rm_type_name>\n                            <occurrences>\n                              <lower_included>true</lower_included>\n                              <upper_included>true</upper_included>\n                              <lower_unbounded>false</lower_unbounded>\n                              <upper_unbounded>false</upper_unbounded>\n                              <lower>1</lower>\n                              <upper>1</upper>\n                            </occurrences>\n                            <node_id />\n                          </children>\n                        </attributes>\n                      </children>\n                      <children xsi:type=\"C_COMPLEX_OBJECT\">\n                        <rm_type_name>ELEMENT</rm_type_name>\n                        <occurrences>\n                          <lower_included>true</lower_included>\n                          <upper_included>true</upper_included>\n                          <lower_unbounded>false</lower_unbounded>\n                          <upper_unbounded>false</upper_unbounded>\n                          <lower>0</lower>\n                          <upper>1</upper>\n                        </occurrences>\n                        <node_id>at0073</node_id>\n                        <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                          <rm_attribute_name>value</rm_attribute_name>\n                          <existence>\n                            <lower_included>true</lower_included>\n                            <upper_included>true</upper_included>\n                            <lower_unbounded>false</lower_unbounded>\n                            <upper_unbounded>false</upper_unbounded>\n                            <lower>1</lower>\n                            <upper>1</upper>\n                          </existence>\n                          <match_negated>false</match_negated>\n                          <children xsi:type=\"C_COMPLEX_OBJECT\">\n                            <rm_type_name>DV_CODED_TEXT</rm_type_name>\n                            <occurrences>\n                              <lower_included>true</lower_included>\n                              <upper_included>true</upper_included>\n                              <lower_unbounded>false</lower_unbounded>\n                              <upper_unbounded>false</upper_unbounded>\n                              <lower>1</lower>\n                              <upper>1</upper>\n                            </occurrences>\n                            <node_id />\n                            <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                              <rm_attribute_name>defining_code</rm_attribute_name>\n                              <existence>\n                                <lower_included>true</lower_included>\n                                <upper_included>true</upper_included>\n                                <lower_unbounded>false</lower_unbounded>\n                                <upper_unbounded>false</upper_unbounded>\n                                <lower>1</lower>\n                                <upper>1</upper>\n                              </existence>\n                              <match_negated>false</match_negated>\n                              <children xsi:type=\"C_CODE_PHRASE\">\n                                <rm_type_name>CODE_PHRASE</rm_type_name>\n                                <occurrences>\n                                  <lower_included>true</lower_included>\n                                  <upper_included>true</upper_included>\n                                  <lower_unbounded>false</lower_unbounded>\n                                  <upper_unbounded>false</upper_unbounded>\n                                  <lower>1</lower>\n                                  <upper>1</upper>\n                                </occurrences>\n                                <node_id />\n                                <terminology_id>\n                                  <value>local</value>\n                                </terminology_id>\n                                <code_list>at0120</code_list>\n                                <code_list>at0037</code_list>\n                                <code_list>at0038</code_list>\n                                <code_list>at0115</code_list>\n                              </children>\n                            </attributes>\n                          </children>\n                        </attributes>\n                      </children>\n                      <children xsi:type=\"C_ARCHETYPE_ROOT\">\n                        <rm_type_name>CLUSTER</rm_type_name>\n                        <occurrences>\n                          <lower_included>true</lower_included>\n                          <upper_included>false</upper_included>\n                          <lower_unbounded>false</lower_unbounded>\n                          <upper_unbounded>true</upper_unbounded>\n                          <lower>0</lower>\n                        </occurrences>\n                        <node_id>at0000</node_id>\n                        <attributes xsi:type=\"C_MULTIPLE_ATTRIBUTE\">\n                          <rm_attribute_name>items</rm_attribute_name>\n                          <existence>\n                            <lower_included>true</lower_included>\n                            <upper_included>true</upper_included>\n                            <lower_unbounded>false</lower_unbounded>\n                            <upper_unbounded>false</upper_unbounded>\n                            <lower>0</lower>\n                            <upper>1</upper>\n                          </existence>\n                          <match_negated>false</match_negated>\n                          <children xsi:type=\"C_COMPLEX_OBJECT\">\n                            <rm_type_name>ELEMENT</rm_type_name>\n                            <occurrences>\n                              <lower_included>true</lower_included>\n                              <upper_included>true</upper_included>\n                              <lower_unbounded>false</lower_unbounded>\n                              <upper_unbounded>false</upper_unbounded>\n                              <lower>0</lower>\n                              <upper>1</upper>\n                            </occurrences>\n                            <node_id>at0024</node_id>\n                            <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                              <rm_attribute_name>value</rm_attribute_name>\n                              <existence>\n                                <lower_included>true</lower_included>\n                                <upper_included>true</upper_included>\n                                <lower_unbounded>false</lower_unbounded>\n                                <upper_unbounded>false</upper_unbounded>\n                                <lower>1</lower>\n                                <upper>1</upper>\n                              </existence>\n                              <match_negated>false</match_negated>\n                              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                                <rm_type_name>DV_TEXT</rm_type_name>\n                                <occurrences>\n                                  <lower_included>true</lower_included>\n                                  <upper_included>true</upper_included>\n                                  <lower_unbounded>false</lower_unbounded>\n                                  <upper_unbounded>false</upper_unbounded>\n                                  <lower>1</lower>\n                                  <upper>1</upper>\n                                </occurrences>\n                                <node_id />\n                              </children>\n                            </attributes>\n                          </children>\n                          <children xsi:type=\"C_COMPLEX_OBJECT\">\n                            <rm_type_name>ELEMENT</rm_type_name>\n                            <occurrences>\n                              <lower_included>true</lower_included>\n                              <upper_included>true</upper_included>\n                              <lower_unbounded>false</lower_unbounded>\n                              <upper_unbounded>false</upper_unbounded>\n                              <lower>0</lower>\n                              <upper>1</upper>\n                            </occurrences>\n                            <node_id>at0001</node_id>\n                            <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                              <rm_attribute_name>value</rm_attribute_name>\n                              <existence>\n                                <lower_included>true</lower_included>\n                                <upper_included>true</upper_included>\n                                <lower_unbounded>false</lower_unbounded>\n                                <upper_unbounded>false</upper_unbounded>\n                                <lower>1</lower>\n                                <upper>1</upper>\n                              </existence>\n                              <match_negated>false</match_negated>\n                              <children xsi:type=\"C_DV_QUANTITY\">\n                                <rm_type_name>DV_QUANTITY</rm_type_name>\n                                <occurrences>\n                                  <lower_included>true</lower_included>\n                                  <upper_included>true</upper_included>\n                                  <lower_unbounded>false</lower_unbounded>\n                                  <upper_unbounded>false</upper_unbounded>\n                                  <lower>1</lower>\n                                  <upper>1</upper>\n                                </occurrences>\n                                <node_id />\n                                <list>\n                                  <magnitude>\n                                    <lower_included>true</lower_included>\n                                    <upper_included>true</upper_included>\n                                    <lower_unbounded>false</lower_unbounded>\n                                    <upper_unbounded>false</upper_unbounded>\n                                    <lower>0.0</lower>\n                                    <upper>5000.0</upper>\n                                  </magnitude>\n                                  <precision>\n                                    <lower_included>true</lower_included>\n                                    <upper_included>true</upper_included>\n                                    <lower_unbounded>false</lower_unbounded>\n                                    <upper_unbounded>false</upper_unbounded>\n                                    <lower>0</lower>\n                                    <upper>2</upper>\n                                  </precision>\n                                  <units>mg/dl</units>\n                                </list>\n                                <list>\n                                  <magnitude>\n                                    <lower_included>true</lower_included>\n                                    <upper_included>true</upper_included>\n                                    <lower_unbounded>false</lower_unbounded>\n                                    <upper_unbounded>false</upper_unbounded>\n                                    <lower>0.0</lower>\n                                    <upper>50.0</upper>\n                                  </magnitude>\n                                  <precision>\n                                    <lower_included>true</lower_included>\n                                    <upper_included>true</upper_included>\n                                    <lower_unbounded>false</lower_unbounded>\n                                    <upper_unbounded>false</upper_unbounded>\n                                    <lower>0</lower>\n                                    <upper>1</upper>\n                                  </precision>\n                                  <units>g/dl</units>\n                                </list>\n                                <list>\n                                  <magnitude>\n                                    <lower_included>true</lower_included>\n                                    <upper_included>true</upper_included>\n                                    <lower_unbounded>false</lower_unbounded>\n                                    <upper_unbounded>false</upper_unbounded>\n                                    <lower>0.0</lower>\n                                    <upper>500.0</upper>\n                                  </magnitude>\n                                  <precision>\n                                    <lower_included>true</lower_included>\n                                    <upper_included>true</upper_included>\n                                    <lower_unbounded>false</lower_unbounded>\n                                    <upper_unbounded>false</upper_unbounded>\n                                    <lower>0</lower>\n                                    <upper>1</upper>\n                                  </precision>\n                                  <units>mmol/l</units>\n                                </list>\n                                <list>\n                                  <magnitude>\n                                    <lower_included>true</lower_included>\n                                    <upper_included>true</upper_included>\n                                    <lower_unbounded>false</lower_unbounded>\n                                    <upper_unbounded>false</upper_unbounded>\n                                    <lower>0.0</lower>\n                                    <upper>1000.0</upper>\n                                  </magnitude>\n                                  <precision>\n                                    <lower_included>true</lower_included>\n                                    <upper_included>true</upper_included>\n                                    <lower_unbounded>false</lower_unbounded>\n                                    <upper_unbounded>false</upper_unbounded>\n                                    <lower>0</lower>\n                                    <upper>1</upper>\n                                  </precision>\n                                  <units>10*3/ul</units>\n                                </list>\n                                <list>\n                                  <magnitude>\n                                    <lower_included>true</lower_included>\n                                    <upper_included>true</upper_included>\n                                    <lower_unbounded>false</lower_unbounded>\n                                    <upper_unbounded>false</upper_unbounded>\n                                    <lower>0.0</lower>\n                                    <upper>1000.0</upper>\n                                  </magnitude>\n                                  <precision>\n                                    <lower_included>true</lower_included>\n                                    <upper_included>true</upper_included>\n                                    <lower_unbounded>false</lower_unbounded>\n                                    <upper_unbounded>false</upper_unbounded>\n                                    <lower>0</lower>\n                                    <upper>1</upper>\n                                  </precision>\n                                  <units>mg/l</units>\n                                </list>\n                                <list>\n                                  <magnitude>\n                                    <lower_included>true</lower_included>\n                                    <upper_included>true</upper_included>\n                                    <lower_unbounded>false</lower_unbounded>\n                                    <upper_unbounded>false</upper_unbounded>\n                                    <lower>0.0</lower>\n                                    <upper>100000.0</upper>\n                                  </magnitude>\n                                  <precision>\n                                    <lower_included>true</lower_included>\n                                    <upper_included>true</upper_included>\n                                    <lower_unbounded>false</lower_unbounded>\n                                    <upper_unbounded>false</upper_unbounded>\n                                    <lower>0</lower>\n                                    <upper>0</upper>\n                                  </precision>\n                                  <units>pg/ml</units>\n                                </list>\n                                <list>\n                                  <magnitude>\n                                    <lower_included>true</lower_included>\n                                    <upper_included>true</upper_included>\n                                    <lower_unbounded>false</lower_unbounded>\n                                    <upper_unbounded>false</upper_unbounded>\n                                    <lower>0.0</lower>\n                                    <upper>100.0</upper>\n                                  </magnitude>\n                                  <precision>\n                                    <lower_included>true</lower_included>\n                                    <upper_included>true</upper_included>\n                                    <lower_unbounded>false</lower_unbounded>\n                                    <upper_unbounded>false</upper_unbounded>\n                                    <lower>0</lower>\n                                    <upper>1</upper>\n                                  </precision>\n                                  <units>%</units>\n                                </list>\n                              </children>\n                            </attributes>\n                          </children>\n                          <children xsi:type=\"C_COMPLEX_OBJECT\">\n                            <rm_type_name>ELEMENT</rm_type_name>\n                            <occurrences>\n                              <lower_included>true</lower_included>\n                              <upper_included>true</upper_included>\n                              <lower_unbounded>false</lower_unbounded>\n                              <upper_unbounded>false</upper_unbounded>\n                              <lower>0</lower>\n                              <upper>1</upper>\n                            </occurrences>\n                            <node_id>at0004</node_id>\n                            <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                              <rm_attribute_name>value</rm_attribute_name>\n                              <existence>\n                                <lower_included>true</lower_included>\n                                <upper_included>true</upper_included>\n                                <lower_unbounded>false</lower_unbounded>\n                                <upper_unbounded>false</upper_unbounded>\n                                <lower>1</lower>\n                                <upper>1</upper>\n                              </existence>\n                              <match_negated>false</match_negated>\n                              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                                <rm_type_name>DV_TEXT</rm_type_name>\n                                <occurrences>\n                                  <lower_included>true</lower_included>\n                                  <upper_included>true</upper_included>\n                                  <lower_unbounded>false</lower_unbounded>\n                                  <upper_unbounded>false</upper_unbounded>\n                                  <lower>1</lower>\n                                  <upper>1</upper>\n                                </occurrences>\n                                <node_id />\n                              </children>\n                            </attributes>\n                          </children>\n                          <children xsi:type=\"C_COMPLEX_OBJECT\">\n                            <rm_type_name>ELEMENT</rm_type_name>\n                            <occurrences>\n                              <lower_included>true</lower_included>\n                              <upper_included>true</upper_included>\n                              <lower_unbounded>false</lower_unbounded>\n                              <upper_unbounded>false</upper_unbounded>\n                              <lower>0</lower>\n                              <upper>1</upper>\n                            </occurrences>\n                            <node_id>at0003</node_id>\n                            <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                              <rm_attribute_name>value</rm_attribute_name>\n                              <existence>\n                                <lower_included>true</lower_included>\n                                <upper_included>true</upper_included>\n                                <lower_unbounded>false</lower_unbounded>\n                                <upper_unbounded>false</upper_unbounded>\n                                <lower>1</lower>\n                                <upper>1</upper>\n                              </existence>\n                              <match_negated>false</match_negated>\n                              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                                <rm_type_name>DV_TEXT</rm_type_name>\n                                <occurrences>\n                                  <lower_included>true</lower_included>\n                                  <upper_included>true</upper_included>\n                                  <lower_unbounded>false</lower_unbounded>\n                                  <upper_unbounded>false</upper_unbounded>\n                                  <lower>1</lower>\n                                  <upper>1</upper>\n                                </occurrences>\n                                <node_id />\n                              </children>\n                            </attributes>\n                          </children>\n                          <cardinality>\n                            <is_ordered>false</is_ordered>\n                            <is_unique>false</is_unique>\n                            <interval>\n                              <lower_included>true</lower_included>\n                              <upper_included>false</upper_included>\n                              <lower_unbounded>false</lower_unbounded>\n                              <upper_unbounded>true</upper_unbounded>\n                              <lower>0</lower>\n                            </interval>\n                          </cardinality>\n                        </attributes>\n                        <archetype_id>\n                          <value>openEHR-EHR-CLUSTER.laboratory_test_analyte.v1</value>\n                        </archetype_id>\n                        <term_definitions code=\"at0000\">\n                          <items id=\"text\">Messwerte</items>\n                          <items id=\"description\">Messwerte</items>\n                        </term_definitions>\n                        <term_definitions code=\"at0024\">\n                          <items id=\"text\">Messgröße</items>\n                          <items id=\"description\">Messgröße</items>\n                        </term_definitions>\n                        <term_definitions code=\"at0001\">\n                          <items id=\"text\">Ergebnis</items>\n                          <items id=\"description\">Ergebnis</items>\n                        </term_definitions>\n                        <term_definitions code=\"at0004\">\n                          <items id=\"text\">Referenzbereich</items>\n                          <items id=\"description\">Referenzbereich</items>\n                        </term_definitions>\n                        <term_definitions code=\"at0003\">\n                          <items id=\"text\">Kommentar</items>\n                          <items id=\"description\">Kommentar</items>\n                        </term_definitions>\n                      </children>\n                      <children xsi:type=\"C_COMPLEX_OBJECT\">\n                        <rm_type_name>ELEMENT</rm_type_name>\n                        <occurrences>\n                          <lower_included>true</lower_included>\n                          <upper_included>true</upper_included>\n                          <lower_unbounded>false</lower_unbounded>\n                          <upper_unbounded>false</upper_unbounded>\n                          <lower>0</lower>\n                          <upper>1</upper>\n                        </occurrences>\n                        <node_id>at0057</node_id>\n                        <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                          <rm_attribute_name>value</rm_attribute_name>\n                          <existence>\n                            <lower_included>true</lower_included>\n                            <upper_included>true</upper_included>\n                            <lower_unbounded>false</lower_unbounded>\n                            <upper_unbounded>false</upper_unbounded>\n                            <lower>1</lower>\n                            <upper>1</upper>\n                          </existence>\n                          <match_negated>false</match_negated>\n                          <children xsi:type=\"C_COMPLEX_OBJECT\">\n                            <rm_type_name>DV_TEXT</rm_type_name>\n                            <occurrences>\n                              <lower_included>true</lower_included>\n                              <upper_included>true</upper_included>\n                              <lower_unbounded>false</lower_unbounded>\n                              <upper_unbounded>false</upper_unbounded>\n                              <lower>1</lower>\n                              <upper>1</upper>\n                            </occurrences>\n                            <node_id />\n                          </children>\n                        </attributes>\n                      </children>\n                      <cardinality>\n                        <is_ordered>false</is_ordered>\n                        <is_unique>false</is_unique>\n                        <interval>\n                          <lower_included>true</lower_included>\n                          <upper_included>false</upper_included>\n                          <lower_unbounded>false</lower_unbounded>\n                          <upper_unbounded>true</upper_unbounded>\n                          <lower>0</lower>\n                        </interval>\n                      </cardinality>\n                    </attributes>\n                  </children>\n                </attributes>\n              </children>\n              <cardinality>\n                <is_ordered>false</is_ordered>\n                <is_unique>false</is_unique>\n                <interval>\n                  <lower_included>true</lower_included>\n                  <upper_included>false</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>true</upper_unbounded>\n                  <lower>1</lower>\n                </interval>\n              </cardinality>\n            </attributes>\n          </children>\n        </attributes>\n        <archetype_id>\n          <value>openEHR-EHR-OBSERVATION.laboratory_test_result.v1</value>\n        </archetype_id>\n        <term_definitions code=\"at0000\">\n          <items id=\"text\">Laborbefund</items>\n          <items id=\"description\">Laborbefund</items>\n        </term_definitions>\n        <term_definitions code=\"at0003\">\n          <items id=\"text\">Daten</items>\n          <items id=\"description\">Daten</items>\n        </term_definitions>\n        <term_definitions code=\"at0001\">\n          <items id=\"text\">Verlauf</items>\n          <items id=\"description\">Verlauf</items>\n        </term_definitions>\n        <term_definitions code=\"at0002\">\n          <items id=\"text\">Messung</items>\n          <items id=\"description\">Messung</items>\n        </term_definitions>\n        <term_definitions code=\"at0005\">\n          <items id=\"text\">Untersuchung</items>\n          <items id=\"description\">Untersuchung</items>\n        </term_definitions>\n        <term_definitions code=\"at0073\">\n          <items id=\"text\">Befundstatus</items>\n          <items id=\"description\">Befundstatus</items>\n        </term_definitions>\n        <term_definitions code=\"at0120\">\n          <items id=\"text\">Vorläufig</items>\n          <items id=\"description\">Vorläufig</items>\n        </term_definitions>\n        <term_definitions code=\"at0037\">\n          <items id=\"text\">Teilbefund</items>\n          <items id=\"description\">Teilbefund</items>\n        </term_definitions>\n        <term_definitions code=\"at0038\">\n          <items id=\"text\">Endbefund</items>\n          <items id=\"description\">Endbefund</items>\n        </term_definitions>\n        <term_definitions code=\"at0115\">\n          <items id=\"text\">Korrigiert</items>\n          <items id=\"description\">Korrigiert</items>\n        </term_definitions>\n        <term_definitions code=\"at0057\">\n          <items id=\"text\">Beurteilung</items>\n          <items id=\"description\">Beurteilung</items>\n        </term_definitions>\n      </children>\n      <cardinality>\n        <is_ordered>false</is_ordered>\n        <is_unique>false</is_unique>\n        <interval>\n          <lower_included>true</lower_included>\n          <upper_included>false</upper_included>\n          <lower_unbounded>false</lower_unbounded>\n          <upper_unbounded>true</upper_unbounded>\n          <lower>1</lower>\n        </interval>\n      </cardinality>\n    </attributes>\n    <archetype_id>\n      <value>openEHR-EHR-COMPOSITION.encounter.v1</value>\n    </archetype_id>\n    <template_id>\n      <value>onehr_demo_labor.v1</value>\n    </template_id>\n    <term_definitions code=\"at0000\">\n      <items id=\"text\">Laborbefunde</items>\n      <items id=\"description\">Laborbefunde</items>\n    </term_definitions>\n  </definition>\n</template>\n"
+      }
+    ],
+    "storedQueries": [
+      {
+        "key": "stored-query:onehr_demo_labor::befunde",
+        "id": "06012fe6-b798-4124-a78d-170d79fccf6b",
+        "qualifiedName": "onehr_demo_labor::befunde",
+        "packageName": "onehr_demo_labor",
+        "name": "befunde",
+        "version": "1.0.0",
+        "query": "SELECT c/uid/value AS uid, o/data[at0001]/events[at0002]/time/value AS Zeitpunkt, o/data[at0001]/events[at0002]/data[at0003]/items[at0005]/value/value AS Untersuchung, o/data[at0001]/events[at0002]/data[at0003]/items[at0073]/value/value AS Status, o/data[at0001]/events[at0002]/data[at0003]/items[at0057]/value/value AS Beurteilung FROM EHR e CONTAINS COMPOSITION c CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.laboratory_test_result.v1] WHERE e/ehr_id/value = $ehr_id AND c/archetype_details/template_id/value = 'onehr_demo_labor.v1' ORDER BY o/data[at0001]/events[at0002]/time/value DESC LIMIT 20",
+        "description": "Laborbefunde: befunde",
+        "parameters": {
+          "ehr_id": {
+            "type": "string",
+            "required": true
+          }
+        },
+        "autoload": false
+      },
+      {
+        "key": "stored-query:onehr_demo_labor::crp",
+        "id": "1106c761-ad7f-48d7-a725-b50f0cfc7c25",
+        "qualifiedName": "onehr_demo_labor::crp",
+        "packageName": "onehr_demo_labor",
+        "name": "crp",
+        "version": "1.0.0",
+        "query": "SELECT o/data[at0001]/events[at0002]/time/value AS Zeitpunkt, a/items[at0001]/value/magnitude AS Wert, a/items[at0001]/value/units AS Einheit FROM EHR e CONTAINS COMPOSITION c CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.laboratory_test_result.v1] CONTAINS CLUSTER a[openEHR-EHR-CLUSTER.laboratory_test_analyte.v1] WHERE e/ehr_id/value = $ehr_id AND a/items[at0024]/value/value = 'CRP' ORDER BY o/data[at0001]/events[at0002]/time/value DESC LIMIT 100",
+        "description": "Laborbefunde: crp",
+        "parameters": {
+          "ehr_id": {
+            "type": "string",
+            "required": true
+          }
+        },
+        "autoload": false
+      },
+      {
+        "key": "stored-query:onehr_demo_labor::messwerte",
+        "id": "283a0449-6e2f-4fa9-a91f-1507b44f8dfd",
+        "qualifiedName": "onehr_demo_labor::messwerte",
+        "packageName": "onehr_demo_labor",
+        "name": "messwerte",
+        "version": "1.0.0",
+        "query": "SELECT o/data[at0001]/events[at0002]/time/value AS Zeitpunkt, a/items[at0024]/value/value AS Messwert, a/items[at0001]/value/magnitude AS Wert, a/items[at0001]/value/units AS Einheit, a/items[at0004]/value/value AS Referenz FROM EHR e CONTAINS COMPOSITION c CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.laboratory_test_result.v1] CONTAINS CLUSTER a[openEHR-EHR-CLUSTER.laboratory_test_analyte.v1] WHERE e/ehr_id/value = $ehr_id ORDER BY o/data[at0001]/events[at0002]/time/value DESC LIMIT 200",
+        "description": "Laborbefunde: messwerte",
+        "parameters": {
+          "ehr_id": {
+            "type": "string",
+            "required": true
+          }
+        },
+        "autoload": false
+      },
+      {
+        "key": "stored-query:onehr_demo_labor::kreatinin",
+        "id": "28e04498-802c-45d3-af9e-7de4cbf99a1a",
+        "qualifiedName": "onehr_demo_labor::kreatinin",
+        "packageName": "onehr_demo_labor",
+        "name": "kreatinin",
+        "version": "1.0.0",
+        "query": "SELECT o/data[at0001]/events[at0002]/time/value AS Zeitpunkt, a/items[at0001]/value/magnitude AS Wert, a/items[at0001]/value/units AS Einheit FROM EHR e CONTAINS COMPOSITION c CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.laboratory_test_result.v1] CONTAINS CLUSTER a[openEHR-EHR-CLUSTER.laboratory_test_analyte.v1] WHERE e/ehr_id/value = $ehr_id AND a/items[at0024]/value/value = 'Kreatinin' ORDER BY o/data[at0001]/events[at0002]/time/value DESC LIMIT 100",
+        "description": "Laborbefunde: kreatinin",
+        "parameters": {
+          "ehr_id": {
+            "type": "string",
+            "required": true
+          }
+        },
+        "autoload": false
+      }
+    ],
+    "widgets": [
+      {
+        "key": "widget:3d4d765e-5dc7-48fc-abde-3e2a93025c5c",
+        "id": "3d4d765e-5dc7-48fc-abde-3e2a93025c5c",
+        "name": "Laborwerte im Verlauf",
+        "description": "",
+        "storedQuery": "stored-query:onehr_demo_labor::messwerte",
+        "configuration": {
+          "display": "matrix",
+          "valueColumn": "Wert",
+          "labelColumn": "Messwert",
+          "timeColumn": "Zeitpunkt",
+          "limit": 200,
+          "packageName": "Laborbefunde"
+        }
+      },
+      {
+        "key": "widget:4e538efb-56f4-487e-a76c-d91e90bceb7f",
+        "id": "4e538efb-56f4-487e-a76c-d91e90bceb7f",
+        "name": "Laborbefunde · Einträge",
+        "description": "",
+        "storedQuery": "stored-query:onehr_demo_labor::befunde",
+        "configuration": {
+          "display": "table",
+          "valueColumn": "Untersuchung",
+          "limit": 20,
+          "packageName": "Laborbefunde",
+          "actions": {
+            "formId": "202d9ba3-8049-4f9b-ac00-6644dbb3bca4",
+            "referenceColumn": "uid",
+            "open": true,
+            "edit": true
+          }
+        }
+      },
+      {
+        "key": "widget:7caa171b-a49d-4749-ab07-27f329e4c264",
+        "id": "7caa171b-a49d-4749-ab07-27f329e4c264",
+        "name": "CRP (mg/l)",
+        "description": "",
+        "storedQuery": "stored-query:onehr_demo_labor::crp",
+        "configuration": {
+          "display": "line",
+          "valueColumn": "Wert",
+          "referenceRange": {
+            "min": 0,
+            "max": 5
+          },
+          "timeColumn": "Zeitpunkt",
+          "limit": 100,
+          "packageName": "Laborbefunde"
+        }
+      },
+      {
+        "key": "widget:ec833380-3818-42da-a15e-f87f50a6e226",
+        "id": "ec833380-3818-42da-a15e-f87f50a6e226",
+        "name": "Kreatinin (mg/dl)",
+        "description": "",
+        "storedQuery": "stored-query:onehr_demo_labor::kreatinin",
+        "configuration": {
+          "display": "line",
+          "valueColumn": "Wert",
+          "timeColumn": "Zeitpunkt",
+          "limit": 100,
+          "packageName": "Laborbefunde"
+        }
+      }
+    ],
+    "codeFunctions": [],
+    "terminologies": [],
+    "terminologyReferences": [],
+    "scriptConnectors": []
+  },
+  "warnings": []
+}

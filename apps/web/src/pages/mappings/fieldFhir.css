@@ -1,0 +1,13 @@
+/* What the form designer says about FHIR outside of its FHIR tab. */
+.field-fhir { display: flex; align-items: flex-start; gap: .5rem; width: 100%; margin: .1rem 0 .85rem; padding: .5rem .6rem; border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc; color: #475569; font: inherit; text-align: left; cursor: pointer; }
+.field-fhir:hover { border-color: #b9b1f4; }
+.field-fhir:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.field-fhir > svg { flex: none; margin-top: .1rem; color: #94a3b8; }
+.field-fhir > span { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.field-fhir strong { color: #1e293b; font-size: .78rem; font-weight: 620; line-height: 1.35; }
+.field-fhir small { color: #64748b; font-size: .72rem; line-height: 1.4; overflow-wrap: anywhere; }
+.field-fhir.is-arrives { border-color: #c3e6d6; background: #f3fbf7; }
+.field-fhir.is-arrives > .mapping-icon { color: #128a66; }
+.field-fhir.is-partly > .mapping-icon, .field-fhir.is-unclear > .mapping-icon { color: #d99a00; }
+.field-fhir.is-lost > .mapping-icon { color: #c93840; }
+.fhir-mark { flex: none; padding: .02rem .3rem; border-radius: 4px; background: #e5f5ee; color: #0c6a4d; font-size: .6rem; font-weight: 700; letter-spacing: .03em; text-decoration: none; }

@@ -1,0 +1,101 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+:root {
+  --font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  
+  /* Color Palette - Light Mode */
+  --bg-body: #f7f8fb;
+  --bg-card: #ffffff;
+  --bg-sidebar: #ffffff;
+  
+  --text-main: #172035;
+  --text-muted: #758095;
+  
+  --primary: #6155d9;
+  --primary-hover: #4e43c4;
+  --primary-light: #efedff;
+  
+  --success: #10b981;
+  --success-hover: #059669;
+  --success-light: #d1fae5;
+  
+  --warning: #f59e0b;
+  --warning-light: #fef3c7;
+  
+  --danger: #ef4444;
+  --danger-hover: #dc2626;
+  --danger-light: #fee2e2;
+
+  --border: #e4e8ef;
+
+  /* Page gutter of .main-content - full-bleed pages (e.g. Widgets) pull it back. */
+  --page-pad-y: 2rem;
+  --page-pad-x: 2.25rem;
+
+  /* Shadows */
+  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+  --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+  --shadow-pop: 0 12px 40px rgb(31 44 73 / 0.11);
+
+  /* ── "Instrument panel" tokens for engineering surfaces (Script Editor,
+     later AQL Functions / Composition Script) ──────────────────────────
+     Introduced alongside the tokens above rather than replacing them, so
+     screens can move to the new look one at a time. See the 2026-09
+     design-audit: engineering surfaces read as a deliberately dark
+     instrument panel so they're never confused with the calm, paper-light
+     clinical screens (patient runtime, dashboard, patient record). */
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Code", Menlo, Consolas, "Liberation Mono", monospace;
+
+  --teal-700: #0b5a54;
+  --teal-600: #0f6d66;
+  --teal-500: #1a8a80;
+  --teal-300: #7fc4bc;
+  --teal-100: #d9ece9;
+
+  --instrument-bg: #1b1c1e;
+  --instrument-bg-raised: #232427;
+  --instrument-rule: #34363a;
+  --instrument-ink: #e7e5df;
+  --instrument-ink-soft: #92908a;
+  --instrument-ink-faint: #5c5d60;
+  --instrument-teal: #6fc8bd;
+  --instrument-amber: #e0ab55;
+  --instrument-brick: #d8836f;
+  --instrument-violet: #9c93d4;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-family);
+  background-color: var(--bg-body);
+  color: var(--text-main);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+a {
+  color: var(--primary);
+  text-decoration: none;
+  transition: color 0.2s;
+}
+
+a:hover {
+  color: var(--primary-hover);
+}
+
+/* Scrollbar styles */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}

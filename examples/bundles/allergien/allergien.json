@@ -1,0 +1,1498 @@
+{
+  "bundleVersion": "2.0",
+  "manifest": {
+    "format": "onehr.form-bundle",
+    "bundleId": "b502d689-a725-431e-a40d-de80f3b54296",
+    "name": "Allergien und Unverträglichkeiten",
+    "version": "1.0.0",
+    "description": "Auslöser, beobachtete Reaktion und Abklärungsstand getrennt erfassen. Ergänzbar um Exposition, zeitlichen Verlauf, Befunde und Maßnahmen.",
+    "createdAt": "2026-12-24T00:00:00.000Z",
+    "source": {
+      "instance": "onEHR",
+      "application": "onEHR",
+      "formId": "0180e31a-ff3e-4779-a899-731e4697b13a",
+      "lineageId": "0180e31a-ff3e-4779-a899-731e4697b13a"
+    },
+    "root": "form:0180e31a-ff3e-4779-a899-731e4697b13a",
+    "items": [
+      {
+        "key": "form:0180e31a-ff3e-4779-a899-731e4697b13a",
+        "type": "composition",
+        "id": "0180e31a-ff3e-4779-a899-731e4697b13a",
+        "name": "Allergien und Unverträglichkeiten",
+        "version": "1.0.0",
+        "checksum": "sha256:379ce5d63e7a18e878583fc163c809db533dfa55323320ac099ea9a5d5f4cc35",
+        "embedded": true
+      },
+      {
+        "key": "form:a88a0144-857f-46c3-acb9-37e1e38f8541",
+        "type": "form",
+        "id": "a88a0144-857f-46c3-acb9-37e1e38f8541",
+        "name": "Reaktionsanamnese",
+        "version": "1.0.0",
+        "checksum": "sha256:9c4727618ac158ef0d6f1931cf5a5828652f03bd8037d648a6d2092b3e440110",
+        "embedded": true
+      },
+      {
+        "key": "template:onehr_allergien.v1",
+        "type": "template",
+        "id": "onehr_allergien.v1",
+        "name": "onehr_allergien.v1",
+        "version": "1.0.0",
+        "checksum": "sha256:399896c1c6cf137007d3126fca89b978e028fa68a4d1356196f5fe9eacd84cfd",
+        "embedded": true
+      },
+      {
+        "key": "stored-query:onehr_allergien::verlauf",
+        "type": "stored-query",
+        "id": "onehr_allergien::verlauf",
+        "name": "onehr_allergien::verlauf",
+        "version": "1.0.0",
+        "checksum": "sha256:fa461bc6240543c2326980a8f9e05752308d73483a98973cbca4f0f8a7664c66",
+        "embedded": true
+      },
+      {
+        "key": "widget:782d4bf9-7956-4a06-a201-d3a3d54d890c",
+        "type": "widget",
+        "id": "782d4bf9-7956-4a06-a201-d3a3d54d890c",
+        "name": "Allergien und Unverträglichkeiten · Verlauf",
+        "version": "",
+        "checksum": "sha256:4bd944012389649c3af48ad8f5d740e0a7ba24399e0b524de3f6294c467b68bb",
+        "embedded": true
+      },
+      {
+        "key": "terminology:hapi-terminology:onehr-allergien",
+        "type": "terminology",
+        "id": "onehr-allergien",
+        "name": "Auslösergruppen",
+        "version": "1",
+        "checksum": "sha256:ba45991b40d78210e8b028a0572518f84299053d2cd34996bd2c5f5b86c64bb5",
+        "embedded": true
+      }
+    ],
+    "dependencies": [
+      {
+        "from": "form:0180e31a-ff3e-4779-a899-731e4697b13a",
+        "to": "widget:782d4bf9-7956-4a06-a201-d3a3d54d890c"
+      },
+      {
+        "from": "widget:782d4bf9-7956-4a06-a201-d3a3d54d890c",
+        "to": "form:a88a0144-857f-46c3-acb9-37e1e38f8541"
+      },
+      {
+        "from": "form:0180e31a-ff3e-4779-a899-731e4697b13a",
+        "to": "form:a88a0144-857f-46c3-acb9-37e1e38f8541"
+      },
+      {
+        "from": "form:a88a0144-857f-46c3-acb9-37e1e38f8541",
+        "to": "template:onehr_allergien.v1"
+      },
+      {
+        "from": "widget:782d4bf9-7956-4a06-a201-d3a3d54d890c",
+        "to": "stored-query:onehr_allergien::verlauf"
+      },
+      {
+        "from": "form:a88a0144-857f-46c3-acb9-37e1e38f8541",
+        "to": "terminology:hapi-terminology:onehr-allergien"
+      }
+    ],
+    "requirements": {
+      "scriptConnectors": [],
+      "terminologyProviders": [
+        "hapi-terminology"
+      ],
+      "externalTerminologies": []
+    }
+  },
+  "content": {
+    "forms": [
+      {
+        "key": "form:0180e31a-ff3e-4779-a899-731e4697b13a",
+        "id": "0180e31a-ff3e-4779-a899-731e4697b13a",
+        "lineageId": "0180e31a-ff3e-4779-a899-731e4697b13a",
+        "name": "Allergien und Unverträglichkeiten",
+        "version": "1.0.0",
+        "status": "published",
+        "isComposition": true,
+        "definition": {
+          "id": "0180e31a-ff3e-4779-a899-731e4697b13a",
+          "name": "Allergien und Unverträglichkeiten",
+          "version": "1.0.0",
+          "schemaVersion": "1.0",
+          "revision": 0,
+          "bindings": {},
+          "locales": {},
+          "settings": {
+            "description": "Auslöser, beobachtete Reaktion und Abklärungsstand getrennt erfassen. Ergänzbar um Exposition, zeitlichen Verlauf, Befunde und Maßnahmen."
+          },
+          "extensions": {
+            "watehr.composition": {
+              "schemaVersion": "1.0",
+              "pages": [
+                {
+                  "id": "allergien",
+                  "title": "Allergien und Unverträglichkeiten",
+                  "blocks": [
+                    {
+                      "id": "liste",
+                      "type": "data",
+                      "widgetId": "782d4bf9-7956-4a06-a201-d3a3d54d890c",
+                      "title": "Allergien und Unverträglichkeiten · Verlauf",
+                      "display": "list",
+                      "valueColumn": "Eintrag",
+                      "limit": 100
+                    },
+                    {
+                      "id": "eintrag",
+                      "type": "form",
+                      "formId": "a88a0144-857f-46c3-acb9-37e1e38f8541",
+                      "title": "Reaktionsanamnese",
+                      "mode": "create",
+                      "manualAdd": true,
+                      "load": "never"
+                    }
+                  ],
+                  "layout": [
+                    {
+                      "id": "layout-liste",
+                      "element": "block",
+                      "blockId": "liste"
+                    },
+                    {
+                      "id": "layout-eintrag",
+                      "element": "block",
+                      "blockId": "eintrag"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "layout": {
+            "type": "form",
+            "children": []
+          },
+          "sourceTemplates": [],
+          "formScript": {
+            "language": "typescript",
+            "source": "import { defineFormScript } from \"@formbuilder/runtime\";\n\nexport default defineFormScript(({ form, ui, events, logger }) => {\n  // Formularspezifische Logik\n});\n",
+            "compiled": "",
+            "generatedTypes": "declare module \"@formbuilder/runtime\" {\n  export type MaybePromise<T> = T | Promise<T>;\n  export type ChangeSource = \"user\" | \"script\" | \"load\" | \"api\" | \"computed\";\n  export type FieldId = never;\n  export type GroupId = never;\n  export type RepeatableGroupId = never;\n  export type SectionId = never;\n  export type TabId = never;\n  export type ButtonId = never;\n  export type TextId = never;\n  export type AlertId = never;\n  export type ConnectorOperation = never;\n\n  export interface GroupItems {\n    [groupId: string]: never;\n  }\n\n  export interface FormValues {\n    [fieldId: string]: never;\n\n  }\n\n  export interface ConnectorInputs {\n    [operation: string]: never;\n  }\n\n  export interface ConnectorOutputs {\n    [operation: string]: never;\n  }\n\n  export interface ConnectorCatalog {\n    [connector: string]: never;\n  }\n\n  export interface ChangeEvent<T> {\n    value: T;\n    previousValue: T;\n    source: ChangeSource;\n    initialLoad: boolean;\n    signal: AbortSignal;\n  }\n\n  export interface SetValueOptions { emitChange?: boolean; }\n  export interface ChangeHandlerOptions { debounce?: number; cancelPrevious?: boolean; }\n  export interface PrefillMeta {\n    /** Shown next to the field as this value's provenance - typically the\n     * imported AQL function's \"package.name\", but any short label works. */\n    source: string;\n    timestamp?: string;\n  }\n\n  /** A validator's return value. A plain string (or the old bare-string\n   * return every existing script already uses) is always treated as a\n   * blocking error, unchanged from before - only the object form is new,\n   * for a non-blocking warning (or an explicit error with a message). */\n  export type FieldValidatorResult = string | { message: string; severity?: 'error' | 'warning' } | null | undefined;\n\n  export interface FieldApi<T> {\n    readonly value: T | undefined;\n    setValue(value: T, options?: SetValueOptions): void;\n    clear(options?: SetValueOptions): void;\n    /** Applies an AQL-sourced value, or - if the field already holds a\n     * different, non-prefill value (a clinician's own entry) - asks the\n     * host via a conflict dialog first. Resolves once the value actually\n     * landed (or the clinician declined). See docs/features/aql-prefill.md. */\n    prefill(value: T, meta: PrefillMeta): Promise<{ applied: boolean }>;\n    onChange(handler: (event: ChangeEvent<T>) => MaybePromise<void>, options?: ChangeHandlerOptions): void;\n    /** Return a plain string (or throw) for a blocking error, exactly as\n     * before - or { message, severity: 'warning' } for a non-blocking\n     * warning shown at the field without preventing submit. */\n    validate(handler: (value: T | undefined, context: ValidationContext) => MaybePromise<FieldValidatorResult>): void;\n  }\n\n  export interface GroupChangeEvent<T> {\n    index: number;\n    field: keyof T & FieldId;\n    fieldId: keyof T & FieldId;\n    value: T[keyof T];\n    previousValue: T[keyof T];\n    source: ChangeSource;\n  }\n\n  export interface GroupApi<T extends Record<string, unknown>> {\n    readonly items: readonly Readonly<T>[];\n    addItem(initial?: Partial<T>): number;\n    removeItem(index: number): void;\n    replaceItems(items: readonly T[]): void;\n    onAddItem(handler: (event: { index: number; item: Readonly<T> }) => MaybePromise<void>): void;\n    onRemoveItem(handler: (event: { index: number; item: Readonly<T> }) => MaybePromise<void>): void;\n    onItemChange(handler: (event: GroupChangeEvent<T>) => MaybePromise<void>): void;\n  }\n\n  export interface ComputedConfig<K extends FieldId, D extends readonly FieldId[]> {\n    dependsOn: D;\n    persist?: boolean;\n    calculate(values: Pick<FormValues, D[number]>): MaybePromise<FormValues[K]>;\n  }\n\n  export interface ValidationContext {\n    readonly form: FormApi;\n  }\n\n  export interface FormApi {\n    readonly values: Partial<FormValues>;\n    readonly errors: Partial<Record<FieldId, string>>;\n    field<K extends FieldId>(id: K): FieldApi<FormValues[K]>;\n    group<K extends RepeatableGroupId>(id: K): GroupApi<GroupItems[K]>;\n    updateValues(values: Partial<FormValues>): void;\n    computed<K extends FieldId, D extends readonly FieldId[]>(id: K, config: ComputedConfig<K, D>): void;\n    setErrors(errors: Partial<Record<FieldId, string | null | undefined>>): void;\n    isValid(): boolean;\n  }\n\n  export interface UiState {\n    visible?: boolean;\n    enabled?: boolean;\n    readonly?: boolean;\n    required?: boolean;\n  }\n\n  export interface UiComponentApi {\n    show(): void;\n    hide(): void;\n    enable(): void;\n    disable(): void;\n    setVisible(value: boolean): void;\n    setEnabled(value: boolean): void;\n    setReadonly(value: boolean): void;\n    setRequired(value: boolean): void;\n    setState(state: UiState): void;\n  }\n\n  export interface UiFieldApi extends UiComponentApi {\n    setLabel(value: string): void;\n    setPlaceholder(value: string): void;\n    setHelpText(value: string): void;\n    setOptions(options: readonly { value: string; label: string }[]): void;\n    onFocus(handler: () => MaybePromise<void>): void;\n    onBlur(handler: () => MaybePromise<void>): void;\n  }\n\n  export interface UiButtonApi extends UiComponentApi {\n    onClick(handler: () => MaybePromise<void>): void;\n    setLoading(value: boolean): void;\n  }\n\n  export interface UiApi {\n    field<K extends FieldId>(id: K): UiFieldApi;\n    group(id: GroupId): UiComponentApi;\n    section(id: SectionId): UiComponentApi;\n    tab(id: TabId): UiComponentApi;\n    button(id: ButtonId): UiButtonApi;\n    toast: {\n      success(message: string): void;\n      error(message: string): void;\n      info(message: string): void;\n      warning(message: string): void;\n    };\n  }\n\n  export interface LifecycleEvent {\n    cancel(message?: string): void;\n  }\n\n  export interface EventApi {\n    beforeLoad(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterLoad(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    beforeSave(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterSave(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    beforeSubmit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterSubmit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onInit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onReset(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onValidation(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onDestroy(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n  }\n\n  export interface FormScriptContext {\n    formId: string;\n    formVersion: string;\n    templateId?: string;\n    patientId?: string;\n    ehrId?: string;\n    encounterId?: string;\n    sessionId?: string;\n    locale: string;\n    mode: \"create\" | \"edit\" | \"view\" | \"preview\";\n    user: { id?: string; displayName?: string; roles: string[] };\n    /** Latest Flat Composition for the form template. It is read-only context, never field values. */\n    composition?: {\n      ehrId: string;\n      templateId: string;\n      reference?: string;\n      flat: Record<string, unknown>;\n      loadedAt: string;\n    };\n    /** Results of enabled, autoloaded AQL functions, keyed as \"package.name\". */\n    aql: Record<string, unknown>;\n  }\n\n  export interface StateApi {\n    get<T = unknown>(key: string): T | undefined;\n    set<T = unknown>(key: string, value: T): void;\n    delete(key: string): void;\n  }\n\n  export interface LoggerApi {\n    debug(message: string, details?: unknown): void;\n    info(message: string, details?: unknown): void;\n    warn(message: string, details?: unknown): void;\n    error(message: string | unknown, error?: unknown): void;\n  }\n\n  export interface ApiCallOptions {\n    signal?: AbortSignal;\n    timeoutMs?: number;\n  }\n\n  export interface Api {\n    call<K extends ConnectorOperation>(\n      operation: K,\n      input: ConnectorInputs[K],\n      options?: ApiCallOptions,\n    ): Promise<ConnectorOutputs[K]>;\n    request<C extends keyof ConnectorCatalog & string, O extends keyof ConnectorCatalog[C] & string>(\n      request: {\n        connector: C;\n        operation: O;\n        input: ConnectorCatalog[C][O] extends { input: infer I } ? I : never;\n      },\n      options?: ApiCallOptions,\n    ): Promise<ConnectorCatalog[C][O] extends { output: infer R } ? R : never>;\n  }\n\n  /** Built-in helper for resolving a value out of an AQL result row - see\n   * context.aql above for where the row data itself comes from. Not a\n   * function package (functions.*) - always available, core runtime. */\n  export interface AqlApi {\n    resolvePath(result: unknown, path: string): unknown;\n  }\n\n  export interface FormScriptSdk {\n    form: FormApi;\n    ui: UiApi;\n    api: Api;\n    context: FormScriptContext;\n    /** Synchronous, browser-safe functions contributed by installed function packages. */\n    functions: Record<string, Record<string, (...args: unknown[]) => unknown>>;\n    aql: AqlApi;\n    state: StateApi;\n    events: EventApi;\n    logger: LoggerApi;\n  }\n\n  export function defineFormScript(\n    setup: (sdk: FormScriptSdk) => MaybePromise<void>,\n  ): (sdk: FormScriptSdk) => MaybePromise<void>;\n}\n",
+            "diagnostics": []
+          }
+        }
+      },
+      {
+        "key": "form:a88a0144-857f-46c3-acb9-37e1e38f8541",
+        "id": "a88a0144-857f-46c3-acb9-37e1e38f8541",
+        "lineageId": "a88a0144-857f-46c3-acb9-37e1e38f8541",
+        "name": "Reaktionsanamnese",
+        "version": "1.0.0",
+        "status": "published",
+        "isComposition": false,
+        "definition": {
+          "id": "a88a0144-857f-46c3-acb9-37e1e38f8541",
+          "name": "Reaktionsanamnese",
+          "version": "1.0.0",
+          "schemaVersion": "1.0",
+          "revision": 0,
+          "bindings": {},
+          "locales": {},
+          "settings": {
+            "description": "Auslöser, beobachtete Reaktion und Abklärungsstand getrennt erfassen. Ergänzbar um Exposition, zeitlichen Verlauf, Befunde und Maßnahmen."
+          },
+          "extensions": {},
+          "layout": {
+            "type": "form",
+            "children": [
+              {
+                "type": "row",
+                "children": [
+                  {
+                    "type": "column",
+                    "spanLarge": 6,
+                    "spanMedium": 6,
+                    "spanSmall": 12,
+                    "children": [
+                      {
+                        "type": "input-text",
+                        "id": "eintrag",
+                        "name": "eintrag",
+                        "label": "Auslöser / Substanz",
+                        "required": true,
+                        "binding": {
+                          "path": "/content[openEHR-EHR-EVALUATION.onehr_allergien.v0]/data[at0001]/items[at0002]/value",
+                          "flatPath": "allergien_und_unverträglichkeiten/reaktionsanamnese/auslöser_substanz",
+                          "rmType": "DV_TEXT",
+                          "templateAlias": "allergien"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": "column",
+                    "spanLarge": 6,
+                    "spanMedium": 6,
+                    "spanSmall": 12,
+                    "children": [
+                      {
+                        "type": "input-date-time",
+                        "id": "zeit",
+                        "name": "zeit",
+                        "label": "Erfasst am",
+                        "required": true,
+                        "binding": {
+                          "path": "/content[openEHR-EHR-EVALUATION.onehr_allergien.v0]/data[at0001]/items[at0003]/value",
+                          "flatPath": "allergien_und_unverträglichkeiten/reaktionsanamnese/erfasst_am",
+                          "rmType": "DV_DATE_TIME",
+                          "templateAlias": "allergien"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "row",
+                "children": [
+                  {
+                    "type": "column",
+                    "spanLarge": 6,
+                    "spanMedium": 6,
+                    "spanSmall": 12,
+                    "children": [
+                      {
+                        "type": "input-select",
+                        "id": "art",
+                        "name": "art",
+                        "label": "Art der Reaktion",
+                        "required": false,
+                        "binding": {
+                          "path": "/content[openEHR-EHR-EVALUATION.onehr_allergien.v0]/data[at0001]/items[at0004]/value",
+                          "flatPath": "allergien_und_unverträglichkeiten/reaktionsanamnese/art_der_reaktion",
+                          "rmType": "DV_CODED_TEXT",
+                          "templateAlias": "allergien"
+                        },
+                        "options": [
+                          {
+                            "value": "at0400",
+                            "text": "Allergie"
+                          },
+                          {
+                            "value": "at0401",
+                            "text": "Unverträglichkeit"
+                          },
+                          {
+                            "value": "at0402",
+                            "text": "Ungeklärt"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "column",
+                    "spanLarge": 6,
+                    "spanMedium": 6,
+                    "spanSmall": 12,
+                    "children": [
+                      {
+                        "type": "input-select",
+                        "id": "stand",
+                        "name": "stand",
+                        "label": "Abklärungsstand",
+                        "required": false,
+                        "binding": {
+                          "path": "/content[openEHR-EHR-EVALUATION.onehr_allergien.v0]/data[at0001]/items[at0005]/value",
+                          "flatPath": "allergien_und_unverträglichkeiten/reaktionsanamnese/abklärungsstand",
+                          "rmType": "DV_CODED_TEXT",
+                          "templateAlias": "allergien"
+                        },
+                        "options": [
+                          {
+                            "value": "at0500",
+                            "text": "Vermutet"
+                          },
+                          {
+                            "value": "at0501",
+                            "text": "Bestätigt"
+                          },
+                          {
+                            "value": "at0502",
+                            "text": "Widerlegt"
+                          },
+                          {
+                            "value": "at0503",
+                            "text": "Unbekannt"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "row",
+                "children": [
+                  {
+                    "type": "column",
+                    "spanLarge": 12,
+                    "spanMedium": 12,
+                    "spanSmall": 12,
+                    "children": [
+                      {
+                        "type": "input-textarea",
+                        "id": "reaktion",
+                        "name": "reaktion",
+                        "label": "Beobachtete Reaktion oder Angabe zur Unklarheit",
+                        "required": true,
+                        "binding": {
+                          "path": "/content[openEHR-EHR-EVALUATION.onehr_allergien.v0]/data[at0001]/items[at0006]/value",
+                          "flatPath": "allergien_und_unverträglichkeiten/reaktionsanamnese/beobachtete_reaktion_oder_angabe_zur_unklarheit",
+                          "rmType": "DV_TEXT",
+                          "templateAlias": "allergien"
+                        },
+                        "uiElement": "TextArea"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "row",
+                "children": [
+                  {
+                    "type": "column",
+                    "spanLarge": 6,
+                    "spanMedium": 6,
+                    "spanSmall": 12,
+                    "children": [
+                      {
+                        "type": "input-text",
+                        "id": "gruppe",
+                        "name": "gruppe",
+                        "label": "Auslösergruppe",
+                        "required": false,
+                        "binding": {
+                          "path": "/content[openEHR-EHR-EVALUATION.onehr_allergien.v0]/data[at0001]/items[at0007]/value",
+                          "flatPath": "allergien_und_unverträglichkeiten/reaktionsanamnese/auslösergruppe",
+                          "rmType": "DV_TEXT",
+                          "templateAlias": "allergien"
+                        },
+                        "codeMappings": {
+                          "enabled": true,
+                          "allowMultiple": false,
+                          "terminologies": [
+                            {
+                              "id": "onehr-allergien",
+                              "label": "Auslösergruppen",
+                              "providerId": "hapi-terminology",
+                              "match": "=",
+                              "bindingId": "urn:onehr:valueset:onehr-allergien",
+                              "namespace": "urn:onehr:codesystem:onehr-allergien",
+                              "bindingVersion": "1"
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": "column",
+                    "spanLarge": 6,
+                    "spanMedium": 6,
+                    "spanSmall": 12,
+                    "children": [
+                      {
+                        "type": "input-select",
+                        "id": "status",
+                        "name": "status",
+                        "label": "Aktueller Status",
+                        "required": false,
+                        "binding": {
+                          "path": "/content[openEHR-EHR-EVALUATION.onehr_allergien.v0]/data[at0001]/items[at0008]/value",
+                          "flatPath": "allergien_und_unverträglichkeiten/reaktionsanamnese/aktueller_status",
+                          "rmType": "DV_CODED_TEXT",
+                          "templateAlias": "allergien"
+                        },
+                        "options": [
+                          {
+                            "value": "at0800",
+                            "text": "Aktiv"
+                          },
+                          {
+                            "value": "at0801",
+                            "text": "Inaktiv"
+                          },
+                          {
+                            "value": "at0802",
+                            "text": "Unbekannt"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "container",
+                "id": "details_0",
+                "label": "Exposition und Verlauf",
+                "collapsible": true,
+                "initiallyCollapsed": true,
+                "children": [
+                  {
+                    "type": "row",
+                    "children": [
+                      {
+                        "type": "column",
+                        "spanLarge": 6,
+                        "spanMedium": 6,
+                        "spanSmall": 12,
+                        "children": [
+                          {
+                            "type": "input-date-time",
+                            "id": "beginn",
+                            "name": "beginn",
+                            "label": "Beginn der Reaktion",
+                            "required": false,
+                            "binding": {
+                              "path": "/content[openEHR-EHR-EVALUATION.onehr_allergien.v0]/data[at0001]/items[at0009]/value",
+                              "flatPath": "allergien_und_unverträglichkeiten/reaktionsanamnese/beginn_der_reaktion",
+                              "rmType": "DV_DATE_TIME",
+                              "templateAlias": "allergien"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "type": "column",
+                        "spanLarge": 6,
+                        "spanMedium": 6,
+                        "spanSmall": 12,
+                        "children": [
+                          {
+                            "type": "input-date-time",
+                            "id": "ende",
+                            "name": "ende",
+                            "label": "Abklingen",
+                            "required": false,
+                            "binding": {
+                              "path": "/content[openEHR-EHR-EVALUATION.onehr_allergien.v0]/data[at0001]/items[at0010]/value",
+                              "flatPath": "allergien_und_unverträglichkeiten/reaktionsanamnese/abklingen",
+                              "rmType": "DV_DATE_TIME",
+                              "templateAlias": "allergien"
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "row",
+                    "children": [
+                      {
+                        "type": "column",
+                        "spanLarge": 6,
+                        "spanMedium": 6,
+                        "spanSmall": 12,
+                        "children": [
+                          {
+                            "type": "input-text",
+                            "id": "weg",
+                            "name": "weg",
+                            "label": "Expositionsweg",
+                            "required": false,
+                            "binding": {
+                              "path": "/content[openEHR-EHR-EVALUATION.onehr_allergien.v0]/data[at0001]/items[at0011]/value",
+                              "flatPath": "allergien_und_unverträglichkeiten/reaktionsanamnese/expositionsweg",
+                              "rmType": "DV_TEXT",
+                              "templateAlias": "allergien"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "type": "column",
+                        "spanLarge": 6,
+                        "spanMedium": 6,
+                        "spanSmall": 12,
+                        "children": [
+                          {
+                            "type": "input-text",
+                            "id": "latenz",
+                            "name": "latenz",
+                            "label": "Zeit zwischen Kontakt und Reaktion",
+                            "required": false,
+                            "binding": {
+                              "path": "/content[openEHR-EHR-EVALUATION.onehr_allergien.v0]/data[at0001]/items[at0012]/value",
+                              "flatPath": "allergien_und_unverträglichkeiten/reaktionsanamnese/zeit_zwischen_kontakt_und_reaktion",
+                              "rmType": "DV_TEXT",
+                              "templateAlias": "allergien"
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "row",
+                    "children": [
+                      {
+                        "type": "column",
+                        "spanLarge": 6,
+                        "spanMedium": 6,
+                        "spanSmall": 12,
+                        "children": [
+                          {
+                            "type": "input-text",
+                            "id": "ausmass",
+                            "name": "ausmass",
+                            "label": "Ausprägung laut Quelle",
+                            "required": false,
+                            "binding": {
+                              "path": "/content[openEHR-EHR-EVALUATION.onehr_allergien.v0]/data[at0001]/items[at0013]/value",
+                              "flatPath": "allergien_und_unverträglichkeiten/reaktionsanamnese/ausprägung_laut_quelle",
+                              "rmType": "DV_TEXT",
+                              "templateAlias": "allergien"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "type": "column",
+                        "spanLarge": 6,
+                        "spanMedium": 6,
+                        "spanSmall": 12,
+                        "children": [
+                          {
+                            "type": "input-text",
+                            "id": "erneut",
+                            "name": "erneut",
+                            "label": "Erneute Exposition und Reaktion",
+                            "required": false,
+                            "binding": {
+                              "path": "/content[openEHR-EHR-EVALUATION.onehr_allergien.v0]/data[at0001]/items[at0014]/value",
+                              "flatPath": "allergien_und_unverträglichkeiten/reaktionsanamnese/erneute_exposition_und_reaktion",
+                              "rmType": "DV_TEXT",
+                              "templateAlias": "allergien"
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "container",
+                "id": "details_1",
+                "label": "Abklärung und Dokumentation",
+                "collapsible": true,
+                "initiallyCollapsed": true,
+                "children": [
+                  {
+                    "type": "row",
+                    "children": [
+                      {
+                        "type": "column",
+                        "spanLarge": 6,
+                        "spanMedium": 6,
+                        "spanSmall": 12,
+                        "children": [
+                          {
+                            "type": "input-textarea",
+                            "id": "befund",
+                            "name": "befund",
+                            "label": "Abklärung und Befunde",
+                            "required": false,
+                            "binding": {
+                              "path": "/content[openEHR-EHR-EVALUATION.onehr_allergien.v0]/data[at0001]/items[at0015]/value",
+                              "flatPath": "allergien_und_unverträglichkeiten/reaktionsanamnese/abklärung_und_befunde",
+                              "rmType": "DV_TEXT",
+                              "templateAlias": "allergien"
+                            },
+                            "uiElement": "TextArea"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "column",
+                        "spanLarge": 6,
+                        "spanMedium": 6,
+                        "spanSmall": 12,
+                        "children": [
+                          {
+                            "type": "input-textarea",
+                            "id": "massnahme",
+                            "name": "massnahme",
+                            "label": "Bereits erfolgte Maßnahmen",
+                            "required": false,
+                            "binding": {
+                              "path": "/content[openEHR-EHR-EVALUATION.onehr_allergien.v0]/data[at0001]/items[at0016]/value",
+                              "flatPath": "allergien_und_unverträglichkeiten/reaktionsanamnese/bereits_erfolgte_maßnahmen",
+                              "rmType": "DV_TEXT",
+                              "templateAlias": "allergien"
+                            },
+                            "uiElement": "TextArea"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "row",
+                    "children": [
+                      {
+                        "type": "column",
+                        "spanLarge": 6,
+                        "spanMedium": 6,
+                        "spanSmall": 12,
+                        "children": [
+                          {
+                            "type": "input-text",
+                            "id": "quelle",
+                            "name": "quelle",
+                            "label": "Informationsquelle",
+                            "required": false,
+                            "binding": {
+                              "path": "/content[openEHR-EHR-EVALUATION.onehr_allergien.v0]/data[at0001]/items[at0017]/value",
+                              "flatPath": "allergien_und_unverträglichkeiten/reaktionsanamnese/informationsquelle",
+                              "rmType": "DV_TEXT",
+                              "templateAlias": "allergien"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "type": "column",
+                        "spanLarge": 6,
+                        "spanMedium": 6,
+                        "spanSmall": 12,
+                        "children": [
+                          {
+                            "type": "input-textarea",
+                            "id": "notiz",
+                            "name": "notiz",
+                            "label": "Anmerkungen",
+                            "required": false,
+                            "binding": {
+                              "path": "/content[openEHR-EHR-EVALUATION.onehr_allergien.v0]/data[at0001]/items[at0018]/value",
+                              "flatPath": "allergien_und_unverträglichkeiten/reaktionsanamnese/anmerkungen",
+                              "rmType": "DV_TEXT",
+                              "templateAlias": "allergien"
+                            },
+                            "uiElement": "TextArea"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "sourceTemplates": [
+            {
+              "id": "onehr_allergien.v1",
+              "alias": "allergien",
+              "version": "1.0.0",
+              "type": "openEhrWebTemplate"
+            }
+          ],
+          "formScript": {
+            "language": "typescript",
+            "source": "import { defineFormScript } from \"@formbuilder/runtime\";\n\nexport default defineFormScript(({ form }) => {\n  form.field(\"ende\").validate(end => {\n    const start = form.field(\"beginn\").value;\n    if (!start || !end) return null;\n    return Date.parse(end) < Date.parse(start) ? \"Das Ende liegt vor dem Beginn. Bitte beide Zeitangaben prüfen.\" : null;\n  });\n});\n",
+            "compiled": "\nexport default defineFormScript(({ form }) => {\n    form.field(\"ende\").validate(end => {\n        const start = form.field(\"beginn\").value;\n        if (!start || !end)\n            return null;\n        return Date.parse(end) < Date.parse(start) ? \"Das Ende liegt vor dem Beginn. Bitte beide Zeitangaben prüfen.\" : null;\n    });\n});\n//# sourceMappingURL=data:application/json;base64,eyJ2ZXJzaW9uIjozLCJmaWxlIjoiZm9ybS1zY3JpcHQuanMiLCJzb3VyY2VSb290IjoiIiwic291cmNlcyI6WyJmb3JtLXNjcmlwdC50cyJdLCJuYW1lcyI6W10sIm1hcHBpbmdzIjoiQUFBQSxPQUFPLEVBQUUsZ0JBQWdCLEVBQUUsTUFBTSxzQkFBc0IsQ0FBQztBQUV4RCxlQUFlLGdCQUFnQixDQUFDLENBQUMsRUFBRSxJQUFJLEVBQUUsRUFBRSxFQUFFO0lBQzNDLElBQUksQ0FBQyxLQUFLLENBQUMsTUFBTSxDQUFDLENBQUMsUUFBUSxDQUFDLEdBQUcsQ0FBQyxFQUFFO1FBQ2hDLE1BQU0sS0FBSyxHQUFHLElBQUksQ0FBQyxLQUFLLENBQUMsUUFBUSxDQUFDLENBQUMsS0FBSyxDQUFDO1FBQ3pDLElBQUksQ0FBQyxLQUFLLElBQUksQ0FBQyxHQUFHO1lBQUUsT0FBTyxJQUFJLENBQUM7UUFDaEMsT0FBTyxJQUFJLENBQUMsS0FBSyxDQUFDLEdBQUcsQ0FBQyxHQUFHLElBQUksQ0FBQyxLQUFLLENBQUMsS0FBSyxDQUFDLENBQUMsQ0FBQyxDQUFDLGdFQUFnRSxDQUFDLENBQUMsQ0FBQyxJQUFJLENBQUM7SUFDdkgsQ0FBQyxDQUFDLENBQUM7QUFDTCxDQUFDLENBQUMsQ0FBQyIsInNvdXJjZXNDb250ZW50IjpbImltcG9ydCB7IGRlZmluZUZvcm1TY3JpcHQgfSBmcm9tIFwiQGZvcm1idWlsZGVyL3J1bnRpbWVcIjtcblxuZXhwb3J0IGRlZmF1bHQgZGVmaW5lRm9ybVNjcmlwdCgoeyBmb3JtIH0pID0+IHtcbiAgZm9ybS5maWVsZChcImVuZGVcIikudmFsaWRhdGUoZW5kID0+IHtcbiAgICBjb25zdCBzdGFydCA9IGZvcm0uZmllbGQoXCJiZWdpbm5cIikudmFsdWU7XG4gICAgaWYgKCFzdGFydCB8fCAhZW5kKSByZXR1cm4gbnVsbDtcbiAgICByZXR1cm4gRGF0ZS5wYXJzZShlbmQpIDwgRGF0ZS5wYXJzZShzdGFydCkgPyBcIkRhcyBFbmRlIGxpZWd0IHZvciBkZW0gQmVnaW5uLiBCaXR0ZSBiZWlkZSBaZWl0YW5nYWJlbiBwcsO8ZmVuLlwiIDogbnVsbDtcbiAgfSk7XG59KTtcbiJdfQ==",
+            "generatedTypes": "declare module \"@formbuilder/runtime\" {\n  export type MaybePromise<T> = T | Promise<T>;\n  export type ChangeSource = \"user\" | \"script\" | \"load\" | \"api\" | \"computed\";\n  export type FieldId = \"art\" | \"ausmass\" | \"befund\" | \"beginn\" | \"eintrag\" | \"ende\" | \"erneut\" | \"gruppe\" | \"latenz\" | \"massnahme\" | \"notiz\" | \"quelle\" | \"reaktion\" | \"stand\" | \"status\" | \"weg\" | \"zeit\";\n  export type GroupId = \"details_0\" | \"details_1\";\n  export type RepeatableGroupId = never;\n  export type SectionId = never;\n  export type TabId = never;\n  export type ButtonId = never;\n  export type TextId = never;\n  export type AlertId = never;\n  export type ConnectorOperation = never;\n\n  export interface GroupItems {\n    [groupId: string]: never;\n  }\n\n  export interface FormValues {\n    \"eintrag\": string | null;\n    \"zeit\": string | null;\n    \"art\": \"at0400\" | \"at0401\" | \"at0402\" | null;\n    \"stand\": \"at0500\" | \"at0501\" | \"at0502\" | \"at0503\" | null;\n    \"reaktion\": string | null;\n    \"gruppe\": string | { value: string; mappings?: Array<{ terminologyId: string; code: string; match?: '>' | '=' | '<' | '?'; version?: string; display?: string }> } | null;\n    \"status\": \"at0800\" | \"at0801\" | \"at0802\" | null;\n    \"beginn\": string | null;\n    \"ende\": string | null;\n    \"weg\": string | null;\n    \"latenz\": string | null;\n    \"ausmass\": string | null;\n    \"erneut\": string | null;\n    \"befund\": string | null;\n    \"massnahme\": string | null;\n    \"quelle\": string | null;\n    \"notiz\": string | null;\n\n  }\n\n  export interface ConnectorInputs {\n    [operation: string]: never;\n  }\n\n  export interface ConnectorOutputs {\n    [operation: string]: never;\n  }\n\n  export interface ConnectorCatalog {\n    [connector: string]: never;\n  }\n\n  export interface ChangeEvent<T> {\n    value: T;\n    previousValue: T;\n    source: ChangeSource;\n    initialLoad: boolean;\n    signal: AbortSignal;\n  }\n\n  export interface SetValueOptions { emitChange?: boolean; }\n  export interface ChangeHandlerOptions { debounce?: number; cancelPrevious?: boolean; }\n  export interface PrefillMeta {\n    /** Shown next to the field as this value's provenance - typically the\n     * imported AQL function's \"package.name\", but any short label works. */\n    source: string;\n    timestamp?: string;\n  }\n\n  /** A validator's return value. A plain string (or the old bare-string\n   * return every existing script already uses) is always treated as a\n   * blocking error, unchanged from before - only the object form is new,\n   * for a non-blocking warning (or an explicit error with a message). */\n  export type FieldValidatorResult = string | { message: string; severity?: 'error' | 'warning' } | null | undefined;\n\n  export interface FieldApi<T> {\n    readonly value: T | undefined;\n    setValue(value: T, options?: SetValueOptions): void;\n    clear(options?: SetValueOptions): void;\n    /** Applies an AQL-sourced value, or - if the field already holds a\n     * different, non-prefill value (a clinician's own entry) - asks the\n     * host via a conflict dialog first. Resolves once the value actually\n     * landed (or the clinician declined). See docs/features/aql-prefill.md. */\n    prefill(value: T, meta: PrefillMeta): Promise<{ applied: boolean }>;\n    onChange(handler: (event: ChangeEvent<T>) => MaybePromise<void>, options?: ChangeHandlerOptions): void;\n    /** Return a plain string (or throw) for a blocking error, exactly as\n     * before - or { message, severity: 'warning' } for a non-blocking\n     * warning shown at the field without preventing submit. */\n    validate(handler: (value: T | undefined, context: ValidationContext) => MaybePromise<FieldValidatorResult>): void;\n  }\n\n  export interface GroupChangeEvent<T> {\n    index: number;\n    field: keyof T & FieldId;\n    fieldId: keyof T & FieldId;\n    value: T[keyof T];\n    previousValue: T[keyof T];\n    source: ChangeSource;\n  }\n\n  export interface GroupApi<T extends Record<string, unknown>> {\n    readonly items: readonly Readonly<T>[];\n    addItem(initial?: Partial<T>): number;\n    removeItem(index: number): void;\n    replaceItems(items: readonly T[]): void;\n    onAddItem(handler: (event: { index: number; item: Readonly<T> }) => MaybePromise<void>): void;\n    onRemoveItem(handler: (event: { index: number; item: Readonly<T> }) => MaybePromise<void>): void;\n    onItemChange(handler: (event: GroupChangeEvent<T>) => MaybePromise<void>): void;\n  }\n\n  export interface ComputedConfig<K extends FieldId, D extends readonly FieldId[]> {\n    dependsOn: D;\n    persist?: boolean;\n    calculate(values: Pick<FormValues, D[number]>): MaybePromise<FormValues[K]>;\n  }\n\n  export interface ValidationContext {\n    readonly form: FormApi;\n  }\n\n  export interface FormApi {\n    readonly values: Partial<FormValues>;\n    readonly errors: Partial<Record<FieldId, string>>;\n    field<K extends FieldId>(id: K): FieldApi<FormValues[K]>;\n    group<K extends RepeatableGroupId>(id: K): GroupApi<GroupItems[K]>;\n    updateValues(values: Partial<FormValues>): void;\n    computed<K extends FieldId, D extends readonly FieldId[]>(id: K, config: ComputedConfig<K, D>): void;\n    setErrors(errors: Partial<Record<FieldId, string | null | undefined>>): void;\n    isValid(): boolean;\n  }\n\n  export interface UiState {\n    visible?: boolean;\n    enabled?: boolean;\n    readonly?: boolean;\n    required?: boolean;\n  }\n\n  export interface UiComponentApi {\n    show(): void;\n    hide(): void;\n    enable(): void;\n    disable(): void;\n    setVisible(value: boolean): void;\n    setEnabled(value: boolean): void;\n    setReadonly(value: boolean): void;\n    setRequired(value: boolean): void;\n    setState(state: UiState): void;\n  }\n\n  export interface UiFieldApi extends UiComponentApi {\n    setLabel(value: string): void;\n    setPlaceholder(value: string): void;\n    setHelpText(value: string): void;\n    setOptions(options: readonly { value: string; label: string }[]): void;\n    onFocus(handler: () => MaybePromise<void>): void;\n    onBlur(handler: () => MaybePromise<void>): void;\n  }\n\n  export interface UiButtonApi extends UiComponentApi {\n    onClick(handler: () => MaybePromise<void>): void;\n    setLoading(value: boolean): void;\n  }\n\n  export interface UiApi {\n    field<K extends FieldId>(id: K): UiFieldApi;\n    group(id: GroupId): UiComponentApi;\n    section(id: SectionId): UiComponentApi;\n    tab(id: TabId): UiComponentApi;\n    button(id: ButtonId): UiButtonApi;\n    toast: {\n      success(message: string): void;\n      error(message: string): void;\n      info(message: string): void;\n      warning(message: string): void;\n    };\n  }\n\n  export interface LifecycleEvent {\n    cancel(message?: string): void;\n  }\n\n  export interface EventApi {\n    beforeLoad(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterLoad(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    beforeSave(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterSave(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    beforeSubmit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterSubmit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onInit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onReset(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onValidation(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onDestroy(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n  }\n\n  export interface FormScriptContext {\n    formId: string;\n    formVersion: string;\n    templateId?: string;\n    patientId?: string;\n    ehrId?: string;\n    encounterId?: string;\n    sessionId?: string;\n    locale: string;\n    mode: \"create\" | \"edit\" | \"view\" | \"preview\";\n    user: { id?: string; displayName?: string; roles: string[] };\n    /** Latest Flat Composition for the form template. It is read-only context, never field values. */\n    composition?: {\n      ehrId: string;\n      templateId: string;\n      reference?: string;\n      flat: Record<string, unknown>;\n      loadedAt: string;\n    };\n    /** Results of enabled, autoloaded AQL functions, keyed as \"package.name\". */\n    aql: Record<string, unknown>;\n  }\n\n  export interface StateApi {\n    get<T = unknown>(key: string): T | undefined;\n    set<T = unknown>(key: string, value: T): void;\n    delete(key: string): void;\n  }\n\n  export interface LoggerApi {\n    debug(message: string, details?: unknown): void;\n    info(message: string, details?: unknown): void;\n    warn(message: string, details?: unknown): void;\n    error(message: string | unknown, error?: unknown): void;\n  }\n\n  export interface ApiCallOptions {\n    signal?: AbortSignal;\n    timeoutMs?: number;\n  }\n\n  export interface Api {\n    call<K extends ConnectorOperation>(\n      operation: K,\n      input: ConnectorInputs[K],\n      options?: ApiCallOptions,\n    ): Promise<ConnectorOutputs[K]>;\n    request<C extends keyof ConnectorCatalog & string, O extends keyof ConnectorCatalog[C] & string>(\n      request: {\n        connector: C;\n        operation: O;\n        input: ConnectorCatalog[C][O] extends { input: infer I } ? I : never;\n      },\n      options?: ApiCallOptions,\n    ): Promise<ConnectorCatalog[C][O] extends { output: infer R } ? R : never>;\n  }\n\n  /** Built-in helper for resolving a value out of an AQL result row - see\n   * context.aql above for where the row data itself comes from. Not a\n   * function package (functions.*) - always available, core runtime. */\n  export interface AqlApi {\n    resolvePath(result: unknown, path: string): unknown;\n  }\n\n  export interface FormScriptSdk {\n    form: FormApi;\n    ui: UiApi;\n    api: Api;\n    context: FormScriptContext;\n    /** Synchronous, browser-safe functions contributed by installed function packages. */\n    functions: Record<string, Record<string, (...args: unknown[]) => unknown>>;\n    aql: AqlApi;\n    state: StateApi;\n    events: EventApi;\n    logger: LoggerApi;\n  }\n\n  export function defineFormScript(\n    setup: (sdk: FormScriptSdk) => MaybePromise<void>,\n  ): (sdk: FormScriptSdk) => MaybePromise<void>;\n}\n",
+            "diagnostics": [],
+            "compiledAt": "2026-12-24T00:00:00.000Z"
+          }
+        }
+      }
+    ],
+    "templates": [
+      {
+        "key": "template:onehr_allergien.v1",
+        "templateId": "onehr_allergien.v1",
+        "version": "1.0.0",
+        "webTemplate": {
+          "templateId": "onehr_allergien.v1",
+          "version": "2.3",
+          "defaultLanguage": "de",
+          "languages": [
+            "de"
+          ],
+          "tree": {
+            "id": "allergien_und_unverträglichkeiten",
+            "name": "Allergien und Unverträglichkeiten",
+            "localizedName": "Allergien und Unverträglichkeiten",
+            "rmType": "COMPOSITION",
+            "nodeId": "openEHR-EHR-COMPOSITION.encounter.v1",
+            "min": 1,
+            "max": 1,
+            "localizedNames": {
+              "de": "Allergien und Unverträglichkeiten"
+            },
+            "localizedDescriptions": {
+              "de": "Allergien und Unverträglichkeiten"
+            },
+            "children": [
+              {
+                "id": "category",
+                "name": "category",
+                "localizedName": "category",
+                "rmType": "DV_CODED_TEXT",
+                "min": 1,
+                "max": 1,
+                "aqlPath": "/category",
+                "inputs": [
+                  {
+                    "suffix": "code",
+                    "type": "CODED_TEXT",
+                    "list": [
+                      {
+                        "value": "433",
+                        "label": "event",
+                        "localizedLabels": {
+                          "de": "event"
+                        }
+                      }
+                    ],
+                    "terminology": "openehr"
+                  }
+                ],
+                "inContext": true
+              },
+              {
+                "id": "context",
+                "name": "context",
+                "localizedName": "context",
+                "rmType": "EVENT_CONTEXT",
+                "min": 1,
+                "max": 1,
+                "aqlPath": "/context",
+                "children": [
+                  {
+                    "id": "start_time",
+                    "name": "start_time",
+                    "localizedName": "start_time",
+                    "rmType": "DV_DATE_TIME",
+                    "min": 1,
+                    "max": 1,
+                    "aqlPath": "/context/start_time",
+                    "inputs": [
+                      {
+                        "type": "DATETIME"
+                      }
+                    ],
+                    "inContext": true
+                  },
+                  {
+                    "id": "setting",
+                    "name": "setting",
+                    "rmType": "DV_CODED_TEXT",
+                    "min": 1,
+                    "max": 1,
+                    "aqlPath": "/context/setting",
+                    "inputs": [
+                      {
+                        "suffix": "code",
+                        "type": "TEXT"
+                      },
+                      {
+                        "suffix": "value",
+                        "type": "TEXT"
+                      }
+                    ],
+                    "inContext": true
+                  }
+                ]
+              },
+              {
+                "id": "reaktionsanamnese",
+                "name": "Reaktionsanamnese",
+                "localizedName": "Reaktionsanamnese",
+                "rmType": "EVALUATION",
+                "nodeId": "openEHR-EHR-EVALUATION.onehr_allergien.v0",
+                "min": 1,
+                "max": 1,
+                "localizedNames": {
+                  "de": "Reaktionsanamnese"
+                },
+                "localizedDescriptions": {
+                  "de": "Reaktionsanamnese"
+                },
+                "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_allergien.v0]",
+                "children": [
+                  {
+                    "id": "auslöser_substanz",
+                    "name": "Auslöser / Substanz",
+                    "localizedName": "Auslöser / Substanz",
+                    "rmType": "DV_TEXT",
+                    "nodeId": "at0002",
+                    "min": 1,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Auslöser / Substanz"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Auslöser / Substanz"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_allergien.v0]/data[at0001]/items[at0002]/value",
+                    "inputs": [
+                      {
+                        "type": "TEXT"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "erfasst_am",
+                    "name": "Erfasst am",
+                    "localizedName": "Erfasst am",
+                    "rmType": "DV_DATE_TIME",
+                    "nodeId": "at0003",
+                    "min": 1,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Erfasst am"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Erfasst am"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_allergien.v0]/data[at0001]/items[at0003]/value",
+                    "inputs": [
+                      {
+                        "type": "DATETIME"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "art_der_reaktion",
+                    "name": "Art der Reaktion",
+                    "localizedName": "Art der Reaktion",
+                    "rmType": "DV_CODED_TEXT",
+                    "nodeId": "at0004",
+                    "min": 0,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Art der Reaktion"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Art der Reaktion"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_allergien.v0]/data[at0001]/items[at0004]/value",
+                    "inputs": [
+                      {
+                        "suffix": "code",
+                        "type": "CODED_TEXT",
+                        "list": [
+                          {
+                            "value": "at0400",
+                            "label": "Allergie",
+                            "localizedLabels": {
+                              "de": "Allergie"
+                            },
+                            "localizedDescriptions": {
+                              "de": "Allergie"
+                            }
+                          },
+                          {
+                            "value": "at0401",
+                            "label": "Unverträglichkeit",
+                            "localizedLabels": {
+                              "de": "Unverträglichkeit"
+                            },
+                            "localizedDescriptions": {
+                              "de": "Unverträglichkeit"
+                            }
+                          },
+                          {
+                            "value": "at0402",
+                            "label": "Ungeklärt",
+                            "localizedLabels": {
+                              "de": "Ungeklärt"
+                            },
+                            "localizedDescriptions": {
+                              "de": "Ungeklärt"
+                            }
+                          }
+                        ],
+                        "terminology": "local"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "abklärungsstand",
+                    "name": "Abklärungsstand",
+                    "localizedName": "Abklärungsstand",
+                    "rmType": "DV_CODED_TEXT",
+                    "nodeId": "at0005",
+                    "min": 0,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Abklärungsstand"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Abklärungsstand"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_allergien.v0]/data[at0001]/items[at0005]/value",
+                    "inputs": [
+                      {
+                        "suffix": "code",
+                        "type": "CODED_TEXT",
+                        "list": [
+                          {
+                            "value": "at0500",
+                            "label": "Vermutet",
+                            "localizedLabels": {
+                              "de": "Vermutet"
+                            },
+                            "localizedDescriptions": {
+                              "de": "Vermutet"
+                            }
+                          },
+                          {
+                            "value": "at0501",
+                            "label": "Bestätigt",
+                            "localizedLabels": {
+                              "de": "Bestätigt"
+                            },
+                            "localizedDescriptions": {
+                              "de": "Bestätigt"
+                            }
+                          },
+                          {
+                            "value": "at0502",
+                            "label": "Widerlegt",
+                            "localizedLabels": {
+                              "de": "Widerlegt"
+                            },
+                            "localizedDescriptions": {
+                              "de": "Widerlegt"
+                            }
+                          },
+                          {
+                            "value": "at0503",
+                            "label": "Unbekannt",
+                            "localizedLabels": {
+                              "de": "Unbekannt"
+                            },
+                            "localizedDescriptions": {
+                              "de": "Unbekannt"
+                            }
+                          }
+                        ],
+                        "terminology": "local"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "beobachtete_reaktion_oder_angabe_zur_unklarheit",
+                    "name": "Beobachtete Reaktion oder Angabe zur Unklarheit",
+                    "localizedName": "Beobachtete Reaktion oder Angabe zur Unklarheit",
+                    "rmType": "DV_TEXT",
+                    "nodeId": "at0006",
+                    "min": 1,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Beobachtete Reaktion oder Angabe zur Unklarheit"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Beobachtete Reaktion oder Angabe zur Unklarheit"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_allergien.v0]/data[at0001]/items[at0006]/value",
+                    "inputs": [
+                      {
+                        "type": "TEXT"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "auslösergruppe",
+                    "name": "Auslösergruppe",
+                    "localizedName": "Auslösergruppe",
+                    "rmType": "DV_TEXT",
+                    "nodeId": "at0007",
+                    "min": 0,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Auslösergruppe"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Auslösergruppe"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_allergien.v0]/data[at0001]/items[at0007]/value",
+                    "inputs": [
+                      {
+                        "type": "TEXT"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "aktueller_status",
+                    "name": "Aktueller Status",
+                    "localizedName": "Aktueller Status",
+                    "rmType": "DV_CODED_TEXT",
+                    "nodeId": "at0008",
+                    "min": 0,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Aktueller Status"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Aktueller Status"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_allergien.v0]/data[at0001]/items[at0008]/value",
+                    "inputs": [
+                      {
+                        "suffix": "code",
+                        "type": "CODED_TEXT",
+                        "list": [
+                          {
+                            "value": "at0800",
+                            "label": "Aktiv",
+                            "localizedLabels": {
+                              "de": "Aktiv"
+                            },
+                            "localizedDescriptions": {
+                              "de": "Aktiv"
+                            }
+                          },
+                          {
+                            "value": "at0801",
+                            "label": "Inaktiv",
+                            "localizedLabels": {
+                              "de": "Inaktiv"
+                            },
+                            "localizedDescriptions": {
+                              "de": "Inaktiv"
+                            }
+                          },
+                          {
+                            "value": "at0802",
+                            "label": "Unbekannt",
+                            "localizedLabels": {
+                              "de": "Unbekannt"
+                            },
+                            "localizedDescriptions": {
+                              "de": "Unbekannt"
+                            }
+                          }
+                        ],
+                        "terminology": "local"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "beginn_der_reaktion",
+                    "name": "Beginn der Reaktion",
+                    "localizedName": "Beginn der Reaktion",
+                    "rmType": "DV_DATE_TIME",
+                    "nodeId": "at0009",
+                    "min": 0,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Beginn der Reaktion"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Beginn der Reaktion"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_allergien.v0]/data[at0001]/items[at0009]/value",
+                    "inputs": [
+                      {
+                        "type": "DATETIME"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "abklingen",
+                    "name": "Abklingen",
+                    "localizedName": "Abklingen",
+                    "rmType": "DV_DATE_TIME",
+                    "nodeId": "at0010",
+                    "min": 0,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Abklingen"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Abklingen"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_allergien.v0]/data[at0001]/items[at0010]/value",
+                    "inputs": [
+                      {
+                        "type": "DATETIME"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "expositionsweg",
+                    "name": "Expositionsweg",
+                    "localizedName": "Expositionsweg",
+                    "rmType": "DV_TEXT",
+                    "nodeId": "at0011",
+                    "min": 0,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Expositionsweg"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Expositionsweg"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_allergien.v0]/data[at0001]/items[at0011]/value",
+                    "inputs": [
+                      {
+                        "type": "TEXT"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "zeit_zwischen_kontakt_und_reaktion",
+                    "name": "Zeit zwischen Kontakt und Reaktion",
+                    "localizedName": "Zeit zwischen Kontakt und Reaktion",
+                    "rmType": "DV_TEXT",
+                    "nodeId": "at0012",
+                    "min": 0,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Zeit zwischen Kontakt und Reaktion"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Zeit zwischen Kontakt und Reaktion"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_allergien.v0]/data[at0001]/items[at0012]/value",
+                    "inputs": [
+                      {
+                        "type": "TEXT"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "ausprägung_laut_quelle",
+                    "name": "Ausprägung laut Quelle",
+                    "localizedName": "Ausprägung laut Quelle",
+                    "rmType": "DV_TEXT",
+                    "nodeId": "at0013",
+                    "min": 0,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Ausprägung laut Quelle"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Ausprägung laut Quelle"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_allergien.v0]/data[at0001]/items[at0013]/value",
+                    "inputs": [
+                      {
+                        "type": "TEXT"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "erneute_exposition_und_reaktion",
+                    "name": "Erneute Exposition und Reaktion",
+                    "localizedName": "Erneute Exposition und Reaktion",
+                    "rmType": "DV_TEXT",
+                    "nodeId": "at0014",
+                    "min": 0,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Erneute Exposition und Reaktion"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Erneute Exposition und Reaktion"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_allergien.v0]/data[at0001]/items[at0014]/value",
+                    "inputs": [
+                      {
+                        "type": "TEXT"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "abklärung_und_befunde",
+                    "name": "Abklärung und Befunde",
+                    "localizedName": "Abklärung und Befunde",
+                    "rmType": "DV_TEXT",
+                    "nodeId": "at0015",
+                    "min": 0,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Abklärung und Befunde"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Abklärung und Befunde"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_allergien.v0]/data[at0001]/items[at0015]/value",
+                    "inputs": [
+                      {
+                        "type": "TEXT"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "bereits_erfolgte_maßnahmen",
+                    "name": "Bereits erfolgte Maßnahmen",
+                    "localizedName": "Bereits erfolgte Maßnahmen",
+                    "rmType": "DV_TEXT",
+                    "nodeId": "at0016",
+                    "min": 0,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Bereits erfolgte Maßnahmen"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Bereits erfolgte Maßnahmen"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_allergien.v0]/data[at0001]/items[at0016]/value",
+                    "inputs": [
+                      {
+                        "type": "TEXT"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "informationsquelle",
+                    "name": "Informationsquelle",
+                    "localizedName": "Informationsquelle",
+                    "rmType": "DV_TEXT",
+                    "nodeId": "at0017",
+                    "min": 0,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Informationsquelle"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Informationsquelle"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_allergien.v0]/data[at0001]/items[at0017]/value",
+                    "inputs": [
+                      {
+                        "type": "TEXT"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "anmerkungen",
+                    "name": "Anmerkungen",
+                    "localizedName": "Anmerkungen",
+                    "rmType": "DV_TEXT",
+                    "nodeId": "at0018",
+                    "min": 0,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Anmerkungen"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Anmerkungen"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_allergien.v0]/data[at0001]/items[at0018]/value",
+                    "inputs": [
+                      {
+                        "type": "TEXT"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "subject",
+                    "name": "subject",
+                    "rmType": "PARTY_PROXY",
+                    "min": 1,
+                    "max": 1,
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_allergien.v0]/subject",
+                    "inputs": [
+                      {
+                        "suffix": "id",
+                        "type": "TEXT"
+                      },
+                      {
+                        "suffix": "id_scheme",
+                        "type": "TEXT"
+                      },
+                      {
+                        "suffix": "id_namespace",
+                        "type": "TEXT"
+                      },
+                      {
+                        "suffix": "name",
+                        "type": "TEXT"
+                      }
+                    ],
+                    "inContext": true
+                  },
+                  {
+                    "id": "language",
+                    "name": "language",
+                    "rmType": "CODE_PHRASE",
+                    "min": 1,
+                    "max": 1,
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_allergien.v0]/language",
+                    "inContext": true
+                  },
+                  {
+                    "id": "encoding",
+                    "name": "encoding",
+                    "rmType": "CODE_PHRASE",
+                    "min": 1,
+                    "max": 1,
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_allergien.v0]/encoding",
+                    "inContext": true
+                  }
+                ]
+              },
+              {
+                "id": "composer",
+                "name": "composer",
+                "rmType": "PARTY_PROXY",
+                "min": 1,
+                "max": 1,
+                "aqlPath": "/composer",
+                "inputs": [
+                  {
+                    "suffix": "id",
+                    "type": "TEXT"
+                  },
+                  {
+                    "suffix": "id_scheme",
+                    "type": "TEXT"
+                  },
+                  {
+                    "suffix": "id_namespace",
+                    "type": "TEXT"
+                  },
+                  {
+                    "suffix": "name",
+                    "type": "TEXT"
+                  }
+                ],
+                "inContext": true
+              },
+              {
+                "id": "language",
+                "name": "language",
+                "rmType": "CODE_PHRASE",
+                "min": 1,
+                "max": 1,
+                "aqlPath": "/language",
+                "inContext": true
+              },
+              {
+                "id": "territory",
+                "name": "territory",
+                "rmType": "CODE_PHRASE",
+                "min": 1,
+                "max": 1,
+                "aqlPath": "/territory",
+                "inContext": true
+              }
+            ]
+          }
+        },
+        "opt": "<template xmlns=\"http://schemas.openehr.org/v1\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">\n  <language>\n    <terminology_id>\n      <value>ISO_639-1</value>\n    </terminology_id>\n    <code_string>de</code_string>\n  </language>\n  <description>\n    <original_author id=\"date\">2026-12-23</original_author>\n    <lifecycle_state>unmanaged</lifecycle_state>\n    <other_details id=\"licence\" />\n    <other_details id=\"custodian_organisation\" />\n    <other_details id=\"original_namespace\" />\n    <other_details id=\"original_publisher\" />\n    <other_details id=\"custodian_namespace\" />\n    <other_details id=\"sem_ver\">1.0.0</other_details>\n    <other_details id=\"build_uid\" />\n    <details>\n      <language>\n        <terminology_id>\n          <value>ISO_639-1</value>\n        </terminology_id>\n        <code_string>de</code_string>\n      </language>\n      <purpose>Auslöser, beobachtete Reaktion und Abklärungsstand getrennt erfassen. Ergänzbar um Exposition, zeitlichen Verlauf, Befunde und Maßnahmen.</purpose>\n    </details>\n  </description>\n  <uid>\n    <value>e6591dd0-9044-5ffb-8a1b-a497a883da11</value>\n  </uid>\n  <template_id>\n    <value>onehr_allergien.v1</value>\n  </template_id>\n  <concept>onehr_allergien.v1</concept>\n  <definition>\n    <rm_type_name>COMPOSITION</rm_type_name>\n    <occurrences>\n      <lower_included>true</lower_included>\n      <upper_included>true</upper_included>\n      <lower_unbounded>false</lower_unbounded>\n      <upper_unbounded>false</upper_unbounded>\n      <lower>1</lower>\n      <upper>1</upper>\n    </occurrences>\n    <node_id>at0000</node_id>\n    <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n      <rm_attribute_name>category</rm_attribute_name>\n      <existence>\n        <lower_included>true</lower_included>\n        <upper_included>true</upper_included>\n        <lower_unbounded>false</lower_unbounded>\n        <upper_unbounded>false</upper_unbounded>\n        <lower>1</lower>\n        <upper>1</upper>\n      </existence>\n      <match_negated>false</match_negated>\n      <children xsi:type=\"C_COMPLEX_OBJECT\">\n        <rm_type_name>DV_CODED_TEXT</rm_type_name>\n        <occurrences>\n          <lower_included>true</lower_included>\n          <upper_included>true</upper_included>\n          <lower_unbounded>false</lower_unbounded>\n          <upper_unbounded>false</upper_unbounded>\n          <lower>1</lower>\n          <upper>1</upper>\n        </occurrences>\n        <node_id />\n        <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n          <rm_attribute_name>defining_code</rm_attribute_name>\n          <existence>\n            <lower_included>true</lower_included>\n            <upper_included>true</upper_included>\n            <lower_unbounded>false</lower_unbounded>\n            <upper_unbounded>false</upper_unbounded>\n            <lower>1</lower>\n            <upper>1</upper>\n          </existence>\n          <match_negated>false</match_negated>\n          <children xsi:type=\"C_CODE_PHRASE\">\n            <rm_type_name>CODE_PHRASE</rm_type_name>\n            <occurrences>\n              <lower_included>true</lower_included>\n              <upper_included>true</upper_included>\n              <lower_unbounded>false</lower_unbounded>\n              <upper_unbounded>false</upper_unbounded>\n              <lower>1</lower>\n              <upper>1</upper>\n            </occurrences>\n            <node_id />\n            <terminology_id>\n              <value>openehr</value>\n            </terminology_id>\n            <code_list>433</code_list>\n          </children>\n        </attributes>\n      </children>\n    </attributes>\n    <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n      <rm_attribute_name>context</rm_attribute_name>\n      <existence>\n        <lower_included>true</lower_included>\n        <upper_included>true</upper_included>\n        <lower_unbounded>false</lower_unbounded>\n        <upper_unbounded>false</upper_unbounded>\n        <lower>0</lower>\n        <upper>1</upper>\n      </existence>\n      <match_negated>false</match_negated>\n      <children xsi:type=\"C_COMPLEX_OBJECT\">\n        <rm_type_name>EVENT_CONTEXT</rm_type_name>\n        <occurrences>\n          <lower_included>true</lower_included>\n          <upper_included>true</upper_included>\n          <lower_unbounded>false</lower_unbounded>\n          <upper_unbounded>false</upper_unbounded>\n          <lower>1</lower>\n          <upper>1</upper>\n        </occurrences>\n        <node_id />\n        <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n          <rm_attribute_name>start_time</rm_attribute_name>\n          <existence>\n            <lower_included>true</lower_included>\n            <upper_included>true</upper_included>\n            <lower_unbounded>false</lower_unbounded>\n            <upper_unbounded>false</upper_unbounded>\n            <lower>1</lower>\n            <upper>1</upper>\n          </existence>\n          <match_negated>false</match_negated>\n          <children xsi:type=\"C_COMPLEX_OBJECT\">\n            <rm_type_name>DV_DATE_TIME</rm_type_name>\n            <occurrences>\n              <lower_included>true</lower_included>\n              <upper_included>true</upper_included>\n              <lower_unbounded>false</lower_unbounded>\n              <upper_unbounded>false</upper_unbounded>\n              <lower>1</lower>\n              <upper>1</upper>\n            </occurrences>\n            <node_id />\n          </children>\n        </attributes>\n      </children>\n    </attributes>\n    <attributes xsi:type=\"C_MULTIPLE_ATTRIBUTE\">\n      <rm_attribute_name>content</rm_attribute_name>\n      <existence>\n        <lower_included>true</lower_included>\n        <upper_included>true</upper_included>\n        <lower_unbounded>false</lower_unbounded>\n        <upper_unbounded>false</upper_unbounded>\n        <lower>0</lower>\n        <upper>1</upper>\n      </existence>\n      <match_negated>false</match_negated>\n      <children xsi:type=\"C_ARCHETYPE_ROOT\">\n        <rm_type_name>EVALUATION</rm_type_name>\n        <occurrences>\n          <lower_included>true</lower_included>\n          <upper_included>true</upper_included>\n          <lower_unbounded>false</lower_unbounded>\n          <upper_unbounded>false</upper_unbounded>\n          <lower>1</lower>\n          <upper>1</upper>\n        </occurrences>\n        <node_id>at0000</node_id>\n        <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n          <rm_attribute_name>data</rm_attribute_name>\n          <existence>\n            <lower_included>true</lower_included>\n            <upper_included>true</upper_included>\n            <lower_unbounded>false</lower_unbounded>\n            <upper_unbounded>false</upper_unbounded>\n            <lower>1</lower>\n            <upper>1</upper>\n          </existence>\n          <match_negated>false</match_negated>\n          <children xsi:type=\"C_COMPLEX_OBJECT\">\n            <rm_type_name>ITEM_TREE</rm_type_name>\n            <occurrences>\n              <lower_included>true</lower_included>\n              <upper_included>true</upper_included>\n              <lower_unbounded>false</lower_unbounded>\n              <upper_unbounded>false</upper_unbounded>\n              <lower>1</lower>\n              <upper>1</upper>\n            </occurrences>\n            <node_id>at0001</node_id>\n            <attributes xsi:type=\"C_MULTIPLE_ATTRIBUTE\">\n              <rm_attribute_name>items</rm_attribute_name>\n              <existence>\n                <lower_included>true</lower_included>\n                <upper_included>true</upper_included>\n                <lower_unbounded>false</lower_unbounded>\n                <upper_unbounded>false</upper_unbounded>\n                <lower>0</lower>\n                <upper>1</upper>\n              </existence>\n              <match_negated>false</match_negated>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>1</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0002</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_COMPLEX_OBJECT\">\n                    <rm_type_name>DV_TEXT</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                  </children>\n                </attributes>\n              </children>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>1</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0003</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_COMPLEX_OBJECT\">\n                    <rm_type_name>DV_DATE_TIME</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                  </children>\n                </attributes>\n              </children>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>0</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0004</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_COMPLEX_OBJECT\">\n                    <rm_type_name>DV_CODED_TEXT</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                    <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                      <rm_attribute_name>defining_code</rm_attribute_name>\n                      <existence>\n                        <lower_included>true</lower_included>\n                        <upper_included>true</upper_included>\n                        <lower_unbounded>false</lower_unbounded>\n                        <upper_unbounded>false</upper_unbounded>\n                        <lower>1</lower>\n                        <upper>1</upper>\n                      </existence>\n                      <match_negated>false</match_negated>\n                      <children xsi:type=\"C_CODE_PHRASE\">\n                        <rm_type_name>CODE_PHRASE</rm_type_name>\n                        <occurrences>\n                          <lower_included>true</lower_included>\n                          <upper_included>true</upper_included>\n                          <lower_unbounded>false</lower_unbounded>\n                          <upper_unbounded>false</upper_unbounded>\n                          <lower>1</lower>\n                          <upper>1</upper>\n                        </occurrences>\n                        <node_id />\n                        <terminology_id>\n                          <value>local</value>\n                        </terminology_id>\n                        <code_list>at0400</code_list>\n                        <code_list>at0401</code_list>\n                        <code_list>at0402</code_list>\n                      </children>\n                    </attributes>\n                  </children>\n                </attributes>\n              </children>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>0</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0005</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_COMPLEX_OBJECT\">\n                    <rm_type_name>DV_CODED_TEXT</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                    <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                      <rm_attribute_name>defining_code</rm_attribute_name>\n                      <existence>\n                        <lower_included>true</lower_included>\n                        <upper_included>true</upper_included>\n                        <lower_unbounded>false</lower_unbounded>\n                        <upper_unbounded>false</upper_unbounded>\n                        <lower>1</lower>\n                        <upper>1</upper>\n                      </existence>\n                      <match_negated>false</match_negated>\n                      <children xsi:type=\"C_CODE_PHRASE\">\n                        <rm_type_name>CODE_PHRASE</rm_type_name>\n                        <occurrences>\n                          <lower_included>true</lower_included>\n                          <upper_included>true</upper_included>\n                          <lower_unbounded>false</lower_unbounded>\n                          <upper_unbounded>false</upper_unbounded>\n                          <lower>1</lower>\n                          <upper>1</upper>\n                        </occurrences>\n                        <node_id />\n                        <terminology_id>\n                          <value>local</value>\n                        </terminology_id>\n                        <code_list>at0500</code_list>\n                        <code_list>at0501</code_list>\n                        <code_list>at0502</code_list>\n                        <code_list>at0503</code_list>\n                      </children>\n                    </attributes>\n                  </children>\n                </attributes>\n              </children>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>1</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0006</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_COMPLEX_OBJECT\">\n                    <rm_type_name>DV_TEXT</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                  </children>\n                </attributes>\n              </children>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>0</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0007</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_COMPLEX_OBJECT\">\n                    <rm_type_name>DV_TEXT</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                  </children>\n                </attributes>\n              </children>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>0</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0008</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_COMPLEX_OBJECT\">\n                    <rm_type_name>DV_CODED_TEXT</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                    <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                      <rm_attribute_name>defining_code</rm_attribute_name>\n                      <existence>\n                        <lower_included>true</lower_included>\n                        <upper_included>true</upper_included>\n                        <lower_unbounded>false</lower_unbounded>\n                        <upper_unbounded>false</upper_unbounded>\n                        <lower>1</lower>\n                        <upper>1</upper>\n                      </existence>\n                      <match_negated>false</match_negated>\n                      <children xsi:type=\"C_CODE_PHRASE\">\n                        <rm_type_name>CODE_PHRASE</rm_type_name>\n                        <occurrences>\n                          <lower_included>true</lower_included>\n                          <upper_included>true</upper_included>\n                          <lower_unbounded>false</lower_unbounded>\n                          <upper_unbounded>false</upper_unbounded>\n                          <lower>1</lower>\n                          <upper>1</upper>\n                        </occurrences>\n                        <node_id />\n                        <terminology_id>\n                          <value>local</value>\n                        </terminology_id>\n                        <code_list>at0800</code_list>\n                        <code_list>at0801</code_list>\n                        <code_list>at0802</code_list>\n                      </children>\n                    </attributes>\n                  </children>\n                </attributes>\n              </children>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>0</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0009</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_COMPLEX_OBJECT\">\n                    <rm_type_name>DV_DATE_TIME</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                  </children>\n                </attributes>\n              </children>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>0</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0010</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_COMPLEX_OBJECT\">\n                    <rm_type_name>DV_DATE_TIME</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                  </children>\n                </attributes>\n              </children>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>0</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0011</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_COMPLEX_OBJECT\">\n                    <rm_type_name>DV_TEXT</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                  </children>\n                </attributes>\n              </children>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>0</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0012</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_COMPLEX_OBJECT\">\n                    <rm_type_name>DV_TEXT</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                  </children>\n                </attributes>\n              </children>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>0</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0013</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_COMPLEX_OBJECT\">\n                    <rm_type_name>DV_TEXT</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                  </children>\n                </attributes>\n              </children>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>0</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0014</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_COMPLEX_OBJECT\">\n                    <rm_type_name>DV_TEXT</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                  </children>\n                </attributes>\n              </children>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>0</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0015</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_COMPLEX_OBJECT\">\n                    <rm_type_name>DV_TEXT</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                  </children>\n                </attributes>\n              </children>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>0</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0016</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_COMPLEX_OBJECT\">\n                    <rm_type_name>DV_TEXT</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                  </children>\n                </attributes>\n              </children>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>0</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0017</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_COMPLEX_OBJECT\">\n                    <rm_type_name>DV_TEXT</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                  </children>\n                </attributes>\n              </children>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>0</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0018</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_COMPLEX_OBJECT\">\n                    <rm_type_name>DV_TEXT</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                  </children>\n                </attributes>\n              </children>\n              <cardinality>\n                <is_ordered>false</is_ordered>\n                <is_unique>false</is_unique>\n                <interval>\n                  <lower_included>true</lower_included>\n                  <upper_included>false</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>true</upper_unbounded>\n                  <lower>0</lower>\n                </interval>\n              </cardinality>\n            </attributes>\n          </children>\n        </attributes>\n        <archetype_id>\n          <value>openEHR-EHR-EVALUATION.onehr_allergien.v0</value>\n        </archetype_id>\n        <term_definitions code=\"at0000\">\n          <items id=\"text\">Reaktionsanamnese</items>\n          <items id=\"description\">Reaktionsanamnese</items>\n        </term_definitions>\n        <term_definitions code=\"at0001\">\n          <items id=\"text\">Anamnese</items>\n          <items id=\"description\">Anamnese</items>\n        </term_definitions>\n        <term_definitions code=\"at0002\">\n          <items id=\"text\">Auslöser / Substanz</items>\n          <items id=\"description\">Auslöser / Substanz</items>\n        </term_definitions>\n        <term_definitions code=\"at0003\">\n          <items id=\"text\">Erfasst am</items>\n          <items id=\"description\">Erfasst am</items>\n        </term_definitions>\n        <term_definitions code=\"at0004\">\n          <items id=\"text\">Art der Reaktion</items>\n          <items id=\"description\">Art der Reaktion</items>\n        </term_definitions>\n        <term_definitions code=\"at0400\">\n          <items id=\"text\">Allergie</items>\n          <items id=\"description\">Allergie</items>\n        </term_definitions>\n        <term_definitions code=\"at0401\">\n          <items id=\"text\">Unverträglichkeit</items>\n          <items id=\"description\">Unverträglichkeit</items>\n        </term_definitions>\n        <term_definitions code=\"at0402\">\n          <items id=\"text\">Ungeklärt</items>\n          <items id=\"description\">Ungeklärt</items>\n        </term_definitions>\n        <term_definitions code=\"at0005\">\n          <items id=\"text\">Abklärungsstand</items>\n          <items id=\"description\">Abklärungsstand</items>\n        </term_definitions>\n        <term_definitions code=\"at0500\">\n          <items id=\"text\">Vermutet</items>\n          <items id=\"description\">Vermutet</items>\n        </term_definitions>\n        <term_definitions code=\"at0501\">\n          <items id=\"text\">Bestätigt</items>\n          <items id=\"description\">Bestätigt</items>\n        </term_definitions>\n        <term_definitions code=\"at0502\">\n          <items id=\"text\">Widerlegt</items>\n          <items id=\"description\">Widerlegt</items>\n        </term_definitions>\n        <term_definitions code=\"at0503\">\n          <items id=\"text\">Unbekannt</items>\n          <items id=\"description\">Unbekannt</items>\n        </term_definitions>\n        <term_definitions code=\"at0006\">\n          <items id=\"text\">Beobachtete Reaktion oder Angabe zur Unklarheit</items>\n          <items id=\"description\">Beobachtete Reaktion oder Angabe zur Unklarheit</items>\n        </term_definitions>\n        <term_definitions code=\"at0007\">\n          <items id=\"text\">Auslösergruppe</items>\n          <items id=\"description\">Auslösergruppe</items>\n        </term_definitions>\n        <term_definitions code=\"at0008\">\n          <items id=\"text\">Aktueller Status</items>\n          <items id=\"description\">Aktueller Status</items>\n        </term_definitions>\n        <term_definitions code=\"at0800\">\n          <items id=\"text\">Aktiv</items>\n          <items id=\"description\">Aktiv</items>\n        </term_definitions>\n        <term_definitions code=\"at0801\">\n          <items id=\"text\">Inaktiv</items>\n          <items id=\"description\">Inaktiv</items>\n        </term_definitions>\n        <term_definitions code=\"at0802\">\n          <items id=\"text\">Unbekannt</items>\n          <items id=\"description\">Unbekannt</items>\n        </term_definitions>\n        <term_definitions code=\"at0009\">\n          <items id=\"text\">Beginn der Reaktion</items>\n          <items id=\"description\">Beginn der Reaktion</items>\n        </term_definitions>\n        <term_definitions code=\"at0010\">\n          <items id=\"text\">Abklingen</items>\n          <items id=\"description\">Abklingen</items>\n        </term_definitions>\n        <term_definitions code=\"at0011\">\n          <items id=\"text\">Expositionsweg</items>\n          <items id=\"description\">Expositionsweg</items>\n        </term_definitions>\n        <term_definitions code=\"at0012\">\n          <items id=\"text\">Zeit zwischen Kontakt und Reaktion</items>\n          <items id=\"description\">Zeit zwischen Kontakt und Reaktion</items>\n        </term_definitions>\n        <term_definitions code=\"at0013\">\n          <items id=\"text\">Ausprägung laut Quelle</items>\n          <items id=\"description\">Ausprägung laut Quelle</items>\n        </term_definitions>\n        <term_definitions code=\"at0014\">\n          <items id=\"text\">Erneute Exposition und Reaktion</items>\n          <items id=\"description\">Erneute Exposition und Reaktion</items>\n        </term_definitions>\n        <term_definitions code=\"at0015\">\n          <items id=\"text\">Abklärung und Befunde</items>\n          <items id=\"description\">Abklärung und Befunde</items>\n        </term_definitions>\n        <term_definitions code=\"at0016\">\n          <items id=\"text\">Bereits erfolgte Maßnahmen</items>\n          <items id=\"description\">Bereits erfolgte Maßnahmen</items>\n        </term_definitions>\n        <term_definitions code=\"at0017\">\n          <items id=\"text\">Informationsquelle</items>\n          <items id=\"description\">Informationsquelle</items>\n        </term_definitions>\n        <term_definitions code=\"at0018\">\n          <items id=\"text\">Anmerkungen</items>\n          <items id=\"description\">Anmerkungen</items>\n        </term_definitions>\n      </children>\n      <cardinality>\n        <is_ordered>false</is_ordered>\n        <is_unique>false</is_unique>\n        <interval>\n          <lower_included>true</lower_included>\n          <upper_included>false</upper_included>\n          <lower_unbounded>false</lower_unbounded>\n          <upper_unbounded>true</upper_unbounded>\n          <lower>1</lower>\n        </interval>\n      </cardinality>\n    </attributes>\n    <archetype_id>\n      <value>openEHR-EHR-COMPOSITION.encounter.v1</value>\n    </archetype_id>\n    <template_id>\n      <value>onehr_allergien.v1</value>\n    </template_id>\n    <term_definitions code=\"at0000\">\n      <items id=\"text\">Allergien und Unverträglichkeiten</items>\n      <items id=\"description\">Allergien und Unverträglichkeiten</items>\n    </term_definitions>\n  </definition>\n</template>"
+      }
+    ],
+    "storedQueries": [
+      {
+        "key": "stored-query:onehr_allergien::verlauf",
+        "id": "6a60ebc7-f735-412f-a8d5-09439ee0fe77",
+        "qualifiedName": "onehr_allergien::verlauf",
+        "packageName": "onehr_allergien",
+        "name": "verlauf",
+        "version": "1.0.0",
+        "query": "SELECT c/uid/value AS uid, m/data[at0001]/items[at0003]/value/value AS Erfasst, m/data[at0001]/items[at0002]/value/value AS Eintrag, m/data[at0001]/items[at0006]/value/value AS Reaktion, m/data[at0001]/items[at0005]/value/value AS Stand, m/data[at0001]/items[at0008]/value/value AS Status FROM EHR e CONTAINS COMPOSITION c CONTAINS EVALUATION m[openEHR-EHR-EVALUATION.onehr_allergien.v0] WHERE e/ehr_id/value = $ehr_id AND c/archetype_details/template_id/value = 'onehr_allergien.v1' ORDER BY m/data[at0001]/items[at0003]/value/value DESC LIMIT 100",
+        "description": "Allergien und Unverträglichkeiten",
+        "parameters": {
+          "ehr_id": {
+            "type": "string",
+            "required": true
+          }
+        },
+        "autoload": false
+      }
+    ],
+    "widgets": [
+      {
+        "key": "widget:782d4bf9-7956-4a06-a201-d3a3d54d890c",
+        "id": "782d4bf9-7956-4a06-a201-d3a3d54d890c",
+        "name": "Allergien und Unverträglichkeiten · Verlauf",
+        "description": "",
+        "storedQuery": "stored-query:onehr_allergien::verlauf",
+        "configuration": {
+          "display": "table",
+          "valueColumn": "Eintrag",
+          "limit": 100,
+          "actions": {
+            "formId": "a88a0144-857f-46c3-acb9-37e1e38f8541",
+            "referenceColumn": "uid",
+            "open": true,
+            "edit": true
+          }
+        }
+      }
+    ],
+    "codeFunctions": [],
+    "terminologies": [
+      {
+        "key": "terminology:hapi-terminology:onehr-allergien",
+        "providerId": "hapi-terminology",
+        "terminologyId": "onehr-allergien",
+        "label": "Auslösergruppen",
+        "status": "published",
+        "bindingId": "urn:onehr:valueset:onehr-allergien",
+        "bindingVersion": "1",
+        "namespace": "urn:onehr:codesystem:onehr-allergien",
+        "concepts": [
+          {
+            "code": "MED",
+            "display": "Arzneimittel",
+            "namespace": "urn:onehr:codesystem:onehr-allergien"
+          },
+          {
+            "code": "FOOD",
+            "display": "Nahrungsmittel",
+            "namespace": "urn:onehr:codesystem:onehr-allergien"
+          },
+          {
+            "code": "VENOM",
+            "display": "Insektengift",
+            "namespace": "urn:onehr:codesystem:onehr-allergien"
+          },
+          {
+            "code": "POLLEN",
+            "display": "Pollen",
+            "namespace": "urn:onehr:codesystem:onehr-allergien"
+          },
+          {
+            "code": "LATEX",
+            "display": "Latex",
+            "namespace": "urn:onehr:codesystem:onehr-allergien"
+          },
+          {
+            "code": "CONTACT",
+            "display": "Kontaktstoff",
+            "namespace": "urn:onehr:codesystem:onehr-allergien"
+          },
+          {
+            "code": "ENV",
+            "display": "Sonstiger Umweltstoff",
+            "namespace": "urn:onehr:codesystem:onehr-allergien"
+          },
+          {
+            "code": "OTHER",
+            "display": "Sonstiger Auslöser",
+            "namespace": "urn:onehr:codesystem:onehr-allergien"
+          },
+          {
+            "code": "UNKNOWN",
+            "display": "Unbekannt",
+            "namespace": "urn:onehr:codesystem:onehr-allergien"
+          }
+        ]
+      }
+    ],
+    "terminologyReferences": [],
+    "scriptConnectors": []
+  },
+  "warnings": []
+}

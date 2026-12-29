@@ -1,0 +1,618 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Form {
+  id             String   @id @default(uuid())
+  parent_id      String?
+  name           String
+  version        String
+  status         String
+  canonical_json Json
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@map("forms")
+}
+
+model Template {
+  id                   String   @id @default(uuid())
+  template_id          String
+  version              String
+  type                 String
+  alias                String
+  parsed_registry_json Json
+  createdAt            DateTime @default(now()) @map("created_at")
+
+  @@map("templates")
+}
+
+enum FormSessionMode {
+  create
+  edit
+  view
+  prefill
+}
+
+enum FormSessionStatus {
+  draft
+  in_progress
+  ready
+  submitted
+  failed
+  cancelled
+}
+
+// The real openEHR Composition lifecycle state this session's editing
+// session is tracking - distinct from FormSessionStatus above, which is
+// this app's own UI/workflow status. `new` = no server version yet;
+// `incomplete`/`complete` mirror ORIGINAL_VERSION.lifecycle_state;
+// `deleted` = withdrawn (logical delete only, see EhrbaseDataProvider.withdraw).
+enum FormSessionLifecycleState {
+  new
+  incomplete
+  complete
+  deleted
+}
+
+// openEHR AUDIT_DETAILS.change_type, restricted to the two values this app's
+// editing UI actually distinguishes for a save against an already-complete
+// composition - a routine update vs. a correction of a documentation error.
+enum FormSessionChangeType {
+  modification
+  amendment
+}
+
+enum CompositionSessionStatus {
+  draft
+  in_progress
+  ready
+  submitted
+  failed
+  cancelled
+}
+
+model CompositionSession {
+  id                 String                   @id @default(uuid())
+  compositionFormId  String                   @map("composition_form_id")
+  compositionVersion String                   @map("composition_version")
+  patientId          String                   @map("patient_id")
+  patientNamespace   String?                  @map("patient_namespace")
+  ehrId              String?                  @map("ehr_id")
+  userId             String                   @map("user_id")
+  authMode           String                   @map("auth_mode")
+  mode               FormSessionMode          @default(create)
+  status             CompositionSessionStatus @default(draft)
+  // Block id -> child FormSession id. Values remain in the child session.
+  // Used for every ordinary (non-repeatable) form block, 1:1.
+  childSessions      Json                     @default("{}") @map("child_sessions")
+  // Block id -> ordered array of child FormSession ids, used ONLY for
+  // blocks with manualAdd: true (see CompositionFormBlock). A manualAdd
+  // block never has an entry in childSessions - all of its instances (zero,
+  // one, or many) live here instead.
+  childSessionGroups Json                     @default("{}") @map("child_session_groups")
+  revision           Int                      @default(0)
+  createdAt          DateTime                 @default(now()) @map("created_at")
+  updatedAt          DateTime                 @updatedAt @map("updated_at")
+
+  @@index([compositionFormId, patientId])
+  @@index([userId, updatedAt])
+  @@map("composition_sessions")
+}
+
+model FormSession {
+  id                 String                    @id @default(uuid())
+  formId             String                    @map("form_id")
+  formVersion        String                    @map("form_version")
+  mode               FormSessionMode           @default(create)
+  patientId          String                    @map("patient_id")
+  patientNamespace   String?                   @map("patient_namespace")
+  userId             String                    @map("user_id")
+  authMode           String                    @map("auth_mode")
+  status             FormSessionStatus         @default(draft)
+  values             Json
+  // What this session started from: the values loaded from the CDR, or the
+  // ones handed in at launch. The save plan compares against it; null means
+  // unknown (nothing loaded yet, or a session from before this column).
+  baseValues         Json?                     @map("base_values")
+  validation         Json
+  runtimeContext     Json                      @default("{}") @map("runtime_context")
+  revision           Int                       @default(0)
+  providerId         String?                   @map("provider_id")
+  providerReference  String?                   @map("provider_reference")
+  // The exact document version a widget's take-over action copied this new
+  // document's values from. Stored with the document as an openEHR LINK.
+  sourceReference    String?                   @map("source_reference")
+  // This session's OWN self-created draft composition on the provider, set
+  // only by autosaveFormSessionDraft - distinct from providerReference,
+  // which for a prefill-mode session is the SOURCE composition it copied
+  // from and must never be silently overwritten. submitFormSessionToProvider
+  // prefers this over providerReference precisely so a create/prefill-mode
+  // session that's been autosaving keeps updating its own draft instead of
+  // creating a second, disconnected composition at final submit.
+  draftReference     String?                   @map("draft_reference")
+  // The Clinical Editing Layer's own tracked openEHR lifecycle state (see
+  // Epic 2) - Forms' honest record of draft/final/withdrawn, kept even when
+  // the CDR doesn't confirm it applied the same value (see lifecycleConfirmed).
+  lifecycleState     FormSessionLifecycleState @default(new) @map("lifecycle_state")
+  // Whether the CDR was verified (by reading the committed version back) to
+  // have actually applied lifecycleState, rather than silently defaulting -
+  // see EhrbaseDataProvider.commitWithLifecycle(). false on this CDR today.
+  lifecycleConfirmed Boolean                   @default(false) @map("lifecycle_confirmed")
+  // Set only when saving against an already-`complete` composition in edit
+  // mode - routine update vs. correction of a documentation error.
+  changeType         FormSessionChangeType?    @map("change_type")
+  changeDescription  String?                   @map("change_description")
+  createdAt          DateTime                  @default(now()) @map("created_at")
+  updatedAt          DateTime                  @updatedAt @map("updated_at")
+
+  @@index([patientId])
+  @@index([formId])
+  @@index([userId])
+  @@map("form_sessions")
+}
+
+// Epic 3 - Version History: a minimal, append-only local overlay for the
+// two things confirmed (live, against this deployment's EHRbase) NOT to
+// survive into the real openEHR audit trail - which historical version was
+// itself an in-progress draft (lifecycle_state always reads back "complete"
+// regardless of what was actually saved), and modification-vs-amendment
+// intent (the openEHR-AUDIT_DETAILS header carrying it is silently
+// ignored). Everything else about a version (its existence, order,
+// timestamp, committer, contribution, creation-vs-modification) comes
+// straight from the CDR's own revision_history and is never duplicated
+// here - see compositionHistoryService.ts, which LEFT-JOINs this table
+// against the CDR's real history by versionUid, never using it alone.
+model CompositionVersionEvent {
+  id                String                    @id @default(uuid())
+  versionUid        String                    @unique @map("version_uid")
+  compositionUid    String                    @map("composition_uid")
+  ehrId             String                    @map("ehr_id")
+  formSessionId     String                    @map("form_session_id")
+  lifecycleState    FormSessionLifecycleState @map("lifecycle_state")
+  changeType        FormSessionChangeType?    @map("change_type")
+  changeDescription String?                   @map("change_description")
+  createdAt         DateTime                  @default(now()) @map("created_at")
+
+  @@index([compositionUid])
+  @@index([formSessionId])
+  @@map("composition_version_events")
+}
+
+// Work that belongs to a committed version but runs after the CDR commit
+// (today: filing it into the EHR's FOLDER tree). Recorded together with the
+// session update, so a failure or restart leaves a row to resume from. Running
+// a step again never touches the Composition itself.
+enum PostCommitStepStatus {
+  pending
+  completed
+  failed
+}
+
+model PostCommitStep {
+  id            String               @id @default(uuid())
+  versionUid    String               @map("version_uid")
+  ehrId         String               @map("ehr_id")
+  formSessionId String               @map("form_session_id")
+  // 'folder' - payload { path }, resolved at commit time.
+  kind          String
+  payload       Json
+  status        PostCommitStepStatus @default(pending)
+  attempts      Int                  @default(0)
+  nextAttemptAt DateTime             @default(now()) @map("next_attempt_at")
+  lastError     String?              @map("last_error")
+  createdAt     DateTime             @default(now()) @map("created_at")
+  updatedAt     DateTime             @updatedAt @map("updated_at")
+
+  @@unique([versionUid, kind])
+  @@index([status, nextAttemptAt])
+  @@map("post_commit_steps")
+}
+
+// Epic 4 - openEHR CONTRIBUTION support: the application-level record of
+// ONE grouped save across several child forms of a Composition session,
+// committed as a single real openEHR CONTRIBUTION (see
+// clinicalTransactionService.ts / ContributionRepository). Mirrors
+// CompositionSession at the persistence level, but tracks the *save*
+// (validate -> commit -> result), not the editing itself.
+enum ClinicalTransactionStatus {
+  draft
+  validating
+  ready
+  committing
+  committed
+  failed
+  conflict
+  // Only reachable via the non-atomic fallback (Composition
+  // requireAtomicCommit: false, active provider lacks Contribution
+  // support): some but not all operations succeeded, committed
+  // sequentially rather than as one Contribution. Never used for a real
+  // atomic Contribution commit - that's always `committed` or `failed`.
+  partial
+}
+
+enum ClinicalTransactionOperationType {
+  create
+  modification
+  amendment
+  delete
+}
+
+enum ClinicalTransactionOperationStatus {
+  pending
+  ready
+  committed
+  failed
+  conflict
+}
+
+model ClinicalTransaction {
+  id                   String                    @id @default(uuid())
+  compositionSessionId String                    @map("composition_session_id")
+  ehrId                String                    @map("ehr_id")
+  userId               String                    @map("user_id")
+  authMode             String                    @map("auth_mode")
+  status               ClinicalTransactionStatus @default(draft)
+  // The overall clinical transaction's own description (e.g. "Stationäre
+  // Entlassung") - distinct from each operation's own changeDescription.
+  description          String?
+  contributionUid      String?                   @map("contribution_uid")
+  // Whether this commit actually landed as one real openEHR CONTRIBUTION
+  // (true) or via the non-atomic sequential fallback (false) - set only
+  // once status leaves 'committing'. Never inferred from contributionUid
+  // alone so a UI can state plainly whether atomicity was actually
+  // achieved, per the Composition's own requireAtomicCommit setting.
+  atomic               Boolean?
+  // A stable client-generated id so a duplicate click / retry-after-timeout
+  // / React double-invocation can never produce two Contributions for the
+  // same intended save - prepareClinicalTransaction reuses the existing row
+  // for a given (compositionSessionId, clientRequestId) instead of creating
+  // a new one. Unique only in combination with the session, since the same
+  // literal id from a different session must never collide.
+  clientRequestId      String?                   @map("client_request_id")
+  errorCode            String?                   @map("error_code")
+  errorMessage         String?                   @map("error_message")
+  revision             Int                       @default(0)
+  createdAt            DateTime                  @default(now()) @map("created_at")
+  updatedAt            DateTime                  @updatedAt @map("updated_at")
+
+  compositionRevision Int? @map("composition_revision")
+  // Sections this save left out on purpose: [{ blockId, formSessionId?,
+  // revision?, state }]. An entry holds only while that session's revision is
+  // unchanged - later input makes the section open again.
+  skipped             Json?
+  operations ClinicalTransactionOperation[]
+
+  @@unique([compositionSessionId, clientRequestId])
+  @@index([compositionSessionId])
+  @@index([userId, updatedAt])
+  @@map("clinical_transactions")
+}
+
+model ClinicalTransactionOperation {
+  id                String                             @id @default(uuid())
+  transactionId     String                             @map("transaction_id")
+  transaction       ClinicalTransaction                @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  formSessionId     String                             @map("form_session_id")
+  blockId           String?                            @map("block_id")
+  type              ClinicalTransactionOperationType
+  preparedRevision  Int?                               @map("prepared_revision")
+  operationIndex    Int?                               @map("operation_index")
+  // Required for modification/amendment (the version this operation
+  // expected as its base when the transaction was prepared - re-checked
+  // immediately before commit); absent for create.
+  baseVersionUid    String?                            @map("base_version_uid")
+  resultVersionUid  String?                            @map("result_version_uid")
+  status            ClinicalTransactionOperationStatus @default(pending)
+  // Whether the whole transaction must fail if this specific operation is
+  // invalid/conflicts - true for every operation by default; Epic 4 leaves
+  // room for an optional child to be excluded from that guarantee later.
+  required          Boolean                            @default(true)
+  changeDescription String?                            @map("change_description")
+  errorCode         String?                            @map("error_code")
+  errorMessage      String?                            @map("error_message")
+  createdAt         DateTime                           @default(now()) @map("created_at")
+  updatedAt         DateTime                           @updatedAt @map("updated_at")
+
+  @@unique([transactionId, operationIndex])
+  @@index([transactionId])
+  @@index([formSessionId])
+  @@map("clinical_transaction_operations")
+}
+
+// A reference to a query defined on EHRbase's own openEHR Query Service
+// (/definition/query), not a container for AQL text of our own. `query`
+// and `ehrbaseVersion` are a read-through cache of what EHRbase actually
+// has stored under `packageName::name` - refreshed from there on every
+// list - so the real (immutable, versioned, non-deletable) definition on
+// EHRbase stays the single source of truth. See aqlFunctionService.ts.
+model AqlFunction {
+  id             String   @id @default(uuid())
+  packageName    String   @map("package_name")
+  name           String
+  description    String   @default("")
+  query          String
+  ehrbaseVersion String?  @map("ehrbase_version")
+  parameters     Json     @default("{}")
+  autoload       Boolean  @default(true)
+  enabled        Boolean  @default(true)
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@unique([packageName, name])
+  @@index([enabled, autoload])
+  @@map("aql_functions")
+}
+
+model DataWidget {
+  id            String   @id @default(uuid())
+  name          String
+  description   String   @default("")
+  aqlFunctionId String   @map("aql_function_id")
+  configuration Json     @default("{}")
+  enabled       Boolean  @default(true)
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@index([aqlFunctionId, enabled])
+  @@map("data_widgets")
+}
+
+model CodeFunction {
+  id          String   @id @default(uuid())
+  packageName String   @map("package_name")
+  name        String
+  description String   @default("")
+  source      String
+  enabled     Boolean  @default(true)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@unique([packageName, name])
+  @@index([enabled])
+  @@map("code_functions")
+}
+
+model Patient {
+  id                 String        @id @default(uuid())
+  patientId          String        @map("patient_id")
+  patientNamespace   String        @map("patient_namespace")
+  firstName          String        @map("first_name")
+  lastName           String        @map("last_name")
+  birthDate          String?       @map("birth_date")
+  gender             String?
+  ehrId              String        @unique @map("ehr_id")
+  // Set only when this patient was created (or later resolved) through the
+  // FHIR CDR connector - see patientService.createPatient()'s 'fhir' mode
+  // and ehrbaseConnectionPlugins.ts's createFhirPatient(). Not every
+  // openEHR-EHR-CLUSTER.person.v1 (Person) archetype has a free
+  // person-level identifier slot to carry this as clinical data instead
+  // (checked while building the FHIR debug view - Person.v1.1.1's only
+  // DV_IDENTIFIER fields are insurance number / organisation identifiers),
+  // so it lives here as Forms-internal metadata alongside ehrId.
+  fhirPatientId      String?       @map("fhir_patient_id")
+  // Where this record came from: "native" was created here in Forms
+  // (create_patient / the "Patient anlegen" button); "imported" was
+  // discovered on EHRbase (an EHR with no Forms-authored data behind it
+  // yet) by syncPatientsFromEhrbase. An imported patient flips to native
+  // the moment a form is actually added for them (createFormSession) -
+  // it never flips back the other way.
+  origin             PatientOrigin @default(native)
+  // Whether syncPatientsFromEhrbase last found a real openEHR-EHR-CLUSTER.
+  // person.v1 (Person template) composition for this EHR - i.e. whether
+  // firstName/lastName/birthDate/gender above are genuine EHRbase data or
+  // just a placeholder ("Unbekannt"). Drives the "needs assignment" split
+  // in the Patient overview; re-evaluated (and can flip back to false, e.g.
+  // a template rename) on every sync, unlike origin.
+  hasPersonArchetype Boolean       @default(false) @map("has_person_archetype")
+  createdAt          DateTime      @default(now()) @map("created_at")
+  updatedAt          DateTime      @updatedAt @map("updated_at")
+
+  @@unique([patientNamespace, patientId])
+  @@map("patients")
+}
+
+enum PatientOrigin {
+  native
+  imported
+}
+
+enum IntegrationProtocol {
+  fhir
+  openehr
+}
+
+// A raw capture of every outbound write Forms sends to an external clinical
+// data store (the FHIR CDR or EHRbase) - the exact request body, the raw
+// response, and enough context to tell what it was for. Purely a debug/
+// export aid (see integrationCallLogService.ts) so a real payload can later
+// be downloaded and turned into a Bruno request by hand - nothing here
+// drives application behavior, and logging a call never blocks or fails the
+// real call it's describing (every call site wraps this in its own
+// try/catch and swallows logging errors). Deliberately never stores request
+// headers/auth - only the body that was actually sent/received, plus
+// non-secret routing context (ehrId/patientId/fhirPatientId).
+model IntegrationCallLog {
+  id            String              @id @default(uuid())
+  protocol      IntegrationProtocol
+  // "Patient"/"Encounter"/... for fhir; the openEHR templateId (e.g.
+  // "onehr_vitalzeichen.v1") or "contribution" for openehr.
+  resourceType  String              @map("resource_type")
+  // Short label for what kind of call this was, e.g. "create",
+  // "commit-flat", "commit-canonical", "create-ehr".
+  operation     String
+  method        String
+  url           String
+  requestBody   Json?               @map("request_body")
+  responseBody  Json?               @map("response_body")
+  statusCode    Int?                @map("status_code")
+  success       Boolean
+  errorMessage  String?             @map("error_message")
+  ehrId         String?             @map("ehr_id")
+  patientId     String?             @map("patient_id")
+  fhirPatientId String?             @map("fhir_patient_id")
+  // Set only by the FHIR verification calls the FHIR Debug tab makes
+  // (fhirVerificationService.ts) - which Form/FormSession this call was
+  // checking on behalf of. Every other call site (create_patient, a normal
+  // Composition commit, ...) leaves both unset, same as ehrId/patientId
+  // already do for calls that aren't about a specific patient.
+  formId        String?             @map("form_id")
+  sessionId     String?             @map("session_id")
+  createdAt     DateTime            @default(now()) @map("created_at")
+
+  @@index([protocol, resourceType])
+  @@index([ehrId])
+  @@index([createdAt])
+  @@index([formId])
+  @@map("integration_call_logs")
+}
+
+enum UserStatus {
+  active
+  inactive
+}
+
+enum ApplicationRole {
+  USER
+  ADMIN
+}
+
+model ApplicationUser {
+  id           String               @id @default(uuid())
+  username     String?              @unique
+  displayName  String?              @map("display_name")
+  email        String?
+  passwordHash String?              @map("password_hash")
+  status       UserStatus           @default(active)
+  createdAt    DateTime             @default(now()) @map("created_at")
+  updatedAt    DateTime             @updatedAt @map("updated_at")
+  lastLoginAt  DateTime?            @map("last_login_at")
+  roles        RoleAssignment[]
+  identities   IdentityLink[]
+  sessions     ApplicationSession[]
+  auditEvents  AuditEvent[]         @relation("AuditActor")
+
+  @@map("application_users")
+}
+
+model RoleAssignment {
+  userId String          @map("user_id")
+  role   ApplicationRole
+  user   ApplicationUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, role])
+  @@map("role_assignments")
+}
+
+model IdentityLink {
+  id              String          @id @default(uuid())
+  issuer          String
+  externalSubject String          @map("external_subject")
+  localUserId     String          @map("local_user_id")
+  createdAt       DateTime        @default(now()) @map("created_at")
+  lastSeenAt      DateTime        @default(now()) @map("last_seen_at")
+  user            ApplicationUser @relation(fields: [localUserId], references: [id], onDelete: Cascade)
+
+  @@unique([issuer, externalSubject])
+  @@index([localUserId])
+  @@map("identity_links")
+}
+
+model ApplicationSession {
+  id         String          @id
+  userId     String          @map("user_id")
+  expiresAt  DateTime        @map("expires_at")
+  revokedAt  DateTime?       @map("revoked_at")
+  createdAt  DateTime        @default(now()) @map("created_at")
+  lastSeenAt DateTime        @default(now()) @map("last_seen_at")
+  user       ApplicationUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("application_sessions")
+}
+
+model AuditEvent {
+  id           String           @id @default(uuid())
+  actorUserId  String?          @map("actor_user_id")
+  action       String
+  resourceType String           @map("resource_type")
+  resourceId   String?          @map("resource_id")
+  metadata     Json             @default("{}")
+  createdAt    DateTime         @default(now()) @map("created_at")
+  actor        ApplicationUser? @relation("AuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([actorUserId])
+  @@index([action])
+  @@map("audit_events")
+}
+
+// FHIR mappings belong to the connected system, onEHR only reads them. These tables hold
+// what onEHR found out about them and where a field is meant to arrive.
+
+enum MappingProbeStatus {
+  running
+  finished
+  failed
+  cancelled
+}
+
+// The invented patient that test documents are written to, one per EHRbase.
+model MappingTestPatient {
+  address       String   @id
+  ehrId         String   @map("ehr_id")
+  fhirPatientId String?  @map("fhir_patient_id")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@map("mapping_test_patients")
+}
+
+model MappingProbeRun {
+  id             String             @id @default(uuid())
+  // The EHRbase that was written to. A result only counts for connections that lead there.
+  address        String
+  // Holds the address while the run is active, so that the database allows one at a time.
+  activeAddress  String?            @unique @map("active_address")
+  ehrId          String?            @map("ehr_id")
+  templateId     String             @map("template_id")
+  resourceType   String             @map("resource_type")
+  // Version of the mapping that was tested; a newer one makes the result outdated.
+  mappingVersion String?            @map("mapping_version")
+  status         MappingProbeStatus @default(running)
+  step           String             @default("patient")
+  progress       Json               @default("{}")
+  message        String?
+  results        Json               @default("[]")
+  unexplained    Json               @default("[]")
+  // One invented document and the FHIR resource it became.
+  sample         Json?
+  // Test documents that still have to be deleted from the EHRbase.
+  remaining      Int                @default(0)
+  leftInFhir     Int?               @map("left_in_fhir")
+  startedBy      String?            @map("started_by")
+  startedAt      DateTime           @default(now()) @map("started_at")
+  updatedAt      DateTime           @updatedAt @map("updated_at")
+  finishedAt     DateTime?          @map("finished_at")
+
+  @@index([address, templateId, startedAt])
+  @@map("mapping_probe_runs")
+}
+
+// Where a field is meant to arrive: a request to whoever maintains the mapping, not the mapping itself.
+model MappingTargetPlan {
+  templateId   String   @map("template_id")
+  flatPath     String   @map("flat_path")
+  resourceType String   @map("resource_type")
+  targetPath   String   @map("target_path")
+  note         String?
+  updatedBy    String?  @map("updated_by")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@id([templateId, flatPath])
+  @@map("mapping_target_plans")
+}

@@ -1,0 +1,95 @@
+{
+  "allergien": {
+    "title": "Allergien und Unverträglichkeiten", "section": "Reaktionsanamnese",
+    "description": "Auslöser, beobachtete Reaktion und Abklärungsstand getrennt erfassen. Ergänzbar um Exposition, zeitlichen Verlauf, Befunde und Maßnahmen.",
+    "category": "Anamnese", "list": "Auslösergruppen",
+    "codes": {"MED":"Arzneimittel","FOOD":"Nahrungsmittel","VENOM":"Insektengift","POLLEN":"Pollen","LATEX":"Latex","CONTACT":"Kontaktstoff","ENV":"Sonstiger Umweltstoff","OTHER":"Sonstiger Auslöser","UNKNOWN":"Unbekannt"},
+    "example": "Latex als Auslöser und Hautrötung als Reaktion eintragen. Im Verlauf Beginn und Abklingen ergänzen.",
+    "rows": [
+      [[2,"eintrag","Auslöser / Substanz","text",true],[3,"zeit","Erfasst am","date",true]],
+      [[4,"art","Art der Reaktion",["Allergie","Unverträglichkeit","Ungeklärt"]],[5,"stand","Abklärungsstand",["Vermutet","Bestätigt","Widerlegt","Unbekannt"]]],
+      [[6,"reaktion","Beobachtete Reaktion oder Angabe zur Unklarheit","memo",true]],
+      [[7,"gruppe","Auslösergruppe","mapping"],[8,"status","Aktueller Status",["Aktiv","Inaktiv","Unbekannt"]]]
+    ],
+    "details": {
+      "Exposition und Verlauf":[
+        [[9,"beginn","Beginn der Reaktion","date"],[10,"ende","Abklingen","date"]],
+        [[11,"weg","Expositionsweg"],[12,"latenz","Zeit zwischen Kontakt und Reaktion"]],
+        [[13,"ausmass","Ausprägung laut Quelle"],[14,"erneut","Erneute Exposition und Reaktion"]]
+      ],
+      "Abklärung und Dokumentation":[
+        [[15,"befund","Abklärung und Befunde","memo"],[16,"massnahme","Bereits erfolgte Maßnahmen","memo"]],
+        [[17,"quelle","Informationsquelle"],[18,"notiz","Anmerkungen","memo"]]
+      ]
+    }
+  },
+  "medikation": {
+    "title":"Medikationsanamnese", "section":"Medikationseintrag",
+    "description":"Tatsächliche Einnahme mit Präparat, Wirkstoff, Schema und Informationsquelle dokumentieren. Mit Einnahmeweg, Bedarfsangaben und Abgleich. Keine Verordnung.",
+    "category":"Medikation", "list":"Einnahme- und Anwendungswege",
+    "codes":{"ORAL":"Oral","SL":"Sublingual","TOP":"Topisch","TD":"Transdermal","INH":"Inhalativ","SC":"Subkutan","IV":"Intravenös","IM":"Intramuskulär","RECT":"Rektal","EYE":"Am Auge","NASAL":"Nasal","OTHER":"Sonstiger Weg","UNKNOWN":"Unbekannt"},
+    "example":"Ein Testpräparat mit dokumentiertem Einnahmeschema und Quelle anlegen. Den Zeitraum und das Ergebnis des Abgleichs ergänzen.",
+    "rows":[
+      [[2,"eintrag","Präparat / Wirkstoff","text",true],[3,"zeit","Erfasst am","date",true]],
+      [[4,"status","Einnahmestatus",["Aktuell","Pausiert","Beendet","Unklar"],true],[5,"modus","Einnahmeart",["Regelmäßig","Bei Bedarf","Einmalig","Unklar"]]],
+      [[6,"staerke","Stärke mit Einheit"],[7,"form","Darreichungsform"],[8,"weg","Anwendungsweg","mapping"]],
+      [[9,"schema","Berichtete Dosis, Einheit und Einnahmezeiten","memo"],[10,"grund","Anwendungsgrund"]]
+    ],
+    "details":{
+      "Zeitraum und Bedarf":[
+        [[11,"beginn","Beginn","date"],[12,"ende","Ende","date"]],
+        [[13,"zuletzt","Letzte Anwendung","date"],[14,"bedarf","Bedarfsanlass und dokumentierte Grenzen","memo"]]
+      ],
+      "Medikationsabgleich":[
+        [[15,"wirkstoff","Weitere Wirkstoffangaben"],[16,"kennung","Präparatekennung mit System"]],
+        [[17,"quelle","Quelle",["Patientenangabe","Medikationsplan","Arztbrief","Angehörige","Sonstige Quelle"]],[18,"abgleich","Abgleich",["Ausstehend","Übereinstimmend","Abweichung","Nicht möglich"]]],
+        [[19,"notiz","Abweichungen und offene Fragen","memo"]]
+      ]
+    }
+  },
+  "eingriffe": {
+    "title":"Operationen und Eingriffe", "section":"Eingriffsanamnese",
+    "description":"Frühere Eingriffe mit Körperregion, Seite und Ergebnis festhalten. Optionale Bereiche für Implantate, Komplikationen, Nachsorge und Berichte.",
+    "category":"Anamnese","list":"Eingriffsgruppen",
+    "codes":{"SURG":"Operativer Eingriff","ENDO":"Endoskopie","CATH":"Kathetereingriff","BIO":"Biopsie","IMPL":"Implantation","REM":"Entfernung eines Implantats","OTHER":"Andere Intervention","UNKNOWN":"Unbekannt"},
+    "example":"Einen zurückliegenden Eingriff erfassen. Ist nur das Jahr bekannt, den ungefähren Zeitraum statt eines künstlichen Tagesdatums nutzen.",
+    "rows":[
+      [[2,"eintrag","Eingriff","text",true],[3,"zeit","Erfasst am","date",true]],
+      [[4,"gruppe","Eingriffsgruppe","mapping"],[5,"region","Körperregion"],[6,"seite","Seite",["Links","Rechts","Beidseits","Nicht zutreffend","Unklar"]]],
+      [[7,"zeitraum","Ungefährer Zeitraum"],[8,"grund","Anlass"],[9,"ort","Einrichtung"]]
+    ],
+    "details":{
+      "Zeitpunkte und Ergebnis":[
+        [[10,"beginn","Beginn des Eingriffs","date"],[11,"ende","Ende des Eingriffs","date"]],
+        [[12,"ergebnis","Ergebnis","memo"],[13,"komplikationen","Komplikationen und Verlauf","memo"]]
+      ],
+      "Implantate und Unterlagen":[
+        [[14,"implantat","Implantat / Material"],[15,"kennung","Modell / UDI"]],
+        [[16,"quelle","Quelle / Bericht"],[17,"ops","OPS mit Katalogjahr, falls dokumentiert"]],
+        [[18,"notiz","Nachsorge und offene Fragen","memo"]]
+      ]
+    }
+  },
+  "familie": {
+    "title":"Familienanamnese", "section":"Familiäre Erkrankung",
+    "description":"Erkrankungen nach Verwandtschaft und Familienzweig erfassen. Optional mit Erkrankungsalter, Verlauf, Informationsquelle und ICD-10-GM.",
+    "category":"Anamnese","list":"Verwandtschaftsgrade",
+    "codes":{"MOTHER":"Mutter","FATHER":"Vater","SISTER":"Schwester","BROTHER":"Bruder","SIB":"Geschwisterteil","CHILD":"Kind","GM":"Großmutter","GF":"Großvater","AUNT":"Tante","UNCLE":"Onkel","OTHER":"Andere verwandte Person","UNKNOWN":"Unbekannt"},
+    "example":"Eine Erkrankung und den Verwandtschaftsgrad ohne Namen dokumentieren. Bei unsicherem Erkrankungsalter eine ungefähre Angabe verwenden.",
+    "rows":[
+      [[2,"eintrag","Erkrankung / Befund","icd",true],[3,"zeit","Erfasst am","date",true]],
+      [[4,"beziehung","Verwandtschaft ohne Namensangabe","mapping",true],[5,"zweig","Familienzweig",["Mütterlich","Väterlich","Beide","Nicht zuordenbar","Unbekannt"]]],
+      [[6,"alter","Alter bei Beginn (auch ungefähr)"],[7,"sicherheit","Sicherheit der Angabe",["Berichtet","Durch Unterlagen belegt","Unsicher"]]]
+    ],
+    "details":{
+      "Verlauf und weitere Angaben":[
+        [[8,"beginn","Bekannter Erkrankungsbeginn","date"],[9,"ende","Bekanntes Erkrankungsende","date"]],
+        [[10,"verlauf","Verlauf / Ergebnis","memo"],[11,"weitere","Weitere betroffene Angehörige ohne Namen","memo"]]
+      ],
+      "Quellen und offene Fragen":[
+        [[12,"quelle","Informationsquelle"],[13,"beleg","Art des Nachweises"]],
+        [[14,"notiz","Noch zu klärende Angaben","memo"]]
+      ]
+    }
+  }
+}

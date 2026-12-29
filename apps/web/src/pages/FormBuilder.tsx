@@ -1,0 +1,3786 @@
+import React, { useEffect, useState } from 'react';
+import { Link, useParams, useNavigate } from 'react-router-dom';
+import FormBuilders, { ReactFormBuilder } from 'react-form-builder2';
+import { getEmptyImage } from 'react-dnd-html5-backend';
+import { useDrag } from 'react-dnd';
+import 'react-form-builder2/dist/app.css';
+import '../styles/builder-theme.css';
+import '../styles/workbench.css';
+import { orderedGroupChildren, getElementText, hydrateCustomBuilderElements, numericWidgetType, textWidgetType } from '../adapters/formBuilderAdapter';
+import { paletteFields, createFieldMatcher, templateGroupKey, adoptAppliedTemplate, canvasToCanonical, canonicalToCanvas, normalizeCanvasItems, readCanvasLayout } from '../designer/formCanvasAdapter';
+import { canvasStore } from '../designer/formCanvasStore';
+import { hasCanonicalDefinition } from '../designer/formRecord';
+import { useCanvasBridge } from '../designer/useCanvasBridge';
+import { getOpenEhrFormOptions, withOpenEhrFormOptions } from 'openehr-engine';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
+import { validateForm, exportToOpenEhrFlatJson, getInstanceTitle } from '../utils/formStateHelper';
+import PluginHost from '../components/PluginHost';
+import { ExtensionSlot, useFrontendPlugins } from '../components/FrontendPluginRegistry';
+import FormRuntime from '../components/FormRuntime';
+import ScriptEditor from '../scripting/editor/ScriptEditor';
+import ScriptLogs from '../scripting/editor/ScriptLogs';
+import { DesignerShell } from '../designer/DesignerShell';
+import { API_BASE_URL } from '../integration/apiBaseUrl';
+import {
+  closeFormSaveCoordinator,
+  ensureFormSaveCoordinator,
+  FormRevisionConflict,
+  revisionHeaders,
+  type FormSaveCoordinator,
+  type FormSaveResult,
+  type FormSaveStatus,
+} from '../designer/formSaveCoordinator';
+import { SaveStatusBanner } from '../designer/SaveStatusBanner';
+import { isSaveDirty, useUnsavedChangesGuard } from '../designer/useUnsavedChangesGuard';
+import { InspectorScopeHeader } from '../designer/inspector/InspectorScopeHeader';
+import { FieldInspectorHeader } from '../designer/inspector/FieldInspectorHeader';
+import { REQUIRED_WITHIN_HINT } from '../designer/inspector/elementDisplay';
+import { FieldPropertiesEditor } from '../designer/inspector/FieldPropertiesEditor';
+import { FieldJsonSection } from '../designer/inspector/FieldJsonSection';
+import { FormSubmissionSection } from '../designer/inspector/FormSubmissionSection';
+import { FormExportSection } from '../designer/inspector/FormExportSection';
+import { createDebouncedDraftSave } from '../integration/debouncedDraftSave';
+import { resendLocalDraftAfterConflict } from '../integration/resendLocalDraftAfterConflict';
+import type { FormSessionRuntimeContext } from 'core';
+import { compileValidationPattern } from 'core';
+import { ArrowLeft, Undo2, Redo2, Search, X, ChevronUp, ChevronDown } from 'lucide-react';
+import { FhirMark, FieldFhir } from './mappings/FieldFhir';
+import { reachesFhir, useFindings, type FormFindings } from './mappings/useFindings';
+
+// The FHIR tab brings the whole mapping view along, so it is only loaded when someone opens it.
+const FormFhir = React.lazy(() => import('./mappings/FormFhir'));
+
+interface JsonDraftSaveTarget {
+  formId: string;
+  coordinator: FormSaveCoordinator;
+  draftSequence: number;
+}
+
+interface JsonDraftSavePayload {
+  parsed: any;
+  draftSequence: number;
+}
+
+// Field Config panel's "Regeln" section - a small standalone component
+// (not an inline arrow function in the JSX below) because it needs its own
+// local state for the live test-against-a-sample-value preview, which an
+// IIFE inside JSX can't hold (no hooks outside a real component).
+function RegexRuleTester({
+  regex, severity, message, onChange,
+}: {
+  regex: string;
+  severity: 'error' | 'warning' | 'info';
+  message: string;
+  onChange: (next: { regex?: string; regexSeverity?: 'error' | 'warning' | 'info'; regexMessage?: string }) => void;
+}) {
+  const [testValue, setTestValue] = useState('');
+  // Same compileValidationPattern the runtime validator uses (form-runtime/
+  // index.ts) - a single shared implementation, so the Designer's live-test
+  // preview can never silently diverge from what the runtime actually
+  // enforces. A broken pattern is a configuration error here, distinct
+  // from "value doesn't match" (which is a perfectly normal test outcome).
+  const compiled = compileValidationPattern(regex);
+  let testResult: 'idle' | 'match' | 'no-match' | 'invalid' = 'idle';
+  if ('configError' in compiled) {
+    testResult = regex ? 'invalid' : 'idle';
+  } else if (regex && testValue) {
+    testResult = compiled.regex.test(testValue) ? 'match' : 'no-match';
+  }
+  return (
+    <div className="inspector-section" style={{ marginTop: '0.25rem' }}>
+      <div className="inspector-section-title">
+        <span className="section-emoji">🛡️</span> Regeln
+      </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+        <div className="inspector-field-group">
+          <label>Regex-Muster</label>
+          <input
+            type="text"
+            className="form-input"
+            placeholder="z. B. ^[A-Z]{2}\\d{6}$"
+            value={regex}
+            onChange={(e) => onChange({ regex: e.target.value })}
+          />
+          {/* A configuration error (broken pattern), not a test result - shown
+              regardless of whether a test value was entered, since the rule
+              is simply unusable as written. The runtime fails open on this
+              same condition (see validateOne, form-runtime/index.ts): the
+              value just isn't checked, rather than blocking every
+              clinician with a fake "invalid format" error. */}
+          {regex && 'configError' in compiled && (
+            <div style={{ marginTop: '0.3rem', fontSize: '0.78rem', color: '#b45309' }}>
+              ⚠ Regex ist ungültig: {compiled.configError}
+            </div>
+          )}
+        </div>
+        {regex && (
+          <>
+            <div className="inspector-field-group">
+              <label>Eigene Fehlermeldung (optional)</label>
+              <input
+                type="text"
+                className="form-input"
+                placeholder="Standard: „hat ein ungültiges Format.“"
+                value={message}
+                onChange={(e) => onChange({ regexMessage: e.target.value })}
+              />
+            </div>
+            <div className="inspector-field-group">
+              <label>Bei Verstoß</label>
+              <select className="form-input" value={severity} onChange={(e) => onChange({ regexSeverity: e.target.value as 'error' | 'warning' | 'info' })}>
+                <option value="error">Fehler (blockiert Absenden)</option>
+                <option value="warning">Warnung (blockiert nicht)</option>
+                <option value="info">Info (blockiert nicht)</option>
+              </select>
+            </div>
+            <div className="inspector-field-group">
+              <label>Testeingabe</label>
+              <input
+                type="text"
+                className="form-input"
+                placeholder="Wert zum Testen eingeben …"
+                value={testValue}
+                onChange={(e) => setTestValue(e.target.value)}
+              />
+              {testValue && testResult !== 'invalid' && (
+                <div style={{
+                  marginTop: '0.3rem', fontSize: '0.78rem',
+                  color: testResult === 'match' ? '#15803d' : '#b91c1c',
+                }}
+                >
+                  {testResult === 'match' && '✓ passt'}
+                  {testResult === 'no-match' && '✗ passt nicht'}
+                </div>
+              )}
+            </div>
+          </>
+        )}
+        <p style={{ margin: '0.2rem 0 0', fontSize: '0.75rem', color: '#94a3b8' }}>
+          Für Logik über ein Muster hinaus: Form Script,{' '}
+          <code>field(&apos;…&apos;).validate(…)</code> - kann zusätzlich zu dieser Regel greifen.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Per-terminology "Provider-Anbindung" - lets a designer attach a real
+ * terminology binding (search-while-typing at runtime, server-side
+ * validation) to a `codeMappings` terminology entry, instead of the entry
+ * staying a purely designer-typed free `terminology_id`/label pair. Its own
+ * component (not an inline IIFE, like `RegexRuleTester` above) because it
+ * needs local state for the fetched provider list and the binding-search/
+ * test-search results, which an IIFE inside JSX can't hold.
+ *
+ * Deliberately generic: talks only to the neutral `/api/terminology/*`
+ * routes (apps/api/src/routes/terminologyRoutes.ts) - never imports or
+ * assumes anything HAPI/FHIR-specific. A `providerId` left unset keeps this
+ * terminology entry exactly as it always behaved (plain, unvalidated free-
+ * text code entry) - see FormRuntime.tsx's codeMappings render branch.
+ */
+function TerminologyBindingEditor({
+  terminology, onChange,
+}: {
+  terminology: { id: string; providerId?: string; bindingId?: string; bindingVersion?: string; namespace?: string; namespaceVersion?: string; validationPolicy?: 'required' | 'best-effort' | 'none' };
+  onChange: (next: Partial<{ providerId?: string; bindingId?: string; bindingVersion?: string; namespace?: string; namespaceVersion?: string; validationPolicy?: 'required' | 'best-effort' | 'none' }>) => void;
+}) {
+  const [providers, setProviders] = useState<Array<{ id: string; displayName: string; capabilities: string[] }>>([]);
+  const [bindingQuery, setBindingQuery] = useState('');
+  const [bindingResults, setBindingResults] = useState<Array<{ bindingId: string; label: string; namespace?: string; bindingVersion?: string }>>([]);
+  const [bindingSearching, setBindingSearching] = useState(false);
+  const [testQuery, setTestQuery] = useState('');
+  const [testResults, setTestResults] = useState<Array<{ code: string; display?: string }>>([]);
+  const [testSearching, setTestSearching] = useState(false);
+  const [testError, setTestError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`${API_BASE_URL}/terminology/providers`)
+      .then((response) => (response.ok ? response.json() : []))
+      .then((list) => { if (!cancelled) setProviders(Array.isArray(list) ? list : []); })
+      .catch(() => { if (!cancelled) setProviders([]); });
+    return () => { cancelled = true; };
+  }, []);
+
+  const provider = providers.find((candidate) => candidate.id === terminology.providerId);
+  const supportsDiscover = provider?.capabilities.includes('discover') ?? false;
+
+  const runBindingSearch = (query: string) => {
+    setBindingQuery(query);
+    if (!terminology.providerId || query.trim().length < 2) { setBindingResults([]); return; }
+    setBindingSearching(true);
+    fetch(`${API_BASE_URL}/terminology/bindings?provider=${encodeURIComponent(terminology.providerId)}&query=${encodeURIComponent(query)}`)
+      .then((response) => (response.ok ? response.json() : []))
+      .then((results) => setBindingResults(Array.isArray(results) ? results : []))
+      .catch(() => setBindingResults([]))
+      .finally(() => setBindingSearching(false));
+  };
+
+  const runTestSearch = (query: string) => {
+    setTestQuery(query);
+    setTestError(null);
+    if (!terminology.providerId || (!terminology.bindingId && !terminology.namespace) || query.trim().length < 2) { setTestResults([]); return; }
+    setTestSearching(true);
+    const params = new URLSearchParams({ provider: terminology.providerId, query });
+    if (terminology.bindingId) params.set('bindingId', terminology.bindingId);
+    if (terminology.bindingVersion) params.set('bindingVersion', terminology.bindingVersion);
+    if (terminology.namespace) params.set('namespace', terminology.namespace);
+    if (terminology.namespaceVersion) params.set('namespaceVersion', terminology.namespaceVersion);
+    fetch(`${API_BASE_URL}/terminology/search?${params.toString()}`)
+      .then((response) => { if (!response.ok) throw new Error(`Suche fehlgeschlagen (${response.status})`); return response.json(); })
+      .then((results) => setTestResults(Array.isArray(results) ? results : []))
+      .catch((error) => { setTestResults([]); setTestError(error instanceof Error ? error.message : String(error)); })
+      .finally(() => setTestSearching(false));
+  };
+
+  return (
+    <div style={{ gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', gap: '0.4rem', padding: '0.5rem 0.6rem', marginTop: '-0.2rem', border: '1px dashed #cbd5e1', borderRadius: '6px', background: '#f8fafc' }}>
+      <div style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 600 }}>Provider-Anbindung (optional)</div>
+      <select
+        className="inspector-input"
+        value={terminology.providerId || ''}
+        onChange={(e) => onChange({ providerId: e.target.value || undefined, bindingId: undefined, bindingVersion: undefined, namespace: undefined, namespaceVersion: undefined })}
+      >
+        <option value="">Kein Provider - reine Freitext-Code-Eingabe (Standard)</option>
+        {providers.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.displayName}</option>)}
+      </select>
+      {terminology.providerId && (
+        <>
+          {supportsDiscover ? (
+            <div style={{ position: 'relative' }}>
+              <input
+                type="text"
+                className="inspector-input"
+                placeholder="Terminologie/Auswahlliste suchen, z. B. ICD-10-GM 2026 …"
+                value={terminology.bindingId ? (bindingResults.find((r) => r.bindingId === terminology.bindingId)?.label || terminology.bindingId) : bindingQuery}
+                onChange={(e) => runBindingSearch(e.target.value)}
+              />
+              {bindingSearching && <div style={{ fontSize: '0.72rem', color: '#94a3b8' }}>Suche …</div>}
+              {bindingResults.length > 0 && (
+                <ul style={{ margin: '0.25rem 0 0', padding: '0.25rem', listStyle: 'none', border: '1px solid #cbd5e1', borderRadius: '6px', background: 'white', maxHeight: '10rem', overflowY: 'auto' }}>
+                  {bindingResults.map((result) => (
+                    <li
+                      key={result.bindingId}
+                      onMouseDown={(e) => { e.preventDefault(); onChange({ bindingId: result.bindingId, bindingVersion: result.bindingVersion, namespace: result.namespace, namespaceVersion: undefined }); setBindingResults([]); setBindingQuery(''); }}
+                      style={{ padding: '0.3rem 0.5rem', borderRadius: '4px', cursor: 'pointer', fontSize: '0.8rem' }}
+                      onMouseEnter={(e) => { e.currentTarget.style.background = '#eef2ff'; }}
+                      onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
+                    >
+                      {result.label}{result.bindingVersion ? ` · v${result.bindingVersion}` : ''}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {terminology.bindingId && <div style={{ fontSize: '0.72rem', color: '#64748b' }}>Gebunden an: <code>{terminology.bindingId}</code>{terminology.bindingVersion ? ` (Version ${terminology.bindingVersion})` : ''}</div>}
+            </div>
+          ) : (
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.4rem' }}>
+              <input type="text" className="inspector-input" placeholder="Namespace (CodeSystem-URI)" value={terminology.namespace || ''} onChange={(e) => onChange({ namespace: e.target.value || undefined })} />
+              <input type="text" className="inspector-input" placeholder="Namespace-Version (optional)" value={terminology.namespaceVersion || ''} onChange={(e) => onChange({ namespaceVersion: e.target.value || undefined })} />
+            </div>
+          )}
+          <label className="inspector-field-group" style={{ margin: 0 }}>
+            <span style={{ fontSize: '0.72rem', color: '#64748b' }}>Bei Server-Validierung</span>
+            <select className="inspector-input" value={terminology.validationPolicy || 'required'} onChange={(e) => onChange({ validationPolicy: e.target.value as 'required' | 'best-effort' | 'none' })}>
+              <option value="required">Erforderlich (Code muss gültig sein, blockiert bei Fehler/Ausfall)</option>
+              <option value="best-effort">Optional (blockiert nur bei ungültigem Code, nicht wenn Server oder Terminologie fehlen)</option>
+              <option value="none">Keine (nur Suche/Autocomplete, keine Validierung)</option>
+            </select>
+          </label>
+          {(terminology.bindingId || terminology.namespace) && (
+            <div>
+              <input type="text" className="inspector-input" placeholder="Test-Suche …" value={testQuery} onChange={(e) => runTestSearch(e.target.value)} />
+              {testSearching && <div style={{ fontSize: '0.72rem', color: '#94a3b8', marginTop: '0.2rem' }}>Suche …</div>}
+              {testError && <div style={{ fontSize: '0.72rem', color: '#b91c1c', marginTop: '0.2rem' }}>⚠ {testError}</div>}
+              {!testSearching && !testError && testResults.length > 0 && (
+                <ul style={{ margin: '0.25rem 0 0', padding: '0.25rem', listStyle: 'none', border: '1px solid #cbd5e1', borderRadius: '6px', background: 'white', maxHeight: '8rem', overflowY: 'auto', fontSize: '0.78rem' }}>
+                  {testResults.slice(0, 10).map((result, i) => <li key={i} style={{ padding: '0.2rem 0.4rem' }}><strong>{result.code}</strong>{result.display ? ` – ${result.display}` : ''}</li>)}
+                </ul>
+              )}
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function LiveJsonEditor({ form, onDraftChange, onValidChange }: {
+  form: any;
+  /** Mirrors the parsed JSON into formRef/canvas without re-rendering `form`. */
+  onDraftChange: (newForm: any, items: any[]) => void;
+  /** Arms the debounced save; the scheduler re-checks form/coordinator identity. */
+  onValidChange: (formId: string, parsed: any, items: any[]) => void;
+}) {
+  const [jsonString, setJsonString] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setJsonString(JSON.stringify(form.canonical_json, null, 2));
+  }, [form]);
+
+  const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    const val = e.target.value;
+    setJsonString(val);
+    try {
+      const parsed = JSON.parse(val);
+      setError(null);
+      const items = canonicalToCanvas(parsed);
+      const newForm = { ...form, canonical_json: parsed };
+      // Local draft first, so a mapping/canvas save queued while the JSON
+      // debounce is still open cannot send the old canonical definition.
+      onDraftChange(newForm, items);
+      // Deliberately no local timer/fetch here: FormBuilder captures this
+      // editor's form id and coordinator before the debounce and validates
+      // them again when it fires.
+      onValidChange(String(form.id), parsed, items);
+    } catch (err: any) {
+      setError(err.message);
+    }
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', padding: '1rem', backgroundColor: '#1e293b', color: '#f8fafc' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.75rem', alignItems: 'center' }}>
+        <strong style={{ fontSize: '1rem' }}>Live JSON Editor</strong>
+        {error ? (
+          <span style={{ color: '#ef4444', fontSize: '0.85rem', fontWeight: 600 }}>{error}</span>
+        ) : (
+          <span style={{ color: '#10b981', fontSize: '0.85rem', fontWeight: 600 }}>JSON is Valid (Auto-saving)</span>
+        )}
+      </div>
+      <textarea
+        style={{ flex: 1, backgroundColor: '#0f172a', color: '#f8fafc', border: '1px solid #334155', borderRadius: '8px', fontFamily: 'monospace', padding: '1rem', fontSize: '13px', outline: 'none', resize: 'none' }}
+        value={jsonString}
+        onChange={handleChange}
+        spellCheck={false}
+      />
+    </div>
+  );
+}
+
+function getUniqueFieldName(baseName: string, usedNames?: Set<string>): string {
+  const data = canvasStore.getData();
+  let name = baseName;
+  let counter = 1;
+  const isUsed = (n: string) => (usedNames && usedNames.has(n)) || data.some((item: any) => item.field_name === n);
+  while (isUsed(name)) {
+    name = `${baseName}_${counter}`;
+    counter++;
+  }
+  if (usedNames) {
+    usedNames.add(name);
+  }
+  return name;
+}
+
+/** The one place that turns a template-panel FieldRegistryItem into an
+ * OpenEhrBinding for a freshly-dropped field - used by both drag paths
+ * below (single field, whole-group), so they can no longer silently
+ * diverge in which sub-fields they carry. */
+function fieldBinding(field: any) {
+  return {
+    templateAlias: field.templateAlias,
+    path: field.openehrPath,
+    rmType: field.rmType,
+    ...(field.flatPath ? { flatPath: field.flatPath } : {}),
+    ...(field.archetypeNodeId ? { archetypeNodeId: field.archetypeNodeId } : {}),
+    ...(field.archetypeId ? { archetypeId: field.archetypeId } : {}),
+    ...(field.rmVersion ? { rmVersion: field.rmVersion } : {}),
+    ...(field.templateId ? { templateId: field.templateId } : {}),
+  };
+}
+
+/** The limits the template sets for a plain number, see FormElementLayout.numberRange. */
+function numberRange({ min, max, minexclusive, maxexclusive, precision }: any = {}) {
+  if (min === undefined && max === undefined && precision === undefined) return undefined;
+  return { min, max, minexclusive, maxexclusive, precision };
+}
+
+// Calls onUnmount when the Designer canvas goes away (tab switch, route change
+// or generation-key remount), so stale inspector bindings never write into an
+// unmounted Preview.
+function CanvasUnmountBoundary({ onUnmount, children }: { onUnmount: () => void; children: React.ReactNode }) {
+  useEffect(() => () => onUnmount(), [onUnmount]);
+  return <>{children}</>;
+}
+
+export function templateDrag(field: any, usedNames?: Set<string>) {
+  const rm = field.rmType || '';
+  
+  let element = 'TextInput';
+  let customType: string = textWidgetType(rm);
+
+  if (rm === 'DV_QUANTITY' || rm === 'DV_PROPORTION' || rm === 'DV_COUNT' || rm.includes('INTEGER')) {
+    element = 'NumberInput';
+    customType = numericWidgetType(rm);
+  } else if (rm === 'DV_CODED_TEXT' || rm === 'DV_ORDINAL' || rm === 'CODE_PHRASE') {
+    element = 'Dropdown';
+    customType = 'input-select';
+  } else if (rm === 'DV_DATE_TIME' || rm === 'DV_DATE' || rm === 'DV_TIME') {
+    element = 'DatePicker';
+    customType = 'input-text';
+  } else if (rm === 'DV_BOOLEAN') {
+    element = 'Checkboxes';
+    customType = 'input-text';
+  }
+
+  const units = customType === 'input-interval' ? field.constraints?.intervalUnitOptions : field.constraints?.unitOptions;
+
+  return {
+    id: 'field_' + Math.random().toString(36).substr(2, 9),
+    customPreview: true,
+    index: -1,
+    data: {
+      key: field.fieldName,
+      element: element,
+      name: field.label,
+      label: field.label,
+      field_name: field.fieldName + '_',
+      custom_metadata: {
+        type: customType,
+        proportionType: field.constraints?.proportionType,
+        // The field's full openEHR identity, straight from the parser
+        // (see webTemplateParser.ts) - not just path/rmType. Carries
+        // archetypeNodeId/archetypeId/rmVersion/templateId through from
+        // the moment a field is dropped onto the canvas, matching what
+        // formBuilderToCanonical now writes back into node.binding.
+        binding: fieldBinding(field),
+        ...(field.requiredWithin ? { requiredWithin: field.requiredWithin } : {}),
+        // Without a unit in the template the canvas asks the author for one.
+        unitOptions: units?.length > 0 ? units : undefined,
+        ...(customType === 'input-number' ? { numberRange: numberRange(field.constraints) } : {}),
+      }
+    },
+    onCreate: (data: any) => {
+      const isChoice = ['Dropdown', 'Checkboxes', 'RadioButtons', 'Tags'].includes(data.element);
+      const isDateTime = field.rmType === 'DV_DATE_TIME';
+      const isTime = field.rmType === 'DV_TIME';
+      return {
+        id: 'field_' + Math.random().toString(36).substr(2, 9),
+        element: data.element,
+        text: getElementText(data.element, data.label),
+        label: data.label,
+        field_name: getUniqueFieldName(field.technicalName || field.fieldName, usedNames),
+        custom_metadata: data.custom_metadata,
+        required: field.required || false,
+        dateFormat: data.element === 'DatePicker' ? 'dd.MM.yyyy' : undefined,
+        timeFormat: data.element === 'DatePicker' ? 'HH:mm' : undefined,
+        showTimeSelect: isDateTime || isTime ? true : undefined,
+        showTimeSelectOnly: isTime ? true : undefined,
+        options: isChoice ? ((field.options?.map((opt: any) => ({
+          ...opt,
+          key: opt.key || `opt_${Math.random().toString(36).substr(2, 9)}`
+        }))) || [
+          { value: 'option_1', text: 'Option 1', key: `opt_${Math.random().toString(36).substr(2, 9)}` },
+          { value: 'option_2', text: 'Option 2', key: `opt_${Math.random().toString(36).substr(2, 9)}` }
+        ]) : undefined
+      };
+    }
+  };
+}
+
+// Draggable node for openEHR Template tree fields
+function DraggableFieldNode({ field, inForm, findings }: { field: any; inForm: boolean; findings: FormFindings | null }) {
+  const [{ isDragging }, drag, preview] = useDrag({
+    type: 'card',
+    item: () => templateDrag(field),
+    collect: (monitor) => ({
+      isDragging: monitor.isDragging(),
+    }),
+  });
+  useEffect(() => { preview(getEmptyImage()); }, [preview]);
+  return (
+    <div
+      ref={drag}
+      className={`tree-leaf ${inForm ? 'in-form' : 'unused'}`}
+      style={{
+        opacity: isDragging ? 0.5 : (inForm ? 0.55 : 1),
+        cursor: 'grab',
+        padding: '0.45rem 0.6rem',
+        borderRadius: '6px',
+        border: '1px solid #e2e8f0',
+        background: '#ffffff',
+        marginBottom: '0.35rem',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: '0.2rem',
+        transition: 'all 0.15s'
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem' }}>
+        <span style={{ fontWeight: 600, fontSize: '0.82rem', color: '#1e293b', display: 'flex', alignItems: 'center', gap: '0.35rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          <span style={{ color: inForm ? '#10b981' : '#94a3b8', fontSize: '0.75rem', display: 'inline-flex', alignItems: 'center' }}>●</span>
+          {field.label}
+        </span>
+        {(field.required || field.requiredWithin) && (
+          <span title={field.required ? 'In jedem Dokument nötig' : REQUIRED_WITHIN_HINT} style={{
+            fontSize: '0.62rem',
+            fontWeight: 700,
+            textTransform: 'uppercase',
+            letterSpacing: '0.04em',
+            background: '#fef2f2',
+            color: '#ef4444',
+            border: '1px solid #fee2e2',
+            padding: '0.05rem 0.3rem',
+            borderRadius: '4px',
+            flexShrink: 0
+          }}>
+            {field.required ? 'Pflicht' : 'Pflicht im Teil'}
+          </span>
+        )}
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem', fontSize: '0.72rem', color: '#64748b' }}>
+        <span style={{ fontFamily: 'monospace', color: '#64748b', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={field.technicalName}>
+          {field.technicalName}
+        </span>
+        <span style={{ fontWeight: 500, fontSize: '0.7rem', color: '#94a3b8', flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
+          {findings && field.flatPath && <FhirMark flatPath={field.flatPath} findings={findings} />}
+          {field.rmType}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/** How often the node of a palette folder can occur; undefined for once. */
+const folderRepeat = (field: any): { repeatMin?: number; repeatMax?: number; requiredWithin?: string } | undefined => (field?.parentRepeatable
+  ? { repeatMin: field.parentRepeatMin, repeatMax: field.parentRepeatMax, requiredWithin: field.parentRequiredWithin }
+  : undefined);
+
+// Draggable folder header to drag entire groups into form canvas
+export function DraggableFolderHeader({
+  groupName, childFields, isExpanded, onClick,
+}: {
+  groupName: string;
+  childFields: any[];
+  isExpanded: boolean;
+  onClick: () => void;
+}) {
+  const repeatMeta = folderRepeat(childFields[0]);
+  const [{ isDragging }, drag, preview] = useDrag({
+    type: 'card',
+    item: () => {
+      const containerId = 'container_' + Math.random().toString(36).substr(2, 9);
+      const parentTechName = childFields[0]?.parentTechnicalName || groupName;
+      return {
+        id: containerId,
+        customPreview: true,
+        index: -1,
+        count: childFields.length,
+        data: {
+          element: 'FieldSet',
+          text: getElementText('FieldSet', groupName),
+          label: groupName,
+          isContainer: true,
+          custom_metadata: {
+            repeatable: !!repeatMeta,
+            repeatMin: repeatMeta?.repeatMin ?? 0,
+            repeatMax: repeatMeta?.repeatMax ?? -1,
+            ...(repeatMeta?.requiredWithin ? { requiredWithin: repeatMeta.requiredWithin } : {}),
+            technicalName: parentTechName
+          }
+        },
+        onCreate: (data: any) => {
+          const usedNames = new Set<string>();
+          const children = childFields.map((field: any, col: number) => {
+            const drag = templateDrag(field, usedNames);
+            return { ...drag.onCreate(drag.data), parentId: containerId, col };
+          });
+          return [
+            { ...data, id: containerId, childItems: [...children.map(child => child.id), null] },
+            ...children,
+          ];
+        }
+      };
+    },
+    collect: (monitor) => ({
+      isDragging: monitor.isDragging(),
+    })
+  });
+  useEffect(() => { preview(getEmptyImage()); }, [preview]);
+
+  return (
+    <div
+      ref={drag}
+      className="tree-folder-header"
+      onClick={onClick}
+      style={{
+        opacity: isDragging ? 0.5 : 1,
+        cursor: 'grab',
+        display: 'flex',
+        alignItems: 'center',
+        padding: '0.4rem 0.6rem',
+        borderRadius: '4px',
+        background: '#f8fafc',
+        border: isDragging ? '1px dashed #0891b2' : '1px solid #e2e8f0',
+        transition: 'all 0.15s ease'
+      }}
+      onMouseOver={(e) => { if (!isDragging) e.currentTarget.style.background = '#f1f5f9'; }}
+      onMouseOut={(e) => { if (!isDragging) e.currentTarget.style.background = '#f8fafc'; }}
+    >
+      <span style={{ marginRight: '0.5rem', userSelect: 'none' }}>{isExpanded ? '▼' : '▶'}</span>
+      <span style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flex: 1 }}>
+        📁 <strong>{groupName}</strong>
+        {repeatMeta && (
+          <span style={{ fontSize: '0.65rem', color: '#0891b2', background: '#ecfeff', padding: '0.1rem 0.35rem', borderRadius: '3px', fontFamily: 'monospace', fontWeight: 600 }}>
+            ↻ {repeatMeta.repeatMin}..{repeatMeta.repeatMax === -1 ? '*' : repeatMeta.repeatMax}
+          </span>
+        )}
+      </span>
+      <i className="fas fa-grip-vertical" style={{ color: '#94a3b8', fontSize: '0.8rem', cursor: 'grab' }} title="Drag to add entire group"></i>
+    </div>
+  );
+}
+
+// Draggable node for visual/layout items
+function DraggableLayoutNode({ item }: { item: any }) {
+  const [{ isDragging }, drag, preview] = useDrag({
+    type: 'card',
+    item: () => ({
+      id: 'layout_' + Math.random().toString(36).substr(2, 9),
+      customPreview: true,
+      index: -1,
+      data: item,
+      onCreate: (data: any) => {
+        const id = 'layout_' + Math.random().toString(36).substr(2, 9);
+        return {
+          ...data,
+          id,
+          element: data.element,
+          text: getElementText(data.element, data.label || data.name),
+          static: data.static || false,
+          content: data.content || '',
+          label: data.label || '',
+          col_count: data.col_count,
+          class_name: data.class_name,
+          options: data.options || [],
+          field_name: data.field_name ? data.field_name + Math.random().toString(36).substr(2, 4) : 'layout_',
+          custom_metadata: data.custom_metadata || {}
+        };
+      }
+    }),
+    collect: (monitor) => ({
+      isDragging: monitor.isDragging(),
+    }),
+  });
+  useEffect(() => { preview(getEmptyImage()); }, [preview]);
+
+  return (
+    <div
+      ref={drag}
+      className="toolbox-item"
+      title={item.name}
+      style={{ opacity: isDragging ? 0.5 : 1 }}
+    >
+      <i className={item.icon} aria-hidden="true"></i>
+      <span>{item.name}</span>
+    </div>
+  );
+}
+
+/** Built-in layout elements first; what extensions contribute is named as such. */
+function LayoutToolbox({ items }: { items: any[] }) {
+  const groups = [
+    { title: 'Struktur', items: items.filter((item) => ['FieldSet', 'TwoColumnRow', 'ThreeColumnRow', 'LineBreak'].includes(item.element)) },
+    { title: 'Inhalt', items: items.filter((item) => ['Header', 'Paragraph', 'HyperLink'].includes(item.element)) },
+    { title: 'Erweiterungen', items: items.filter((item) => item.custom) },
+  ];
+  return <>{groups.filter((group) => group.items.length > 0).map((group) => (
+    <React.Fragment key={group.title}>
+      <div className="toolbox-group-title">{group.title}</div>
+      <div className="toolbox-tiles">{group.items.map((item) => <DraggableLayoutNode key={item.key} item={item} />)}</div>
+    </React.Fragment>
+  ))}</>;
+}
+
+export default function FormBuilder() {
+  return (
+    <DesignerShell kind="clinical-form" dragAndDrop>
+      <FormBuilderContent />
+    </DesignerShell>
+  );
+}
+
+function FormBuilderContent() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const { customFields } = useFrontendPlugins();
+  
+  React.useMemo(() => {
+    customFields.forEach(cf => {
+      try {
+        FormBuilders.Registry.register(cf.key, cf.component as any);
+      } catch (e) {
+        // Ignore "already registered" errors during hot-reload or strict mode
+      }
+    });
+  }, [customFields]);
+
+  const [form, setForm] = useState<any>(null);
+  useDocumentTitle(form?.name ? `${form.name} (Editor)` : 'Form Builder');
+  const formRef = React.useRef<any>(null);
+  useEffect(() => {
+    formRef.current = form;
+  }, [form]);
+  const [paletteError, setPaletteError] = useState('');
+  const [templateFields, setTemplateFields] = useState<any[]>([]);
+  const [builderItems, setBuilderItems] = useState<any[]>([]);
+  // One save coordinator per form id. Every save path (canvas, undo/redo,
+  // folder/FHIR mapping, live JSON, apply-template) goes through it, so only
+  // one PUT is ever in flight and the If-Match revision lives in one place
+  // instead of being inferred from whichever server response landed last.
+  const saveCoordinatorRef = React.useRef<FormSaveCoordinator | null>(null);
+  const [saveStatus, setSaveStatus] = useState<FormSaveStatus>('idle');
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const saveDirty = isSaveDirty(saveStatus);
+  const { confirmLeave } = useUnsavedChangesGuard(saveDirty);
+  const [exclusiveActionRunning, setExclusiveActionRunning] = useState(false);
+  const idRef = React.useRef(String(id));
+  idRef.current = String(id);
+  const exclusiveActionRef = React.useRef(false);
+  const jsonDraftSequenceRef = React.useRef(0);
+  const saveJsonDraftRef = React.useRef<(target: JsonDraftSaveTarget, payload: JsonDraftSavePayload) => void>(() => undefined);
+  // Captures form id, coordinator and local draft generation when a JSON edit
+  // is typed and re-checks them when the timer fires, so neither a timer armed
+  // for form A nor one overtaken by a newer canvas/mapping draft can still
+  // send its old snapshot.
+  const jsonSaveSchedulerRef = React.useRef(createDebouncedDraftSave<JsonDraftSavePayload, JsonDraftSaveTarget>({
+    delay: 500,
+    isStillActive: (target) => idRef.current === target.formId
+      && saveCoordinatorRef.current === target.coordinator
+      && !target.coordinator.isClosed
+      && target.coordinator.isLatestDraftSequence(target.draftSequence),
+    save: (target, payload) => saveJsonDraftRef.current(target, payload),
+  }));
+
+  const ensureSaveCoordinator = React.useCallback((): FormSaveCoordinator => {
+    const coordinator = ensureFormSaveCoordinator(String(id), { apiBaseUrl: API_BASE_URL });
+    // A stale callback from the previous route must not become the active
+    // coordinator for the newly opened form.
+    if (idRef.current === String(id)) saveCoordinatorRef.current = coordinator;
+    return coordinator;
+  }, [id]);
+
+  const applySaveResult = React.useCallback((
+    coordinator: FormSaveCoordinator,
+    result: FormSaveResult,
+    options: { updateForm?: boolean } = {},
+  ) => {
+    // A late reply from a previous form id (or a closed coordinator) must
+    // never touch the currently visible form.
+    if (coordinator.isClosed || saveCoordinatorRef.current !== coordinator) return;
+
+    if (result.status === 'saved') {
+      setSaveError(null);
+      const liveStatus = coordinator.getStatus();
+      setSaveStatus(liveStatus === 'saving' || liveStatus === 'pending' || liveStatus === 'exclusive' ? liveStatus : 'idle');
+      // A newer draft is already queued, in flight or still inside the JSON
+      // debounce: the server body is older than what the user sees locally,
+      // so do not write it back over the canvas/editor. The local draft
+      // generation (not hasPendingDraft alone) covers the debounce window.
+      const isStaleDraft = typeof result.draftSequence === 'number'
+        && !coordinator.isLatestDraftSequence(result.draftSequence);
+      const keepLocalDraft = coordinator.hasPendingDraft() || isStaleDraft;
+      const savedRevision = result.saved?.canonical_json?.revision;
+      // A successful PUT always advances the confirmed revision - even when
+      // its definition is intentionally not applied locally.
+      if ((keepLocalDraft || options.updateForm === false)
+        && typeof savedRevision === 'number' && formRef.current) {
+        formRef.current = {
+          ...formRef.current,
+          canonical_json: { ...formRef.current.canonical_json, revision: savedRevision },
+        };
+      }
+      if (keepLocalDraft || options.updateForm === false) return;
+      if (result.saved) {
+        // A body without a canonical definition (error payload, wrong API
+        // version) must never replace the form: the whole builder reads
+        // form.canonical_json while rendering.
+        if (!hasCanonicalDefinition(result.saved)) {
+          setSaveStatus('error');
+          setSaveError('Speichern fehlgeschlagen: Die Antwort des Servers enthielt keine Formulardefinition.');
+          return;
+        }
+        setForm(result.saved);
+        formRef.current = result.saved;
+      }
+      return;
+    }
+
+    if (result.status === 'conflict') {
+      setSaveStatus('conflict');
+      setSaveError(result.error ?? 'Das Formular wurde in einem anderen Tab geändert.');
+      return;
+    }
+    if (result.status === 'error') {
+      setSaveStatus('error');
+      setSaveError(result.error ?? 'Speichern fehlgeschlagen.');
+      return;
+    }
+    if (result.status === 'blocked') {
+      setSaveStatus(coordinator.hasConflict() ? 'conflict' : 'pending');
+      if (result.error) setSaveError(result.error);
+    }
+  }, []);
+
+  const adoptLocalCanonical = React.useCallback((canonical: any) => {
+    if (!formRef.current) return null;
+    const next = { ...formRef.current, canonical_json: canonical };
+    // Synchronously visible to every other save path before the PUT starts.
+    formRef.current = next;
+    setForm(next);
+    return next;
+  }, []);
+
+  const persistCanonical = React.useCallback(async (
+    canonical: any,
+    options: { updateForm?: boolean } = {},
+  ): Promise<FormSaveResult> => {
+    const coordinator = ensureSaveCoordinator();
+    setSaveStatus('saving');
+    setSaveError(null);
+    const result = await coordinator.save(canonical);
+    applySaveResult(coordinator, result, options);
+    return result;
+  }, [applySaveResult, ensureSaveCoordinator]);
+
+  // The scheduler captured this coordinator/form id/generation before the
+  // debounce; only that same, still-open, still-newest target may save.
+  saveJsonDraftRef.current = (target, payload) => {
+    const coordinator = target.coordinator;
+    if (saveCoordinatorRef.current !== coordinator || coordinator.isClosed || exclusiveActionRef.current) return;
+    if (payload.draftSequence !== target.draftSequence) return;
+    setSaveStatus('saving');
+    setSaveError(null);
+    void coordinator.save(payload.parsed, { draftSequence: payload.draftSequence }).then((result) => {
+      // Keep the live editor untouched - only formRef's revision mirror is
+      // advanced; the editor already shows the local draft.
+      applySaveResult(coordinator, result, { updateForm: false });
+    });
+  };
+
+  // Valid JSON publishes the shared local draft *and* its generation before
+  // the debounce starts. A mapping/canvas save triggered immediately after
+  // therefore builds on this definition and bumps the generation, which
+  // invalidates the already-scheduled timer.
+  const handleJsonDraftChange = (newForm: any, items: any[]) => {
+    formRef.current = newForm;
+    setBuilderItems(items);
+    canvasStore.setData([...items], false);
+    const coordinator = saveCoordinatorRef.current;
+    if (!coordinator || coordinator.isClosed || coordinator.formId !== String(id)) return;
+    jsonDraftSequenceRef.current = coordinator.adoptLocalDraft(newForm.canonical_json);
+  };
+
+  const handleJsonValidChange = (formId: string, parsed: any, _items: any[]) => {
+    const coordinator = saveCoordinatorRef.current;
+    if (!coordinator || coordinator.isClosed || coordinator.formId !== formId) return;
+    const draftSequence = jsonDraftSequenceRef.current;
+    if (!coordinator.isLatestDraftSequence(draftSequence)) return;
+    jsonSaveSchedulerRef.current.schedule(
+      { formId, coordinator, draftSequence },
+      { parsed, draftSequence },
+    );
+  };
+
+  const resendLocalDraft = async () => {
+    const coordinator = saveCoordinatorRef.current;
+    if (!coordinator || coordinator.isClosed) return;
+    setSaveStatus('saving');
+    setSaveError(null);
+    // Reload the current server revision first; the coordinator keeps our
+    // newest local draft and sends it on top of that revision.
+    const result = await resendLocalDraftAfterConflict(coordinator, fetch, API_BASE_URL);
+    applySaveResult(coordinator, result);
+  };
+
+  const retryFailedSave = async () => {
+    const coordinator = saveCoordinatorRef.current;
+    if (!coordinator || coordinator.isClosed) return;
+    setSaveStatus('saving');
+    setSaveError(null);
+    const result = await coordinator.retryPending();
+    applySaveResult(coordinator, result);
+  };
+
+  // The previous form's coordinator is closed on a route switch; its open
+  // requests then resolve as "ignored" instead of writing into this form.
+  useEffect(() => {
+    const formId = String(id);
+    void ensureSaveCoordinator();
+    jsonSaveSchedulerRef.current.cancel();
+    return () => {
+      jsonSaveSchedulerRef.current.cancel();
+      closeFormSaveCoordinator(formId);
+      if (saveCoordinatorRef.current?.formId === formId) saveCoordinatorRef.current = null;
+    };
+  }, [id, ensureSaveCoordinator]);
+
+  const hydratedBuilderItems = React.useMemo(
+    () => hydrateCustomBuilderElements(builderItems, customFields),
+    [builderItems, customFields],
+  );
+
+  // Designer-canvas undo/redo history and stable canvas callbacks live in
+  // useCanvasBridge (see below, next to handleSave).
+  // Confirmed live: patching a restored (many-item) snapshot into the
+  // canvas via `canvasStore.setData(...)` - the same call
+  // handleSave itself already makes for a normal single-field edit's own
+  // resync - hangs indefinitely here when *every* item in the array is a
+  // new object reference at once (a full undo/redo snapshot, not one
+  // changed field), apparently forcing the vendored library into an
+  // extremely expensive full reconciliation. Forcing a clean remount
+  // instead (bumped into <ReactFormBuilder>'s own `key` prop below) reuses
+  // the exact same fresh-mount path every normal page load already takes
+  // reliably, sidestepping that reconciliation entirely.
+  const [canvasGeneration, setCanvasGeneration] = useState(0);
+  const canvasSearchContainerRef = React.useRef<HTMLDivElement | null>(null);
+  const [canvasSearchQuery, setCanvasSearchQuery] = useState('');
+  const [canvasSearchMatchIndex, setCanvasSearchMatchIndex] = useState(0);
+  const [remoteTemplates, setRemoteTemplates] = useState<any[]>([]);
+  const [remoteTemplatesError, setRemoteTemplatesError] = useState<string | null>(null);
+  const [loadingTemplate, setLoadingTemplate] = useState(false);
+  // Populated alongside remoteTemplates purely to look up each remote
+  // entry's real, already-parsed semVer by template_id below - EHRbase's
+  // template-list endpoint itself never returns a version, only
+  // concept/template_id/timestamps, so without this every row showed
+  // "Version: unknown" even for templates already imported (and thus
+  // already holding a real version locally).
+  const [localTemplatesForVersion, setLocalTemplatesForVersion] = useState<any[]>([]);
+
+  // Left panel tabs: 'fields' | 'layout'
+  const [leftTab, setLeftTab] = useState<'fields' | 'layout'>('fields');
+  // Right panel tabs: 'properties' | 'openehr' | 'json'
+  const [rightTab, setRightTab] = useState<'properties' | 'openehr' | 'json'>('properties');
+  // Expanded/collapsed state for tree groups
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
+
+  // Right Inspector scope: 'field' | 'form'
+  const [inspectorScope, setInspectorScope] = useState<'field' | 'form'>('field');
+  // Form settings tabs: 'general' | 'openehr' | 'submission' | 'export'
+  const [formTab, setFormTab] = useState<'general' | 'behavior' | 'openehr' | 'submission' | 'export'>('general');
+
+  // Left panel modes & filters
+  const [searchQuery, setSearchQuery] = useState('');
+  const [filterRequired, setFilterRequired] = useState(false);
+  const [filterUnused, setFilterUnused] = useState(false);
+  const [filterInForm, setFilterInForm] = useState(false);
+  const [filterFhir, setFilterFhir] = useState(false);
+  const [expertMode, setExpertMode] = useState(false);
+  const [filterMenuOpen, setFilterMenuOpen] = useState(false);
+
+  // Active element editing state and the canvas updateElement fn are provided
+  // by useCanvasBridge below.
+
+  // One integrated workbench per form: Designer | Preview | TypeScript | Logs | Live JSON | FHIR
+  const [previewMode, setPreviewMode] = useState<'edit' | 'runtime' | 'typescript' | 'logs' | 'clinical' | 'export' | 'json' | 'fhir'>('edit');
+  // Leaving the Live JSON tab publishes the local draft (kept in formRef by
+  // the editor) back into the normal form state, without ever doing that on
+  // each keystroke - which would reset the editor's textarea.
+  const previousPreviewModeRef = React.useRef(previewMode);
+  useEffect(() => {
+    if (previousPreviewModeRef.current === 'json' && previewMode !== 'json' && formRef.current) {
+      setForm(formRef.current);
+    }
+    previousPreviewModeRef.current = previewMode;
+  }, [previewMode]);
+
+  // Patient context for the Preview tab: without a patientId/ehrId,
+  // buildSessionRuntimeContext() (apps/api/src/services/aqlFunctionService.ts)
+  // has nothing to inject as the imported AQL functions' patientId/ehrId
+  // parameters, so any field(id).prefill(...) call in the script's
+  // beforeLoad resolves an empty/error result. Mirrors the same
+  // patient-picker + config-default pattern already built for Widgets
+  // admin's preview panel, so AQL prefill scripts can be tested here
+  // without leaving for a real SessionRuntime session.
+  const [previewPatients, setPreviewPatients] = useState<Array<{ id: string; patientId: string; patientNamespace?: string; namespace?: string; ehrId?: string | null; firstName?: string; lastName?: string }>>([]);
+  // Draft values track the inputs on every keystroke; "applied" is what
+  // actually gets handed to FormRuntime (via the key below), and only
+  // catches up on blur or on a dropdown pick. Without this split, typing a
+  // manual patient-ID/EHR-ID character by character would remount
+  // FormRuntime - and re-spin its formScript worker - on every keystroke.
+  const [previewPatientId, setPreviewPatientId] = useState('');
+  const [previewEhrId, setPreviewEhrId] = useState('');
+  const [appliedPreviewPatientId, setAppliedPreviewPatientId] = useState('');
+  const [appliedPreviewEhrId, setAppliedPreviewEhrId] = useState('');
+  const applyPreviewContext = () => { setAppliedPreviewPatientId(previewPatientId); setAppliedPreviewEhrId(previewEhrId); };
+  // Gates the first FormRuntime mount until the default patient/EHR-ID is
+  // known. Without this, FormRuntime would mount once with an empty
+  // patientId/ehrId, then immediately remount (via the key below) once the
+  // default resolves - tearing down the formScript worker mid-init and
+  // surfacing a spurious "Form Script Runtime wurde beendet" toast.
+  const [previewContextLoaded, setPreviewContextLoaded] = useState(false);
+  useEffect(() => {
+    void (async () => {
+      try {
+        const [patientsRes, defaultsRes] = await Promise.all([
+          fetch(`${API_BASE_URL}/patients`),
+          fetch(`${API_BASE_URL}/config/preview-defaults`),
+        ]);
+        const patients = await patientsRes.json();
+        const defaults = await defaultsRes.json();
+        setPreviewPatients(Array.isArray(patients) ? patients : []);
+        const defaultEhrId = typeof defaults?.defaultEhrId === 'string' ? defaults.defaultEhrId.trim() : '';
+        const matched = defaultEhrId && Array.isArray(patients) ? patients.find((item: any) => item.ehrId === defaultEhrId) : undefined;
+        const resolvedPatientId = matched ? matched.patientId : '';
+        const resolvedEhrId = matched ? (matched.ehrId || '') : defaultEhrId;
+        setPreviewPatientId(resolvedPatientId); setPreviewEhrId(resolvedEhrId);
+        setAppliedPreviewPatientId(resolvedPatientId); setAppliedPreviewEhrId(resolvedEhrId);
+      } catch { /* Preview patient context is a convenience, not required to use the rest of the builder. */ }
+      finally { setPreviewContextLoaded(true); }
+    })();
+  }, []);
+
+  // FHIR tab: what becomes of this form's fields in FHIR, and what happens
+  // after a submission (pages/mappings/FormFhir.tsx). It shares the patient
+  // with the Preview tab above - one patient chosen, usable in both tabs.
+  const fhirTemplateId: string = form?.canonical_json?.sourceTemplates?.[0]?.id || '';
+  const fhirFindings = useFindings(fhirTemplateId, previewMode === 'edit');
+  const [fhirField, setFhirField] = useState<string | undefined>(undefined);
+  const saveExtension = async (key: string, value: Record<string, unknown> | undefined) => {
+    if (!formRef.current || exclusiveActionRef.current || idRef.current !== String(id)) return;
+    const extensions = { ...(formRef.current.canonical_json.extensions || {}) };
+    if (value) extensions[key] = value;
+    else delete extensions[key];
+    const nextCanonical = { ...formRef.current.canonical_json, extensions };
+    // Adopt the newest canvas/JSON draft synchronously before the save is
+    // queued: a PUT still in flight must not make this request send the old
+    // canonical definition without the other edits.
+    adoptLocalCanonical(nextCanonical);
+    // An error shows up in the save banner like that of every other save.
+    await persistCanonical(nextCanonical);
+  };
+
+  // The actual context.aql/context.composition a beforeLoad prefill script
+  // reads - fetched fresh whenever the applied preview patient/EHR changes
+  // (see the key on FormRuntime below, which remounts - and re-runs
+  // beforeLoad - on the same change). Without this, the patient/EHR picker
+  // above only ever fed patientId/ehrId into FormRuntime for extension
+  // slots; context.aql stayed permanently `{}` and every AQL-Vorbelegung
+  // script silently found nothing to prefill from. See
+  // docs/features/aql-prefill.md.
+  const [previewRuntimeContext, setPreviewRuntimeContext] = useState<FormSessionRuntimeContext | undefined>(undefined);
+  // FormRuntime reads runtimeContext once at mount to seed beforeLoad's
+  // context.aql - so, same as previewContextLoaded above, the fetch has to
+  // finish BEFORE FormRuntime (re)mounts, not update it afterwards.
+  const [previewRuntimeContextLoading, setPreviewRuntimeContextLoading] = useState(false);
+  useEffect(() => {
+    if (!id) return;
+    if (!appliedPreviewPatientId && !appliedPreviewEhrId) { setPreviewRuntimeContext(undefined); setPreviewRuntimeContextLoading(false); return; }
+    let cancelled = false;
+    setPreviewRuntimeContextLoading(true);
+    void (async () => {
+      try {
+        const res = await fetch(`${API_BASE_URL}/forms/${id}/preview-context`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            patientId: appliedPreviewPatientId || undefined,
+            ehrId: appliedPreviewEhrId || undefined,
+          }),
+        });
+        const context = await res.json();
+        if (!cancelled) setPreviewRuntimeContext(context);
+      } catch { if (!cancelled) setPreviewRuntimeContext(undefined); }
+      finally { if (!cancelled) setPreviewRuntimeContextLoading(false); }
+    })();
+    return () => { cancelled = true; };
+  }, [id, appliedPreviewPatientId, appliedPreviewEhrId]);
+
+  // Repeat instances: maps item.id -> array of instance UUIDs
+  const [repeatInstances, setRepeatInstances] = useState<Record<string, string[]>>({});
+  // Collapsed repeat instances: maps instanceId -> boolean
+  const [collapsedInstances, setCollapsedInstances] = useState<Record<string, boolean>>({});
+  // Form field values: maps instanceId/fieldId -> value
+  const [fieldValues, setFieldValues] = useState<Record<string, any>>({});
+  // Validation errors: maps field path/instanceId -> error string
+  const [, setValidationErrors] = useState<Record<string, string>>({});
+  const layoutToolboxItems = React.useMemo(() => [
+    { key: 'FieldSet', element: 'FieldSet', name: 'Gruppe', icon: 'fas fa-object-group', label: 'Gruppe' },
+    { key: 'TwoColumnRow', element: 'TwoColumnRow', name: '2 Spalten', icon: 'fas fa-columns', label: '' },
+    { key: 'ThreeColumnRow', element: 'ThreeColumnRow', name: '3 Spalten', icon: 'fas fa-columns', label: '' },
+    { key: 'Header', element: 'Header', name: 'Überschrift', icon: 'fas fa-heading', static: true, content: 'Überschrift' },
+    { key: 'Paragraph', element: 'Paragraph', name: 'Absatz', icon: 'fas fa-paragraph', static: true, content: 'Text' },
+    { key: 'Button', element: 'HyperLink', name: 'Aktion', icon: 'fas fa-bolt', label: 'Aktion', field_name: 'action_', custom_metadata: { type: 'button' } },
+    { key: 'LineBreak', element: 'LineBreak', name: 'Trennlinie', icon: 'fas fa-arrows-alt-h', static: true },
+    ...customFields.map(cf => ({
+      ...cf.toolboxItem,
+      key: cf.key,
+      element: 'CustomElement',
+      component: cf.component,
+      type: 'custom',
+      custom: true,
+      forwardRef: true
+    }))
+  ], [customFields]);
+
+  const initializeRepeatInstances = (layout: any) => {
+    const initialInstances: Record<string, string[]> = {};
+    const initialValues: Record<string, any> = {};
+
+    function traverse(node: any, parentInstanceId: string) {
+      if (node.type === 'container') {
+        const isRepeat = node.repeatable === true;
+        const min = node.repeatMin ?? 0;
+        const count = min > 0 ? min : 0;
+        const instancesKey = `${parentInstanceId}/${node.id}`;
+
+        if (isRepeat) {
+          const ids: string[] = [];
+          for (let i = 0; i < count; i++) {
+            ids.push(crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).substr(2, 12));
+          }
+          initialInstances[instancesKey] = ids;
+
+          ids.forEach(instId => {
+            node.children?.forEach((child: any) => traverse(child, instId));
+          });
+        } else {
+          node.children?.forEach((child: any) => traverse(child, parentInstanceId));
+        }
+        return;
+      }
+
+      // Leaf field
+      if (node.repeatable === true) {
+        const min = node.repeatMin ?? 0;
+        const count = min > 0 ? min : 0;
+        const instancesKey = `${parentInstanceId}/${node.id}`;
+
+        const ids: string[] = [];
+        for (let i = 0; i < count; i++) {
+          ids.push(crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).substr(2, 12));
+        }
+        initialInstances[instancesKey] = ids;
+      }
+    }
+
+    const rootContainer = layout.children?.[0];
+    if (rootContainer && rootContainer.children) {
+      rootContainer.children.forEach((child: any) => traverse(child, 'root'));
+    }
+
+    setRepeatInstances(initialInstances);
+    setFieldValues(initialValues);
+    setValidationErrors({});
+    setCollapsedInstances({});
+  };
+
+  const findLayoutNode = (node: any, nodeId: string): any | null => {
+    if (node.id === nodeId) return node;
+    if (node.children) {
+      for (const child of node.children) {
+        const found = findLayoutNode(child, nodeId);
+        if (found) return found;
+      }
+    }
+    return null;
+  };
+
+  const getInstances = (itemId: string, meta: any): string[] => {
+    void meta;
+    return repeatInstances[itemId] || [];
+  };
+
+  const addInstance = (repeatKey: string, meta: any) => {
+    const parts = repeatKey.split('/');
+    const nodeId = parts[parts.length - 1];
+    const newId = crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).substr(2, 12);
+
+    setRepeatInstances(prev => {
+      const current = prev[repeatKey] || [];
+      const max = meta?.repeatMax ?? -1;
+      if (max !== -1 && current.length >= max) return prev;
+
+      const nextState = { ...prev, [repeatKey]: [...current, newId] };
+
+      if (form?.canonical_json?.layout) {
+        const node = findLayoutNode(form.canonical_json.layout, nodeId);
+        if (node && node.children) {
+          node.children.forEach((child: any) => {
+            const traverse = (n: any, parentInstId: string) => {
+              if (n.type === 'container') {
+                const isRepeat = n.repeatable === true;
+                const min = n.repeatMin ?? 0;
+                const count = min > 0 ? min : 0;
+                const childKey = `${parentInstId}/${n.id}`;
+
+                if (isRepeat) {
+                  const ids: string[] = [];
+                  for (let i = 0; i < count; i++) {
+                    ids.push(crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).substr(2, 12));
+                  }
+                  nextState[childKey] = ids;
+                  ids.forEach(instId => {
+                    n.children?.forEach((c: any) => traverse(c, instId));
+                  });
+                } else {
+                  n.children?.forEach((c: any) => traverse(c, parentInstId));
+                }
+                return;
+              }
+
+              if (n.repeatable === true) {
+                const min = n.repeatMin ?? 0;
+                const count = min > 0 ? min : 0;
+                const childKey = `${parentInstId}/${n.id}`;
+                const ids: string[] = [];
+                for (let i = 0; i < count; i++) {
+                  ids.push(crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).substr(2, 12));
+                }
+                nextState[childKey] = ids;
+              }
+            };
+            traverse(child, newId);
+          });
+        }
+      }
+
+      return nextState;
+    });
+  };
+
+  const removeInstance = (repeatKey: string, instanceId: string, meta: any) => {
+    setRepeatInstances(prev => {
+      const current = prev[repeatKey] || [];
+      const min = meta?.repeatMin ?? 0;
+      if (current.length <= min) return prev;
+      return { ...prev, [repeatKey]: current.filter(id => id !== instanceId) };
+    });
+  };
+
+  const toggleCollapse = (instanceId: string) => {
+    setCollapsedInstances(prev => ({ ...prev, [instanceId]: !prev[instanceId] }));
+  };
+
+  const validationErrorsList = React.useMemo(() => {
+    if (!form?.canonical_json) return {};
+    const errors: Record<string, string> = {};
+    const rootContainer = form.canonical_json.layout.children?.[0];
+    if (rootContainer) {
+      validateForm(rootContainer, 'root', repeatInstances, fieldValues, errors);
+    }
+    return errors;
+  }, [form, repeatInstances, fieldValues]);
+
+  const openEhrFlatJson = React.useMemo(() => {
+    if (!form?.canonical_json) return {};
+    try {
+      return exportToOpenEhrFlatJson(form.canonical_json, repeatInstances, fieldValues);
+    } catch (e) {
+      return { error: 'Failed to serialize: ' + (e as any).message };
+    }
+  }, [form, repeatInstances, fieldValues]);
+
+  const updateFormGeneral = (key: string, value: any) => {
+    if (!formRef.current) return;
+    const updatedForm = { ...formRef.current };
+    if (['name', 'version', 'status'].includes(key)) {
+      updatedForm[key] = value;
+      updatedForm.canonical_json = {
+        ...updatedForm.canonical_json,
+        [key]: value
+      };
+    } else {
+      updatedForm.canonical_json = {
+        ...updatedForm.canonical_json,
+        settings: {
+          ...(updatedForm.canonical_json.settings || {}),
+          [key]: value
+        }
+      };
+    }
+    formRef.current = updatedForm;
+    setForm(updatedForm);
+  };
+
+  const updateRuntimeSetting = (key: string, value: any) => {
+    if (!formRef.current) return;
+    const updatedForm = { ...formRef.current };
+    updatedForm.canonical_json = {
+      ...updatedForm.canonical_json,
+      settings: {
+        ...(updatedForm.canonical_json.settings || {}),
+        runtime: {
+          ...(updatedForm.canonical_json.settings?.runtime || {}),
+          [key]: value
+        }
+      }
+    };
+    formRef.current = updatedForm;
+    setForm(updatedForm);
+  };
+
+  const updateReuseSetting = (key: string, value: any) => {
+    if (!formRef.current) return;
+    const updatedForm = { ...formRef.current };
+    updatedForm.canonical_json = {
+      ...updatedForm.canonical_json,
+      settings: {
+        ...(updatedForm.canonical_json.settings || {}),
+        reuse: {
+          ...(updatedForm.canonical_json.settings?.reuse || {}),
+          [key]: value
+        }
+      }
+    };
+    formRef.current = updatedForm;
+    setForm(updatedForm);
+  };
+
+  const toggleReuseSummaryField = (fieldId: string) => {
+    const current: string[] = form?.canonical_json.settings?.reuse?.summaryFieldIds || [];
+    const next = current.includes(fieldId) ? current.filter((id: string) => id !== fieldId) : [...current, fieldId];
+    updateReuseSetting('summaryFieldIds', next);
+    setTimeout(() => handleSave(builderItems), 0);
+  };
+
+  // Reuses the same OPEN_EHR_FORM_EXTENSION getter/setter the backend's
+  // createFormSession/startCompositionSession read (openehr-engine) - one
+  // definition of the extension shape, not a hand-rolled copy of the key.
+  const updateOpenEhrFormOption = (key: 'storageStrategy', value: string) => {
+    if (!formRef.current) return;
+    const next: Record<string, unknown> = { ...getOpenEhrFormOptions(formRef.current.canonical_json) };
+    if (value) next[key] = value; else delete next[key];
+    const updatedForm = { ...formRef.current, canonical_json: withOpenEhrFormOptions(formRef.current.canonical_json, next as any) };
+    formRef.current = updatedForm;
+    setForm(updatedForm);
+  };
+
+
+  const fetchForm = () => {
+    const requestedFormId = String(id);
+    fetch(`${API_BASE_URL}/forms/${id}`)
+      .then(res => res.json())
+      .then(data => {
+        // The route may have moved on while this GET was open; its body must
+        // never be adopted into (or rendered for) the new form.
+        if (idRef.current !== requestedFormId) return;
+        const coordinator = ensureSaveCoordinator();
+        if (saveCoordinatorRef.current !== coordinator || coordinator.isClosed) return;
+        if (!hasCanonicalDefinition(data)) {
+          setSaveStatus('error');
+          setSaveError(data?.error || 'Formular konnte nicht geladen werden.');
+          return;
+        }
+        coordinator.adoptServerForm(data);
+        // A reload that lands while a newer local draft is queued must not
+        // write the older server snapshot over the visible form.
+        if (coordinator.hasPendingDraft()) return;
+        setForm(data);
+        const items = canonicalToCanvas(data.canonical_json);
+        setBuilderItems(items);
+        initializeRepeatInstances(data.canonical_json);
+
+        const sourceTemplate = data.canonical_json.sourceTemplates?.[0];
+        setPaletteError('');
+        setTemplateFields([]);
+        if (sourceTemplate) {
+          return fetch(`${API_BASE_URL}/templates`)
+            .then(res => res.json())
+            .then(templates => {
+              if (idRef.current !== requestedFormId) return;
+              if (!Array.isArray(templates)) throw new Error();
+              const matched = templates.find((t: any) => t.template_id === sourceTemplate.id);
+              if (matched) {
+                return fetch(`${API_BASE_URL}/templates/${matched.id}/fields`)
+                  .then(res => res.json())
+                  .then(raw => {
+                    if (idRef.current !== requestedFormId) return;
+                    if (!Array.isArray(raw)) throw new Error();
+                    const fields = paletteFields(raw, sourceTemplate);
+                    setTemplateFields(fields);
+                    // Automatically expand all tree folders by default
+                    const groups = groupFieldsByParent(fields);
+                    const initialExpanded: Record<string, boolean> = {};
+                    Object.keys(groups).forEach(k => { initialExpanded[k] = true; });
+                    setExpandedGroups(initialExpanded);
+                  });
+              }
+            }).catch(() => {
+              if (idRef.current === requestedFormId) setPaletteError('Template-Felder konnten nicht geladen werden.');
+            });
+        }
+      }).catch(() => {
+        if (idRef.current !== requestedFormId) return;
+        setSaveStatus('error');
+        setSaveError('Formular konnte nicht geladen werden. Bitte Verbindung prüfen und erneut laden.');
+      });
+  };
+
+  const fetchRemoteTemplates = () => {
+    setRemoteTemplatesError(null);
+    return fetch(`${API_BASE_URL}/templates/remote`)
+      .then(async res => {
+        const body = await res.json().catch(() => null);
+        if (!res.ok) throw new Error(body?.error || `Der Server antwortet mit HTTP ${res.status}.`);
+        return body;
+      })
+      .then(data => {
+        if (Array.isArray(data)) {
+          setRemoteTemplates(data);
+          setRemoteTemplatesError(null);
+        } else {
+          setRemoteTemplates([]);
+          setRemoteTemplatesError('Die Antwort des Servers war unbrauchbar.');
+        }
+      })
+      .catch((err) => {
+        setRemoteTemplates([]);
+        setRemoteTemplatesError(err instanceof TypeError ? 'Der Server ist nicht erreichbar.' : err.message);
+      });
+  };
+
+  useEffect(() => {
+    fetchForm();
+    void fetchRemoteTemplates();
+    fetch(`${API_BASE_URL}/templates`)
+      .then(res => res.json())
+      .then(data => setLocalTemplatesForVersion(Array.isArray(data) ? data : []))
+      .catch(() => setLocalTemplatesForVersion([]));
+  }, [id]);
+
+  const handleSave = (postData: any) => {
+    if (!formRef.current) return;
+    if (exclusiveActionRef.current || idRef.current !== String(id)) return;
+    const items = Array.isArray(postData) ? postData : postData?.task_data;
+    if (!Array.isArray(items)) return;
+
+    const changed = normalizeCanvasItems(items);
+
+    if (changed) {
+      // Dispatch setData back to the store so the canvas UI remains perfectly in sync.
+      // We pass false to prevent triggers that would loop back into handleSave.
+      canvasStore.setData([...items], false);
+    }
+
+    // Update local state immediately so stats, validations, and previews are fully live
+    setBuilderItems(items);
+
+    const updatedCanonical = canvasToCanonical(items, formRef.current.canonical_json);
+    // Publish the local draft through formRef/setForm *before* queueing the
+    // PUT. A mapping/JSON save queued while this request is still open then
+    // builds on this definition instead of the previous server snapshot.
+    adoptLocalCanonical(updatedCanonical);
+
+    void persistCanonical(updatedCanonical);
+  };
+
+  // Undo/redo + stable canvas callbacks. history.record happens in onPost only
+  // after the same guards handleSave uses, so refused saves leave no undo step
+  // or state behind. The canvas gets referentially stable onPost/onLoad that
+  // read only refs, never this render's builderItems.
+  const bridge = useCanvasBridge({
+    builderItems,
+    setBuilderItems,
+    hydratedItems: hydratedBuilderItems,
+    onSave: handleSave,
+    canSave: () => !!formRef.current && !exclusiveActionRef.current && idRef.current === String(id),
+  });
+  const {
+    builderItemsRef,
+    history,
+    historyVersion,
+    bindEditor,
+    activeEditElement,
+    setActiveEditElement,
+    updateElementFnRef,
+    onCanvasUnmount,
+  } = bridge;
+
+  // Shared restore path for both undo and redo - writes a past builderItems
+  // snapshot back to the backend, then forces <ReactFormBuilder> to remount
+  // (via canvasGeneration in its key prop) so it re-mounts fresh from the
+  // new builderItems through its own onLoad, the same clean path every
+  // normal page load already takes reliably - see canvasGeneration's own
+  // comment above for why a live canvas-store resync isn't used here.
+  // Deliberately doesn't go through handleSave, so this never re-enters the
+  // history-push branch.
+  const applyHistorySnapshot = (items: any[]) => {
+    if (!formRef.current || exclusiveActionRef.current || idRef.current !== String(id)) return;
+    // The remounted canvas creates a new Preview instance with a new
+    // updateElement callback. Close the inspector and drop the old callback
+    // together: FieldPropertiesEditor gets no new props for an unchanged id,
+    // so leaving it open would show stale values and could save through the
+    // unmounted preview. The next normal field click rebinds both through
+    // customRenderEditForm.
+    onCanvasUnmount();
+    builderItemsRef.current = items;
+    setBuilderItems(items);
+    // Let the canvas remount from the restored snapshot immediately; the
+    // save below is only the persistence side of the same local state.
+    setCanvasGeneration((g) => g + 1);
+    const updatedCanonical = canvasToCanonical(items, formRef.current.canonical_json);
+    adoptLocalCanonical(updatedCanonical);
+    void persistCanonical(updatedCanonical);
+  };
+
+  const performUndo = () => {
+    const previous = history.undo(builderItemsRef.current);
+    if (!previous) return;
+    applyHistorySnapshot(previous);
+  };
+
+  const performRedo = () => {
+    const next = history.redo(builderItemsRef.current);
+    if (!next) return;
+    applyHistorySnapshot(next);
+  };
+
+  // Reset history when navigating to a different form - an undo must never
+  // apply a snapshot belonging to the form previously open in this tab.
+  useEffect(() => {
+    history.reset();
+  }, [id, history]);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (previewMode !== 'edit') return;
+      const target = event.target as HTMLElement | null;
+      const isTextInput = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
+      if (isTextInput) return;
+      const modifierPressed = event.metaKey || event.ctrlKey;
+      if (!modifierPressed || event.key.toLowerCase() !== 'z') return;
+      event.preventDefault();
+      if (event.shiftKey) performRedo();
+      else performUndo();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [previewMode, builderItems]);
+
+  const downloadJson = (jsonObj: any, filename: string) => {
+    const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(jsonObj, null, 2));
+    const downloadAnchor = document.createElement('a');
+    downloadAnchor.setAttribute("href", dataStr);
+    downloadAnchor.setAttribute("download", filename);
+    document.body.appendChild(downloadAnchor);
+    downloadAnchor.click();
+    downloadAnchor.remove();
+  };
+
+  const selectTemplate = async (templateId: string) => {
+    if (exclusiveActionRef.current || idRef.current !== String(id)) return;
+    const coordinator = ensureSaveCoordinator();
+    setLoadingTemplate(true);
+    // The template POST owns the definition: drop any debounced JSON snapshot
+    // instead of letting it fire after the new revision was published.
+    jsonSaveSchedulerRef.current.cancel();
+    exclusiveActionRef.current = true;
+    setExclusiveActionRunning(true);
+    setSaveError(null);
+    try {
+      const importRes = await fetch(`${API_BASE_URL}/templates/remote/${encodeURIComponent(templateId)}/import`, { method: 'POST' });
+      const importData = await importRes.json();
+      if (!importData.template) throw new Error(importData.error || 'Vorlage konnte nicht importiert werden.');
+
+      if (coordinator.isClosed || saveCoordinatorRef.current !== coordinator || idRef.current !== String(id)) return;
+      // apply-template changes the revision on the server. Run it through the
+      // coordinator so it waits for an open PUT, blocks competing saves while
+      // the POST owns the definition, and publishes the new revision before
+      // any later save is allowed to start.
+      setSaveStatus('exclusive');
+      const result = await coordinator.runExclusive(async () => {
+        const response = await fetch(`${API_BASE_URL}/forms/${id}/apply-template`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...revisionHeaders(coordinator.getConfirmedRevision()) },
+          body: JSON.stringify({ templateId: importData.template.id }),
+        });
+        const body = await response.json().catch(() => ({}));
+        if (response.status === 412 || response.status === 409) {
+          throw new FormRevisionConflict('Das Formular wurde inzwischen geändert. Bitte prüfe die aktuelle Version, bevor du die Vorlage anwendest.');
+        }
+        if (!response.ok) throw new Error(body.error || body.message || `Vorlage konnte nicht angewendet werden (HTTP ${response.status}).`);
+        return body;
+      });
+
+      if (result.status === 'ignored') return;
+      // The route moved on while the import/POST was open: its success or
+      // error belongs to the form that was open when the action started.
+      if (idRef.current !== String(id)) return;
+      if (result.status !== 'done') {
+        setSaveStatus(result.status === 'blocked' && result.reason === 'conflict' ? 'conflict' : 'error');
+        setSaveError(result.error);
+        return;
+      }
+
+      if (saveCoordinatorRef.current !== coordinator || coordinator.isClosed) return;
+      const { form: serverForm, items: templateItems } = adoptAppliedTemplate(result.value as any);
+      // The exclusive action owns the definition while it runs, so adopting
+      // its result here is safe; no newer local draft can be queued.
+      setForm(serverForm);
+      formRef.current = serverForm;
+      setBuilderItems(templateItems);
+      setCanvasGeneration((generation) => generation + 1);
+      setSaveStatus('idle');
+      setSaveError(null);
+    } catch (error) {
+      if (idRef.current !== String(id)) return;
+      setSaveStatus('error');
+      setSaveError(error instanceof Error ? error.message : 'Failed to load template from EHRbase.');
+    } finally {
+      exclusiveActionRef.current = false;
+      setExclusiveActionRunning(false);
+      setLoadingTemplate(false);
+    }
+  };
+
+  const fieldIsPlaced = React.useMemo(() => createFieldMatcher(builderItems), [builderItems]);
+
+  // Group fields by parent Observation / Section from their parentName
+  const groupFieldsByParent = (fields: any[]) => {
+    const groups: Record<string, any[]> = {};
+    fields.forEach(field => {
+      if (!expertMode && isContextField(field)) {
+        return;
+      }
+      // Hide fields that are already placed in the form if they are restricted to at most one occurrence
+      const inForm = fieldIsPlaced(field);
+      if (field.maxOccurrences === 1 && inForm) {
+        return;
+      }
+
+      const parentName = templateGroupKey(field);
+      if (!groups[parentName]) {
+        groups[parentName] = [];
+      }
+      groups[parentName].push(field);
+    });
+    return groups;
+  };
+
+  // Canvas field search (already-placed fields, not the left-panel template
+  // palette - see the separate searchQuery/getFilteredFields above, which
+  // filters a different data source for a different purpose). Deliberately
+  // scroll-to-highlight only, no click-to-open-the-field's-edit-panel: the
+  // vendored react-form-builder2 only exposes edit-mode via its own internal
+  // click handler (props.editModeOn, sortable-element.jsx), with no
+  // confirmed external hook to trigger it - the same gap that blocks
+  // "click a validation error to jump to its field", backlogged for now.
+  // Must stay above the `if (!form) return` below - hooks can never be
+  // called conditionally.
+  const canvasSearchMatches = React.useMemo(() => {
+    const query = canvasSearchQuery.trim().toLowerCase();
+    if (!query) return [];
+    return builderItems.filter((item: any) => {
+      const label = String(item.label || item.text || '').toLowerCase();
+      const fieldName = String(item.field_name || '').toLowerCase();
+      const openehrPath = String(item.custom_metadata?.openehrPath || '').toLowerCase();
+      return label.includes(query) || fieldName.includes(query) || openehrPath.includes(query);
+    });
+  }, [canvasSearchQuery, builderItems]);
+
+  useEffect(() => {
+    setCanvasSearchMatchIndex(0);
+  }, [canvasSearchQuery]);
+
+  useEffect(() => {
+    const container = canvasSearchContainerRef.current;
+    const item = canvasSearchMatches[canvasSearchMatchIndex];
+    if (!container || !item) return;
+    const label = String(item.label || item.text || '').trim();
+    if (!label) return;
+    // `.field-title-info` (this app's own canvas-card markup, not the
+    // vendored library's - see `.rfb-item > ... > .field-title-info` in the
+    // rendered DOM) holds the label text, prefixed with a type emoji and
+    // followed by a "Required" badge with no separators - `includes` rather
+    // than an exact/startsWith match against the raw label.
+    const candidates = Array.from(container.querySelectorAll('.field-title-info')) as HTMLElement[];
+    const target = candidates.find((el) => el.textContent?.includes(label));
+    if (!target) return;
+    const card = (target.closest('.rfb-item') as HTMLElement | null) || target;
+    // Clear any still-fading highlight from a previous match first - typing
+    // fires this effect once per intermediate query state (character by
+    // character), each on its own 2s auto-removal timer, so without this a
+    // fast typist can briefly see more than one field highlighted at once.
+    container.querySelectorAll('.canvas-search-highlight').forEach((el) => el.classList.remove('canvas-search-highlight'));
+    // Deliberately no `behavior: 'smooth'` - confirmed live that a smooth
+    // scrollIntoView inside this canvas (heavy DOM, react-dnd drag refs on
+    // every item) makes the tab unresponsive for 45s+ mid-animation, fully
+    // reproducible with a bare scrollIntoView call with none of this
+    // feature's own code involved. An instant jump has none of that risk.
+    card.scrollIntoView({ block: 'center' });
+    card.classList.add('canvas-search-highlight');
+    const timer = window.setTimeout(() => card.classList.remove('canvas-search-highlight'), 2000);
+    return () => window.clearTimeout(timer);
+  }, [canvasSearchMatches, canvasSearchMatchIndex]);
+
+  if (!form) return <p>Loading Form Builder...</p>;
+
+  // FORCE TEMPLATE SELECTION IF EMPTY
+  if (!form.canonical_json.sourceTemplates || form.canonical_json.sourceTemplates.length === 0) {
+    return (
+      <div style={{ maxWidth: '800px', margin: '2rem auto', height: 'calc(100vh - 4rem)', display: 'flex', flexDirection: 'column' }}>
+        <div style={{ marginBottom: '1.5rem' }}>
+          <h2 style={{ fontSize: '1.75rem', fontWeight: 700, margin: '0 0 0.5rem 0' }}>openEHR-Template wählen</h2>
+          <p style={{ color: 'var(--text-muted)', margin: 0 }}>Das Formular „{form.name}“ braucht ein Template aus EHRbase als Grundlage.</p>
+          <Link to="/forms" style={{ display: 'inline-block', marginTop: '0.75rem' }}>Zurück zu den Formularen</Link>
+          {saveError && !loadingTemplate && <p role="alert" style={{ color: '#dc2626', margin: '0.75rem 0 0' }}>{saveError}</p>}
+        </div>
+
+        {loadingTemplate ? (
+          <div className="card" style={{ display: 'flex', justifyContent: 'center', padding: '3rem' }}>
+            <p style={{ color: 'var(--primary)', fontWeight: 500 }}>Das Template wird importiert und das Formular angelegt …</p>
+          </div>
+        ) : (
+          <div className="card" style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', padding: 0 }}>
+            <div style={{ padding: '1.25rem 1.5rem', borderBottom: '1px solid var(--border)', backgroundColor: 'var(--bg-sidebar)' }}>
+              <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 600 }}>Verfügbare Templates</h3>
+            </div>
+            <div style={{ flex: 1, overflowY: 'auto', padding: '0 1.5rem 1.5rem 1.5rem' }}>
+              {remoteTemplatesError ? (
+                <div role="alert" style={{ padding: '3rem', textAlign: 'center', color: '#dc2626' }}>
+                  <p style={{ fontWeight: 600, marginBottom: '0.5rem' }}>Die Templates konnten nicht geladen werden</p>
+                  <p>{remoteTemplatesError}</p>
+                  <button type="button" className="btn btn-secondary" style={{ marginTop: '1rem' }} onClick={() => void fetchRemoteTemplates()}>Erneut laden</button>
+                </div>
+              ) : remoteTemplates.length === 0 ? (
+                <div style={{ padding: '3rem', textAlign: 'center', color: 'var(--text-muted)' }}>In EHRbase liegt noch kein Template.</div>
+              ) : (
+                <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+                  {remoteTemplates.map((t: any) => {
+                    // EHRbase's template-list endpoint never returns a
+                    // version - only a real import (which parses the full
+                    // WebTemplate) discovers one. Show the real, already-
+                    // imported version when we have it locally instead of
+                    // always claiming "unknown".
+                    const localMatch = localTemplatesForVersion.find((lt: any) => lt.template_id === t.template_id);
+                    return (
+                    <li key={t.template_id} style={{ padding: '1.25rem 0', borderBottom: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', transition: 'background-color 0.2s', borderRadius: '8px' }}
+                        onMouseEnter={(e) => e.currentTarget.style.backgroundColor = 'rgba(0,0,0,0.02)'}
+                        onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
+                    >
+                      <div style={{ paddingLeft: '0.5rem' }}>
+                        <strong style={{ fontSize: '1.05rem', display: 'block', marginBottom: '0.25rem', color: 'var(--text-main)' }}>{t.concept || t.template_id}</strong>
+                        <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)', display: 'flex', gap: '0.75rem' }}>
+                          <span>ID: <span style={{ fontFamily: 'monospace' }}>{t.template_id}</span></span>
+                          <span>•</span>
+                          <span>Version: {localMatch ? localMatch.version : 'wird beim Import ermittelt'}</span>
+                          {localMatch && <span style={{ color: '#16a34a', fontWeight: 600 }}>✓ Bereits importiert</span>}
+                        </div>
+                      </div>
+                      <div style={{ paddingRight: '0.5rem' }}>
+                        <button className="btn" onClick={() => selectTemplate(t.template_id)}>
+                          Verwenden
+                        </button>
+                      </div>
+                    </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // Intercept react-form-builder2 properties panel and redirect to our Right Sidebar
+  const customRenderEditForm = (editProps: any) => {
+    // Keep the fork's updateElement callback and active element in sync via the
+    // bridge (deferred state update, guarded against an unmounted canvas).
+    bindEditor(editProps.updateElement, editProps.element);
+    if (activeEditElement?.id !== editProps.element?.id) {
+      // Defer state updates to run after render phase completes
+      setTimeout(() => {
+        setRightTab('properties');
+        setInspectorScope('field');
+      }, 0);
+    }
+    return null;
+  };
+
+
+  function isContextField(field: any): boolean {
+    if (!field) return false;
+    if (field.inContext === true) return true;
+
+    const id = (field.technicalName || field.id || field.fieldName || '').toLowerCase();
+    const aqlPath = (field.openehrPath || field.aqlPath || '').toLowerCase();
+    const flatPath = (field.flatPath || '').toLowerCase();
+    // Added by the template itself (e.g. the case identifier), so real content.
+    if (aqlPath.startsWith('/context/other_context[')) return false;
+
+    const pathSegments = aqlPath.split('/').filter(Boolean);
+    const lastSegment = pathSegments[pathSegments.length - 1] || '';
+    const cleanLastSegment = lastSegment.split('[')[0].toLowerCase();
+
+    const contextKeys = [
+      'language', 'encoding', 'territory', 'composer', 
+      'subject', 'category', 'setting', 'start_time', 'context'
+    ];
+
+    if (contextKeys.some(k => id === k || id.endsWith('_' + k) || cleanLastSegment === k)) {
+      return true;
+    }
+
+    for (const key of contextKeys) {
+      if (
+        aqlPath.endsWith('/' + key) || 
+        aqlPath.includes('/' + key + '/') || 
+        aqlPath.includes('/' + key + '[') ||
+        flatPath.endsWith('/' + key) ||
+        flatPath.includes('/' + key + '/')
+      ) {
+        return true;
+      }
+    }
+
+    return false;
+  };
+
+  const getFilteredFields = () => {
+    return templateFields.filter(field => {
+      // Hide openEHR RM context fields unless expert mode is active
+      if (!expertMode && isContextField(field)) {
+        return false;
+      }
+
+      // 1. Search Query
+      if (searchQuery) {
+        const query = searchQuery.toLowerCase();
+        const matchesLabel = field.label?.toLowerCase().includes(query);
+        const matchesName = field.fieldName?.toLowerCase().includes(query);
+        const matchesPath = field.openehrPath?.toLowerCase().includes(query);
+        if (!matchesLabel && !matchesName && !matchesPath) {
+          return false;
+        }
+      }
+
+      // Check if it is currently in form
+      const inForm = fieldIsPlaced(field);
+
+      // 2. Required Only
+      if (filterRequired && !field.required && !field.requiredWithin) {
+        return false;
+      }
+
+      // 3. Unused Only
+      if (filterUnused && inForm) {
+        return false;
+      }
+
+      // 5. In Form
+      if (filterInForm && !inForm) {
+        return false;
+      }
+
+      // 6. Reaches FHIR
+      if (filterFhir && fhirFindings?.tested && !(field.flatPath && reachesFhir(fhirFindings.of(field.flatPath)))) {
+        return false;
+      }
+
+      return true;
+    });
+  };
+
+  const filteredFields = getFilteredFields();
+  const activeFilters = [filterRequired, filterUnused, filterInForm, filterFhir && fhirFindings?.tested].filter(Boolean).length;
+  const groupedTree = groupFieldsByParent(filteredFields);
+
+  // Statistics Calculations
+  const totalFields = templateFields.length;
+  const fieldsInForm = templateFields.filter(f => fieldIsPlaced(f)).length;
+
+  // `historyVersion >= 0` is always true - it's only here so this
+  // computation re-runs (and the Undo/Redo buttons' disabled state stays
+  // correct) on every history push/pop, since the stacks themselves live in
+  // refs and don't trigger renders on their own.
+  const canUndo = historyVersion >= 0 && history.canUndo();
+  const canRedo = historyVersion >= 0 && history.canRedo();
+
+  const templateId = form.canonical_json.sourceTemplates?.[0]?.id || '';
+
+  const showTechnicalPaths = form.canonical_json.settings?.showTechnicalPaths ?? true;
+  const showStructuralNodes = form.canonical_json.settings?.showStructuralNodes ?? true;
+
+  return (
+    <div className={`workbench-container ${!showTechnicalPaths ? 'hide-technical-paths' : ''} ${!showStructuralNodes ? 'hide-structural-nodes' : ''}`}>
+      {/* Header — two-line info hierarchy */}
+      <header className="workbench-header">
+        <div className="workbench-title-area">
+          <div className="workbench-title-row">
+            <Link to="/forms" aria-label="Zurück" style={{ color: '#475569', display: 'inline-flex', alignItems: 'center' }} onClick={(event) => { if (!confirmLeave()) event.preventDefault(); }}><ArrowLeft size={19} /></Link>
+            <h2>{form.name}</h2>
+            <span className={`workbench-badge ${form.status === 'published' ? 'valid' : 'draft'}`}>
+              {form.status === 'published' ? 'Veröffentlicht' : form.status === 'archived' ? 'Archiviert' : 'Entwurf'}
+            </span>
+          </div>
+          <div className="workbench-meta-row" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <span style={{ fontSize: '0.75rem', fontWeight: 600, color: '#64748b' }}>v{form.version}</span>
+            <span className="workbench-meta-sep">·</span>
+            <div className="workbench-template-badge" title={templateId}>
+              <span className="badge-title">Vorlage:</span>
+              <span className="badge-name">{templateId}</span>
+              <span className="badge-stat">{totalFields} Felder</span>
+              <span className="badge-stat">{fieldsInForm} im Baustein</span>
+            </div>
+          </div>
+        </div>
+        <div className="workbench-actions-area">
+          <ExtensionSlot name="designer:toolbar" context={{ documentId: String(id || ''), kind: 'clinical-form' }} />
+          <SaveStatusBanner
+            status={saveStatus}
+            error={saveError}
+            onResend={() => void resendLocalDraft()}
+            onRetry={() => void retryFailedSave()}
+            busy={saveStatus === 'saving'}
+          />
+          <nav className="workbench-view-tabs" aria-label="Formular-Arbeitsbereich">
+            <button type="button" className={`btn-workbench secondary ${previewMode === 'edit' ? 'active' : ''}`} onClick={() => setPreviewMode('edit')}>Designer</button>
+            <button type="button" className={`btn-workbench secondary ${previewMode === 'json' ? 'active' : ''}`} onClick={() => setPreviewMode('json')}>Live JSON</button>
+            <button type="button" className={`btn-workbench secondary ${previewMode === 'runtime' ? 'active' : ''}`} onClick={() => setPreviewMode('runtime')}>Vorschau</button>
+            <button type="button" className={`btn-workbench secondary ${previewMode === 'typescript' ? 'active' : ''}`} onClick={() => setPreviewMode('typescript')}>TypeScript</button>
+            <button type="button" className={`btn-workbench secondary ${previewMode === 'logs' ? 'active' : ''}`} onClick={() => setPreviewMode('logs')}>Logs</button>
+            <button type="button" className={`btn-workbench secondary ${previewMode === 'fhir' ? 'active' : ''}`} onClick={() => { setFhirField(undefined); setPreviewMode('fhir'); }}>FHIR</button>
+          </nav>
+          {previewMode === 'edit' && (
+            <div style={{ display: 'flex', gap: '0.25rem' }}>
+              <button
+                type="button"
+                className="btn-workbench secondary"
+                onClick={performUndo}
+                disabled={!canUndo}
+                title="Rückgängig (Cmd/Ctrl+Z)"
+                aria-label="Rückgängig"
+                style={{ padding: '0.5rem 0.6rem' }}
+              >
+                <Undo2 size={16} />
+              </button>
+              <button
+                type="button"
+                className="btn-workbench secondary"
+                onClick={performRedo}
+                disabled={!canRedo}
+                title="Wiederholen (Cmd/Ctrl+Shift+Z)"
+                aria-label="Wiederholen"
+                style={{ padding: '0.5rem 0.6rem' }}
+              >
+                <Redo2 size={16} />
+              </button>
+            </div>
+          )}
+          <button
+            className="btn-workbench success"
+            onClick={() => handleSave({ task_data: builderItems })}
+          >
+            Entwurf speichern
+          </button>
+          <button
+            className="btn-workbench secondary"
+            onClick={() => navigate(`/forms/${id}/export`)}
+          >
+            Export ↗
+          </button>
+        </div>
+      </header>
+
+      {/* Main Panels Area */}
+      <div className={`workbench-panels ${exclusiveActionRunning ? 'exclusive-lock' : ''}`} aria-busy={exclusiveActionRunning}>
+        {previewMode === 'typescript' ? (
+          <div className="workbench-scripting-view">
+            <ScriptEditor
+              formId={String(id)}
+              definition={form.canonical_json}
+              onSaved={(record) => {
+                setForm(record);
+                formRef.current = record;
+              }}
+            />
+          </div>
+        ) : previewMode === 'logs' ? (
+          <div className="workbench-scripting-view">
+            <ScriptLogs formId={String(id)} />
+          </div>
+        ) : previewMode === 'runtime' ? (
+          <div className="workbench-runtime-view">
+            <div style={{ maxWidth: '960px', margin: '0 auto 1rem', background: '#fff', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '0.85rem 1.1rem', display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', gap: '0.9rem' }}>
+              <label style={{ fontSize: '0.8rem', color: '#475569', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                Test-Patient (für AQL-Vorbelegung)
+                <select
+                  className="form-input"
+                  style={{ minWidth: '260px' }}
+                  value={previewPatients.find((item) => item.patientId === previewPatientId)?.id || ''}
+                  onChange={(event) => {
+                    const selected = previewPatients.find((item) => item.id === event.target.value);
+                    const nextPatientId = selected?.patientId || '';
+                    const nextEhrId = selected?.ehrId || '';
+                    setPreviewPatientId(nextPatientId);
+                    setPreviewEhrId(nextEhrId);
+                    setAppliedPreviewPatientId(nextPatientId);
+                    setAppliedPreviewEhrId(nextEhrId);
+                  }}
+                >
+                  <option value="">— kein Patient —</option>
+                  {previewPatients.map((item) => (
+                    <option key={item.id} value={item.id}>{[item.lastName, item.firstName].filter(Boolean).join(', ') || item.patientId} · {item.patientId}</option>
+                  ))}
+                </select>
+              </label>
+              <label style={{ fontSize: '0.8rem', color: '#475569', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                oder Patient-ID manuell
+                <input className="form-input" value={previewPatientId} onChange={(event) => setPreviewPatientId(event.target.value)} onBlur={applyPreviewContext} onKeyDown={(event) => { if (event.key === 'Enter') applyPreviewContext(); }} placeholder="z. B. patient-123" style={{ minWidth: '200px' }} />
+              </label>
+              <label style={{ fontSize: '0.8rem', color: '#475569', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                EHR-ID (Override)
+                <input className="form-input" value={previewEhrId} onChange={(event) => setPreviewEhrId(event.target.value)} onBlur={applyPreviewContext} onKeyDown={(event) => { if (event.key === 'Enter') applyPreviewContext(); }} placeholder="nur falls kein lokaler Patient" style={{ minWidth: '220px' }} />
+              </label>
+              {!appliedPreviewPatientId && !appliedPreviewEhrId && (
+                <span style={{ fontSize: '0.78rem', color: '#94a3b8' }}>Ohne Patient läuft die Vorschau, aber AQL-Vorbelegung findet keine Daten.</span>
+              )}
+            </div>
+            {previewContextLoaded && !previewRuntimeContextLoading ? (
+              <FormRuntime
+                key={`${appliedPreviewPatientId}::${appliedPreviewEhrId}`}
+                definition={form.canonical_json}
+                mode="preview"
+                submitLabel="Lifecycle testen"
+                patientId={appliedPreviewPatientId || undefined}
+                ehrId={appliedPreviewEhrId || undefined}
+                runtimeContext={previewRuntimeContext}
+                // The designer is deliberately testing field rules here -
+                // show every issue immediately rather than gating behind
+                // touched/blur (see FormRuntimeProps.alwaysShowValidation).
+                alwaysShowValidation
+              />
+            ) : (
+              <div style={{ maxWidth: '960px', margin: '0 auto', color: '#64748b' }}>Patientenkontext wird geladen…</div>
+            )}
+          </div>
+        ) : previewMode === 'fhir' ? (
+          <div className="workbench-scripting-view">
+            <React.Suspense fallback={<div className="studio-empty">Lädt …</div>}>
+              <FormFhir
+                key={form.id}
+                form={form}
+                templateId={templateId}
+                field={fhirField}
+                patients={previewPatients}
+                ehrId={appliedPreviewEhrId}
+                onPatient={(patient) => {
+                  setPreviewPatientId(patient?.patientId ?? ''); setPreviewEhrId(patient?.ehrId ?? '');
+                  setAppliedPreviewPatientId(patient?.patientId ?? ''); setAppliedPreviewEhrId(patient?.ehrId ?? '');
+                }}
+                onExtension={saveExtension}
+              />
+            </React.Suspense>
+          </div>
+        ) : previewMode === 'json' ? (
+          <div className="workbench-scripting-view">
+            <LiveJsonEditor
+              key={form.id}
+              form={form} 
+              onDraftChange={handleJsonDraftChange}
+              onValidChange={handleJsonValidChange}
+            />
+          </div>
+        ) : previewMode === 'edit' ? (
+          <>
+            {/* Left Panel: Tabs for openEHR Tree & Layout Elements */}
+            <div className="workbench-panel left">
+              <div className="panel-tabs">
+                <button className={`panel-tab ${leftTab === 'fields' ? 'active' : ''}`} onClick={() => setLeftTab('fields')}>
+                  Felder
+                </button>
+                <button className={`panel-tab ${leftTab === 'layout' ? 'active' : ''}`} onClick={() => setLeftTab('layout')}>
+                  Layout
+                </button>
+              </div>
+
+              <div className="panel-content">
+                {leftTab === 'fields' ? (
+                  <div className="fields-panel-layout" style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+                    {/* Search & Filters Block */}
+                    <div className="tree-filters-box">
+                      <div className="search-row" style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
+                        <div className="search-wrapper" style={{ flex: 1 }}>
+                          <input
+                            type="text"
+                            placeholder="Felder der Vorlage suchen …"
+                            aria-label="Felder der Vorlage suchen"
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            className="search-input"
+                          />
+                        </div>
+                        <div className="filter-dropdown-wrapper" style={{ position: 'relative' }}>
+                          <button
+                            type="button"
+                            className={`btn-filter-toggle ${activeFilters ? 'active' : ''}`}
+                            onClick={() => setFilterMenuOpen(!filterMenuOpen)}
+                            style={{
+                              padding: '0.45rem 0.65rem',
+                              fontSize: '0.78rem',
+                              fontWeight: 600,
+                              borderRadius: '6px',
+                              border: '1px solid #cbd5e1',
+                              background: '#f8fafc',
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.3rem',
+                              whiteSpace: 'nowrap'
+                            }}
+                          >
+                            <i className="fas fa-filter" style={{ fontSize: '0.72rem' }}></i>
+                            Filter
+                            {activeFilters > 0 && (
+                              <span style={{
+                                background: '#3b82f6',
+                                color: 'white',
+                                fontSize: '0.62rem',
+                                padding: '0.05rem 0.25rem',
+                                borderRadius: '999px',
+                                fontWeight: 700
+                              }}>
+                                {activeFilters}
+                              </span>
+                            )}
+                          </button>
+                          {filterMenuOpen && (
+                            <div className="filter-menu-popover" style={{
+                              position: 'absolute',
+                              top: '115%',
+                              right: 0,
+                              zIndex: 1000,
+                              background: 'white',
+                              border: '1px solid #cbd5e1',
+                              borderRadius: '8px',
+                              padding: '0.65rem 0.75rem',
+                              boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05)',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: '0.45rem',
+                              minWidth: '140px'
+                            }}>
+                              <label className="filter-option" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', margin: 0, cursor: 'pointer', fontSize: '0.76rem', color: '#334155', fontWeight: 500 }}>
+                                <input type="checkbox" checked={filterRequired} onChange={(e) => setFilterRequired(e.target.checked)} />
+                                <span>Pflichtfelder</span>
+                              </label>
+                              <label className="filter-option" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', margin: 0, cursor: 'pointer', fontSize: '0.76rem', color: '#334155', fontWeight: 500 }}>
+                                <input type="checkbox" checked={filterUnused} onChange={(e) => setFilterUnused(e.target.checked)} />
+                                <span>Noch nicht im Baustein</span>
+                              </label>
+                              <label className="filter-option" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', margin: 0, cursor: 'pointer', fontSize: '0.76rem', color: '#334155', fontWeight: 500 }}>
+                                <input type="checkbox" checked={filterInForm} onChange={(e) => setFilterInForm(e.target.checked)} />
+                                <span>Im Baustein</span>
+                              </label>
+                              {fhirFindings?.tested && (
+                                <label className="filter-option" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', margin: 0, cursor: 'pointer', fontSize: '0.76rem', color: '#334155', fontWeight: 500, whiteSpace: 'nowrap' }}>
+                                  <input type="checkbox" checked={filterFhir} onChange={(e) => setFilterFhir(e.target.checked)} />
+                                  <span>Kommt in FHIR an</span>
+                                </label>
+                              )}
+                              <div style={{ height: '1px', background: '#e2e8f0', margin: '0.2rem 0' }} />
+                              <label className="filter-option" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', margin: 0, cursor: 'pointer', fontSize: '0.76rem', color: '#0f172a', fontWeight: 600 }}>
+                                <input type="checkbox" checked={expertMode} onChange={(e) => setExpertMode(e.target.checked)} />
+                                <span>Expertenmodus</span>
+                              </label>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="tree-container" style={{ flex: 1, overflowY: 'auto' }}>
+                      {Object.keys(groupedTree).length === 0 ? (
+                        <div className="no-fields-matched">{paletteError || 'Keine Felder für die gewählten Filter.'}</div>
+                      ) : (
+                        Object.entries(groupedTree).map(([groupKey, childFields]) => {
+                          const first = childFields[0];
+                          const groupName = first.parentName || 'Weitere';
+                          const isExpanded = expandedGroups[groupKey] ?? true;
+                          const repeatMeta = folderRepeat(first);
+                          return (
+                            <div 
+                              key={groupKey}
+                              className="tree-folder" 
+                              style={{ 
+                                borderLeft: repeatMeta ? '3px solid #0891b2' : 'none', 
+                                paddingLeft: repeatMeta ? '4px' : '0' 
+                              }}
+                            >
+                              <DraggableFolderHeader
+                                groupName={groupName}
+                                childFields={childFields}
+                                isExpanded={isExpanded}
+                                onClick={() => setExpandedGroups({ ...expandedGroups, [groupKey]: !isExpanded })}
+                              />
+                              {isExpanded && (
+                                <div className="tree-folder-children">
+                                  {childFields.map((field, idx) => {
+                                    const inForm = fieldIsPlaced(field);
+                                    return (
+                                      <DraggableFieldNode
+                                        key={`${field.fieldName}_${idx}`}
+                                        field={field}
+                                        inForm={inForm}
+                                        findings={fhirFindings}
+                                      />
+                                    );
+                                  })}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="layout-toolbox">
+                    <LayoutToolbox items={layoutToolboxItems} />
+                  </div>
+                )}
+              </div>
+              <ExtensionSlot name="designer:toolbox" context={{ documentId: String(id || ''), kind: 'clinical-form', activeTab: leftTab }} />
+            </div>
+
+            {/* Center Panel: Form Canvas */}
+            <div className="workbench-panel center">
+              <div className="canvas-scroll-container" ref={canvasSearchContainerRef}>
+                {/* Form-sheet header */}
+                <div className="canvas-form-header">
+                  <div className="canvas-form-title">{form.name}</div>
+                  <div className="canvas-form-meta">
+                    <span>{templateId}</span>
+                    {fieldsInForm > 0 && (
+                      <><span className="workbench-meta-sep">·</span><span>{fieldsInForm} {fieldsInForm === 1 ? 'Feld' : 'Felder'}</span></>
+                    )}
+                  </div>
+                </div>
+                {builderItems.length > 0 && (
+                  <div className="canvas-search-bar" style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.5rem 0.75rem', margin: '0 0 0.75rem', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px' }}>
+                    <Search size={14} color="#94a3b8" />
+                    <input
+                      type="text"
+                      placeholder="Platziertes Feld suchen…"
+                      value={canvasSearchQuery}
+                      onChange={(e) => setCanvasSearchQuery(e.target.value)}
+                      style={{ flex: 1, border: 'none', background: 'transparent', fontSize: '0.82rem', outline: 'none' }}
+                    />
+                    {canvasSearchQuery.trim() && (
+                      <>
+                        <span style={{ fontSize: '0.75rem', color: '#94a3b8', whiteSpace: 'nowrap' }}>
+                          {canvasSearchMatches.length > 0 ? `${canvasSearchMatchIndex + 1} / ${canvasSearchMatches.length}` : '0 Treffer'}
+                        </span>
+                        <button
+                          type="button"
+                          className="btn-icon"
+                          disabled={canvasSearchMatches.length === 0}
+                          onClick={() => setCanvasSearchMatchIndex((i) => (i - 1 + canvasSearchMatches.length) % canvasSearchMatches.length)}
+                          title="Vorheriger Treffer"
+                          style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: '0.2rem' }}
+                        >
+                          <ChevronUp size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-icon"
+                          disabled={canvasSearchMatches.length === 0}
+                          onClick={() => setCanvasSearchMatchIndex((i) => (i + 1) % canvasSearchMatches.length)}
+                          title="Nächster Treffer"
+                          style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: '0.2rem' }}
+                        >
+                          <ChevronDown size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-icon"
+                          onClick={() => setCanvasSearchQuery('')}
+                          title="Suche leeren"
+                          style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: '0.2rem' }}
+                        >
+                          <X size={14} />
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )}
+                {(() => {
+                  const sanitizedLayout = readCanvasLayout(form.canonical_json);
+
+                  const UnsafeReactFormBuilder = ReactFormBuilder as unknown as React.ComponentType<Record<string, unknown>>;
+                  return (
+                    <CanvasUnmountBoundary
+                      key={`builder:${canvasGeneration}:${customFields.map((field) => field.key).sort().join('|')}`}
+                      onUnmount={onCanvasUnmount}
+                    >
+                      <UnsafeReactFormBuilder
+                        data={sanitizedLayout}
+                        onPost={bridge.onPost}
+                        onLoad={bridge.onLoad}
+                        saveAlways={true}
+                        hideToolbar={true}
+                        wrapDnd={false}
+                        renderEditForm={customRenderEditForm}
+                        files={[]}
+                        // react-form-builder2's Preview._onChange does
+                        // `this.props.variables[item.variableKey]` unconditionally
+                        // for every item with readOnly:true, with no defaultProps
+                        // fallback - omitting this prop throws "Cannot read
+                        // properties of undefined (reading 'undefined')" and aborts
+                        // the whole canvas render the moment ANY readOnly field is
+                        // loaded. We don't use the library's variable-substitution
+                        // feature, so an empty object is enough to satisfy it.
+                        variables={{}}
+                      />
+                    </CanvasUnmountBoundary>
+                  );
+                })()}
+                <ExtensionSlot name="designer:canvas" context={{ documentId: String(id || ''), kind: 'clinical-form', activeElementId: activeEditElement?.id || null }} />
+              </div>
+            </div>
+
+            {/* Right Panel: Scoped Inspector */}
+            <div className="workbench-panel right">
+              {/* Scope Header Toggle */}
+              <InspectorScopeHeader scope={inspectorScope} onScopeChange={setInspectorScope} />
+              <PluginHost slot="designer" title="Plugin Designer" context={{ formId: id, form: form.canonical_json, data: form.canonical_json }} />
+              <ExtensionSlot name="designer:inspector" context={{ documentId: String(id || ''), kind: 'clinical-form', activeElementId: activeEditElement?.id || null, scope: inspectorScope }} />
+
+              {inspectorScope === 'field' ? (
+                <>
+                  <div className="panel-tabs">
+                    <button className={`panel-tab ${rightTab === 'properties' ? 'active' : ''}`} onClick={() => setRightTab('properties')}>
+                      Eigenschaften
+                    </button>
+                    <button className={`panel-tab ${rightTab === 'openehr' ? 'active' : ''}`} onClick={() => setRightTab('openehr')}>
+                      openEHR
+                    </button>
+                    <button className={`panel-tab ${rightTab === 'json' ? 'active' : ''}`} onClick={() => setRightTab('json')}>
+                      JSON
+                    </button>
+                  </div>
+
+                  <div className="panel-content">
+                    {activeEditElement ? (
+                      <div className="inspector-tab-content">
+                        <FieldInspectorHeader element={activeEditElement} />
+                        {fhirFindings && activeEditElement.custom_metadata?.binding?.flatPath && (
+                          <FieldFhir
+                            flatPath={activeEditElement.custom_metadata.binding.flatPath}
+                            findings={fhirFindings}
+                            onOpen={() => { setFhirField(activeEditElement.custom_metadata.binding.flatPath); setPreviewMode('fhir'); }}
+                          />
+                        )}
+                        {/* PROPERTIES TAB */}
+                        {rightTab === 'properties' && (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                            <FieldPropertiesEditor
+                              element={activeEditElement}
+                              items={builderItems}
+                              onUpdate={(updated) => {
+                                updateElementFnRef.current?.(updated);
+                                setActiveEditElement({ ...updated });
+                              }}
+                            />
+
+                            {/* CUSTOM LAYOUT PROPERTIES */}
+                            {['FieldSet', 'TwoColumnRow', 'ThreeColumnRow', 'MultiColumnRow'].includes(activeEditElement.element) && (
+                              <div className="inspector-section" style={{ marginTop: '0.25rem' }}>
+                                <div className="inspector-section-title">
+                                  <span className="section-emoji">📐</span> Layout
+                                </div>
+                                {activeEditElement.element === 'FieldSet' && (
+                                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                                    <label className="inspector-checkbox-row">
+                                      <input
+                                        type="checkbox"
+                                        checked={activeEditElement.custom_metadata?.collapsible === true}
+                                        onChange={(e) => {
+                                          const updated = {
+                                            ...activeEditElement,
+                                            custom_metadata: {
+                                              ...(activeEditElement.custom_metadata || {}),
+                                              collapsible: e.target.checked
+                                            }
+                                          };
+                                          updateElementFnRef.current?.(updated);
+                                          setActiveEditElement(updated);
+                                        }}
+                                      />
+                                      <span className="inspector-checkbox-label">Einklappbar</span>
+                                    </label>
+                                    {activeEditElement.custom_metadata?.collapsible && (
+                                      <label className="inspector-checkbox-row" style={{ marginLeft: '0.75rem' }}>
+                                        <input
+                                          type="checkbox"
+                                          checked={activeEditElement.custom_metadata?.initiallyCollapsed === true}
+                                          onChange={(e) => {
+                                            const updated = {
+                                              ...activeEditElement,
+                                              custom_metadata: {
+                                                ...(activeEditElement.custom_metadata || {}),
+                                                initiallyCollapsed: e.target.checked
+                                              }
+                                            };
+                                            updateElementFnRef.current?.(updated);
+                                            setActiveEditElement(updated);
+                                          }}
+                                        />
+                                        <span className="inspector-checkbox-label">Anfangs eingeklappt</span>
+                                      </label>
+                                    )}
+                                    {activeEditElement.custom_metadata?.repeatable === true && (
+                                      <div className="inspector-field-group" style={{ marginTop: '0.4rem' }}>
+                                        <label>Anzeigemodus</label>
+                                        <select
+                                          className="inspector-input"
+                                          value={activeEditElement.custom_metadata?.displayMode || 'cards'}
+                                          onChange={(e) => {
+                                            const updated = {
+                                              ...activeEditElement,
+                                              custom_metadata: {
+                                                ...(activeEditElement.custom_metadata || {}),
+                                                displayMode: e.target.value === 'table' ? 'table' : 'cards'
+                                              }
+                                            };
+                                            updateElementFnRef.current?.(updated);
+                                            setActiveEditElement(updated);
+                                          }}
+                                        >
+                                          <option value="cards">Karten (eine pro Eintrag)</option>
+                                          <option value="table">Tabelle (kompakt)</option>
+                                        </select>
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
+
+                                {['TwoColumnRow', 'ThreeColumnRow', 'MultiColumnRow'].includes(activeEditElement.element) && (
+                                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                                    <div className="inspector-field-group">
+                                      <label>Abstand</label>
+                                      <input
+                                        type="text"
+                                        className="inspector-input"
+                                        placeholder="z. B. 1rem oder 16px"
+                                        value={activeEditElement.custom_metadata?.gap || ''}
+                                        onChange={(e) => {
+                                          const updated = {
+                                            ...activeEditElement,
+                                            custom_metadata: {
+                                              ...(activeEditElement.custom_metadata || {}),
+                                              gap: e.target.value
+                                            }
+                                          };
+                                          updateElementFnRef.current?.(updated);
+                                          setActiveEditElement(updated);
+                                        }}
+                                      />
+                                    </div>
+                                    
+                                    <div className="inspector-field-group">
+                                      <label>Breite der Spalten (von 12)</label>
+                                      {Array.from({ length: activeEditElement.element === 'TwoColumnRow' ? 2 : (activeEditElement.element === 'ThreeColumnRow' ? 3 : 4) }).map((_, colIdx) => {
+                                        const spans = activeEditElement.custom_metadata?.colSpans?.[colIdx] || {
+                                          spanlarge: activeEditElement.element === 'TwoColumnRow' ? 6 : (activeEditElement.element === 'ThreeColumnRow' ? 4 : 3),
+                                          spanmedium: activeEditElement.element === 'TwoColumnRow' ? 6 : (activeEditElement.element === 'ThreeColumnRow' ? 4 : 3),
+                                          spansmall: 12
+                                        };
+                                        const updateColSpan = (key: 'spanlarge' | 'spanmedium' | 'spansmall', val: number) => {
+                                          const colSpans = [...(activeEditElement.custom_metadata?.colSpans || [])];
+                                          const colCount = activeEditElement.element === 'TwoColumnRow' ? 2 : (activeEditElement.element === 'ThreeColumnRow' ? 3 : 4);
+                                          for (let i = 0; i < colCount; i++) {
+                                            if (!colSpans[i]) {
+                                              colSpans[i] = {
+                                                spanlarge: activeEditElement.element === 'TwoColumnRow' ? 6 : (activeEditElement.element === 'ThreeColumnRow' ? 4 : 3),
+                                                spanmedium: activeEditElement.element === 'TwoColumnRow' ? 6 : (activeEditElement.element === 'ThreeColumnRow' ? 4 : 3),
+                                                spansmall: 12
+                                              };
+                                            }
+                                          }
+                                          colSpans[colIdx] = {
+                                            ...colSpans[colIdx],
+                                            [key]: val
+                                          };
+                                          const updated = {
+                                            ...activeEditElement,
+                                            custom_metadata: {
+                                              ...(activeEditElement.custom_metadata || {}),
+                                              colSpans
+                                            }
+                                          };
+                                          updateElementFnRef.current?.(updated);
+                                          setActiveEditElement(updated);
+                                        };
+
+                                        return (
+                                          <div key={colIdx} style={{ background: '#f8fafc', padding: '0.6rem 0.7rem', borderRadius: '7px', border: '1px solid #e2e8f0', marginBottom: '0.35rem' }}>
+                                            <div style={{ fontSize: '0.73rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Spalte {colIdx + 1}</div>
+                                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.4rem' }}>
+                                              <div className="inspector-field-group">
+                                                <label>Desktop</label>
+                                                <select
+                                                  className="inspector-select"
+                                                  value={spans.spanlarge}
+                                                  onChange={(e) => updateColSpan('spanlarge', parseInt(e.target.value))}
+                                                >
+                                                  {Array.from({ length: 12 }, (_, i) => i + 1).map(v => (
+                                                    <option key={v} value={v}>{v}</option>
+                                                  ))}
+                                                </select>
+                                              </div>
+                                              <div className="inspector-field-group">
+                                                <label>Tablet</label>
+                                                <select
+                                                  className="inspector-select"
+                                                  value={spans.spanmedium}
+                                                  onChange={(e) => updateColSpan('spanmedium', parseInt(e.target.value))}
+                                                >
+                                                  {Array.from({ length: 12 }, (_, i) => i + 1).map(v => (
+                                                    <option key={v} value={v}>{v}</option>
+                                                  ))}
+                                                </select>
+                                              </div>
+                                              <div className="inspector-field-group">
+                                                <label>Handy</label>
+                                                <select
+                                                  className="inspector-select"
+                                                  value={spans.spansmall}
+                                                  onChange={(e) => updateColSpan('spansmall', parseInt(e.target.value))}
+                                                >
+                                                  {Array.from({ length: 12 }, (_, i) => i + 1).map(v => (
+                                                    <option key={v} value={v}>{v}</option>
+                                                  ))}
+                                                </select>
+                                              </div>
+                                            </div>
+                                          </div>
+                                        );
+                                      })}
+                                    </div>
+                                  </div>
+                                )}
+                               </div>
+                             )}
+
+                             {/* IFRAME PROPERTIES */}
+                             {activeEditElement.element === 'CustomElement' && activeEditElement.custom_metadata?.type === 'IframeField' && (
+                               <div className="inspector-section" style={{ marginTop: '0.25rem' }}>
+                                 <div className="inspector-section-title">
+                                   <span className="section-emoji">🌐</span> Webseite
+                                 </div>
+                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                                   <div className="inspector-field-group">
+                                     <label>Adresse</label>
+                                     <input
+                                       type="text"
+                                       className="inspector-input"
+                                       placeholder="https://example.com"
+                                       value={activeEditElement.props?.url || ''}
+                                       onChange={(e) => {
+                                         const updated = {
+                                           ...activeEditElement,
+                                           props: { ...(activeEditElement.props || {}), url: e.target.value }
+                                         };
+                                         updateElementFnRef.current?.(updated);
+                                         setActiveEditElement(updated);
+                                       }}
+                                     />
+                                   </div>
+                                   <div className="inspector-field-group">
+                                     <label>Höhe</label>
+                                     <input
+                                       type="text"
+                                       className="inspector-input"
+                                       placeholder="z. B. 400px"
+                                       value={activeEditElement.props?.height || ''}
+                                       onChange={(e) => {
+                                         const updated = {
+                                           ...activeEditElement,
+                                           props: { ...(activeEditElement.props || {}), height: e.target.value }
+                                         };
+                                         updateElementFnRef.current?.(updated);
+                                         setActiveEditElement(updated);
+                                       }}
+                                     />
+                                   </div>
+                                   <label className="inspector-checkbox-row">
+                                     <input
+                                       type="checkbox"
+                                       checked={activeEditElement.props?.border !== false}
+                                       onChange={(e) => {
+                                         const updated = {
+                                           ...activeEditElement,
+                                           props: { ...(activeEditElement.props || {}), border: e.target.checked }
+                                         };
+                                         updateElementFnRef.current?.(updated);
+                                         setActiveEditElement(updated);
+                                       }}
+                                     />
+                                     <span className="inspector-checkbox-label">Rahmen anzeigen</span>
+                                   </label>
+                                 </div>
+                               </div>
+                             )}
+                            {/* CODE MAPPINGS PROPERTIES - opt-in DV_TEXT.mappings/TERM_MAPPING
+                                support (openEHR RM). Offered for both DV_TEXT- and DV_CODED_TEXT-
+                                bound fields: most targets only need DV_TEXT.mappings (e.g.
+                                "Diagnostic category" in a real Condition mapping), but some
+                                (confirmed live: "Problem/Diagnosis name") require the field to
+                                additionally carry a DV_CODED_TEXT.defining_code built from the same
+                                code - see canonicalComposition.ts's buildLeafDvValue for which shape
+                                each rmType produces. */}
+                            {(activeEditElement.custom_metadata?.binding?.rmType === 'DV_TEXT' || activeEditElement.custom_metadata?.binding?.rmType === 'DV_CODED_TEXT') && (() => {
+                              type CodeMappingTerminology = {
+                                id: string; label: string; match?: '>' | '=' | '<' | '?';
+                                providerId?: string; bindingId?: string; bindingVersion?: string;
+                                namespace?: string; namespaceVersion?: string;
+                                validationPolicy?: 'required' | 'best-effort' | 'none';
+                              };
+                              type CodeMappingsMeta = { enabled: boolean; allowMultiple?: boolean; terminologies: CodeMappingTerminology[] };
+                              const codeMappings: CodeMappingsMeta = activeEditElement.custom_metadata?.codeMappings || { enabled: false, terminologies: [] };
+                              const updateCodeMappings = (next: CodeMappingsMeta) => {
+                                const updated = {
+                                  ...activeEditElement,
+                                  custom_metadata: { ...(activeEditElement.custom_metadata || {}), codeMappings: next },
+                                };
+                                updateElementFnRef.current?.(updated);
+                                setActiveEditElement(updated);
+                              };
+                              return (
+                                <div className="inspector-section" style={{ marginTop: '0.25rem' }}>
+                                  <div className="inspector-section-title">
+                                    <span className="section-emoji">🏷️</span> Terminologie-Zuordnung
+                                  </div>
+                                  <label className="inspector-checkbox-row">
+                                    <input
+                                      type="checkbox"
+                                      checked={codeMappings.enabled === true}
+                                      onChange={(e) => updateCodeMappings({
+                                        enabled: e.target.checked,
+                                        allowMultiple: codeMappings.allowMultiple ?? true,
+                                        terminologies: codeMappings.terminologies.length > 0 ? codeMappings.terminologies : (e.target.checked ? [{ id: '', label: '' }] : []),
+                                      })}
+                                    />
+                                    <span className="inspector-checkbox-label">Code-Zuordnung(en) aktivieren</span>
+                                  </label>
+                                  <p style={{ fontSize: '0.78rem', color: '#64748b', margin: '0.3rem 0 0.6rem' }}>
+                                    Der Freitext bleibt Freitext - zusätzlich kann eine Codierung (z. B. ein ICD-10-Code) angehängt werden, ohne den Text selbst zu ändern. Die Terminologie legst du hier fest; zur Laufzeit gibt es nur eine schlanke Code-Eingabe, kein sichtbarer Katalog.
+                                  </p>
+                                  {codeMappings.enabled && (
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+                                      <label className="inspector-checkbox-row">
+                                        <input
+                                          type="checkbox"
+                                          checked={codeMappings.allowMultiple !== false}
+                                          onChange={(e) => updateCodeMappings({ ...codeMappings, allowMultiple: e.target.checked })}
+                                        />
+                                        <span className="inspector-checkbox-label">Mehrere Zuordnungen gleichzeitig erlauben ("+" zur Laufzeit)</span>
+                                      </label>
+                                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                                        {codeMappings.terminologies.map((terminology, index) => (
+                                          <div key={index} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto auto', gap: '0.4rem', alignItems: 'center' }}>
+                                            <input
+                                              type="text"
+                                              className="inspector-input"
+                                              placeholder="terminology_id, z. B. http://fhir.de/CodeSystem/dimdi/icd-10-gm"
+                                              value={terminology.id}
+                                              onChange={(e) => updateCodeMappings({
+                                                ...codeMappings,
+                                                terminologies: codeMappings.terminologies.map((item, i) => i === index ? { ...item, id: e.target.value } : item),
+                                              })}
+                                            />
+                                            <input
+                                              type="text"
+                                              className="inspector-input"
+                                              placeholder="Anzeigename, z. B. ICD-10-GM"
+                                              value={terminology.label}
+                                              onChange={(e) => updateCodeMappings({
+                                                ...codeMappings,
+                                                terminologies: codeMappings.terminologies.map((item, i) => i === index ? { ...item, label: e.target.value } : item),
+                                              })}
+                                            />
+                                            <select
+                                              className="inspector-input"
+                                              style={{ width: '4.2rem' }}
+                                              title="TERM_MAPPING.match"
+                                              value={terminology.match || '='}
+                                              onChange={(e) => updateCodeMappings({
+                                                ...codeMappings,
+                                                terminologies: codeMappings.terminologies.map((item, i) => i === index ? { ...item, match: e.target.value as '>' | '=' | '<' | '?' } : item),
+                                              })}
+                                            >
+                                              <option value="=">=</option>
+                                              <option value=">">&gt;</option>
+                                              <option value="<">&lt;</option>
+                                              <option value="?">?</option>
+                                            </select>
+                                            <button
+                                              type="button"
+                                              title="Terminologie entfernen"
+                                              disabled={codeMappings.terminologies.length <= 1}
+                                              onClick={() => updateCodeMappings({
+                                                ...codeMappings,
+                                                terminologies: codeMappings.terminologies.filter((_, i) => i !== index),
+                                              })}
+                                              style={{
+                                                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                                width: '1.9rem', height: '1.9rem', border: '1px solid #fecaca', borderRadius: '6px',
+                                                background: 'transparent', color: '#dc2626', cursor: codeMappings.terminologies.length <= 1 ? 'not-allowed' : 'pointer',
+                                                opacity: codeMappings.terminologies.length <= 1 ? 0.4 : 1, fontSize: '0.8rem',
+                                              }}
+                                            >
+                                              ✕
+                                            </button>
+                                            <TerminologyBindingEditor
+                                              terminology={terminology}
+                                              onChange={(next) => updateCodeMappings({
+                                                ...codeMappings,
+                                                terminologies: codeMappings.terminologies.map((item, i) => i === index ? { ...item, ...next } : item),
+                                              })}
+                                            />
+                                          </div>
+                                        ))}
+                                      </div>
+                                      <button
+                                        type="button"
+                                        onClick={() => updateCodeMappings({ ...codeMappings, terminologies: [...codeMappings.terminologies, { id: '', label: '' }] })}
+                                        style={{
+                                          display: 'flex', alignItems: 'center', gap: '0.4rem',
+                                          background: 'none', border: '1px dashed #cbd5e1', borderRadius: '6px',
+                                          padding: '0.4rem 0.8rem', color: '#64748b', cursor: 'pointer',
+                                          fontSize: '0.8rem', justifyContent: 'center',
+                                        }}
+                                      >
+                                        + Terminologie hinzufügen
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })()}
+
+                            {/* VALIDATION RULE (regex) - field.validation.regex already existed
+                                and was already enforced by form-runtime's validateOne, just with
+                                no Designer UI to set it (only reachable by hand-editing the JSON
+                                tab) and no severity concept (always a hard blocker). This is that
+                                UI, plus the severity choice. See packages/core/src/canonical's
+                                FormElementLayout.validation for the wire shape. */}
+                            {/* activeEditElement.type does not exist on a react-form-builder2
+                                canvas item (see e.g. activeEditElement.custom_metadata?.type used
+                                everywhere else in this panel, line ~2531) - the canonical node type
+                                landed in custom_metadata.type when canonicalToFormBuilder built this
+                                item. Found live (2026-09-04): this gate never matched anything with
+                                the old `.type` check, so the whole Regeln section silently never
+                                rendered for any field. */}
+                            {activeEditElement.custom_metadata?.type === 'input-text' && (() => {
+                              const regex: string = activeEditElement.regex || '';
+                              const severity: 'error' | 'warning' | 'info' = activeEditElement.regexSeverity === 'warning' || activeEditElement.regexSeverity === 'info' ? activeEditElement.regexSeverity : 'error';
+                              const message: string = activeEditElement.regexMessage || '';
+                              const updateRule = (next: { regex?: string; regexSeverity?: 'error' | 'warning' | 'info'; regexMessage?: string }) => {
+                                const updated = { ...activeEditElement, ...next };
+                                updateElementFnRef.current?.(updated);
+                                setActiveEditElement(updated);
+                              };
+                              return (
+                                <RegexRuleTester
+                                  regex={regex}
+                                  severity={severity}
+                                  message={message}
+                                  onChange={updateRule}
+                                />
+                              );
+                            })()}
+                           </div>
+                         )}
+
+                        {/* OPENEHR TAB */}
+                        {rightTab === 'openehr' && (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                            <h4>Bindung an openEHR</h4>
+                            {activeEditElement.custom_metadata?.binding ? (
+                              <div className="inspector-read-only-box">
+                                <div className="inspector-read-only-row">
+                                  <span className="inspector-read-only-label">Bezeichnung:</span>
+                                  <span className="inspector-read-only-value">{activeEditElement.label}</span>
+                                </div>
+                                <div className="inspector-read-only-row">
+                                  <span className="inspector-read-only-label">Interne ID:</span>
+                                  <span className="inspector-read-only-value" style={{ fontSize: '0.75rem', fontFamily: 'monospace' }}>{activeEditElement.id}</span>
+                                </div>
+                                <div className="inspector-read-only-row">
+                                  <span className="inspector-read-only-label">Feldname:</span>
+                                  <span className="inspector-read-only-value">{activeEditElement.field_name}</span>
+                                </div>
+                                <div className="inspector-read-only-row">
+                                  <span className="inspector-read-only-label">RM-Typ:</span>
+                                  <span className="inspector-read-only-value">{activeEditElement.custom_metadata.binding.rmType || '—'}</span>
+                                </div>
+                                <div className="inspector-read-only-row">
+                                  <span className="inspector-read-only-label">Knoten-ID:</span>
+                                  <span className="inspector-read-only-value" style={{ fontFamily: 'monospace' }}>{activeEditElement.custom_metadata.binding.archetypeNodeId || '—'}</span>
+                                </div>
+                                <div className="inspector-read-only-row">
+                                  <span className="inspector-read-only-label">Archetyp:</span>
+                                  <span className="inspector-read-only-value" style={{ fontSize: '0.75rem', fontFamily: 'monospace' }}>{activeEditElement.custom_metadata.binding.archetypeId || '—'}</span>
+                                </div>
+                                <div className="inspector-read-only-row">
+                                  <span className="inspector-read-only-label">RM-Version:</span>
+                                  <span className="inspector-read-only-value">{activeEditElement.custom_metadata.binding.rmVersion || '—'}</span>
+                                </div>
+                                <div className="inspector-read-only-row">
+                                  <span className="inspector-read-only-label">AQL-Pfad:</span>
+                                  <span className="inspector-read-only-value" style={{ fontSize: '0.75rem', fontFamily: 'monospace' }}>
+                                    {activeEditElement.custom_metadata.binding.path || '—'}
+                                  </span>
+                                </div>
+                                <div className="inspector-read-only-row">
+                                  <span className="inspector-read-only-label">Pfad in der Vorlage:</span>
+                                  <span className="inspector-read-only-value" style={{ fontSize: '0.75rem', fontFamily: 'monospace' }}>
+                                    {activeEditElement.custom_metadata.binding.flatPath || '—'}
+                                  </span>
+                                </div>
+                                <div className="inspector-read-only-row">
+                                  <span className="inspector-read-only-label">Vorlage:</span>
+                                  <span className="inspector-read-only-value" style={{ fontSize: '0.75rem', fontFamily: 'monospace' }}>{activeEditElement.custom_metadata.binding.templateId || '—'}</span>
+                                </div>
+                                <div className="inspector-read-only-row">
+                                  <span className="inspector-read-only-label">Version der Vorlage:</span>
+                                  <span className="inspector-read-only-value">{activeEditElement.custom_metadata.binding.templateVersion || '—'}</span>
+                                </div>
+                                {activeEditElement.default_value !== undefined && activeEditElement.default_value !== '' && (
+                                  <div className="inspector-read-only-row">
+                                    <span className="inspector-read-only-label">Vorgabewert:</span>
+                                    <span className="inspector-read-only-value">{String(activeEditElement.default_value)}</span>
+                                  </div>
+                                )}
+                              </div>
+                            ) : (
+                              <p style={{ color: '#64748b', fontSize: '0.85rem' }}>Dieses Element dient dem Layout und ist nicht an openEHR gebunden.</p>
+                            )}
+
+                            {/* OPT constraint engine - occurrences/value-type union/semantic
+                                bindings, looked up from the source template's own field
+                                registry (templateFields, enriched server-side by
+                                webTemplateParser.ts) by exact aqlPath match. Absent for a
+                                template imported before this existed, or a field the
+                                constraint engine didn't produce a match for - never blocks
+                                the rest of the Inspector. */}
+                            {(() => {
+                              const bindingPath = activeEditElement.custom_metadata?.binding?.path;
+                              const constraintField = bindingPath
+                                ? templateFields.find((field: any) => field.openehrPath === bindingPath)
+                                : undefined;
+                              const constraintModel = constraintField?.constraintModel;
+                              if (!constraintModel) return null;
+                              return (
+                                <div className="inspector-read-only-box" style={{ marginTop: '0.5rem' }}>
+                                  <div className="inspector-read-only-row">
+                                    <span className="inspector-read-only-label">Archetyp-Instanz:</span>
+                                    <span className="inspector-read-only-value" style={{ fontSize: '0.75rem', fontFamily: 'monospace' }}>{constraintModel.archetypeInstanceKey}</span>
+                                  </div>
+                                  <div className="inspector-read-only-row">
+                                    <span className="inspector-read-only-label">Häufigkeit:</span>
+                                    <span className="inspector-read-only-value">
+                                      {constraintModel.occurrences.min}..{constraintModel.occurrences.max === null ? '*' : constraintModel.occurrences.max}
+                                    </span>
+                                  </div>
+                                  <div className="inspector-read-only-row">
+                                    <span className="inspector-read-only-label">Datentypen:</span>
+                                    <span className="inspector-read-only-value">
+                                      {constraintModel.valueConstraints.map((c: any) => c.rmType).join(' | ')}
+                                    </span>
+                                  </div>
+                                  {constraintModel.valueConstraints.map((constraint: any, index: number) => (
+                                    constraint.rmType === 'DV_CODED_TEXT' && constraint.options?.length > 0 ? (
+                                      <div className="inspector-read-only-row" key={index} style={{ alignItems: 'flex-start' }}>
+                                        <span className="inspector-read-only-label">Erlaubte Codes ({constraint.terminologyId}):</span>
+                                        <span className="inspector-read-only-value" style={{ fontSize: '0.75rem' }}>
+                                          {constraint.options.map((option: any) => (
+                                            <div key={option.codeString} style={{ fontFamily: 'monospace' }}>
+                                              {option.codeString} — {option.text}
+                                              {option.semanticBindings?.length > 0 && (
+                                                <span style={{ color: '#64748b' }}>
+                                                  {' '}(→ {option.semanticBindings.map((b: any) => `${b.targetTerminologyId}::${b.targetCode}`).join(', ')})
+                                                </span>
+                                              )}
+                                            </div>
+                                          ))}
+                                        </span>
+                                      </div>
+                                    ) : null
+                                  ))}
+                                  {constraintModel.parsingStatus === 'partial' && (
+                                    <div className="inspector-read-only-row">
+                                      <span className="inspector-read-only-label" style={{ color: '#b45309' }}>Unvollständig:</span>
+                                      <span className="inspector-read-only-value" style={{ fontSize: '0.75rem' }}>{(constraintModel.warnings || []).join('; ')}</span>
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })()}
+                          </div>
+                        )}
+
+                        {/* JSON TAB */}
+                        {rightTab === 'json' && <FieldJsonSection element={activeEditElement} />}
+                      </div>
+                    ) : (
+                      <div className="inspector-empty">
+                        <i className="fas fa-mouse-pointer" aria-hidden="true"></i>
+                        <strong>Kein Element ausgewählt</strong>
+                        <p>Klicke links im Baustein auf ein Feld oder ein Layout-Element, um es einzustellen.</p>
+                      </div>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="panel-tabs">
+                    <button className={`panel-tab ${formTab === 'general' ? 'active' : ''}`} onClick={() => setFormTab('general')}>
+                      Allgemein
+                    </button>
+                    <button className={`panel-tab ${formTab === 'behavior' ? 'active' : ''}`} onClick={() => setFormTab('behavior')}>
+                      Verhalten
+                    </button>
+                    <button className={`panel-tab ${formTab === 'openehr' ? 'active' : ''}`} onClick={() => setFormTab('openehr')}>
+                      openEHR
+                    </button>
+                    <button className={`panel-tab ${formTab === 'export' ? 'active' : ''}`} onClick={() => setFormTab('export')}>
+                      Export
+                    </button>
+                    <button className={`panel-tab ${formTab === 'submission' ? 'active' : ''}`} onClick={() => setFormTab('submission')}>
+                      Versand
+                    </button>
+                  </div>
+
+                  <div className="panel-content">
+                    <div className="inspector-tab-content">
+                      {formTab === 'general' && (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                          <h4>Allgemein</h4>
+                          
+                          <div className="inspector-field-group">
+                            <label>Name</label>
+                            <input 
+                              type="text" 
+                              className="inspector-input" 
+                              value={form.name || ''} 
+                              onChange={(e) => updateFormGeneral('name', e.target.value)} 
+                              onBlur={() => handleSave(builderItems)}
+                            />
+                          </div>
+
+                          <div className="inspector-field-group">
+                            <label>Technische ID</label>
+                            <input 
+                              type="text" 
+                              className="inspector-input" 
+                              value={form.canonical_json.id || ''} 
+                              readOnly 
+                              style={{ background: '#f1f5f9', cursor: 'not-allowed' }}
+                            />
+                          </div>
+
+                          <div className="inspector-field-group">
+                            <label>Version</label>
+                            <input 
+                              type="text" 
+                              className="inspector-input" 
+                              value={form.version || ''} 
+                              onChange={(e) => updateFormGeneral('version', e.target.value)} 
+                              onBlur={() => handleSave(builderItems)}
+                            />
+                          </div>
+
+                          <div className="inspector-field-group">
+                            <label>Status</label>
+                            <select 
+                              className="inspector-select" 
+                              value={form.status || 'draft'} 
+                              onChange={(e) => updateFormGeneral('status', e.target.value)}
+                              onBlur={() => handleSave(builderItems)}
+                            >
+                              <option value="draft">Entwurf</option>
+                              <option value="active">Aktiv</option>
+                              <option value="archived">Archiviert</option>
+                            </select>
+                          </div>
+
+                          <div className="inspector-field-group">
+                            <label>Beschreibung</label>
+                            <textarea 
+                              className="inspector-input" 
+                              rows={3} 
+                              value={form.canonical_json.settings?.description || ''} 
+                              onChange={(e) => updateFormGeneral('description', e.target.value)}
+                              onBlur={() => handleSave(builderItems)}
+                            />
+                          </div>
+
+                          <div className="inspector-field-group">
+                            <label>Sprache</label>
+                            <input 
+                              type="text" 
+                              className="inspector-input" 
+                              value={form.canonical_json.settings?.defaultLocale || 'de-DE'} 
+                              onChange={(e) => updateFormGeneral('defaultLocale', e.target.value)}
+                              onBlur={() => handleSave(builderItems)}
+                            />
+                          </div>
+
+                          <div className="inspector-field-group">
+                            <label>Verantwortlich</label>
+                            <input 
+                              type="text" 
+                              className="inspector-input" 
+                              value={form.canonical_json.settings?.authors || ''} 
+                              onChange={(e) => updateFormGeneral('authors', e.target.value)}
+                              onBlur={() => handleSave(builderItems)}
+                            />
+                          </div>
+
+                          <div className="inspector-field-group">
+                            <label>Schlagwörter</label>
+                            <input 
+                              type="text" 
+                              className="inspector-input" 
+                              placeholder="z. B. Konsil, Kardiologie"
+                              value={form.canonical_json.settings?.tags?.join(', ') || ''} 
+                              onChange={(e) => {
+                                const tagsList = e.target.value.split(',').map((t: string) => t.trim()).filter(Boolean);
+                                updateFormGeneral('tags', tagsList);
+                              }}
+                              onBlur={() => handleSave(builderItems)}
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      {formTab === 'openehr' && (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                          <h4>Vorlage</h4>
+                          {form.canonical_json.sourceTemplates?.[0] ? (
+                            <>
+                              <div className="inspector-read-only-box">
+                                <div className="inspector-read-only-row">
+                                  <span className="inspector-read-only-label">Vorlage:</span>
+                                  <span className="inspector-read-only-value">{form.canonical_json.sourceTemplates[0].id}</span>
+                                </div>
+                                <div className="inspector-read-only-row">
+                                  <span className="inspector-read-only-label">Version:</span>
+                                  <span className="inspector-read-only-value">{form.canonical_json.sourceTemplates[0].version || '1.0.0'}</span>
+                                </div>
+                                <div className="inspector-read-only-row">
+                                  <span className="inspector-read-only-label">Alias:</span>
+                                  <span className="inspector-read-only-value">{form.canonical_json.sourceTemplates[0].alias}</span>
+                                </div>
+                                <div className="inspector-read-only-row">
+                                  <span className="inspector-read-only-label">Art:</span>
+                                  <span className="inspector-read-only-value">openEHR WebTemplate</span>
+                                </div>
+                                <div className="inspector-read-only-row">
+                                  <span className="inspector-read-only-label">Felder der Vorlage:</span>
+                                  <span className="inspector-read-only-value">{totalFields}</span>
+                                </div>
+                                <div className="inspector-read-only-row">
+                                  <span className="inspector-read-only-label">Davon im Baustein:</span>
+                                  <span className="inspector-read-only-value">{fieldsInForm}</span>
+                                </div>
+                              </div>
+
+                              <div style={{ marginTop: '0.5rem', background: '#f8fafc', padding: '0.75rem', borderRadius: '8px', border: '1px solid #e2e8f0', fontSize: '0.78rem', color: '#64748b' }}>
+                                Der Baustein ist mit der Vorlage verknüpft. Hier änderst du nur die Darstellung, die Archetypen bleiben unverändert.
+                              </div>
+
+                              <h4 style={{ marginTop: '1rem' }}>Anzeige im Editor</h4>
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                                <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.82rem', fontWeight: 'normal', cursor: 'pointer' }}>
+                                  <input 
+                                    type="checkbox" 
+                                    checked={form.canonical_json.settings?.showTechnicalPaths ?? true} 
+                                    onChange={(e) => {
+                                      updateFormGeneral('showTechnicalPaths', e.target.checked);
+                                      setTimeout(() => handleSave(builderItems), 0);
+                                    }}
+                                  />
+                                  Technische Pfade zeigen
+                                </label>
+                                <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.82rem', fontWeight: 'normal', cursor: 'pointer' }}>
+                                  <input 
+                                    type="checkbox" 
+                                    checked={form.canonical_json.settings?.showStructuralNodes ?? true} 
+                                    onChange={(e) => {
+                                      updateFormGeneral('showStructuralNodes', e.target.checked);
+                                      setTimeout(() => handleSave(builderItems), 0);
+                                    }}
+                                  />
+                                  Strukturknoten zeigen
+                                </label>
+                              </div>
+
+
+
+                            </>
+                          ) : (
+                            <p style={{ color: '#64748b', fontSize: '0.85rem' }}>Diesem Baustein liegt keine openEHR-Vorlage zugrunde.</p>
+                          )}
+                        </div>
+                      )}
+
+                      {formTab === 'behavior' && (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+                          <h4>Verhalten beim Ausfüllen</h4>
+                          {form.canonical_json.sourceTemplates?.[0] ? (
+                            <>
+                              <div className="inspector-field-group">
+                                <label>Modus beim Öffnen</label>
+                                <select 
+                                  className="inspector-select" 
+                                  value={form.canonical_json.settings?.runtime?.defaultMode || 'create'}
+                                  onChange={(e) => updateRuntimeSetting('defaultMode', e.target.value)}
+                                  onBlur={() => handleSave(builderItems)}
+                                >
+                                  <option value="create">Neu erfassen (leer starten, neu speichern)</option>
+                                  <option value="edit">Bearbeiten (Vorhandenes laden, neue Version)</option>
+                                  <option value="prefill">Vorausfüllen (Vorhandenes laden, neu speichern)</option>
+                                  <option value="view">Nur anzeigen</option>
+                                </select>
+                                <p style={{ color: '#64748b', fontSize: '0.75rem', marginTop: '0.5rem' }}>
+                                  Gilt, wenn der Aufruf keinen Modus nennt. Bearbeiten und Vorausfüllen brauchen eine vorhandene Dokumentation.
+                                </p>
+                              </div>
+
+                              <div className="inspector-field-group">
+                                <label>Offene Bearbeitung</label>
+                                <select
+                                  className="inspector-select"
+                                  value={getOpenEhrFormOptions(form.canonical_json).storageStrategy || ''}
+                                  onChange={(e) => updateOpenEhrFormOption('storageStrategy', e.target.value)}
+                                  onBlur={() => handleSave(builderItems)}
+                                >
+                                  <option value="">Standard (offenen Entwurf fortsetzen)</option>
+                                  <option value="update_latest">Vorhandene Bearbeitung fortsetzen (wie Standard)</option>
+                                  <option value="always_new">Immer neu beginnen</option>
+                                </select>
+                                <p style={{ color: '#64748b', fontSize: '0.75rem', marginTop: '0.5rem' }}>
+                                  Beim Bearbeiten und Vorausfüllen geht es normalerweise im eigenen, noch offenen Entwurf weiter. „Immer neu beginnen“ passt, wenn jeder Aufruf für sich steht, etwa bei Vitalwerten mehrmals am Tag.
+                                </p>
+                              </div>
+
+                              <div className="inspector-field-group">
+                                <label style={{ display: 'flex', alignItems: 'center', gap: '.5rem', fontWeight: 'normal', cursor: 'pointer' }}>
+                                  <input
+                                    type="checkbox"
+                                    checked={form.canonical_json.settings?.runtime?.autosaveEnabled !== false}
+                                    onChange={(e) => { updateRuntimeSetting('autosaveEnabled', e.target.checked); setTimeout(() => handleSave(builderItems), 0); }}
+                                  />
+                                  Automatisch speichern (Entwurf)
+                                </label>
+                                {form.canonical_json.settings?.runtime?.autosaveEnabled !== false && (
+                                  <div style={{ marginTop: '.6rem' }}>
+                                    <label>Verzögerung (ms)</label>
+                                    <input
+                                      type="number"
+                                      className="inspector-select"
+                                      min={500}
+                                      step={100}
+                                      value={form.canonical_json.settings?.runtime?.autosaveDebounceMs ?? ''}
+                                      placeholder="Standard (aus Backend-Einstellung)"
+                                      onChange={(e) => updateRuntimeSetting('autosaveDebounceMs', e.target.value === '' ? undefined : Number(e.target.value))}
+                                      onBlur={() => handleSave(builderItems)}
+                                    />
+                                  </div>
+                                )}
+                                <p style={{ color: '#64748b', fontSize: '0.75rem', marginTop: '0.5rem' }}>
+                                  Speichert einen Entwurf automatisch nach einer Bearbeitungspause (Standard: 2500ms). Der manuelle "Entwurf speichern"-Button funktioniert unabhängig davon immer. Deaktivieren, wenn ein Formular besser nur beim expliziten Speichern eine neue Version anlegen soll.
+                                </p>
+                              </div>
+
+                              <div className="inspector-field-group">
+                                <label>Entwürfe an Provider senden</label>
+                                <select
+                                  className="inspector-select"
+                                  value={form.canonical_json.settings?.runtime?.pushDraftsToProvider === undefined ? '' : String(form.canonical_json.settings.runtime.pushDraftsToProvider)}
+                                  onChange={(e) => { updateRuntimeSetting('pushDraftsToProvider', e.target.value === '' ? undefined : e.target.value === 'true'); setTimeout(() => handleSave(builderItems), 0); }}
+                                >
+                                  <option value="">Standard (aus Backend-Einstellung)</option>
+                                  <option value="true">Jeden Entwurf an den Provider senden</option>
+                                  <option value="false">Entwürfe nur lokal speichern</option>
+                                </select>
+                                <p style={{ color: '#64748b', fontSize: '0.75rem', marginTop: '0.5rem' }}>
+                                  Jedes Speichern eines Entwurfs (automatisch oder über den "Entwurf speichern"-Button) legt normalerweise auch beim Provider (z. B. EHRbase) eine echte Composition-Version mit lifecycle_state "incomplete" an. Auf "Entwürfe nur lokal speichern" stellen, wenn die Versionshistorie beim Provider nicht bei jeder Bearbeitungspause wachsen soll - die finale Übermittlung ist davon nie betroffen.
+                                </p>
+                              </div>
+
+                              <div className="inspector-field-group">
+                                <label style={{ display: 'flex', alignItems: 'center', gap: '.5rem', fontWeight: 'normal', cursor: 'pointer' }}>
+                                  <input
+                                    type="checkbox"
+                                    checked={form.canonical_json.settings?.runtime?.loadLatestCompositionContext !== false}
+                                    onChange={(e) => { updateRuntimeSetting('loadLatestCompositionContext', e.target.checked); setTimeout(() => handleSave(builderItems), 0); }}
+                                  />
+                                  Letzte Composition beim Start laden (context.composition)
+                                </label>
+                                <p style={{ color: '#64748b', fontSize: '0.75rem', marginTop: '0.5rem' }}>
+                                  Lädt beim Start jeder Session dieser Form Section die zuletzt übermittelte Composition dieses Patienten vom Provider (EHRbase), unabhängig vom "Provider-Daten laden"-Modus - nur für das Formscript, als schreibgeschützter <code>context.composition</code>. Deaktivieren, wenn kein Formscript dieser Form Section darauf zugreift - spart einen Provider-Roundtrip bei jedem Start, spürbar z. B. bei mehreren Blöcken pro Composition-Seite.
+                                </p>
+                              </div>
+
+                              <div className="inspector-field-group">
+                                <label style={{ display: 'flex', alignItems: 'center', gap: '.5rem', fontWeight: 'normal', cursor: 'pointer' }}>
+                                  <input
+                                    type="checkbox"
+                                    checked={form.canonical_json.settings?.reuse?.enabled === true}
+                                    onChange={(e) => { updateReuseSetting('enabled', e.target.checked); setTimeout(() => handleSave(builderItems), 0); }}
+                                  />
+                                  Übernahme aus vorheriger Dokumentation anbieten
+                                </label>
+                                <p style={{ color: '#64748b', fontSize: '0.75rem', marginTop: '0.5rem' }}>
+                                  Zeigt beim Ausfüllen dieser Form Section ein Dropdown mit den vorherigen, bereits abgesendeten Einträgen desselben Patienten für diese Form Section. Auswahl übernimmt dessen Werte 1:1 in den neuen Eintrag.
+                                </p>
+                                {form.canonical_json.settings?.reuse?.enabled === true && (
+                                  <div style={{ marginTop: '.75rem' }}>
+                                    <label>Felder für die Dropdown-Beschriftung</label>
+                                    <p style={{ color: '#64748b', fontSize: '0.75rem', margin: '0.25rem 0 0.5rem' }}>
+                                      Bestimmt, welche Feldwerte im Dropdown als Kurzbeschreibung jedes vorherigen Eintrags erscheinen (z. B. "Invasives Mammakarzinom · links · C50.9"). Ohne Auswahl wird automatisch eine Kurzfassung erzeugt.
+                                    </p>
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '.35rem', maxHeight: 220, overflowY: 'auto', border: '1px solid #e2e8f0', borderRadius: 6, padding: '.6rem .75rem' }}>
+                                      {(() => {
+                                        const seen = new Set<string>();
+                                        const items: Array<{ id: string; label: string }> = [];
+                                        const walk = (node: any) => {
+                                          const fieldId = node.id || node.name;
+                                          if (fieldId && !['form', 'container', 'row', 'column'].includes(node.type) && !seen.has(fieldId)) {
+                                            seen.add(fieldId);
+                                            items.push({ id: fieldId, label: node.label || fieldId });
+                                          }
+                                          node.children?.forEach(walk);
+                                        };
+                                        if (form.canonical_json.layout) walk(form.canonical_json.layout);
+                                        if (items.length === 0) return <span style={{ color: '#94a3b8', fontSize: '0.8rem' }}>Keine Felder gefunden.</span>;
+                                        const selected = form.canonical_json.settings?.reuse?.summaryFieldIds || [];
+                                        return items.map((item) => (
+                                          <label key={item.id} style={{ display: 'flex', alignItems: 'center', gap: '.5rem', fontWeight: 'normal', cursor: 'pointer', fontSize: '0.85rem' }}>
+                                            <input type="checkbox" checked={selected.includes(item.id)} onChange={() => toggleReuseSummaryField(item.id)} />
+                                            {item.label}
+                                          </label>
+                                        ));
+                                      })()}
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            </>
+                          ) : (
+                            <p style={{ color: '#64748b', fontSize: '0.85rem' }}>Diese Einstellungen gibt es für Bausteine mit openEHR-Vorlage.</p>
+                          )}
+                        </div>
+                      )}
+
+
+                      {formTab === 'submission' && (
+                        <FormSubmissionSection
+                          formId={String(id)}
+                          canonical={form.canonical_json}
+                          onPluginCanonical={(canonical) => {
+                            if (!formRef.current) return;
+                            const updated = { ...formRef.current, canonical_json: canonical };
+                            formRef.current = updated;
+                            setForm(updated);
+                            setTimeout(() => handleSave(builderItems), 0);
+                          }}
+                        />
+                      )}
+                      {formTab === 'export' && (
+                        <FormExportSection
+                          onSaveAll={() => handleSave(builderItems)}
+                          onExport={() => navigate(`/forms/${id}/export`)}
+                        />
+                      )}
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          </>
+        ) : (
+          /* PREVIEW MODE split-pane display */
+          <div className="split-pane-container">
+            {/* Clinical Preview (Interactive Form Render) */}
+            <div className="split-pane-left">
+              <h3>Vorschau</h3>
+              <div className="card" style={{ padding: '2rem', marginTop: '1.5rem', background: '#f8fafc', borderRadius: '12px' }}>
+                <h4 style={{ marginBottom: '1.5rem', borderBottom: '1px solid #cbd5e1', paddingBottom: '0.5rem' }}>{form.name}</h4>
+                
+                {/* Validation Status Banner */}
+                {Object.keys(validationErrorsList).length > 0 ? (
+                  <div style={{ background: '#fff7ed', border: '1px solid #ffedd5', borderRadius: '8px', padding: '1rem', marginBottom: '1.5rem' }}>
+                    <h5 style={{ margin: 0, color: '#c2410c', display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.9rem', fontWeight: 600 }}>
+                      Noch nicht vollständig ({Object.keys(validationErrorsList).length})
+                    </h5>
+                    <ul style={{ margin: '0.5rem 0 0 0', paddingLeft: '1.25rem', fontSize: '0.78rem', color: '#9a3412', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                      {Object.values(validationErrorsList).map((err, idx) => (
+                        <li key={idx}>{err}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : (
+                  <div style={{ background: '#f0fdf4', border: '1px solid #dcfce7', borderRadius: '8px', padding: '0.75rem 1rem', marginBottom: '1.5rem', color: '#15803d', fontSize: '0.82rem', display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: 500 }}>
+                    ✓ Form Valid & Ready for Export
+                  </div>
+                )}
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                  {(() => {
+                    const renderPreviewItem = (item: any): React.ReactNode => {
+                      if (!item) return null;
+
+                      if (item.element === 'Header') return <h3 key={item.id} style={{ margin: '0.5rem 0' }}>{item.text}</h3>;
+                      if (item.element === 'Paragraph') return <p key={item.id} style={{ margin: '0.25rem 0', color: '#475569', fontSize: '0.9rem' }}>{item.text}</p>;
+                      if (item.element === 'LineBreak') return <hr key={item.id} style={{ border: 'none', borderTop: '1px solid #cbd5e1', margin: '1rem 0' }} />;
+
+                      const isTwoCol = item.element === 'TwoColumnRow';
+                      const isThreeCol = item.element === 'ThreeColumnRow';
+                      const isMultiCol = item.element === 'MultiColumnRow';
+
+                      if (isTwoCol || isThreeCol || isMultiCol) {
+                        const colCount = isTwoCol ? 2 : (isThreeCol ? 3 : (item.col_count || 4));
+                        const className = isTwoCol ? 'col-md-6' : (isThreeCol ? 'col-md-4' : 'col-md-3');
+
+                        return (
+                          <div key={item.id} className="row" style={{ display: 'flex', flexWrap: 'wrap', margin: '0.5rem -8px', width: '100%' }}>
+                            {Array.from({ length: colCount }).map((_, c) => {
+                              const child = builderItems.find(x => x.parentId === item.id && x.col === c);
+                              return (
+                                <div key={c} className={className} style={{ flex: `0 0 ${100/colCount}%`, maxWidth: `${100/colCount}%`, padding: '0 8px', boxSizing: 'border-box' }}>
+                                  {child ? renderPreviewItem(child) : <div style={{ minHeight: '3rem', border: '1px dashed #cbd5e1', borderRadius: '6px', background: '#f8fafc', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#94a3b8', fontSize: '0.75rem' }}>Empty Column</div>}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        );
+                      }
+
+                      if (item.element === 'FieldSet') {
+                        const children = orderedGroupChildren(builderItems, item);
+                        const isRootContainer = !item.parentId;
+                        const meta = item.custom_metadata || {};
+                        const isRepeatable = meta.repeatable === true;
+                        const repeatMax = meta.repeatMax ?? 1;
+                        const repeatMin = meta.repeatMin ?? 0;
+                        const parentInstId = item._parentInstanceId || 'root';
+                        const repeatKey = `${parentInstId}/${item.id}`;
+
+                        const renderContainerContent = (instanceIdx?: number, instanceId?: string, totalInstances?: number) => {
+                          const hasError = instanceId ? Object.keys(validationErrorsList).some(errKey => errKey.startsWith(`${instanceId}/`)) : false;
+                          const isCollapsed = instanceId ? (collapsedInstances[instanceId] === true && !hasError) : false;
+                          const title = instanceId && instanceIdx !== undefined ? getInstanceTitle(item, instanceId, instanceIdx, fieldValues) : item.text;
+
+                          if (isCollapsed && instanceId) {
+                            return (
+                              <div 
+                                className={isRootContainer ? 'preview-card' : 'preview-fieldset'} 
+                                onClick={() => toggleCollapse(instanceId)}
+                                style={{
+                                  border: '1px solid #e2e8f0',
+                                  borderRadius: '8px',
+                                  padding: '0.75rem 1rem',
+                                  background: '#f8fafc',
+                                  cursor: 'pointer',
+                                  marginBottom: '0.5rem',
+                                  marginTop: '0.5rem',
+                                  display: 'flex',
+                                  justifyContent: 'space-between',
+                                  alignItems: 'center',
+                                  transition: 'background 0.15s ease'
+                                }}
+                                onMouseOver={(e) => { e.currentTarget.style.background = '#f1f5f9'; }}
+                                onMouseOut={(e) => { e.currentTarget.style.background = '#f8fafc'; }}
+                              >
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                                  <span style={{ color: '#64748b', fontSize: '0.75rem' }}>▶</span>
+                                  <h4 style={{ 
+                                    fontSize: isRootContainer ? '0.9rem' : '0.82rem', 
+                                    fontWeight: 600, 
+                                    color: '#475569', 
+                                    margin: 0
+                                  }}>
+                                    {title}
+                                  </h4>
+                                </div>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                                  {totalInstances !== undefined && totalInstances > repeatMin && (
+                                    <button
+                                      onClick={(e) => { e.stopPropagation(); removeInstance(repeatKey, instanceId, meta); }}
+                                      style={{
+                                        background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer',
+                                        fontSize: '0.8rem', padding: '0.15rem 0.4rem', borderRadius: '4px'
+                                      }}
+                                      onMouseOver={(e) => (e.currentTarget.style.color = '#ef4444')}
+                                      onMouseOut={(e) => (e.currentTarget.style.color = '#94a3b8')}
+                                      title="Instanz entfernen"
+                                    >
+                                      ✕
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          }
+
+                          return (
+                            <div className={isRootContainer ? 'preview-card' : 'preview-fieldset'} style={{
+                              border: hasError ? '1px solid #ea580c' : '1px solid #e2e8f0',
+                              borderRadius: '8px',
+                              padding: isRootContainer ? '1.25rem' : '1rem',
+                              background: isRootContainer ? 'white' : '#f8fafc',
+                              boxShadow: isRootContainer ? '0 1px 3px 0 rgba(0,0,0,0.05)' : 'none',
+                              marginBottom: isRepeatable ? '0.5rem' : '1rem',
+                              marginTop: '0.5rem'
+                            }}>
+                              <div 
+                                style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: instanceId ? 'pointer' : 'default' }}
+                                onClick={() => instanceId && toggleCollapse(instanceId)}
+                              >
+                                <h4 style={{ 
+                                  fontSize: isRootContainer ? '0.95rem' : '0.85rem', 
+                                  fontWeight: 600, 
+                                  color: '#1e293b', 
+                                  marginTop: 0,
+                                  marginBottom: '0.75rem',
+                                  borderBottom: isRootContainer ? '1px solid #f1f5f9' : 'none',
+                                  paddingBottom: isRootContainer ? '0.5rem' : 0,
+                                  flex: 1,
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  gap: '0.4rem'
+                                }}>
+                                  {instanceId && <span style={{ color: '#64748b', fontSize: '0.75rem' }}>▼</span>}
+                                  {title}
+                                  {isRepeatable && instanceIdx === undefined && (
+                                    <span style={{ fontSize: '0.7rem', color: '#94a3b8', fontWeight: 400, marginLeft: '0.5rem' }}>
+                                      {repeatMin}..{repeatMax === -1 ? '*' : repeatMax}
+                                    </span>
+                                  )}
+                                  {hasError && (
+                                    <span style={{ fontSize: '0.65rem', color: '#ea580c', background: '#fff7ed', padding: '0.1rem 0.35rem', borderRadius: '3px', border: '1px solid #ffedd5', fontWeight: 600 }}>
+                                      ⚠️ Fehlerhaft
+                                    </span>
+                                  )}
+                                </h4>
+                                {instanceId && totalInstances !== undefined && totalInstances > repeatMin && (
+                                  <button
+                                    onClick={(e) => { e.stopPropagation(); removeInstance(repeatKey, instanceId, meta); }}
+                                    style={{
+                                      background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer',
+                                      fontSize: '0.8rem', padding: '0.15rem 0.4rem', borderRadius: '4px',
+                                      marginBottom: '0.75rem'
+                                    }}
+                                    onMouseOver={(e) => (e.currentTarget.style.color = '#ef4444')}
+                                    onMouseOut={(e) => (e.currentTarget.style.color = '#94a3b8')}
+                                    title="Instanz entfernen"
+                                  >
+                                    ✕
+                                  </button>
+                                )}
+                              </div>
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                                {children.map(child => renderPreviewItem({ ...child, _parentInstanceId: instanceId }))}
+                              </div>
+                            </div>
+                          );
+                        };
+
+                        if (!isRepeatable) {
+                          return <div key={item.id}>{renderContainerContent(undefined, item._parentInstanceId)}</div>;
+                        }
+
+                        // Repeatable container: render instances
+                        const instances = getInstances(repeatKey, meta);
+                        const canAdd = repeatMax === -1 || instances.length < repeatMax;
+
+                        return (
+                          <div key={item.id}>
+                            {instances.length === 0 ? null : instances.map((instId, idx) => (
+                              <div key={instId}>
+                                {renderContainerContent(idx, instId, instances.length)}
+                              </div>
+                            ))}
+                            {canAdd && (
+                              <button
+                                onClick={() => addInstance(repeatKey, meta)}
+                                style={{
+                                  display: 'flex', alignItems: 'center', gap: '0.4rem',
+                                  background: 'none', border: '1px dashed #cbd5e1', borderRadius: '6px',
+                                  padding: '0.5rem 1rem', color: '#64748b', cursor: 'pointer',
+                                  fontSize: '0.8rem', width: '100%', justifyContent: 'center',
+                                  marginBottom: '1rem', transition: 'all 0.15s ease'
+                                }}
+                                onMouseOver={(e) => { e.currentTarget.style.borderColor = '#3b82f6'; e.currentTarget.style.color = '#3b82f6'; }}
+                                onMouseOut={(e) => { e.currentTarget.style.borderColor = '#cbd5e1'; e.currentTarget.style.color = '#64748b'; }}
+                              >
+                                + {item.text} hinzufügen
+                              </button>
+                            )}
+                          </div>
+                        );
+                      }
+
+                      // Normal leaf inputs
+                      const leafMeta = item.custom_metadata || {};
+                      const isRepeatableField = leafMeta.repeatable === true;
+                      const parentInstId = item._parentInstanceId || 'root';
+
+                      const renderLeafInput = (keyPrefix?: string) => {
+                        const valKey = keyPrefix ? keyPrefix : `${parentInstId}/${item.id}`;
+                        const val = fieldValues[valKey];
+                        const err = validationErrorsList[valKey];
+
+                        return (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', marginBottom: '0.75rem' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                              <label style={{ fontWeight: 600, fontSize: '0.85rem', color: '#334155' }}>
+                                {item.text} {item.required && <span style={{ color: '#dc2626' }}>*</span>}
+                              </label>
+                              {err && (
+                                <span style={{ fontSize: '0.72rem', color: '#ea580c', fontWeight: 500 }}>
+                                  ⚠️ {err}
+                                </span>
+                              )}
+                            </div>
+                            {item.element === 'Dropdown' ? (
+                              <select 
+                                className="inspector-select" 
+                                style={{ maxWidth: '100%', padding: '0.4rem 0.6rem', fontSize: '0.85rem', border: err ? '1px solid #ea580c' : '1px solid #cbd5e1' }}
+                                value={val || ''}
+                                onChange={(e) => setFieldValues(prev => ({ ...prev, [valKey]: e.target.value }))}
+                              >
+                                <option value="">-- Select --</option>
+                                {item.options?.map((opt: any, optIdx: number) => (
+                                  <option key={opt.key ?? opt.value ?? optIdx} value={opt.value}>{opt.text}</option>
+                                ))}
+                              </select>
+                            ) : item.element === 'NumberInput' ? (
+                              <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                                <input 
+                                  type="number" 
+                                  className="inspector-input" 
+                                  style={{ maxWidth: '200px', padding: '0.4rem 0.6rem', fontSize: '0.85rem', border: err ? '1px solid #ea580c' : '1px solid #cbd5e1' }} 
+                                  value={val?.magnitude || ''}
+                                  onChange={(e) => setFieldValues(prev => ({ 
+                                    ...prev, 
+                                    [valKey]: { 
+                                      magnitude: e.target.value, 
+                                      unit: val?.unit || (item.custom_metadata?.unitOptions && item.custom_metadata.unitOptions[0] ? (typeof item.custom_metadata.unitOptions[0] === 'string' ? item.custom_metadata.unitOptions[0] : item.custom_metadata.unitOptions[0].unit) : '')
+                                    } 
+                                  }))}
+                                />
+                                {item.custom_metadata?.unitOptions && item.custom_metadata.unitOptions.length > 0 && (
+                                  item.custom_metadata.unitOptions.length === 1 ? (
+                                    <span style={{ fontSize: '0.85rem', color: '#475569' }}>
+                                      {typeof item.custom_metadata.unitOptions[0] === 'string' ? item.custom_metadata.unitOptions[0] : item.custom_metadata.unitOptions[0].unit}
+                                    </span>
+                                  ) : (
+                                    <select
+                                      className="inspector-select"
+                                      style={{ maxWidth: '100px', padding: '0.2rem', fontSize: '0.8rem' }}
+                                      value={val?.unit || ''}
+                                      onChange={(e) => setFieldValues(prev => ({
+                                        ...prev,
+                                        [valKey]: {
+                                          magnitude: val?.magnitude || '',
+                                          unit: e.target.value
+                                        }
+                                      }))}
+                                    >
+                                      {item.custom_metadata.unitOptions.map((uOpt: any, uIdx: number) => {
+                                        const uStr = typeof uOpt === 'string' ? uOpt : uOpt.unit;
+                                        return <option key={uIdx} value={uStr}>{uStr}</option>;
+                                      })}
+                                    </select>
+                                  )
+                                )}
+                              </div>
+                            ) : item.element === 'TextArea' ? (
+                              <textarea 
+                                className="inspector-input" 
+                                style={{ maxWidth: '100%', minHeight: '80px', padding: '0.4rem 0.6rem', fontSize: '0.85rem', border: err ? '1px solid #ea580c' : '1px solid #cbd5e1' }} 
+                                placeholder={item.placeholder || ''} 
+                                value={val || ''}
+                                onChange={(e) => setFieldValues(prev => ({ ...prev, [valKey]: e.target.value }))}
+                              />
+                            ) : item.element === 'Range' ? (
+                              <div style={{ display: 'flex', gap: '1rem', alignItems: 'center', maxWidth: '100%' }}>
+                                <span style={{ fontSize: '0.8rem', color: '#64748b' }}>{item.min_value ?? 0}</span>
+                                <input 
+                                  type="range" 
+                                  min={item.min_value ?? 0} 
+                                  max={item.max_value ?? 100} 
+                                  step={item.step ?? 1} 
+                                  style={{ flex: 1 }} 
+                                  value={val ?? item.min_value ?? 0}
+                                  onChange={(e) => setFieldValues(prev => ({ ...prev, [valKey]: Number(e.target.value) }))}
+                                />
+                                <span style={{ fontSize: '0.8rem', color: '#64748b' }}>{item.max_value ?? 100}</span>
+                              </div>
+                            ) : item.element === 'Rating' ? (
+                              <div style={{ display: 'flex', gap: '0.25rem', fontSize: '1.25rem', color: '#eab308' }}>
+                                {"★".repeat(5)}
+                              </div>
+                            ) : item.element === 'RadioButtons' ? (
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                                {item.options?.map((opt: any, optIdx: number) => (
+                                  <label key={opt.key ?? optIdx} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: 'normal', fontSize: '0.82rem', cursor: 'pointer' }}>
+                                    <input 
+                                      type="radio" 
+                                      name={`${item.id}_${keyPrefix || ''}`} 
+                                      value={opt.value} 
+                                      checked={val === opt.value}
+                                      onChange={() => setFieldValues(prev => ({ ...prev, [valKey]: opt.value }))}
+                                    />
+                                    {opt.text}
+                                  </label>
+                                ))}
+                              </div>
+                            ) : item.element === 'Checkboxes' ? (
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                                {item.options?.map((opt: any, optIdx: number) => {
+                                  const arrVal = Array.isArray(val) ? val : [];
+                                  const isChecked = arrVal.includes(opt.value);
+                                  return (
+                                    <label key={opt.key ?? optIdx} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: 'normal', fontSize: '0.82rem', cursor: 'pointer' }}>
+                                      <input 
+                                        type="checkbox" 
+                                        value={opt.value} 
+                                        checked={isChecked}
+                                        onChange={(e) => {
+                                          const nextArr = e.target.checked 
+                                            ? [...arrVal, opt.value] 
+                                            : arrVal.filter((x: any) => x !== opt.value);
+                                          setFieldValues(prev => ({ ...prev, [valKey]: nextArr }));
+                                        }}
+                                      />
+                                      {opt.text}
+                                    </label>
+                                  );
+                                })}
+                              </div>
+                            ) : item.element === 'Tags' ? (
+                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem', maxWidth: '100%', border: '1px solid #cbd5e1', padding: '0.35rem', borderRadius: '6px', minHeight: '38px', background: 'white', alignItems: 'center' }}>
+                                {item.options?.slice(0, 2).map((opt: any, optIdx: number) => (
+                                  <span key={opt.key ?? optIdx} style={{ background: '#e0f2fe', color: '#0369a1', padding: '0.1rem 0.4rem', borderRadius: '4px', fontSize: '0.75rem', fontWeight: 600 }}>{opt.text}</span>
+                                ))}
+                                <span style={{ fontSize: '0.75rem', color: '#94a3b8', marginLeft: '0.25rem' }}>+ select more</span>
+                              </div>
+                            ) : (
+                              <input 
+                                type="text" 
+                                className="inspector-input" 
+                                style={{ maxWidth: '100%', padding: '0.4rem 0.6rem', fontSize: '0.85rem', border: err ? '1px solid #ea580c' : '1px solid #cbd5e1' }} 
+                                placeholder={item.placeholder || ''} 
+                                value={val || ''}
+                                onChange={(e) => setFieldValues(prev => ({ ...prev, [valKey]: e.target.value }))}
+                              />
+                            )}
+                          </div>
+                        );
+                      };
+
+                      if (!isRepeatableField) {
+                        return <div key={item.id}>{renderLeafInput()}</div>;
+                      }
+
+                      // Repeatable field: render instances
+                      const fieldParentInstId = item._parentInstanceId || 'root';
+                      const fieldRepeatKey = `${fieldParentInstId}/${item.id}`;
+                      const fieldInstances = getInstances(fieldRepeatKey, leafMeta);
+                      const fieldMax = leafMeta.repeatMax ?? -1;
+                      const fieldMin = leafMeta.repeatMin ?? 0;
+                      const canAddField = fieldMax === -1 || fieldInstances.length < fieldMax;
+
+                      return (
+                        <div key={item.id} style={{ marginBottom: '0.75rem' }}>
+                          {fieldInstances.length === 0 ? null : fieldInstances.map(instId => (
+                            <div key={instId} style={{ display: 'flex', alignItems: 'flex-start', gap: '0.5rem' }}>
+                              <div style={{ flex: 1 }}>{renderLeafInput(instId)}</div>
+                              {fieldInstances.length > fieldMin && (
+                                <button
+                                  onClick={() => removeInstance(fieldRepeatKey, instId, leafMeta)}
+                                  style={{
+                                    background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer',
+                                    fontSize: '0.8rem', padding: '0.3rem', marginTop: '1.4rem'
+                                  }}
+                                  onMouseOver={(e) => (e.currentTarget.style.color = '#ef4444')}
+                                  onMouseOut={(e) => (e.currentTarget.style.color = '#94a3b8')}
+                                  title="Entfernen"
+                                >
+                                  ✕
+                                </button>
+                              )}
+                            </div>
+                          ))}
+                          {canAddField && (
+                            <button
+                              onClick={() => addInstance(fieldRepeatKey, leafMeta)}
+                              style={{
+                                background: 'none', border: 'none', color: '#64748b', cursor: 'pointer',
+                                fontSize: '0.78rem', padding: '0.25rem 0', display: 'flex', alignItems: 'center', gap: '0.3rem'
+                              }}
+                              onMouseOver={(e) => (e.currentTarget.style.color = '#3b82f6')}
+                              onMouseOut={(e) => (e.currentTarget.style.color = '#64748b')}
+                            >
+                              + {item.text} hinzufügen
+                            </button>
+                          )}
+                        </div>
+                      );
+                    };
+
+                    return builderItems.filter(item => !item.parentId).map(item => renderPreviewItem(item));
+                  })()}
+                </div>
+              </div>
+            </div>
+
+            {/* Export Preview (JSON outputs side-by-side) */}
+            <div className="split-pane-right">
+              <h3>Export Preview</h3>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem', marginTop: '1.5rem' }}>
+                <div>
+                  <h4 style={{ color: '#059669', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                      openEHR Flat JSON 
+                      {Object.keys(validationErrorsList).length > 0 && (
+                        <span style={{ fontSize: '0.7rem', color: '#ea580c', background: '#fff7ed', padding: '0.1rem 0.4rem', borderRadius: '4px', fontWeight: 500 }}>
+                          Noch nicht vollständig
+                        </span>
+                      )}
+                    </span>
+                    <button
+                      className="btn-status-toggle"
+                      style={{ fontSize: '0.75rem', padding: '0.25rem 0.5rem', height: 'auto', background: '#059669', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer' }}
+                      onClick={() => downloadJson(openEhrFlatJson, `${form.name}_openEHR_flat.json`)}
+                    >
+                      ⬇ Download
+                    </button>
+                  </h4>
+                  <pre style={{ overflow: 'auto', maxHeight: '300px', background: '#0f172a', color: '#e2e8f0', padding: '0.75rem', borderRadius: '6px', fontSize: '0.75rem' }}>
+                    {JSON.stringify(openEhrFlatJson, null, 2)}
+                  </pre>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Bottom Status Bar */}
+      <footer className="workbench-bottom-bar">
+        <div className="bottom-stats-left">
+          <div className="bottom-stat">
+            <span className="bottom-stat-label">Felder der Vorlage im Baustein:</span>
+            <span className="bottom-stat-value">{fieldsInForm} / {totalFields}</span>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}

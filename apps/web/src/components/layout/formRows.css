@@ -1,0 +1,21 @@
+.form-row-container {
+  container: form-row / inline-size;
+  margin-bottom: .5rem;
+  min-width: 0;
+}
+.form-row-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  align-items: start;
+}
+.form-row-slot {
+  min-width: 0;
+  grid-column: span var(--span-large);
+}
+@container form-row (max-width: 840px) {
+  .form-row-slot { grid-column: span var(--span-medium); }
+}
+@container form-row (max-width: 560px) {
+  .form-row-slot { grid-column: span var(--span-small); }
+  .form-row-slot:empty { display: none; }
+}

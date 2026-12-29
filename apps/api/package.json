@@ -1,0 +1,43 @@
+{
+  "name": "api",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "build": "prisma generate --schema=prisma/schema.prisma && tsc",
+    "test": "npm run build && node --test --test-concurrency=1 tests/*.test.js tests/http/*.test.js",
+    "test:integration:ehrbase": "node --test tests/integration/*.test.js",
+    "bundle:basis": "node scripts/basis/index.js",
+    "check:stored-documents": "node scripts/check-stored-documents.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "@prisma/client": "^5.22.0",
+    "@types/archiver": "^7.0.0",
+    "archiver": "^7.0.1",
+    "argon2": "^0.41.1",
+    "axios": "^1.7.9",
+    "core": "*",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "formbuilder-plugin-iframe": "*",
+    "formbuilder-plugin-postal-lookup": "*",
+    "jose": "^4.15.9",
+    "openehr-engine": "*",
+    "pg": "^8.13.3",
+    "plugin-api": "*",
+    "uuid": "^9.0.1"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.19",
+    "@types/express": "^4.17.21",
+    "@types/node": "^22.13.4",
+    "@types/uuid": "^9.0.8",
+    "prisma": "^5.22.0",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.7.3"
+  }
+}

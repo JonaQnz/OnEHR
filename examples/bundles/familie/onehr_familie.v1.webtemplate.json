@@ -1,0 +1,565 @@
+{
+  "templateId": "onehr_familie.v1",
+  "version": "2.3",
+  "defaultLanguage": "de",
+  "languages": [
+    "de"
+  ],
+  "tree": {
+    "id": "familienanamnese",
+    "name": "Familienanamnese",
+    "localizedName": "Familienanamnese",
+    "rmType": "COMPOSITION",
+    "nodeId": "openEHR-EHR-COMPOSITION.encounter.v1",
+    "min": 1,
+    "max": 1,
+    "localizedNames": {
+      "de": "Familienanamnese"
+    },
+    "localizedDescriptions": {
+      "de": "Familienanamnese"
+    },
+    "children": [
+      {
+        "id": "category",
+        "name": "category",
+        "localizedName": "category",
+        "rmType": "DV_CODED_TEXT",
+        "min": 1,
+        "max": 1,
+        "aqlPath": "/category",
+        "inputs": [
+          {
+            "suffix": "code",
+            "type": "CODED_TEXT",
+            "list": [
+              {
+                "value": "433",
+                "label": "event",
+                "localizedLabels": {
+                  "de": "event"
+                }
+              }
+            ],
+            "terminology": "openehr"
+          }
+        ],
+        "inContext": true
+      },
+      {
+        "id": "context",
+        "name": "context",
+        "localizedName": "context",
+        "rmType": "EVENT_CONTEXT",
+        "min": 1,
+        "max": 1,
+        "aqlPath": "/context",
+        "children": [
+          {
+            "id": "start_time",
+            "name": "start_time",
+            "localizedName": "start_time",
+            "rmType": "DV_DATE_TIME",
+            "min": 1,
+            "max": 1,
+            "aqlPath": "/context/start_time",
+            "inputs": [
+              {
+                "type": "DATETIME"
+              }
+            ],
+            "inContext": true
+          },
+          {
+            "id": "setting",
+            "name": "setting",
+            "rmType": "DV_CODED_TEXT",
+            "min": 1,
+            "max": 1,
+            "aqlPath": "/context/setting",
+            "inputs": [
+              {
+                "suffix": "code",
+                "type": "TEXT"
+              },
+              {
+                "suffix": "value",
+                "type": "TEXT"
+              }
+            ],
+            "inContext": true
+          }
+        ]
+      },
+      {
+        "id": "familiäre_erkrankung",
+        "name": "Familiäre Erkrankung",
+        "localizedName": "Familiäre Erkrankung",
+        "rmType": "EVALUATION",
+        "nodeId": "openEHR-EHR-EVALUATION.onehr_familie.v0",
+        "min": 1,
+        "max": 1,
+        "localizedNames": {
+          "de": "Familiäre Erkrankung"
+        },
+        "localizedDescriptions": {
+          "de": "Familiäre Erkrankung"
+        },
+        "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_familie.v0]",
+        "children": [
+          {
+            "id": "erkrankung_befund",
+            "name": "Erkrankung / Befund",
+            "localizedName": "Erkrankung / Befund",
+            "rmType": "DV_TEXT",
+            "nodeId": "at0002",
+            "min": 1,
+            "max": 1,
+            "localizedNames": {
+              "de": "Erkrankung / Befund"
+            },
+            "localizedDescriptions": {
+              "de": "Erkrankung / Befund"
+            },
+            "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_familie.v0]/data[at0001]/items[at0002]/value",
+            "inputs": [
+              {
+                "type": "TEXT"
+              }
+            ]
+          },
+          {
+            "id": "erfasst_am",
+            "name": "Erfasst am",
+            "localizedName": "Erfasst am",
+            "rmType": "DV_DATE_TIME",
+            "nodeId": "at0003",
+            "min": 1,
+            "max": 1,
+            "localizedNames": {
+              "de": "Erfasst am"
+            },
+            "localizedDescriptions": {
+              "de": "Erfasst am"
+            },
+            "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_familie.v0]/data[at0001]/items[at0003]/value",
+            "inputs": [
+              {
+                "type": "DATETIME"
+              }
+            ]
+          },
+          {
+            "id": "verwandtschaft_ohne_namensangabe",
+            "name": "Verwandtschaft ohne Namensangabe",
+            "localizedName": "Verwandtschaft ohne Namensangabe",
+            "rmType": "DV_TEXT",
+            "nodeId": "at0004",
+            "min": 1,
+            "max": 1,
+            "localizedNames": {
+              "de": "Verwandtschaft ohne Namensangabe"
+            },
+            "localizedDescriptions": {
+              "de": "Verwandtschaft ohne Namensangabe"
+            },
+            "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_familie.v0]/data[at0001]/items[at0004]/value",
+            "inputs": [
+              {
+                "type": "TEXT"
+              }
+            ]
+          },
+          {
+            "id": "familienzweig",
+            "name": "Familienzweig",
+            "localizedName": "Familienzweig",
+            "rmType": "DV_CODED_TEXT",
+            "nodeId": "at0005",
+            "min": 0,
+            "max": 1,
+            "localizedNames": {
+              "de": "Familienzweig"
+            },
+            "localizedDescriptions": {
+              "de": "Familienzweig"
+            },
+            "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_familie.v0]/data[at0001]/items[at0005]/value",
+            "inputs": [
+              {
+                "suffix": "code",
+                "type": "CODED_TEXT",
+                "list": [
+                  {
+                    "value": "at0500",
+                    "label": "Mütterlich",
+                    "localizedLabels": {
+                      "de": "Mütterlich"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Mütterlich"
+                    }
+                  },
+                  {
+                    "value": "at0501",
+                    "label": "Väterlich",
+                    "localizedLabels": {
+                      "de": "Väterlich"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Väterlich"
+                    }
+                  },
+                  {
+                    "value": "at0502",
+                    "label": "Beide",
+                    "localizedLabels": {
+                      "de": "Beide"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Beide"
+                    }
+                  },
+                  {
+                    "value": "at0503",
+                    "label": "Nicht zuordenbar",
+                    "localizedLabels": {
+                      "de": "Nicht zuordenbar"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Nicht zuordenbar"
+                    }
+                  },
+                  {
+                    "value": "at0504",
+                    "label": "Unbekannt",
+                    "localizedLabels": {
+                      "de": "Unbekannt"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Unbekannt"
+                    }
+                  }
+                ],
+                "terminology": "local"
+              }
+            ]
+          },
+          {
+            "id": "alter_bei_beginn_auch_ungefähr",
+            "name": "Alter bei Beginn (auch ungefähr)",
+            "localizedName": "Alter bei Beginn (auch ungefähr)",
+            "rmType": "DV_TEXT",
+            "nodeId": "at0006",
+            "min": 0,
+            "max": 1,
+            "localizedNames": {
+              "de": "Alter bei Beginn (auch ungefähr)"
+            },
+            "localizedDescriptions": {
+              "de": "Alter bei Beginn (auch ungefähr)"
+            },
+            "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_familie.v0]/data[at0001]/items[at0006]/value",
+            "inputs": [
+              {
+                "type": "TEXT"
+              }
+            ]
+          },
+          {
+            "id": "sicherheit_der_angabe",
+            "name": "Sicherheit der Angabe",
+            "localizedName": "Sicherheit der Angabe",
+            "rmType": "DV_CODED_TEXT",
+            "nodeId": "at0007",
+            "min": 0,
+            "max": 1,
+            "localizedNames": {
+              "de": "Sicherheit der Angabe"
+            },
+            "localizedDescriptions": {
+              "de": "Sicherheit der Angabe"
+            },
+            "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_familie.v0]/data[at0001]/items[at0007]/value",
+            "inputs": [
+              {
+                "suffix": "code",
+                "type": "CODED_TEXT",
+                "list": [
+                  {
+                    "value": "at0700",
+                    "label": "Berichtet",
+                    "localizedLabels": {
+                      "de": "Berichtet"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Berichtet"
+                    }
+                  },
+                  {
+                    "value": "at0701",
+                    "label": "Durch Unterlagen belegt",
+                    "localizedLabels": {
+                      "de": "Durch Unterlagen belegt"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Durch Unterlagen belegt"
+                    }
+                  },
+                  {
+                    "value": "at0702",
+                    "label": "Unsicher",
+                    "localizedLabels": {
+                      "de": "Unsicher"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Unsicher"
+                    }
+                  }
+                ],
+                "terminology": "local"
+              }
+            ]
+          },
+          {
+            "id": "bekannter_erkrankungsbeginn",
+            "name": "Bekannter Erkrankungsbeginn",
+            "localizedName": "Bekannter Erkrankungsbeginn",
+            "rmType": "DV_DATE_TIME",
+            "nodeId": "at0008",
+            "min": 0,
+            "max": 1,
+            "localizedNames": {
+              "de": "Bekannter Erkrankungsbeginn"
+            },
+            "localizedDescriptions": {
+              "de": "Bekannter Erkrankungsbeginn"
+            },
+            "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_familie.v0]/data[at0001]/items[at0008]/value",
+            "inputs": [
+              {
+                "type": "DATETIME"
+              }
+            ]
+          },
+          {
+            "id": "bekanntes_erkrankungsende",
+            "name": "Bekanntes Erkrankungsende",
+            "localizedName": "Bekanntes Erkrankungsende",
+            "rmType": "DV_DATE_TIME",
+            "nodeId": "at0009",
+            "min": 0,
+            "max": 1,
+            "localizedNames": {
+              "de": "Bekanntes Erkrankungsende"
+            },
+            "localizedDescriptions": {
+              "de": "Bekanntes Erkrankungsende"
+            },
+            "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_familie.v0]/data[at0001]/items[at0009]/value",
+            "inputs": [
+              {
+                "type": "DATETIME"
+              }
+            ]
+          },
+          {
+            "id": "verlauf_ergebnis",
+            "name": "Verlauf / Ergebnis",
+            "localizedName": "Verlauf / Ergebnis",
+            "rmType": "DV_TEXT",
+            "nodeId": "at0010",
+            "min": 0,
+            "max": 1,
+            "localizedNames": {
+              "de": "Verlauf / Ergebnis"
+            },
+            "localizedDescriptions": {
+              "de": "Verlauf / Ergebnis"
+            },
+            "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_familie.v0]/data[at0001]/items[at0010]/value",
+            "inputs": [
+              {
+                "type": "TEXT"
+              }
+            ]
+          },
+          {
+            "id": "weitere_betroffene_angehörige_ohne_namen",
+            "name": "Weitere betroffene Angehörige ohne Namen",
+            "localizedName": "Weitere betroffene Angehörige ohne Namen",
+            "rmType": "DV_TEXT",
+            "nodeId": "at0011",
+            "min": 0,
+            "max": 1,
+            "localizedNames": {
+              "de": "Weitere betroffene Angehörige ohne Namen"
+            },
+            "localizedDescriptions": {
+              "de": "Weitere betroffene Angehörige ohne Namen"
+            },
+            "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_familie.v0]/data[at0001]/items[at0011]/value",
+            "inputs": [
+              {
+                "type": "TEXT"
+              }
+            ]
+          },
+          {
+            "id": "informationsquelle",
+            "name": "Informationsquelle",
+            "localizedName": "Informationsquelle",
+            "rmType": "DV_TEXT",
+            "nodeId": "at0012",
+            "min": 0,
+            "max": 1,
+            "localizedNames": {
+              "de": "Informationsquelle"
+            },
+            "localizedDescriptions": {
+              "de": "Informationsquelle"
+            },
+            "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_familie.v0]/data[at0001]/items[at0012]/value",
+            "inputs": [
+              {
+                "type": "TEXT"
+              }
+            ]
+          },
+          {
+            "id": "art_des_nachweises",
+            "name": "Art des Nachweises",
+            "localizedName": "Art des Nachweises",
+            "rmType": "DV_TEXT",
+            "nodeId": "at0013",
+            "min": 0,
+            "max": 1,
+            "localizedNames": {
+              "de": "Art des Nachweises"
+            },
+            "localizedDescriptions": {
+              "de": "Art des Nachweises"
+            },
+            "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_familie.v0]/data[at0001]/items[at0013]/value",
+            "inputs": [
+              {
+                "type": "TEXT"
+              }
+            ]
+          },
+          {
+            "id": "noch_zu_klärende_angaben",
+            "name": "Noch zu klärende Angaben",
+            "localizedName": "Noch zu klärende Angaben",
+            "rmType": "DV_TEXT",
+            "nodeId": "at0014",
+            "min": 0,
+            "max": 1,
+            "localizedNames": {
+              "de": "Noch zu klärende Angaben"
+            },
+            "localizedDescriptions": {
+              "de": "Noch zu klärende Angaben"
+            },
+            "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_familie.v0]/data[at0001]/items[at0014]/value",
+            "inputs": [
+              {
+                "type": "TEXT"
+              }
+            ]
+          },
+          {
+            "id": "subject",
+            "name": "subject",
+            "rmType": "PARTY_PROXY",
+            "min": 1,
+            "max": 1,
+            "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_familie.v0]/subject",
+            "inputs": [
+              {
+                "suffix": "id",
+                "type": "TEXT"
+              },
+              {
+                "suffix": "id_scheme",
+                "type": "TEXT"
+              },
+              {
+                "suffix": "id_namespace",
+                "type": "TEXT"
+              },
+              {
+                "suffix": "name",
+                "type": "TEXT"
+              }
+            ],
+            "inContext": true
+          },
+          {
+            "id": "language",
+            "name": "language",
+            "rmType": "CODE_PHRASE",
+            "min": 1,
+            "max": 1,
+            "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_familie.v0]/language",
+            "inContext": true
+          },
+          {
+            "id": "encoding",
+            "name": "encoding",
+            "rmType": "CODE_PHRASE",
+            "min": 1,
+            "max": 1,
+            "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_familie.v0]/encoding",
+            "inContext": true
+          }
+        ]
+      },
+      {
+        "id": "composer",
+        "name": "composer",
+        "rmType": "PARTY_PROXY",
+        "min": 1,
+        "max": 1,
+        "aqlPath": "/composer",
+        "inputs": [
+          {
+            "suffix": "id",
+            "type": "TEXT"
+          },
+          {
+            "suffix": "id_scheme",
+            "type": "TEXT"
+          },
+          {
+            "suffix": "id_namespace",
+            "type": "TEXT"
+          },
+          {
+            "suffix": "name",
+            "type": "TEXT"
+          }
+        ],
+        "inContext": true
+      },
+      {
+        "id": "language",
+        "name": "language",
+        "rmType": "CODE_PHRASE",
+        "min": 1,
+        "max": 1,
+        "aqlPath": "/language",
+        "inContext": true
+      },
+      {
+        "id": "territory",
+        "name": "territory",
+        "rmType": "CODE_PHRASE",
+        "min": 1,
+        "max": 1,
+        "aqlPath": "/territory",
+        "inContext": true
+      }
+    ]
+  }
+}

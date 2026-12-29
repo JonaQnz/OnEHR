@@ -1,0 +1,1094 @@
+{
+  "bundleVersion": "2.0",
+  "manifest": {
+    "format": "onehr.form-bundle",
+    "bundleId": "8d52e984-87c3-4783-9242-b39c7d1302f7",
+    "name": "Schlafprotokoll",
+    "version": "1.0.0",
+    "description": "Schlaf über Mitternacht dokumentieren, Wachphasen abziehen und die Erholung vergleichen. Eine eigene Codeliste erfasst Einflussfaktoren.",
+    "createdAt": "2026-12-23T00:00:00.000Z",
+    "source": {
+      "instance": "onEHR",
+      "application": "onEHR",
+      "formId": "8d52e984-87c3-4783-9242-b39c7d1302f1",
+      "lineageId": "8d52e984-87c3-4783-9242-b39c7d1302f1"
+    },
+    "root": "form:8d52e984-87c3-4783-9242-b39c7d1302f1",
+    "items": [
+      {
+        "key": "form:8d52e984-87c3-4783-9242-b39c7d1302f1",
+        "type": "composition",
+        "id": "8d52e984-87c3-4783-9242-b39c7d1302f1",
+        "name": "Schlafprotokoll",
+        "version": "1.0.0",
+        "checksum": "sha256:e8673f9de4094b9c627e608058ed1656c3bb74a32c1bc07fec6d4aba5b1c7b15",
+        "embedded": true
+      },
+      {
+        "key": "form:8d52e984-87c3-4783-9242-b39c7d1302f2",
+        "type": "form",
+        "id": "8d52e984-87c3-4783-9242-b39c7d1302f2",
+        "name": "Schlafeintrag",
+        "version": "1.0.0",
+        "checksum": "sha256:b89db8c4ed8aa69acc470ccfb4fc692677135ba4915a5ad75bf88c91beb69227",
+        "embedded": true
+      },
+      {
+        "key": "template:onehr_schlaf.v1",
+        "type": "template",
+        "id": "onehr_schlaf.v1",
+        "name": "onehr_schlaf.v1",
+        "version": "1.0.0",
+        "checksum": "sha256:31700a2fc8058c8eb2acba28e0fd8641224c948197ae3aa0face399b7ba4f431",
+        "embedded": true
+      },
+      {
+        "key": "stored-query:onehr_schlaf::verlauf",
+        "type": "stored-query",
+        "id": "onehr_schlaf::verlauf",
+        "name": "onehr_schlaf::verlauf",
+        "version": "1.0.0",
+        "checksum": "sha256:24645bf218c947d4b8287bdff89166f349ac76256d747e98f15b785a8e0657c1",
+        "embedded": true
+      },
+      {
+        "key": "stored-query:onehr_schlaf::eintraege",
+        "type": "stored-query",
+        "id": "onehr_schlaf::eintraege",
+        "name": "onehr_schlaf::eintraege",
+        "version": "1.0.0",
+        "checksum": "sha256:79b5a9797cc683136fc0079f48060950114c34e7ae8c8b9d1305b81260b049b4",
+        "embedded": true
+      },
+      {
+        "key": "widget:8d52e984-87c3-4783-9242-b39c7d1302f3",
+        "type": "widget",
+        "id": "8d52e984-87c3-4783-9242-b39c7d1302f3",
+        "name": "Schlafdauer je Nacht (min)",
+        "version": "",
+        "checksum": "sha256:38e645467110f9cf5a5698852d5af931bacaa5c6fa228eb73f72723649e035f0",
+        "embedded": true
+      },
+      {
+        "key": "widget:8d52e984-87c3-4783-9242-b39c7d1302f4",
+        "type": "widget",
+        "id": "8d52e984-87c3-4783-9242-b39c7d1302f4",
+        "name": "Schlafprotokoll · Einträge",
+        "version": "",
+        "checksum": "sha256:e8509d798d25795ad89b58ca8689600a1106f5f967c9d30b598e917eee1f98f4",
+        "embedded": true
+      },
+      {
+        "key": "terminology:hapi-terminology:onehr-schlaffaktoren",
+        "type": "terminology",
+        "id": "onehr-schlaffaktoren",
+        "name": "Einflussfaktoren",
+        "version": "1",
+        "checksum": "sha256:c8da8464356e439989aaeac535a7f6d64976722eaf32fec51e07d85af0941660",
+        "embedded": true
+      }
+    ],
+    "dependencies": [
+      {
+        "from": "form:8d52e984-87c3-4783-9242-b39c7d1302f1",
+        "to": "widget:8d52e984-87c3-4783-9242-b39c7d1302f3"
+      },
+      {
+        "from": "form:8d52e984-87c3-4783-9242-b39c7d1302f1",
+        "to": "form:8d52e984-87c3-4783-9242-b39c7d1302f2"
+      },
+      {
+        "from": "form:8d52e984-87c3-4783-9242-b39c7d1302f1",
+        "to": "widget:8d52e984-87c3-4783-9242-b39c7d1302f4"
+      },
+      {
+        "from": "widget:8d52e984-87c3-4783-9242-b39c7d1302f4",
+        "to": "form:8d52e984-87c3-4783-9242-b39c7d1302f2"
+      },
+      {
+        "from": "form:8d52e984-87c3-4783-9242-b39c7d1302f2",
+        "to": "template:onehr_schlaf.v1"
+      },
+      {
+        "from": "widget:8d52e984-87c3-4783-9242-b39c7d1302f3",
+        "to": "stored-query:onehr_schlaf::verlauf"
+      },
+      {
+        "from": "widget:8d52e984-87c3-4783-9242-b39c7d1302f4",
+        "to": "stored-query:onehr_schlaf::eintraege"
+      },
+      {
+        "from": "form:8d52e984-87c3-4783-9242-b39c7d1302f2",
+        "to": "terminology:hapi-terminology:onehr-schlaffaktoren"
+      }
+    ],
+    "requirements": {
+      "scriptConnectors": [],
+      "terminologyProviders": [
+        "hapi-terminology"
+      ],
+      "externalTerminologies": []
+    }
+  },
+  "content": {
+    "forms": [
+      {
+        "key": "form:8d52e984-87c3-4783-9242-b39c7d1302f1",
+        "id": "8d52e984-87c3-4783-9242-b39c7d1302f1",
+        "lineageId": "8d52e984-87c3-4783-9242-b39c7d1302f1",
+        "name": "Schlafprotokoll",
+        "version": "1.0.0",
+        "status": "published",
+        "isComposition": true,
+        "definition": {
+          "id": "8d52e984-87c3-4783-9242-b39c7d1302f1",
+          "name": "Schlafprotokoll",
+          "version": "1.0.0",
+          "schemaVersion": "1.0",
+          "revision": 0,
+          "bindings": {},
+          "locales": {},
+          "settings": {
+            "description": "Schlaf über Mitternacht dokumentieren, Wachphasen abziehen und die Erholung vergleichen. Eine eigene Codeliste erfasst Einflussfaktoren."
+          },
+          "extensions": {
+            "watehr.composition": {
+              "schemaVersion": "1.0",
+              "pages": [
+                {
+                  "id": "schlaf",
+                  "title": "Schlafprotokoll",
+                  "blocks": [
+                    {
+                      "id": "verlauf",
+                      "type": "data",
+                      "widgetId": "8d52e984-87c3-4783-9242-b39c7d1302f3",
+                      "title": "Schlafdauer je Nacht (min)",
+                      "display": "trend",
+                      "chartType": "area",
+                      "valueColumn": "Minuten",
+                      "timeColumn": "Zeitpunkt",
+                      "limit": 100
+                    },
+                    {
+                      "id": "eintrag",
+                      "type": "form",
+                      "formId": "8d52e984-87c3-4783-9242-b39c7d1302f2",
+                      "title": "Schlafeintrag",
+                      "mode": "create",
+                      "load": "never"
+                    },
+                    {
+                      "id": "liste",
+                      "type": "data",
+                      "widgetId": "8d52e984-87c3-4783-9242-b39c7d1302f4",
+                      "title": "Schlafprotokoll · Einträge",
+                      "display": "list",
+                      "valueColumn": "Minuten",
+                      "limit": 20
+                    }
+                  ],
+                  "layout": [
+                    {
+                      "id": "layout-verlauf",
+                      "element": "block",
+                      "blockId": "verlauf"
+                    },
+                    {
+                      "id": "layout-eintrag",
+                      "element": "block",
+                      "blockId": "eintrag"
+                    },
+                    {
+                      "id": "layout-liste",
+                      "element": "block",
+                      "blockId": "liste"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "layout": {
+            "type": "form",
+            "children": []
+          },
+          "sourceTemplates": [],
+          "formScript": {
+            "language": "typescript",
+            "source": "import { defineFormScript } from \"@formbuilder/runtime\";\n\nexport default defineFormScript(({ form, ui, events, logger }) => {\n  // Formularspezifische Logik\n});\n",
+            "compiled": "",
+            "generatedTypes": "declare module \"@formbuilder/runtime\" {\n  export type MaybePromise<T> = T | Promise<T>;\n  export type ChangeSource = \"user\" | \"script\" | \"load\" | \"api\" | \"computed\";\n  export type FieldId = never;\n  export type GroupId = never;\n  export type RepeatableGroupId = never;\n  export type SectionId = never;\n  export type TabId = never;\n  export type ButtonId = never;\n  export type TextId = never;\n  export type AlertId = never;\n  export type ConnectorOperation = never;\n\n  export interface GroupItems {\n    [groupId: string]: never;\n  }\n\n  export interface FormValues {\n    [fieldId: string]: never;\n\n  }\n\n  export interface ConnectorInputs {\n    [operation: string]: never;\n  }\n\n  export interface ConnectorOutputs {\n    [operation: string]: never;\n  }\n\n  export interface ConnectorCatalog {\n    [connector: string]: never;\n  }\n\n  export interface ChangeEvent<T> {\n    value: T;\n    previousValue: T;\n    source: ChangeSource;\n    initialLoad: boolean;\n    signal: AbortSignal;\n  }\n\n  export interface SetValueOptions { emitChange?: boolean; }\n  export interface ChangeHandlerOptions { debounce?: number; cancelPrevious?: boolean; }\n  export interface PrefillMeta {\n    /** Shown next to the field as this value's provenance - typically the\n     * imported AQL function's \"package.name\", but any short label works. */\n    source: string;\n    timestamp?: string;\n  }\n\n  /** A validator's return value. A plain string (or the old bare-string\n   * return every existing script already uses) is always treated as a\n   * blocking error, unchanged from before - only the object form is new,\n   * for a non-blocking warning (or an explicit error with a message). */\n  export type FieldValidatorResult = string | { message: string; severity?: 'error' | 'warning' } | null | undefined;\n\n  export interface FieldApi<T> {\n    readonly value: T | undefined;\n    setValue(value: T, options?: SetValueOptions): void;\n    clear(options?: SetValueOptions): void;\n    /** Applies an AQL-sourced value, or - if the field already holds a\n     * different, non-prefill value (a clinician's own entry) - asks the\n     * host via a conflict dialog first. Resolves once the value actually\n     * landed (or the clinician declined). See docs/features/aql-prefill.md. */\n    prefill(value: T, meta: PrefillMeta): Promise<{ applied: boolean }>;\n    onChange(handler: (event: ChangeEvent<T>) => MaybePromise<void>, options?: ChangeHandlerOptions): void;\n    /** Return a plain string (or throw) for a blocking error, exactly as\n     * before - or { message, severity: 'warning' } for a non-blocking\n     * warning shown at the field without preventing submit. */\n    validate(handler: (value: T | undefined, context: ValidationContext) => MaybePromise<FieldValidatorResult>): void;\n  }\n\n  export interface GroupChangeEvent<T> {\n    index: number;\n    field: keyof T & FieldId;\n    fieldId: keyof T & FieldId;\n    value: T[keyof T];\n    previousValue: T[keyof T];\n    source: ChangeSource;\n  }\n\n  export interface GroupApi<T extends Record<string, unknown>> {\n    readonly items: readonly Readonly<T>[];\n    addItem(initial?: Partial<T>): number;\n    removeItem(index: number): void;\n    replaceItems(items: readonly T[]): void;\n    onAddItem(handler: (event: { index: number; item: Readonly<T> }) => MaybePromise<void>): void;\n    onRemoveItem(handler: (event: { index: number; item: Readonly<T> }) => MaybePromise<void>): void;\n    onItemChange(handler: (event: GroupChangeEvent<T>) => MaybePromise<void>): void;\n  }\n\n  export interface ComputedConfig<K extends FieldId, D extends readonly FieldId[]> {\n    dependsOn: D;\n    persist?: boolean;\n    calculate(values: Pick<FormValues, D[number]>): MaybePromise<FormValues[K]>;\n  }\n\n  export interface ValidationContext {\n    readonly form: FormApi;\n  }\n\n  export interface FormApi {\n    readonly values: Partial<FormValues>;\n    readonly errors: Partial<Record<FieldId, string>>;\n    field<K extends FieldId>(id: K): FieldApi<FormValues[K]>;\n    group<K extends RepeatableGroupId>(id: K): GroupApi<GroupItems[K]>;\n    updateValues(values: Partial<FormValues>): void;\n    computed<K extends FieldId, D extends readonly FieldId[]>(id: K, config: ComputedConfig<K, D>): void;\n    setErrors(errors: Partial<Record<FieldId, string | null | undefined>>): void;\n    isValid(): boolean;\n  }\n\n  export interface UiState {\n    visible?: boolean;\n    enabled?: boolean;\n    readonly?: boolean;\n    required?: boolean;\n  }\n\n  export interface UiComponentApi {\n    show(): void;\n    hide(): void;\n    enable(): void;\n    disable(): void;\n    setVisible(value: boolean): void;\n    setEnabled(value: boolean): void;\n    setReadonly(value: boolean): void;\n    setRequired(value: boolean): void;\n    setState(state: UiState): void;\n  }\n\n  export interface UiFieldApi extends UiComponentApi {\n    setLabel(value: string): void;\n    setPlaceholder(value: string): void;\n    setHelpText(value: string): void;\n    setOptions(options: readonly { value: string; label: string }[]): void;\n    onFocus(handler: () => MaybePromise<void>): void;\n    onBlur(handler: () => MaybePromise<void>): void;\n  }\n\n  export interface UiButtonApi extends UiComponentApi {\n    onClick(handler: () => MaybePromise<void>): void;\n    setLoading(value: boolean): void;\n  }\n\n  export interface UiApi {\n    field<K extends FieldId>(id: K): UiFieldApi;\n    group(id: GroupId): UiComponentApi;\n    section(id: SectionId): UiComponentApi;\n    tab(id: TabId): UiComponentApi;\n    button(id: ButtonId): UiButtonApi;\n    toast: {\n      success(message: string): void;\n      error(message: string): void;\n      info(message: string): void;\n      warning(message: string): void;\n    };\n  }\n\n  export interface LifecycleEvent {\n    cancel(message?: string): void;\n  }\n\n  export interface EventApi {\n    beforeLoad(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterLoad(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    beforeSave(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterSave(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    beforeSubmit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterSubmit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onInit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onReset(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onValidation(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onDestroy(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n  }\n\n  export interface FormScriptContext {\n    formId: string;\n    formVersion: string;\n    templateId?: string;\n    patientId?: string;\n    ehrId?: string;\n    encounterId?: string;\n    sessionId?: string;\n    locale: string;\n    mode: \"create\" | \"edit\" | \"view\" | \"preview\";\n    user: { id?: string; displayName?: string; roles: string[] };\n    /** Latest Flat Composition for the form template. It is read-only context, never field values. */\n    composition?: {\n      ehrId: string;\n      templateId: string;\n      reference?: string;\n      flat: Record<string, unknown>;\n      loadedAt: string;\n    };\n    /** Results of enabled, autoloaded AQL functions, keyed as \"package.name\". */\n    aql: Record<string, unknown>;\n  }\n\n  export interface StateApi {\n    get<T = unknown>(key: string): T | undefined;\n    set<T = unknown>(key: string, value: T): void;\n    delete(key: string): void;\n  }\n\n  export interface LoggerApi {\n    debug(message: string, details?: unknown): void;\n    info(message: string, details?: unknown): void;\n    warn(message: string, details?: unknown): void;\n    error(message: string | unknown, error?: unknown): void;\n  }\n\n  export interface ApiCallOptions {\n    signal?: AbortSignal;\n    timeoutMs?: number;\n  }\n\n  export interface Api {\n    call<K extends ConnectorOperation>(\n      operation: K,\n      input: ConnectorInputs[K],\n      options?: ApiCallOptions,\n    ): Promise<ConnectorOutputs[K]>;\n    request<C extends keyof ConnectorCatalog & string, O extends keyof ConnectorCatalog[C] & string>(\n      request: {\n        connector: C;\n        operation: O;\n        input: ConnectorCatalog[C][O] extends { input: infer I } ? I : never;\n      },\n      options?: ApiCallOptions,\n    ): Promise<ConnectorCatalog[C][O] extends { output: infer R } ? R : never>;\n  }\n\n  /** Built-in helper for resolving a value out of an AQL result row - see\n   * context.aql above for where the row data itself comes from. Not a\n   * function package (functions.*) - always available, core runtime. */\n  export interface AqlApi {\n    resolvePath(result: unknown, path: string): unknown;\n  }\n\n  export interface FormScriptSdk {\n    form: FormApi;\n    ui: UiApi;\n    api: Api;\n    context: FormScriptContext;\n    /** Synchronous, browser-safe functions contributed by installed function packages. */\n    functions: Record<string, Record<string, (...args: unknown[]) => unknown>>;\n    aql: AqlApi;\n    state: StateApi;\n    events: EventApi;\n    logger: LoggerApi;\n  }\n\n  export function defineFormScript(\n    setup: (sdk: FormScriptSdk) => MaybePromise<void>,\n  ): (sdk: FormScriptSdk) => MaybePromise<void>;\n}\n",
+            "diagnostics": []
+          }
+        }
+      },
+      {
+        "key": "form:8d52e984-87c3-4783-9242-b39c7d1302f2",
+        "id": "8d52e984-87c3-4783-9242-b39c7d1302f2",
+        "lineageId": "8d52e984-87c3-4783-9242-b39c7d1302f2",
+        "name": "Schlafeintrag",
+        "version": "1.0.0",
+        "status": "published",
+        "isComposition": false,
+        "definition": {
+          "id": "8d52e984-87c3-4783-9242-b39c7d1302f2",
+          "name": "Schlafeintrag",
+          "version": "1.0.0",
+          "schemaVersion": "1.0",
+          "revision": 0,
+          "bindings": {},
+          "locales": {},
+          "settings": {
+            "description": "Schlaf über Mitternacht dokumentieren, Wachphasen abziehen und die Erholung vergleichen. Eine eigene Codeliste erfasst Einflussfaktoren."
+          },
+          "extensions": {},
+          "layout": {
+            "type": "form",
+            "children": [
+              {
+                "type": "row",
+                "children": [
+                  {
+                    "type": "column",
+                    "spanLarge": 6,
+                    "spanMedium": 6,
+                    "spanSmall": 12,
+                    "children": [
+                      {
+                        "type": "input-date-time",
+                        "id": "beginn",
+                        "name": "beginn",
+                        "label": "Eingeschlafen",
+                        "required": true,
+                        "binding": {
+                          "path": "/content[openEHR-EHR-EVALUATION.onehr_sleep_diary.v0]/data[at0001]/items[at0003]/value",
+                          "flatPath": "schlafprotokoll/schlafeintrag/eingeschlafen",
+                          "rmType": "DV_DATE_TIME",
+                          "templateAlias": "schlaf"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": "column",
+                    "spanLarge": 6,
+                    "spanMedium": 6,
+                    "spanSmall": 12,
+                    "children": [
+                      {
+                        "type": "input-date-time",
+                        "id": "ende",
+                        "name": "ende",
+                        "label": "Aufgewacht",
+                        "required": true,
+                        "binding": {
+                          "path": "/content[openEHR-EHR-EVALUATION.onehr_sleep_diary.v0]/data[at0001]/items[at0008]/value",
+                          "flatPath": "schlafprotokoll/schlafeintrag/aufgewacht",
+                          "rmType": "DV_DATE_TIME",
+                          "templateAlias": "schlaf"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "row",
+                "children": [
+                  {
+                    "type": "column",
+                    "spanLarge": 6,
+                    "spanMedium": 6,
+                    "spanSmall": 12,
+                    "children": [
+                      {
+                        "type": "input-boolean",
+                        "id": "unterbrochen",
+                        "name": "unterbrochen",
+                        "label": "Unterbrochen",
+                        "required": false,
+                        "binding": {
+                          "path": "/content[openEHR-EHR-EVALUATION.onehr_sleep_diary.v0]/data[at0001]/items[at0013]/value",
+                          "flatPath": "schlafprotokoll/schlafeintrag/unterbrochen",
+                          "rmType": "DV_BOOLEAN",
+                          "templateAlias": "schlaf"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": "column",
+                    "spanLarge": 6,
+                    "spanMedium": 6,
+                    "spanSmall": 12,
+                    "children": [
+                      {
+                        "type": "input-quantity",
+                        "id": "wach",
+                        "name": "wach",
+                        "label": "Wachzeit",
+                        "required": false,
+                        "binding": {
+                          "path": "/content[openEHR-EHR-EVALUATION.onehr_sleep_diary.v0]/data[at0001]/items[at0014]/value",
+                          "flatPath": "schlafprotokoll/schlafeintrag/wachzeit_in_minuten",
+                          "rmType": "DV_QUANTITY",
+                          "templateAlias": "schlaf"
+                        },
+                        "unitOptions": [
+                          {
+                            "unit": "min",
+                            "min": 0
+                          }
+                        ],
+                        "defaultValue": {
+                          "magnitude": null,
+                          "unit": "min"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "row",
+                "children": [
+                  {
+                    "type": "column",
+                    "spanLarge": 6,
+                    "spanMedium": 6,
+                    "spanSmall": 12,
+                    "children": [
+                      {
+                        "type": "input-quantity",
+                        "id": "dauer",
+                        "name": "dauer",
+                        "label": "Schlafdauer",
+                        "required": false,
+                        "binding": {
+                          "path": "/content[openEHR-EHR-EVALUATION.onehr_sleep_diary.v0]/data[at0001]/items[at0016]/value",
+                          "flatPath": "schlafprotokoll/schlafeintrag/schlafdauer_in_minuten",
+                          "rmType": "DV_QUANTITY",
+                          "templateAlias": "schlaf"
+                        },
+                        "unitOptions": [
+                          {
+                            "unit": "min",
+                            "min": 0
+                          }
+                        ],
+                        "defaultValue": {
+                          "magnitude": null,
+                          "unit": "min"
+                        },
+                        "readOnly": true
+                      }
+                    ]
+                  },
+                  {
+                    "type": "column",
+                    "spanLarge": 6,
+                    "spanMedium": 6,
+                    "spanSmall": 12,
+                    "children": [
+                      {
+                        "type": "input-select",
+                        "id": "erholung",
+                        "name": "erholung",
+                        "label": "Erholung",
+                        "required": true,
+                        "binding": {
+                          "path": "/content[openEHR-EHR-EVALUATION.onehr_sleep_diary.v0]/data[at0001]/items[at0004]/value",
+                          "flatPath": "schlafprotokoll/schlafeintrag/erholung",
+                          "rmType": "DV_CODED_TEXT",
+                          "templateAlias": "schlaf"
+                        },
+                        "options": [
+                          {
+                            "value": "at0005",
+                            "text": "Erholt"
+                          },
+                          {
+                            "value": "at0006",
+                            "text": "Teilweise erholt"
+                          },
+                          {
+                            "value": "at0007",
+                            "text": "Nicht erholt"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "row",
+                "children": [
+                  {
+                    "type": "column",
+                    "spanLarge": 12,
+                    "spanMedium": 12,
+                    "spanSmall": 12,
+                    "children": [
+                      {
+                        "type": "input-text",
+                        "id": "faktor",
+                        "name": "faktor",
+                        "label": "Einflussfaktor",
+                        "required": true,
+                        "binding": {
+                          "path": "/content[openEHR-EHR-EVALUATION.onehr_sleep_diary.v0]/data[at0001]/items[at0002]/value",
+                          "flatPath": "schlafprotokoll/schlafeintrag/einflussfaktor",
+                          "rmType": "DV_TEXT",
+                          "templateAlias": "schlaf"
+                        },
+                        "codeMappings": {
+                          "enabled": true,
+                          "allowMultiple": false,
+                          "terminologies": [
+                            {
+                              "id": "onehr-schlaffaktoren",
+                              "label": "Einflussfaktoren",
+                              "providerId": "hapi-terminology",
+                              "bindingId": "urn:onehr:valueset:onehr-schlaffaktoren",
+                              "bindingVersion": "1",
+                              "namespace": "urn:onehr:codesystem:onehr-schlaffaktoren",
+                              "match": "="
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "row",
+                "children": [
+                  {
+                    "type": "column",
+                    "spanLarge": 12,
+                    "spanMedium": 12,
+                    "spanSmall": 12,
+                    "children": [
+                      {
+                        "type": "input-textarea",
+                        "id": "notiz",
+                        "name": "notiz",
+                        "label": "Notiz",
+                        "required": false,
+                        "binding": {
+                          "path": "/content[openEHR-EHR-EVALUATION.onehr_sleep_diary.v0]/data[at0001]/items[at0015]/value",
+                          "flatPath": "schlafprotokoll/schlafeintrag/notiz",
+                          "rmType": "DV_TEXT",
+                          "templateAlias": "schlaf"
+                        },
+                        "uiElement": "TextArea"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "sourceTemplates": [
+            {
+              "alias": "schlaf",
+              "id": "onehr_schlaf.v1",
+              "version": "1.0.0",
+              "type": "openEhrWebTemplate"
+            }
+          ],
+          "formScript": {
+            "language": "typescript",
+            "source": "import { defineFormScript } from \"@formbuilder/runtime\";\n\nexport default defineFormScript(({ form, ui, events }) => {\n  form.computed(\"dauer\", {\n    dependsOn: [\"beginn\", \"ende\", \"wach\", \"unterbrochen\"],\n    calculate: ({ beginn, ende, wach, unterbrochen }) => {\n      if (!beginn || !ende || (unterbrochen && wach?.magnitude == null)) return null;\n      const minuten = Math.round((Date.parse(ende) - Date.parse(beginn)) / 60000);\n      const pause = unterbrochen ? (wach?.magnitude ?? 0) : 0;\n      if (!(minuten > 0) || pause < 0 || pause >= minuten) return null;\n      return { magnitude: minuten - pause, unit: \"min\" };\n    },\n  });\n  const toggle = (show: boolean) => {\n    ui.field(\"wach\").setVisible(show);\n    ui.field(\"wach\").setRequired(show);\n  };\n  events.onInit(() => {\n    ui.field(\"dauer\").setReadonly(true);\n    toggle(!!form.field(\"unterbrochen\").value);\n  });\n  form.field(\"unterbrochen\").onChange(({ value }) => {\n    toggle(!!value);\n    if (!value) form.field(\"wach\").clear();\n  });\n  form.field(\"ende\").validate(value => {\n    const start = form.field(\"beginn\").value;\n    return start && value && Date.parse(value) <= Date.parse(start) ? \"Das Aufwachen muss nach dem Einschlafen liegen.\" : null;\n  });\n  form.field(\"wach\").validate(value => {\n    const start = form.field(\"beginn\").value;\n    const end = form.field(\"ende\").value;\n    if (!form.field(\"unterbrochen\").value || !start || !end || value?.magnitude == null) return null;\n    return value.magnitude <= 0 || value.magnitude * 60000 >= Date.parse(end) - Date.parse(start)\n      ? \"Die Wachzeit muss positiv und kürzer als der gesamte Zeitraum sein.\" : null;\n  });\n});\n",
+            "compiled": "\nexport default defineFormScript(({ form, ui, events }) => {\n    form.computed(\"dauer\", {\n        dependsOn: [\"beginn\", \"ende\", \"wach\", \"unterbrochen\"],\n        calculate: ({ beginn, ende, wach, unterbrochen }) => {\n            if (!beginn || !ende || (unterbrochen && wach?.magnitude == null))\n                return null;\n            const minuten = Math.round((Date.parse(ende) - Date.parse(beginn)) / 60000);\n            const pause = unterbrochen ? (wach?.magnitude ?? 0) : 0;\n            if (!(minuten > 0) || pause < 0 || pause >= minuten)\n                return null;\n            return { magnitude: minuten - pause, unit: \"min\" };\n        },\n    });\n    const toggle = (show) => {\n        ui.field(\"wach\").setVisible(show);\n        ui.field(\"wach\").setRequired(show);\n    };\n    events.onInit(() => {\n        ui.field(\"dauer\").setReadonly(true);\n        toggle(!!form.field(\"unterbrochen\").value);\n    });\n    form.field(\"unterbrochen\").onChange(({ value }) => {\n        toggle(!!value);\n        if (!value)\n            form.field(\"wach\").clear();\n    });\n    form.field(\"ende\").validate(value => {\n        const start = form.field(\"beginn\").value;\n        return start && value && Date.parse(value) <= Date.parse(start) ? \"Das Aufwachen muss nach dem Einschlafen liegen.\" : null;\n    });\n    form.field(\"wach\").validate(value => {\n        const start = form.field(\"beginn\").value;\n        const end = form.field(\"ende\").value;\n        if (!form.field(\"unterbrochen\").value || !start || !end || value?.magnitude == null)\n            return null;\n        return value.magnitude <= 0 || value.magnitude * 60000 >= Date.parse(end) - Date.parse(start)\n            ? \"Die Wachzeit muss positiv und kürzer als der gesamte Zeitraum sein.\" : null;\n    });\n});\n//# sourceMappingURL=data:application/json;base64,eyJ2ZXJzaW9uIjozLCJmaWxlIjoiZm9ybS1zY3JpcHQuanMiLCJzb3VyY2VSb290IjoiIiwic291cmNlcyI6WyJmb3JtLXNjcmlwdC50cyJdLCJuYW1lcyI6W10sIm1hcHBpbmdzIjoiQUFBQSxPQUFPLEVBQUUsZ0JBQWdCLEVBQUUsTUFBTSxzQkFBc0IsQ0FBQztBQUV4RCxlQUFlLGdCQUFnQixDQUFDLENBQUMsRUFBRSxJQUFJLEVBQUUsRUFBRSxFQUFFLE1BQU0sRUFBRSxFQUFFLEVBQUU7SUFDdkQsSUFBSSxDQUFDLFFBQVEsQ0FBQyxPQUFPLEVBQUU7UUFDckIsU0FBUyxFQUFFLENBQUMsUUFBUSxFQUFFLE1BQU0sRUFBRSxNQUFNLEVBQUUsY0FBYyxDQUFDO1FBQ3JELFNBQVMsRUFBRSxDQUFDLEVBQUUsTUFBTSxFQUFFLElBQUksRUFBRSxJQUFJLEVBQUUsWUFBWSxFQUFFLEVBQUUsRUFBRTtZQUNsRCxJQUFJLENBQUMsTUFBTSxJQUFJLENBQUMsSUFBSSxJQUFJLENBQUMsWUFBWSxJQUFJLElBQUksRUFBRSxTQUFTLElBQUksSUFBSSxDQUFDO2dCQUFFLE9BQU8sSUFBSSxDQUFDO1lBQy9FLE1BQU0sT0FBTyxHQUFHLElBQUksQ0FBQyxLQUFLLENBQUMsQ0FBQyxJQUFJLENBQUMsS0FBSyxDQUFDLElBQUksQ0FBQyxHQUFHLElBQUksQ0FBQyxLQUFLLENBQUMsTUFBTSxDQUFDLENBQUMsR0FBRyxLQUFLLENBQUMsQ0FBQztZQUM1RSxNQUFNLEtBQUssR0FBRyxZQUFZLENBQUMsQ0FBQyxDQUFDLENBQUMsSUFBSSxFQUFFLFNBQVMsSUFBSSxDQUFDLENBQUMsQ0FBQyxDQUFDLENBQUMsQ0FBQyxDQUFDO1lBQ3hELElBQUksQ0FBQyxDQUFDLE9BQU8sR0FBRyxDQUFDLENBQUMsSUFBSSxLQUFLLEdBQUcsQ0FBQyxJQUFJLEtBQUssSUFBSSxPQUFPO2dCQUFFLE9BQU8sSUFBSSxDQUFDO1lBQ2pFLE9BQU8sRUFBRSxTQUFTLEVBQUUsT0FBTyxHQUFHLEtBQUssRUFBRSxJQUFJLEVBQUUsS0FBSyxFQUFFLENBQUM7UUFDckQsQ0FBQztLQUNGLENBQUMsQ0FBQztJQUNILE1BQU0sTUFBTSxHQUFHLENBQUMsSUFBYSxFQUFFLEVBQUU7UUFDL0IsRUFBRSxDQUFDLEtBQUssQ0FBQyxNQUFNLENBQUMsQ0FBQyxVQUFVLENBQUMsSUFBSSxDQUFDLENBQUM7UUFDbEMsRUFBRSxDQUFDLEtBQUssQ0FBQyxNQUFNLENBQUMsQ0FBQyxXQUFXLENBQUMsSUFBSSxDQUFDLENBQUM7SUFDckMsQ0FBQyxDQUFDO0lBQ0YsTUFBTSxDQUFDLE1BQU0sQ0FBQyxHQUFHLEVBQUU7UUFDakIsRUFBRSxDQUFDLEtBQUssQ0FBQyxPQUFPLENBQUMsQ0FBQyxXQUFXLENBQUMsSUFBSSxDQUFDLENBQUM7UUFDcEMsTUFBTSxDQUFDLENBQUMsQ0FBQyxJQUFJLENBQUMsS0FBSyxDQUFDLGNBQWMsQ0FBQyxDQUFDLEtBQUssQ0FBQyxDQUFDO0lBQzdDLENBQUMsQ0FBQyxDQUFDO0lBQ0gsSUFBSSxDQUFDLEtBQUssQ0FBQyxjQUFjLENBQUMsQ0FBQyxRQUFRLENBQUMsQ0FBQyxFQUFFLEtBQUssRUFBRSxFQUFFLEVBQUU7UUFDaEQsTUFBTSxDQUFDLENBQUMsQ0FBQyxLQUFLLENBQUMsQ0FBQztRQUNoQixJQUFJLENBQUMsS0FBSztZQUFFLElBQUksQ0FBQyxLQUFLLENBQUMsTUFBTSxDQUFDLENBQUMsS0FBSyxFQUFFLENBQUM7SUFDekMsQ0FBQyxDQUFDLENBQUM7SUFDSCxJQUFJLENBQUMsS0FBSyxDQUFDLE1BQU0sQ0FBQyxDQUFDLFFBQVEsQ0FBQyxLQUFLLENBQUMsRUFBRTtRQUNsQyxNQUFNLEtBQUssR0FBRyxJQUFJLENBQUMsS0FBSyxDQUFDLFFBQVEsQ0FBQyxDQUFDLEtBQUssQ0FBQztRQUN6QyxPQUFPLEtBQUssSUFBSSxLQUFLLElBQUksSUFBSSxDQUFDLEtBQUssQ0FBQyxLQUFLLENBQUMsSUFBSSxJQUFJLENBQUMsS0FBSyxDQUFDLEtBQUssQ0FBQyxDQUFDLENBQUMsQ0FBQyxpREFBaUQsQ0FBQyxDQUFDLENBQUMsSUFBSSxDQUFDO0lBQzdILENBQUMsQ0FBQyxDQUFDO0lBQ0gsSUFBSSxDQUFDLEtBQUssQ0FBQyxNQUFNLENBQUMsQ0FBQyxRQUFRLENBQUMsS0FBSyxDQUFDLEVBQUU7UUFDbEMsTUFBTSxLQUFLLEdBQUcsSUFBSSxDQUFDLEtBQUssQ0FBQyxRQUFRLENBQUMsQ0FBQyxLQUFLLENBQUM7UUFDekMsTUFBTSxHQUFHLEdBQUcsSUFBSSxDQUFDLEtBQUssQ0FBQyxNQUFNLENBQUMsQ0FBQyxLQUFLLENBQUM7UUFDckMsSUFBSSxDQUFDLElBQUksQ0FBQyxLQUFLLENBQUMsY0FBYyxDQUFDLENBQUMsS0FBSyxJQUFJLENBQUMsS0FBSyxJQUFJLENBQUMsR0FBRyxJQUFJLEtBQUssRUFBRSxTQUFTLElBQUksSUFBSTtZQUFFLE9BQU8sSUFBSSxDQUFDO1FBQ2pHLE9BQU8sS0FBSyxDQUFDLFNBQVMsSUFBSSxDQUFDLElBQUksS0FBSyxDQUFDLFNBQVMsR0FBRyxLQUFLLElBQUksSUFBSSxDQUFDLEtBQUssQ0FBQyxHQUFHLENBQUMsR0FBRyxJQUFJLENBQUMsS0FBSyxDQUFDLEtBQUssQ0FBQztZQUMzRixDQUFDLENBQUMscUVBQXFFLENBQUMsQ0FBQyxDQUFDLElBQUksQ0FBQztJQUNuRixDQUFDLENBQUMsQ0FBQztBQUNMLENBQUMsQ0FBQyxDQUFDIiwic291cmNlc0NvbnRlbnQiOlsiaW1wb3J0IHsgZGVmaW5lRm9ybVNjcmlwdCB9IGZyb20gXCJAZm9ybWJ1aWxkZXIvcnVudGltZVwiO1xuXG5leHBvcnQgZGVmYXVsdCBkZWZpbmVGb3JtU2NyaXB0KCh7IGZvcm0sIHVpLCBldmVudHMgfSkgPT4ge1xuICBmb3JtLmNvbXB1dGVkKFwiZGF1ZXJcIiwge1xuICAgIGRlcGVuZHNPbjogW1wiYmVnaW5uXCIsIFwiZW5kZVwiLCBcIndhY2hcIiwgXCJ1bnRlcmJyb2NoZW5cIl0sXG4gICAgY2FsY3VsYXRlOiAoeyBiZWdpbm4sIGVuZGUsIHdhY2gsIHVudGVyYnJvY2hlbiB9KSA9PiB7XG4gICAgICBpZiAoIWJlZ2lubiB8fCAhZW5kZSB8fCAodW50ZXJicm9jaGVuICYmIHdhY2g/Lm1hZ25pdHVkZSA9PSBudWxsKSkgcmV0dXJuIG51bGw7XG4gICAgICBjb25zdCBtaW51dGVuID0gTWF0aC5yb3VuZCgoRGF0ZS5wYXJzZShlbmRlKSAtIERhdGUucGFyc2UoYmVnaW5uKSkgLyA2MDAwMCk7XG4gICAgICBjb25zdCBwYXVzZSA9IHVudGVyYnJvY2hlbiA/ICh3YWNoPy5tYWduaXR1ZGUgPz8gMCkgOiAwO1xuICAgICAgaWYgKCEobWludXRlbiA+IDApIHx8IHBhdXNlIDwgMCB8fCBwYXVzZSA+PSBtaW51dGVuKSByZXR1cm4gbnVsbDtcbiAgICAgIHJldHVybiB7IG1hZ25pdHVkZTogbWludXRlbiAtIHBhdXNlLCB1bml0OiBcIm1pblwiIH07XG4gICAgfSxcbiAgfSk7XG4gIGNvbnN0IHRvZ2dsZSA9IChzaG93OiBib29sZWFuKSA9PiB7XG4gICAgdWkuZmllbGQoXCJ3YWNoXCIpLnNldFZpc2libGUoc2hvdyk7XG4gICAgdWkuZmllbGQoXCJ3YWNoXCIpLnNldFJlcXVpcmVkKHNob3cpO1xuICB9O1xuICBldmVudHMub25Jbml0KCgpID0+IHtcbiAgICB1aS5maWVsZChcImRhdWVyXCIpLnNldFJlYWRvbmx5KHRydWUpO1xuICAgIHRvZ2dsZSghIWZvcm0uZmllbGQoXCJ1bnRlcmJyb2NoZW5cIikudmFsdWUpO1xuICB9KTtcbiAgZm9ybS5maWVsZChcInVudGVyYnJvY2hlblwiKS5vbkNoYW5nZSgoeyB2YWx1ZSB9KSA9PiB7XG4gICAgdG9nZ2xlKCEhdmFsdWUpO1xuICAgIGlmICghdmFsdWUpIGZvcm0uZmllbGQoXCJ3YWNoXCIpLmNsZWFyKCk7XG4gIH0pO1xuICBmb3JtLmZpZWxkKFwiZW5kZVwiKS52YWxpZGF0ZSh2YWx1ZSA9PiB7XG4gICAgY29uc3Qgc3RhcnQgPSBmb3JtLmZpZWxkKFwiYmVnaW5uXCIpLnZhbHVlO1xuICAgIHJldHVybiBzdGFydCAmJiB2YWx1ZSAmJiBEYXRlLnBhcnNlKHZhbHVlKSA8PSBEYXRlLnBhcnNlKHN0YXJ0KSA/IFwiRGFzIEF1ZndhY2hlbiBtdXNzIG5hY2ggZGVtIEVpbnNjaGxhZmVuIGxpZWdlbi5cIiA6IG51bGw7XG4gIH0pO1xuICBmb3JtLmZpZWxkKFwid2FjaFwiKS52YWxpZGF0ZSh2YWx1ZSA9PiB7XG4gICAgY29uc3Qgc3RhcnQgPSBmb3JtLmZpZWxkKFwiYmVnaW5uXCIpLnZhbHVlO1xuICAgIGNvbnN0IGVuZCA9IGZvcm0uZmllbGQoXCJlbmRlXCIpLnZhbHVlO1xuICAgIGlmICghZm9ybS5maWVsZChcInVudGVyYnJvY2hlblwiKS52YWx1ZSB8fCAhc3RhcnQgfHwgIWVuZCB8fCB2YWx1ZT8ubWFnbml0dWRlID09IG51bGwpIHJldHVybiBudWxsO1xuICAgIHJldHVybiB2YWx1ZS5tYWduaXR1ZGUgPD0gMCB8fCB2YWx1ZS5tYWduaXR1ZGUgKiA2MDAwMCA+PSBEYXRlLnBhcnNlKGVuZCkgLSBEYXRlLnBhcnNlKHN0YXJ0KVxuICAgICAgPyBcIkRpZSBXYWNoemVpdCBtdXNzIHBvc2l0aXYgdW5kIGvDvHJ6ZXIgYWxzIGRlciBnZXNhbXRlIFplaXRyYXVtIHNlaW4uXCIgOiBudWxsO1xuICB9KTtcbn0pO1xuIl19",
+            "generatedTypes": "declare module \"@formbuilder/runtime\" {\n  export type MaybePromise<T> = T | Promise<T>;\n  export type ChangeSource = \"user\" | \"script\" | \"load\" | \"api\" | \"computed\";\n  export type FieldId = \"beginn\" | \"dauer\" | \"ende\" | \"erholung\" | \"faktor\" | \"notiz\" | \"unterbrochen\" | \"wach\";\n  export type GroupId = never;\n  export type RepeatableGroupId = never;\n  export type SectionId = never;\n  export type TabId = never;\n  export type ButtonId = never;\n  export type TextId = never;\n  export type AlertId = never;\n  export type ConnectorOperation = never;\n\n  export interface GroupItems {\n    [groupId: string]: never;\n  }\n\n  export interface FormValues {\n    \"beginn\": string | null;\n    \"ende\": string | null;\n    \"unterbrochen\": boolean | null;\n    \"wach\": { magnitude: number; unit: string } | null;\n    \"dauer\": { magnitude: number; unit: string } | null;\n    \"erholung\": \"at0005\" | \"at0006\" | \"at0007\" | null;\n    \"faktor\": string | { value: string; mappings?: Array<{ terminologyId: string; code: string; match?: '>' | '=' | '<' | '?'; version?: string; display?: string }> } | null;\n    \"notiz\": string | null;\n\n  }\n\n  export interface ConnectorInputs {\n    [operation: string]: never;\n  }\n\n  export interface ConnectorOutputs {\n    [operation: string]: never;\n  }\n\n  export interface ConnectorCatalog {\n    [connector: string]: never;\n  }\n\n  export interface ChangeEvent<T> {\n    value: T;\n    previousValue: T;\n    source: ChangeSource;\n    initialLoad: boolean;\n    signal: AbortSignal;\n  }\n\n  export interface SetValueOptions { emitChange?: boolean; }\n  export interface ChangeHandlerOptions { debounce?: number; cancelPrevious?: boolean; }\n  export interface PrefillMeta {\n    /** Shown next to the field as this value's provenance - typically the\n     * imported AQL function's \"package.name\", but any short label works. */\n    source: string;\n    timestamp?: string;\n  }\n\n  /** A validator's return value. A plain string (or the old bare-string\n   * return every existing script already uses) is always treated as a\n   * blocking error, unchanged from before - only the object form is new,\n   * for a non-blocking warning (or an explicit error with a message). */\n  export type FieldValidatorResult = string | { message: string; severity?: 'error' | 'warning' } | null | undefined;\n\n  export interface FieldApi<T> {\n    readonly value: T | undefined;\n    setValue(value: T, options?: SetValueOptions): void;\n    clear(options?: SetValueOptions): void;\n    /** Applies an AQL-sourced value, or - if the field already holds a\n     * different, non-prefill value (a clinician's own entry) - asks the\n     * host via a conflict dialog first. Resolves once the value actually\n     * landed (or the clinician declined). See docs/features/aql-prefill.md. */\n    prefill(value: T, meta: PrefillMeta): Promise<{ applied: boolean }>;\n    onChange(handler: (event: ChangeEvent<T>) => MaybePromise<void>, options?: ChangeHandlerOptions): void;\n    /** Return a plain string (or throw) for a blocking error, exactly as\n     * before - or { message, severity: 'warning' } for a non-blocking\n     * warning shown at the field without preventing submit. */\n    validate(handler: (value: T | undefined, context: ValidationContext) => MaybePromise<FieldValidatorResult>): void;\n  }\n\n  export interface GroupChangeEvent<T> {\n    index: number;\n    field: keyof T & FieldId;\n    fieldId: keyof T & FieldId;\n    value: T[keyof T];\n    previousValue: T[keyof T];\n    source: ChangeSource;\n  }\n\n  export interface GroupApi<T extends Record<string, unknown>> {\n    readonly items: readonly Readonly<T>[];\n    addItem(initial?: Partial<T>): number;\n    removeItem(index: number): void;\n    replaceItems(items: readonly T[]): void;\n    onAddItem(handler: (event: { index: number; item: Readonly<T> }) => MaybePromise<void>): void;\n    onRemoveItem(handler: (event: { index: number; item: Readonly<T> }) => MaybePromise<void>): void;\n    onItemChange(handler: (event: GroupChangeEvent<T>) => MaybePromise<void>): void;\n  }\n\n  export interface ComputedConfig<K extends FieldId, D extends readonly FieldId[]> {\n    dependsOn: D;\n    persist?: boolean;\n    calculate(values: Pick<FormValues, D[number]>): MaybePromise<FormValues[K]>;\n  }\n\n  export interface ValidationContext {\n    readonly form: FormApi;\n  }\n\n  export interface FormApi {\n    readonly values: Partial<FormValues>;\n    readonly errors: Partial<Record<FieldId, string>>;\n    field<K extends FieldId>(id: K): FieldApi<FormValues[K]>;\n    group<K extends RepeatableGroupId>(id: K): GroupApi<GroupItems[K]>;\n    updateValues(values: Partial<FormValues>): void;\n    computed<K extends FieldId, D extends readonly FieldId[]>(id: K, config: ComputedConfig<K, D>): void;\n    setErrors(errors: Partial<Record<FieldId, string | null | undefined>>): void;\n    isValid(): boolean;\n  }\n\n  export interface UiState {\n    visible?: boolean;\n    enabled?: boolean;\n    readonly?: boolean;\n    required?: boolean;\n  }\n\n  export interface UiComponentApi {\n    show(): void;\n    hide(): void;\n    enable(): void;\n    disable(): void;\n    setVisible(value: boolean): void;\n    setEnabled(value: boolean): void;\n    setReadonly(value: boolean): void;\n    setRequired(value: boolean): void;\n    setState(state: UiState): void;\n  }\n\n  export interface UiFieldApi extends UiComponentApi {\n    setLabel(value: string): void;\n    setPlaceholder(value: string): void;\n    setHelpText(value: string): void;\n    setOptions(options: readonly { value: string; label: string }[]): void;\n    onFocus(handler: () => MaybePromise<void>): void;\n    onBlur(handler: () => MaybePromise<void>): void;\n  }\n\n  export interface UiButtonApi extends UiComponentApi {\n    onClick(handler: () => MaybePromise<void>): void;\n    setLoading(value: boolean): void;\n  }\n\n  export interface UiApi {\n    field<K extends FieldId>(id: K): UiFieldApi;\n    group(id: GroupId): UiComponentApi;\n    section(id: SectionId): UiComponentApi;\n    tab(id: TabId): UiComponentApi;\n    button(id: ButtonId): UiButtonApi;\n    toast: {\n      success(message: string): void;\n      error(message: string): void;\n      info(message: string): void;\n      warning(message: string): void;\n    };\n  }\n\n  export interface LifecycleEvent {\n    cancel(message?: string): void;\n  }\n\n  export interface EventApi {\n    beforeLoad(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterLoad(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    beforeSave(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterSave(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    beforeSubmit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterSubmit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onInit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onReset(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onValidation(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onDestroy(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n  }\n\n  export interface FormScriptContext {\n    formId: string;\n    formVersion: string;\n    templateId?: string;\n    patientId?: string;\n    ehrId?: string;\n    encounterId?: string;\n    sessionId?: string;\n    locale: string;\n    mode: \"create\" | \"edit\" | \"view\" | \"preview\";\n    user: { id?: string; displayName?: string; roles: string[] };\n    /** Latest Flat Composition for the form template. It is read-only context, never field values. */\n    composition?: {\n      ehrId: string;\n      templateId: string;\n      reference?: string;\n      flat: Record<string, unknown>;\n      loadedAt: string;\n    };\n    /** Results of enabled, autoloaded AQL functions, keyed as \"package.name\". */\n    aql: Record<string, unknown>;\n  }\n\n  export interface StateApi {\n    get<T = unknown>(key: string): T | undefined;\n    set<T = unknown>(key: string, value: T): void;\n    delete(key: string): void;\n  }\n\n  export interface LoggerApi {\n    debug(message: string, details?: unknown): void;\n    info(message: string, details?: unknown): void;\n    warn(message: string, details?: unknown): void;\n    error(message: string | unknown, error?: unknown): void;\n  }\n\n  export interface ApiCallOptions {\n    signal?: AbortSignal;\n    timeoutMs?: number;\n  }\n\n  export interface Api {\n    call<K extends ConnectorOperation>(\n      operation: K,\n      input: ConnectorInputs[K],\n      options?: ApiCallOptions,\n    ): Promise<ConnectorOutputs[K]>;\n    request<C extends keyof ConnectorCatalog & string, O extends keyof ConnectorCatalog[C] & string>(\n      request: {\n        connector: C;\n        operation: O;\n        input: ConnectorCatalog[C][O] extends { input: infer I } ? I : never;\n      },\n      options?: ApiCallOptions,\n    ): Promise<ConnectorCatalog[C][O] extends { output: infer R } ? R : never>;\n  }\n\n  /** Built-in helper for resolving a value out of an AQL result row - see\n   * context.aql above for where the row data itself comes from. Not a\n   * function package (functions.*) - always available, core runtime. */\n  export interface AqlApi {\n    resolvePath(result: unknown, path: string): unknown;\n  }\n\n  export interface FormScriptSdk {\n    form: FormApi;\n    ui: UiApi;\n    api: Api;\n    context: FormScriptContext;\n    /** Synchronous, browser-safe functions contributed by installed function packages. */\n    functions: Record<string, Record<string, (...args: unknown[]) => unknown>>;\n    aql: AqlApi;\n    state: StateApi;\n    events: EventApi;\n    logger: LoggerApi;\n  }\n\n  export function defineFormScript(\n    setup: (sdk: FormScriptSdk) => MaybePromise<void>,\n  ): (sdk: FormScriptSdk) => MaybePromise<void>;\n}\n",
+            "diagnostics": [],
+            "compiledAt": "2026-12-23T00:00:00.000Z"
+          }
+        }
+      }
+    ],
+    "templates": [
+      {
+        "key": "template:onehr_schlaf.v1",
+        "templateId": "onehr_schlaf.v1",
+        "version": "1.0.0",
+        "webTemplate": {
+          "templateId": "onehr_schlaf.v1",
+          "version": "2.3",
+          "defaultLanguage": "de",
+          "languages": [
+            "de",
+            "en"
+          ],
+          "tree": {
+            "id": "schlafprotokoll",
+            "name": "Schlafprotokoll",
+            "localizedName": "Schlafprotokoll",
+            "rmType": "COMPOSITION",
+            "nodeId": "openEHR-EHR-COMPOSITION.encounter.v1",
+            "min": 1,
+            "max": 1,
+            "localizedNames": {
+              "de": "Schlafprotokoll"
+            },
+            "localizedDescriptions": {
+              "de": "Schlafprotokoll"
+            },
+            "children": [
+              {
+                "id": "category",
+                "name": "category",
+                "localizedName": "category",
+                "rmType": "DV_CODED_TEXT",
+                "min": 1,
+                "max": 1,
+                "aqlPath": "/category",
+                "inputs": [
+                  {
+                    "suffix": "code",
+                    "type": "CODED_TEXT",
+                    "list": [
+                      {
+                        "value": "433",
+                        "label": "event",
+                        "localizedLabels": {
+                          "de": "event",
+                          "en": "event"
+                        }
+                      }
+                    ],
+                    "terminology": "openehr"
+                  }
+                ],
+                "inContext": true
+              },
+              {
+                "id": "context",
+                "name": "context",
+                "localizedName": "context",
+                "rmType": "EVENT_CONTEXT",
+                "min": 1,
+                "max": 1,
+                "aqlPath": "/context",
+                "children": [
+                  {
+                    "id": "start_time",
+                    "name": "start_time",
+                    "localizedName": "start_time",
+                    "rmType": "DV_DATE_TIME",
+                    "min": 1,
+                    "max": 1,
+                    "aqlPath": "/context/start_time",
+                    "inputs": [
+                      {
+                        "type": "DATETIME"
+                      }
+                    ],
+                    "inContext": true
+                  },
+                  {
+                    "id": "setting",
+                    "name": "setting",
+                    "rmType": "DV_CODED_TEXT",
+                    "min": 1,
+                    "max": 1,
+                    "aqlPath": "/context/setting",
+                    "inputs": [
+                      {
+                        "suffix": "code",
+                        "type": "TEXT"
+                      },
+                      {
+                        "suffix": "value",
+                        "type": "TEXT"
+                      }
+                    ],
+                    "inContext": true
+                  }
+                ]
+              },
+              {
+                "id": "schlafeintrag",
+                "name": "Schlafeintrag",
+                "localizedName": "Schlafeintrag",
+                "rmType": "EVALUATION",
+                "nodeId": "openEHR-EHR-EVALUATION.onehr_sleep_diary.v0",
+                "min": 1,
+                "max": 1,
+                "localizedNames": {
+                  "de": "Schlafeintrag"
+                },
+                "localizedDescriptions": {
+                  "de": "Schlafeintrag"
+                },
+                "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_sleep_diary.v0]",
+                "children": [
+                  {
+                    "id": "einflussfaktor",
+                    "name": "Einflussfaktor",
+                    "localizedName": "Einflussfaktor",
+                    "rmType": "DV_TEXT",
+                    "nodeId": "at0002",
+                    "min": 1,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Einflussfaktor"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Einflussfaktor"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_sleep_diary.v0]/data[at0001]/items[at0002]/value",
+                    "inputs": [
+                      {
+                        "type": "TEXT"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "eingeschlafen",
+                    "name": "Eingeschlafen",
+                    "localizedName": "Eingeschlafen",
+                    "rmType": "DV_DATE_TIME",
+                    "nodeId": "at0003",
+                    "min": 1,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Eingeschlafen"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Eingeschlafen"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_sleep_diary.v0]/data[at0001]/items[at0003]/value",
+                    "inputs": [
+                      {
+                        "type": "DATETIME"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "erholung",
+                    "name": "Erholung",
+                    "localizedName": "Erholung",
+                    "rmType": "DV_CODED_TEXT",
+                    "nodeId": "at0004",
+                    "min": 1,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Erholung"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Erholung"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_sleep_diary.v0]/data[at0001]/items[at0004]/value",
+                    "inputs": [
+                      {
+                        "suffix": "code",
+                        "type": "CODED_TEXT",
+                        "list": [
+                          {
+                            "value": "at0005",
+                            "label": "Erholt",
+                            "localizedLabels": {
+                              "de": "Erholt"
+                            },
+                            "localizedDescriptions": {
+                              "de": "Erholt"
+                            }
+                          },
+                          {
+                            "value": "at0006",
+                            "label": "Teilweise erholt",
+                            "localizedLabels": {
+                              "de": "Teilweise erholt"
+                            },
+                            "localizedDescriptions": {
+                              "de": "Teilweise erholt"
+                            }
+                          },
+                          {
+                            "value": "at0007",
+                            "label": "Nicht erholt",
+                            "localizedLabels": {
+                              "de": "Nicht erholt"
+                            },
+                            "localizedDescriptions": {
+                              "de": "Nicht erholt"
+                            }
+                          }
+                        ],
+                        "terminology": "local"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "aufgewacht",
+                    "name": "Aufgewacht",
+                    "localizedName": "Aufgewacht",
+                    "rmType": "DV_DATE_TIME",
+                    "nodeId": "at0008",
+                    "min": 1,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Aufgewacht"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Aufgewacht"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_sleep_diary.v0]/data[at0001]/items[at0008]/value",
+                    "inputs": [
+                      {
+                        "type": "DATETIME"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "unterbrochen",
+                    "name": "Unterbrochen",
+                    "localizedName": "Unterbrochen",
+                    "rmType": "DV_BOOLEAN",
+                    "nodeId": "at0013",
+                    "min": 0,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Unterbrochen"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Unterbrochen"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_sleep_diary.v0]/data[at0001]/items[at0013]/value",
+                    "inputs": [
+                      {
+                        "type": "BOOLEAN"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "wachzeit_in_minuten",
+                    "name": "Wachzeit in Minuten",
+                    "localizedName": "Wachzeit in Minuten",
+                    "rmType": "DV_QUANTITY",
+                    "nodeId": "at0014",
+                    "min": 0,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Wachzeit in Minuten"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Wachzeit in Minuten"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_sleep_diary.v0]/data[at0001]/items[at0014]/value",
+                    "inputs": [
+                      {
+                        "suffix": "magnitude",
+                        "type": "DECIMAL",
+                        "validation": {
+                          "range": {
+                            "min": 0,
+                            "minOp": ">="
+                          }
+                        }
+                      },
+                      {
+                        "suffix": "unit",
+                        "type": "CODED_TEXT",
+                        "list": [
+                          {
+                            "value": "min",
+                            "label": "min",
+                            "validation": {
+                              "range": {
+                                "min": 0,
+                                "minOp": ">="
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "id": "notiz",
+                    "name": "Notiz",
+                    "localizedName": "Notiz",
+                    "rmType": "DV_TEXT",
+                    "nodeId": "at0015",
+                    "min": 0,
+                    "max": -1,
+                    "localizedNames": {
+                      "de": "Notiz"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Notiz"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_sleep_diary.v0]/data[at0001]/items[at0015]/value",
+                    "inputs": [
+                      {
+                        "type": "TEXT"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "schlafdauer_in_minuten",
+                    "name": "Schlafdauer in Minuten",
+                    "localizedName": "Schlafdauer in Minuten",
+                    "rmType": "DV_QUANTITY",
+                    "nodeId": "at0016",
+                    "min": 0,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Schlafdauer in Minuten"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Schlafdauer in Minuten"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_sleep_diary.v0]/data[at0001]/items[at0016]/value",
+                    "inputs": [
+                      {
+                        "suffix": "magnitude",
+                        "type": "DECIMAL",
+                        "validation": {
+                          "range": {
+                            "min": 0,
+                            "minOp": ">="
+                          }
+                        }
+                      },
+                      {
+                        "suffix": "unit",
+                        "type": "CODED_TEXT",
+                        "list": [
+                          {
+                            "value": "min",
+                            "label": "min",
+                            "validation": {
+                              "range": {
+                                "min": 0,
+                                "minOp": ">="
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "id": "subject",
+                    "name": "subject",
+                    "rmType": "PARTY_PROXY",
+                    "min": 1,
+                    "max": 1,
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_sleep_diary.v0]/subject",
+                    "inputs": [
+                      {
+                        "suffix": "id",
+                        "type": "TEXT"
+                      },
+                      {
+                        "suffix": "id_scheme",
+                        "type": "TEXT"
+                      },
+                      {
+                        "suffix": "id_namespace",
+                        "type": "TEXT"
+                      },
+                      {
+                        "suffix": "name",
+                        "type": "TEXT"
+                      }
+                    ],
+                    "inContext": true
+                  },
+                  {
+                    "id": "language",
+                    "name": "language",
+                    "rmType": "CODE_PHRASE",
+                    "min": 1,
+                    "max": 1,
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_sleep_diary.v0]/language",
+                    "inContext": true
+                  },
+                  {
+                    "id": "encoding",
+                    "name": "encoding",
+                    "rmType": "CODE_PHRASE",
+                    "min": 1,
+                    "max": 1,
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_sleep_diary.v0]/encoding",
+                    "inContext": true
+                  }
+                ]
+              },
+              {
+                "id": "composer",
+                "name": "composer",
+                "rmType": "PARTY_PROXY",
+                "min": 1,
+                "max": 1,
+                "aqlPath": "/composer",
+                "inputs": [
+                  {
+                    "suffix": "id",
+                    "type": "TEXT"
+                  },
+                  {
+                    "suffix": "id_scheme",
+                    "type": "TEXT"
+                  },
+                  {
+                    "suffix": "id_namespace",
+                    "type": "TEXT"
+                  },
+                  {
+                    "suffix": "name",
+                    "type": "TEXT"
+                  }
+                ],
+                "inContext": true
+              },
+              {
+                "id": "language",
+                "name": "language",
+                "rmType": "CODE_PHRASE",
+                "min": 1,
+                "max": 1,
+                "aqlPath": "/language",
+                "inContext": true
+              },
+              {
+                "id": "territory",
+                "name": "territory",
+                "rmType": "CODE_PHRASE",
+                "min": 1,
+                "max": 1,
+                "aqlPath": "/territory",
+                "inContext": true
+              }
+            ]
+          }
+        },
+        "opt": "<template xmlns=\"http://schemas.openehr.org/v1\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">\n  <language>\n    <terminology_id>\n      <value>ISO_639-1</value>\n    </terminology_id>\n    <code_string>de</code_string>\n  </language>\n  <description>\n    <original_author id=\"date\">2026-12-23</original_author>\n    <lifecycle_state>unmanaged</lifecycle_state>\n    <other_details id=\"licence\" />\n    <other_details id=\"custodian_organisation\" />\n    <other_details id=\"original_namespace\" />\n    <other_details id=\"original_publisher\" />\n    <other_details id=\"custodian_namespace\" />\n    <other_details id=\"sem_ver\">1.0.0</other_details>\n    <other_details id=\"build_uid\" />\n    <details>\n      <language>\n        <terminology_id>\n          <value>ISO_639-1</value>\n        </terminology_id>\n        <code_string>de</code_string>\n      </language>\n      <purpose>Schlafzeiten und Wachphasen dokumentieren</purpose>\n    </details>\n    <details>\n      <language>\n        <terminology_id>\n          <value>ISO_639-1</value>\n        </terminology_id>\n        <code_string>en</code_string>\n      </language>\n      <purpose>Document sleep and interruptions</purpose>\n    </details>\n  </description>\n  <uid>\n    <value>c30222fb-3516-4349-a55a-2b12f37a71a2</value>\n  </uid>\n  <template_id>\n    <value>onehr_schlaf.v1</value>\n  </template_id>\n  <concept>onehr_schlaf.v1</concept>\n  <definition>\n    <rm_type_name>COMPOSITION</rm_type_name>\n    <occurrences>\n      <lower_included>true</lower_included>\n      <upper_included>true</upper_included>\n      <lower_unbounded>false</lower_unbounded>\n      <upper_unbounded>false</upper_unbounded>\n      <lower>1</lower>\n      <upper>1</upper>\n    </occurrences>\n    <node_id>at0000</node_id>\n    <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n      <rm_attribute_name>category</rm_attribute_name>\n      <existence>\n        <lower_included>true</lower_included>\n        <upper_included>true</upper_included>\n        <lower_unbounded>false</lower_unbounded>\n        <upper_unbounded>false</upper_unbounded>\n        <lower>1</lower>\n        <upper>1</upper>\n      </existence>\n      <match_negated>false</match_negated>\n      <children xsi:type=\"C_COMPLEX_OBJECT\">\n        <rm_type_name>DV_CODED_TEXT</rm_type_name>\n        <occurrences>\n          <lower_included>true</lower_included>\n          <upper_included>true</upper_included>\n          <lower_unbounded>false</lower_unbounded>\n          <upper_unbounded>false</upper_unbounded>\n          <lower>1</lower>\n          <upper>1</upper>\n        </occurrences>\n        <node_id />\n        <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n          <rm_attribute_name>defining_code</rm_attribute_name>\n          <existence>\n            <lower_included>true</lower_included>\n            <upper_included>true</upper_included>\n            <lower_unbounded>false</lower_unbounded>\n            <upper_unbounded>false</upper_unbounded>\n            <lower>1</lower>\n            <upper>1</upper>\n          </existence>\n          <match_negated>false</match_negated>\n          <children xsi:type=\"C_CODE_PHRASE\">\n            <rm_type_name>CODE_PHRASE</rm_type_name>\n            <occurrences>\n              <lower_included>true</lower_included>\n              <upper_included>true</upper_included>\n              <lower_unbounded>false</lower_unbounded>\n              <upper_unbounded>false</upper_unbounded>\n              <lower>1</lower>\n              <upper>1</upper>\n            </occurrences>\n            <node_id />\n            <terminology_id>\n              <value>openehr</value>\n            </terminology_id>\n            <code_list>433</code_list>\n          </children>\n        </attributes>\n      </children>\n    </attributes>\n    <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n      <rm_attribute_name>context</rm_attribute_name>\n      <existence>\n        <lower_included>true</lower_included>\n        <upper_included>true</upper_included>\n        <lower_unbounded>false</lower_unbounded>\n        <upper_unbounded>false</upper_unbounded>\n        <lower>0</lower>\n        <upper>1</upper>\n      </existence>\n      <match_negated>false</match_negated>\n      <children xsi:type=\"C_COMPLEX_OBJECT\">\n        <rm_type_name>EVENT_CONTEXT</rm_type_name>\n        <occurrences>\n          <lower_included>true</lower_included>\n          <upper_included>true</upper_included>\n          <lower_unbounded>false</lower_unbounded>\n          <upper_unbounded>false</upper_unbounded>\n          <lower>1</lower>\n          <upper>1</upper>\n        </occurrences>\n        <node_id />\n        <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n          <rm_attribute_name>start_time</rm_attribute_name>\n          <existence>\n            <lower_included>true</lower_included>\n            <upper_included>true</upper_included>\n            <lower_unbounded>false</lower_unbounded>\n            <upper_unbounded>false</upper_unbounded>\n            <lower>1</lower>\n            <upper>1</upper>\n          </existence>\n          <match_negated>false</match_negated>\n          <children xsi:type=\"C_COMPLEX_OBJECT\">\n            <rm_type_name>DV_DATE_TIME</rm_type_name>\n            <occurrences>\n              <lower_included>true</lower_included>\n              <upper_included>true</upper_included>\n              <lower_unbounded>false</lower_unbounded>\n              <upper_unbounded>false</upper_unbounded>\n              <lower>1</lower>\n              <upper>1</upper>\n            </occurrences>\n            <node_id />\n          </children>\n        </attributes>\n      </children>\n    </attributes>\n    <attributes xsi:type=\"C_MULTIPLE_ATTRIBUTE\">\n      <rm_attribute_name>content</rm_attribute_name>\n      <existence>\n        <lower_included>true</lower_included>\n        <upper_included>true</upper_included>\n        <lower_unbounded>false</lower_unbounded>\n        <upper_unbounded>false</upper_unbounded>\n        <lower>0</lower>\n        <upper>1</upper>\n      </existence>\n      <match_negated>false</match_negated>\n      <children xsi:type=\"C_ARCHETYPE_ROOT\">\n        <rm_type_name>EVALUATION</rm_type_name>\n        <occurrences>\n          <lower_included>true</lower_included>\n          <upper_included>true</upper_included>\n          <lower_unbounded>false</lower_unbounded>\n          <upper_unbounded>false</upper_unbounded>\n          <lower>1</lower>\n          <upper>1</upper>\n        </occurrences>\n        <node_id>at0000</node_id>\n        <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n          <rm_attribute_name>data</rm_attribute_name>\n          <existence>\n            <lower_included>true</lower_included>\n            <upper_included>true</upper_included>\n            <lower_unbounded>false</lower_unbounded>\n            <upper_unbounded>false</upper_unbounded>\n            <lower>1</lower>\n            <upper>1</upper>\n          </existence>\n          <match_negated>false</match_negated>\n          <children xsi:type=\"C_COMPLEX_OBJECT\">\n            <rm_type_name>ITEM_TREE</rm_type_name>\n            <occurrences>\n              <lower_included>true</lower_included>\n              <upper_included>true</upper_included>\n              <lower_unbounded>false</lower_unbounded>\n              <upper_unbounded>false</upper_unbounded>\n              <lower>1</lower>\n              <upper>1</upper>\n            </occurrences>\n            <node_id>at0001</node_id>\n            <attributes xsi:type=\"C_MULTIPLE_ATTRIBUTE\">\n              <rm_attribute_name>items</rm_attribute_name>\n              <existence>\n                <lower_included>true</lower_included>\n                <upper_included>true</upper_included>\n                <lower_unbounded>false</lower_unbounded>\n                <upper_unbounded>false</upper_unbounded>\n                <lower>0</lower>\n                <upper>1</upper>\n              </existence>\n              <match_negated>false</match_negated>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>1</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0002</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_COMPLEX_OBJECT\">\n                    <rm_type_name>DV_TEXT</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                  </children>\n                </attributes>\n              </children>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>1</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0003</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_COMPLEX_OBJECT\">\n                    <rm_type_name>DV_DATE_TIME</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                  </children>\n                </attributes>\n              </children>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>1</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0004</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_COMPLEX_OBJECT\">\n                    <rm_type_name>DV_CODED_TEXT</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                    <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                      <rm_attribute_name>defining_code</rm_attribute_name>\n                      <existence>\n                        <lower_included>true</lower_included>\n                        <upper_included>true</upper_included>\n                        <lower_unbounded>false</lower_unbounded>\n                        <upper_unbounded>false</upper_unbounded>\n                        <lower>1</lower>\n                        <upper>1</upper>\n                      </existence>\n                      <match_negated>false</match_negated>\n                      <children xsi:type=\"C_CODE_PHRASE\">\n                        <rm_type_name>CODE_PHRASE</rm_type_name>\n                        <occurrences>\n                          <lower_included>true</lower_included>\n                          <upper_included>true</upper_included>\n                          <lower_unbounded>false</lower_unbounded>\n                          <upper_unbounded>false</upper_unbounded>\n                          <lower>1</lower>\n                          <upper>1</upper>\n                        </occurrences>\n                        <node_id />\n                        <terminology_id>\n                          <value>local</value>\n                        </terminology_id>\n                        <code_list>at0005</code_list>\n                        <code_list>at0006</code_list>\n                        <code_list>at0007</code_list>\n                      </children>\n                    </attributes>\n                  </children>\n                </attributes>\n              </children>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>1</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0008</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_COMPLEX_OBJECT\">\n                    <rm_type_name>DV_DATE_TIME</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                  </children>\n                </attributes>\n              </children>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>0</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0013</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_COMPLEX_OBJECT\">\n                    <rm_type_name>DV_BOOLEAN</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                  </children>\n                </attributes>\n              </children>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>0</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0014</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_DV_QUANTITY\">\n                    <rm_type_name>DV_QUANTITY</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                    <list>\n                      <units>min</units>\n                      <magnitude>\n                        <lower_included>true</lower_included>\n                        <upper_included>false</upper_included>\n                        <lower_unbounded>false</lower_unbounded>\n                        <upper_unbounded>true</upper_unbounded>\n                        <lower>0</lower>\n                      </magnitude>\n                    </list>\n                  </children>\n                </attributes>\n              </children>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>false</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>true</upper_unbounded>\n                  <lower>0</lower>\n                </occurrences>\n                <node_id>at0015</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_COMPLEX_OBJECT\">\n                    <rm_type_name>DV_TEXT</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                  </children>\n                </attributes>\n              </children>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>0</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0016</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_DV_QUANTITY\">\n                    <rm_type_name>DV_QUANTITY</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                    <list>\n                      <units>min</units>\n                      <magnitude>\n                        <lower_included>true</lower_included>\n                        <upper_included>false</upper_included>\n                        <lower_unbounded>false</lower_unbounded>\n                        <upper_unbounded>true</upper_unbounded>\n                        <lower>0</lower>\n                      </magnitude>\n                    </list>\n                  </children>\n                </attributes>\n              </children>\n              <cardinality>\n                <is_ordered>false</is_ordered>\n                <is_unique>false</is_unique>\n                <interval>\n                  <lower_included>true</lower_included>\n                  <upper_included>false</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>true</upper_unbounded>\n                  <lower>0</lower>\n                </interval>\n              </cardinality>\n            </attributes>\n          </children>\n        </attributes>\n        <archetype_id>\n          <value>openEHR-EHR-EVALUATION.onehr_sleep_diary.v0</value>\n        </archetype_id>\n        <term_definitions code=\"at0000\">\n          <items id=\"text\">Schlafeintrag</items>\n          <items id=\"description\">Schlafeintrag</items>\n        </term_definitions>\n        <term_definitions code=\"at0001\">\n          <items id=\"text\">Nachtruhe</items>\n          <items id=\"description\">Nachtruhe</items>\n        </term_definitions>\n        <term_definitions code=\"at0002\">\n          <items id=\"text\">Einflussfaktor</items>\n          <items id=\"description\">Einflussfaktor</items>\n        </term_definitions>\n        <term_definitions code=\"at0003\">\n          <items id=\"text\">Eingeschlafen</items>\n          <items id=\"description\">Eingeschlafen</items>\n        </term_definitions>\n        <term_definitions code=\"at0004\">\n          <items id=\"text\">Erholung</items>\n          <items id=\"description\">Erholung</items>\n        </term_definitions>\n        <term_definitions code=\"at0005\">\n          <items id=\"text\">Erholt</items>\n          <items id=\"description\">Erholt</items>\n        </term_definitions>\n        <term_definitions code=\"at0006\">\n          <items id=\"text\">Teilweise erholt</items>\n          <items id=\"description\">Teilweise erholt</items>\n        </term_definitions>\n        <term_definitions code=\"at0007\">\n          <items id=\"text\">Nicht erholt</items>\n          <items id=\"description\">Nicht erholt</items>\n        </term_definitions>\n        <term_definitions code=\"at0008\">\n          <items id=\"text\">Aufgewacht</items>\n          <items id=\"description\">Aufgewacht</items>\n        </term_definitions>\n        <term_definitions code=\"at0013\">\n          <items id=\"text\">Unterbrochen</items>\n          <items id=\"description\">Unterbrochen</items>\n        </term_definitions>\n        <term_definitions code=\"at0014\">\n          <items id=\"text\">Wachzeit in Minuten</items>\n          <items id=\"description\">Wachzeit in Minuten</items>\n        </term_definitions>\n        <term_definitions code=\"at0015\">\n          <items id=\"text\">Notiz</items>\n          <items id=\"description\">Notiz</items>\n        </term_definitions>\n        <term_definitions code=\"at0016\">\n          <items id=\"text\">Schlafdauer in Minuten</items>\n          <items id=\"description\">Schlafdauer in Minuten</items>\n        </term_definitions>\n      </children>\n      <cardinality>\n        <is_ordered>false</is_ordered>\n        <is_unique>false</is_unique>\n        <interval>\n          <lower_included>true</lower_included>\n          <upper_included>false</upper_included>\n          <lower_unbounded>false</lower_unbounded>\n          <upper_unbounded>true</upper_unbounded>\n          <lower>1</lower>\n        </interval>\n      </cardinality>\n    </attributes>\n    <archetype_id>\n      <value>openEHR-EHR-COMPOSITION.encounter.v1</value>\n    </archetype_id>\n    <template_id>\n      <value>onehr_schlaf.v1</value>\n    </template_id>\n    <term_definitions code=\"at0000\">\n      <items id=\"text\">Schlafprotokoll</items>\n      <items id=\"description\">Schlafprotokoll</items>\n    </term_definitions>\n  </definition>\n</template>"
+      }
+    ],
+    "storedQueries": [
+      {
+        "key": "stored-query:onehr_schlaf::verlauf",
+        "id": "8d52e984-87c3-4783-9242-b39c7d1302f5",
+        "qualifiedName": "onehr_schlaf::verlauf",
+        "packageName": "onehr_schlaf",
+        "name": "verlauf",
+        "version": "1.0.0",
+        "query": "SELECT m/data[at0001]/items[at0003]/value/value AS Zeitpunkt, m/data[at0001]/items[at0016]/value/magnitude AS Minuten FROM EHR e CONTAINS COMPOSITION c CONTAINS EVALUATION m[openEHR-EHR-EVALUATION.onehr_sleep_diary.v0] WHERE e/ehr_id/value = $ehr_id AND c/archetype_details/template_id/value = 'onehr_schlaf.v1' ORDER BY m/data[at0001]/items[at0003]/value/value DESC LIMIT 100",
+        "description": "Schlafprotokoll",
+        "parameters": {
+          "ehr_id": {
+            "type": "string",
+            "required": true
+          }
+        },
+        "autoload": false
+      },
+      {
+        "key": "stored-query:onehr_schlaf::eintraege",
+        "id": "8d52e984-87c3-4783-9242-b39c7d1302f6",
+        "qualifiedName": "onehr_schlaf::eintraege",
+        "packageName": "onehr_schlaf",
+        "name": "eintraege",
+        "version": "1.0.0",
+        "query": "SELECT c/uid/value AS uid, m/data[at0001]/items[at0003]/value/value AS Zeitpunkt, m/data[at0001]/items[at0002]/value/value AS Faktor, m/data[at0001]/items[at0016]/value/magnitude AS Minuten, m/data[at0001]/items[at0004]/value/value AS Erholung, m/data[at0001]/items[at0015]/value/value AS Notiz FROM EHR e CONTAINS COMPOSITION c CONTAINS EVALUATION m[openEHR-EHR-EVALUATION.onehr_sleep_diary.v0] WHERE e/ehr_id/value = $ehr_id AND c/archetype_details/template_id/value = 'onehr_schlaf.v1' ORDER BY m/data[at0001]/items[at0003]/value/value DESC LIMIT 20",
+        "description": "Schlafprotokoll",
+        "parameters": {
+          "ehr_id": {
+            "type": "string",
+            "required": true
+          }
+        },
+        "autoload": false
+      }
+    ],
+    "widgets": [
+      {
+        "key": "widget:8d52e984-87c3-4783-9242-b39c7d1302f3",
+        "id": "8d52e984-87c3-4783-9242-b39c7d1302f3",
+        "name": "Schlafdauer je Nacht (min)",
+        "description": "",
+        "storedQuery": "stored-query:onehr_schlaf::verlauf",
+        "configuration": {
+          "display": "area",
+          "timeColumn": "Zeitpunkt",
+          "valueColumn": "Minuten",
+          "limit": 100
+        }
+      },
+      {
+        "key": "widget:8d52e984-87c3-4783-9242-b39c7d1302f4",
+        "id": "8d52e984-87c3-4783-9242-b39c7d1302f4",
+        "name": "Schlafprotokoll · Einträge",
+        "description": "",
+        "storedQuery": "stored-query:onehr_schlaf::eintraege",
+        "configuration": {
+          "display": "table",
+          "valueColumn": "Minuten",
+          "limit": 20,
+          "actions": {
+            "formId": "8d52e984-87c3-4783-9242-b39c7d1302f2",
+            "referenceColumn": "uid",
+            "open": true,
+            "edit": true
+          }
+        }
+      }
+    ],
+    "codeFunctions": [],
+    "terminologies": [
+      {
+        "key": "terminology:hapi-terminology:onehr-schlaffaktoren",
+        "providerId": "hapi-terminology",
+        "terminologyId": "onehr-schlaffaktoren",
+        "label": "Einflussfaktoren",
+        "status": "published",
+        "bindingId": "urn:onehr:valueset:onehr-schlaffaktoren",
+        "bindingVersion": "1",
+        "namespace": "urn:onehr:codesystem:onehr-schlaffaktoren",
+        "concepts": [
+          {
+            "code": "NONE",
+            "display": "Kein bekannter Einfluss",
+            "namespace": "urn:onehr:codesystem:onehr-schlaffaktoren"
+          },
+          {
+            "code": "NOISE",
+            "display": "Geräusche",
+            "namespace": "urn:onehr:codesystem:onehr-schlaffaktoren"
+          },
+          {
+            "code": "LIGHT",
+            "display": "Licht",
+            "namespace": "urn:onehr:codesystem:onehr-schlaffaktoren"
+          },
+          {
+            "code": "TEMP",
+            "display": "Raumtemperatur",
+            "namespace": "urn:onehr:codesystem:onehr-schlaffaktoren"
+          },
+          {
+            "code": "INTERRUPTION",
+            "display": "Unterbrechung",
+            "namespace": "urn:onehr:codesystem:onehr-schlaffaktoren"
+          },
+          {
+            "code": "OTHER",
+            "display": "Sonstiger Einfluss",
+            "namespace": "urn:onehr:codesystem:onehr-schlaffaktoren"
+          }
+        ]
+      }
+    ],
+    "terminologyReferences": [],
+    "scriptConnectors": []
+  },
+  "warnings": []
+}

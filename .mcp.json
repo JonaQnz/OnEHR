@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "formbuilder": {
+      "command": "node",
+      "args": ["packages/mcp-server/dist/index.js"],
+      "env": {
+        "FORMBUILDER_API_URL": "http://localhost:3001"
+      }
+    },
+    "openehr-architect": {
+      "command": "node",
+      "args": ["packages/openehr-architect-mcp/dist/index.js"]
+    }
+  }
+}

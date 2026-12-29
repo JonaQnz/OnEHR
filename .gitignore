@@ -1,0 +1,67 @@
+# Dependency directories
+node_modules/
+
+# Production build outputs
+dist/
+dist-ssr/
+lib/
+
+# Local env files (credentials/secrets)
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# Generated credentials of the local demo (scripts/demo)
+.demo/
+
+# Runtime configuration and data - never version controlled. Secrets come
+# from environment variables (apps/api/.env.example) or an untracked local
+# config.json (copy apps/data/config.example.json to apps/data/config.json).
+# /data/ is the api service's docker-compose bind mount (DATA_DIR=/app/data).
+# .data uses a file-level pattern on purpose: ignoring the directory itself
+# breaks staging the deletion of files that used to be tracked in it.
+/data/
+/.data/*
+**/data/config.json
+**/data/config.json.*
+
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Editor directories and files
+.vscode/
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+.DS_Store
+
+# Claude Code agent worktree scratch state
+.claude/worktrees/
+# AI Dev Home: secrets and runtime files stay out of Git
+.env.*
+!.env.example
+*.pem
+*.key
+__pycache__/
+.venv/
+.omc/
+.pytest_cache/
+
+# OpenCode: locally bundled MCP server (scripts/opencode/setup.sh)
+.opencode/mcp/
+# Written per machine with absolute paths; copy opencode.example.json to start
+/opencode.json
+.opencode/onehr-designer/
+
+# Reports of npm run test:cdr; docs/testing/results.md is the published form
+/reports/cdr/

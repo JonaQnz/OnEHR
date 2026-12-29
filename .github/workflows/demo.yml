@@ -1,0 +1,106 @@
+name: Demo
+
+# Publishes the image the demo downloads (docs/demo.md) and checks the demo
+# from a clean checkout. The image is named after the content it is built from,
+# so a commit that changes nothing in it needs no new one.
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+    paths: ['.devcontainer/**', '.dockerignore', '.github/workflows/demo.yml', 'Dockerfile*', 'apps/**', 'compose.yaml', 'docker-compose.demo.yml', 'examples/**', 'package*.json', 'packages/**', 'scripts/**']
+  workflow_dispatch:
+
+concurrency:
+  group: demo-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    name: Publish image (${{ matrix.arch }})
+    if: github.event_name != 'pull_request' && github.repository == 'JonaQnz/OnEHR'
+    strategy:
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-latest }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    permissions: { contents: read, packages: write }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and push unless it exists
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$REGISTRY_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          image="$(node scripts/demo/cli.mjs image)"
+          if docker manifest inspect "$image" >/dev/null 2>&1; then echo "$image is already published"; exit 0; fi
+          docker build --build-arg APP_VERSION="demo-${image##*:}" -t onehr:full .
+          docker build -f Dockerfile.demo --build-arg APP_IMAGE=onehr:full --build-arg APP_VERSION="demo-${image##*:}" \
+            --label org.opencontainers.image.source="https://github.com/${{ github.repository }}" -t "$image-${{ matrix.arch }}" .
+          docker push "$image-${{ matrix.arch }}"
+
+  manifest:
+    name: Publish image (both platforms)
+    needs: image
+    runs-on: ubuntu-latest
+    permissions: { contents: read, packages: write }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Join the platforms under one name
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$REGISTRY_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          image="$(node scripts/demo/cli.mjs image)"
+          docker manifest inspect "$image" >/dev/null 2>&1 || docker buildx imagetools create -t "$image" "$image-amd64" "$image-arm64"
+
+  smoke:
+    name: Start, check, restart and reset
+    needs: manifest
+    # A pull request has no published image yet and builds its own.
+    if: ${{ !failure() && !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions: { contents: read, packages: read }
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sign in to the registry
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$REGISTRY_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Start the demo
+        run: npm run demo:start
+      - name: Memory and disk
+        run: |
+          docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}\t{{.CPUPerc}}'
+          docker system df
+      - name: Check, restart and reset it
+        run: npm run demo:smoke -- --full
+      - name: Output of the containers
+        if: failure()
+        run: npm run demo:logs
+
+  devcontainer:
+    name: Dev container, as in a codespace
+    needs: manifest
+    if: ${{ !failure() && !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions: { contents: read }
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      # Runs postStartCommand as well, so this only succeeds with a ready demo.
+      - name: Create the container and start the demo in it
+        run: npx --yes @devcontainers/cli@0.93.0 up --workspace-folder .
+      - name: Check the demo
+        run: npx --yes @devcontainers/cli@0.93.0 exec --workspace-folder . npm run demo:smoke
+      - name: Output of the containers
+        if: failure()
+        run: npx --yes @devcontainers/cli@0.93.0 exec --workspace-folder . npm run demo:logs

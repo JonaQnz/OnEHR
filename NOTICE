@@ -1,0 +1,37 @@
+OnEHR
+Copyright (c) 2026 Jona Kunze
+
+OnEHR is licensed under the MIT License, see LICENSE. That covers the core, the runtime, the plugin
+SDK, the plugins and the form packages of this repository. The following content belongs to others and
+keeps their terms.
+
+openEHR archetypes
+  The form packages and templates in examples use archetypes of the openEHR Clinical Knowledge Manager
+  (https://ckm.openehr.org), published by openEHR International and its contributors under the
+  Creative Commons Attribution-ShareAlike licence (CC BY-SA,
+  https://creativecommons.org/licenses/by-sa/4.0/):
+    CLUSTER.inspired_oxygen.v1, CLUSTER.laboratory_test_analyte.v1, CLUSTER.problem_qualifier.v2,
+    COMPOSITION.encounter.v1, EVALUATION.clinical_synopsis.v1, EVALUATION.problem_diagnosis.v1,
+    EVALUATION.recommendation.v2, OBSERVATION.blood_pressure.v1, OBSERVATION.blood_pressure.v2,
+    OBSERVATION.body_mass_index.v2, OBSERVATION.body_temperature.v2, OBSERVATION.body_weight.v2,
+    OBSERVATION.height.v2, OBSERVATION.laboratory_test_result.v1, OBSERVATION.pulse.v2,
+    OBSERVATION.pulse_oximetry.v1, OBSERVATION.respiration.v2
+  The templates (OPT) contain parts of them, limited to the fields in use and with German labels.
+  Whoever passes on changed versions of these parts does so under the same licence.
+  Archetypes named onehr_* are part of OnEHR.
+
+Test templates
+  test_Diagnosis.v1.1.1 and test_ServiceRequest.v1.1.1 in packages/openehr-engine/tests/fixtures are
+  derived from publicly available openEHR templates of another publisher. They serve the tests only and
+  are not covered by the MIT License.
+
+Clinical scores
+  NEWS2 (National Early Warning Score 2) is a work of the Royal College of Physicians, London, 2017.
+  Names and rules of other published scores and scales remain subject to the terms of their authors.
+
+react-form-builder2
+  packages/react-form-builder2 is a fork of https://github.com/Kiho/react-form-builder under its own
+  MIT License, see packages/react-form-builder2/LICENSE.
+
+Code systems such as ICD-10-GM, OPS, ATC, LOINC and SNOMED CT are not part of OnEHR. The plugins load
+them from their publishers, whose terms apply.

@@ -1,0 +1,1100 @@
+{
+  "bundleVersion": "2.0",
+  "manifest": {
+    "format": "onehr.form-bundle",
+    "bundleId": "8d52e984-87c3-4783-9242-b39c7d1301f7",
+    "name": "Trinkprotokoll",
+    "version": "1.0.0",
+    "description": "Getränk aus der eigenen Codeliste auswählen, Portionen erfassen und die Gesamtmenge automatisch berechnen. Bei Besonderheiten öffnet sich ein Pflichtfeld.",
+    "createdAt": "2026-12-23T00:00:00.000Z",
+    "source": {
+      "instance": "onEHR",
+      "application": "onEHR",
+      "formId": "8d52e984-87c3-4783-9242-b39c7d1301f1",
+      "lineageId": "8d52e984-87c3-4783-9242-b39c7d1301f1"
+    },
+    "root": "form:8d52e984-87c3-4783-9242-b39c7d1301f1",
+    "items": [
+      {
+        "key": "form:8d52e984-87c3-4783-9242-b39c7d1301f1",
+        "type": "composition",
+        "id": "8d52e984-87c3-4783-9242-b39c7d1301f1",
+        "name": "Trinkprotokoll",
+        "version": "1.0.0",
+        "checksum": "sha256:81367622a60d5578d07dd4205dad066c3fbb4815f66a1f62f22a338e342f0794",
+        "embedded": true
+      },
+      {
+        "key": "form:8d52e984-87c3-4783-9242-b39c7d1301f2",
+        "type": "form",
+        "id": "8d52e984-87c3-4783-9242-b39c7d1301f2",
+        "name": "Trinkeintrag",
+        "version": "1.0.0",
+        "checksum": "sha256:9f75b64ba5d16987e8a2ef1574f8c42edcb1d945935f3079f0247f476ce5a7b7",
+        "embedded": true
+      },
+      {
+        "key": "template:onehr_trinken.v1",
+        "type": "template",
+        "id": "onehr_trinken.v1",
+        "name": "onehr_trinken.v1",
+        "version": "1.0.0",
+        "checksum": "sha256:c0927bfeaee3428b008ecc29bbe60ab5b3e4d51a977d98fac1f903f46123735b",
+        "embedded": true
+      },
+      {
+        "key": "stored-query:onehr_trinken::verlauf",
+        "type": "stored-query",
+        "id": "onehr_trinken::verlauf",
+        "name": "onehr_trinken::verlauf",
+        "version": "1.0.0",
+        "checksum": "sha256:0457ce28af4dda9ccae0917e558d72080005442a65cb2e1508de996396e71ff5",
+        "embedded": true
+      },
+      {
+        "key": "stored-query:onehr_trinken::eintraege",
+        "type": "stored-query",
+        "id": "onehr_trinken::eintraege",
+        "name": "onehr_trinken::eintraege",
+        "version": "1.0.0",
+        "checksum": "sha256:0db659e81b9408dc7362246844c9988a885c1c4edbd0263790ca842edf7a1525",
+        "embedded": true
+      },
+      {
+        "key": "widget:8d52e984-87c3-4783-9242-b39c7d1301f3",
+        "type": "widget",
+        "id": "8d52e984-87c3-4783-9242-b39c7d1301f3",
+        "name": "Trinkmenge je Eintrag (mL)",
+        "version": "",
+        "checksum": "sha256:ca5324b1e8677a88c43779f078ab5e88469d15b7a763cbd991f7032133286b31",
+        "embedded": true
+      },
+      {
+        "key": "widget:8d52e984-87c3-4783-9242-b39c7d1301f4",
+        "type": "widget",
+        "id": "8d52e984-87c3-4783-9242-b39c7d1301f4",
+        "name": "Trinkprotokoll · Einträge",
+        "version": "",
+        "checksum": "sha256:1236ac586789b12ca28d4867ceabfdf56c0451d33e66db93d2944e6161476ea6",
+        "embedded": true
+      },
+      {
+        "key": "terminology:hapi-terminology:onehr-getraenke",
+        "type": "terminology",
+        "id": "onehr-getraenke",
+        "name": "Getränke",
+        "version": "1",
+        "checksum": "sha256:a389f36677fa72407521700d3bc7c62e9c96bdf51c8e065f6123bf002bef0d3b",
+        "embedded": true
+      }
+    ],
+    "dependencies": [
+      {
+        "from": "form:8d52e984-87c3-4783-9242-b39c7d1301f1",
+        "to": "widget:8d52e984-87c3-4783-9242-b39c7d1301f3"
+      },
+      {
+        "from": "form:8d52e984-87c3-4783-9242-b39c7d1301f1",
+        "to": "form:8d52e984-87c3-4783-9242-b39c7d1301f2"
+      },
+      {
+        "from": "form:8d52e984-87c3-4783-9242-b39c7d1301f1",
+        "to": "widget:8d52e984-87c3-4783-9242-b39c7d1301f4"
+      },
+      {
+        "from": "widget:8d52e984-87c3-4783-9242-b39c7d1301f4",
+        "to": "form:8d52e984-87c3-4783-9242-b39c7d1301f2"
+      },
+      {
+        "from": "form:8d52e984-87c3-4783-9242-b39c7d1301f2",
+        "to": "template:onehr_trinken.v1"
+      },
+      {
+        "from": "widget:8d52e984-87c3-4783-9242-b39c7d1301f3",
+        "to": "stored-query:onehr_trinken::verlauf"
+      },
+      {
+        "from": "widget:8d52e984-87c3-4783-9242-b39c7d1301f4",
+        "to": "stored-query:onehr_trinken::eintraege"
+      },
+      {
+        "from": "form:8d52e984-87c3-4783-9242-b39c7d1301f2",
+        "to": "terminology:hapi-terminology:onehr-getraenke"
+      }
+    ],
+    "requirements": {
+      "scriptConnectors": [],
+      "terminologyProviders": [
+        "hapi-terminology"
+      ],
+      "externalTerminologies": []
+    }
+  },
+  "content": {
+    "forms": [
+      {
+        "key": "form:8d52e984-87c3-4783-9242-b39c7d1301f1",
+        "id": "8d52e984-87c3-4783-9242-b39c7d1301f1",
+        "lineageId": "8d52e984-87c3-4783-9242-b39c7d1301f1",
+        "name": "Trinkprotokoll",
+        "version": "1.0.0",
+        "status": "published",
+        "isComposition": true,
+        "definition": {
+          "id": "8d52e984-87c3-4783-9242-b39c7d1301f1",
+          "name": "Trinkprotokoll",
+          "version": "1.0.0",
+          "schemaVersion": "1.0",
+          "revision": 0,
+          "bindings": {},
+          "locales": {},
+          "settings": {
+            "description": "Getränk aus der eigenen Codeliste auswählen, Portionen erfassen und die Gesamtmenge automatisch berechnen. Bei Besonderheiten öffnet sich ein Pflichtfeld."
+          },
+          "extensions": {
+            "watehr.composition": {
+              "schemaVersion": "1.0",
+              "pages": [
+                {
+                  "id": "trinken",
+                  "title": "Trinkprotokoll",
+                  "blocks": [
+                    {
+                      "id": "verlauf",
+                      "type": "data",
+                      "widgetId": "8d52e984-87c3-4783-9242-b39c7d1301f3",
+                      "title": "Trinkmenge je Eintrag (mL)",
+                      "display": "trend",
+                      "chartType": "area",
+                      "valueColumn": "Milliliter",
+                      "timeColumn": "Zeitpunkt",
+                      "limit": 100
+                    },
+                    {
+                      "id": "eintrag",
+                      "type": "form",
+                      "formId": "8d52e984-87c3-4783-9242-b39c7d1301f2",
+                      "title": "Trinkeintrag",
+                      "mode": "create",
+                      "load": "never"
+                    },
+                    {
+                      "id": "liste",
+                      "type": "data",
+                      "widgetId": "8d52e984-87c3-4783-9242-b39c7d1301f4",
+                      "title": "Trinkprotokoll · Einträge",
+                      "display": "list",
+                      "valueColumn": "Milliliter",
+                      "limit": 20
+                    }
+                  ],
+                  "layout": [
+                    {
+                      "id": "layout-verlauf",
+                      "element": "block",
+                      "blockId": "verlauf"
+                    },
+                    {
+                      "id": "layout-eintrag",
+                      "element": "block",
+                      "blockId": "eintrag"
+                    },
+                    {
+                      "id": "layout-liste",
+                      "element": "block",
+                      "blockId": "liste"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "layout": {
+            "type": "form",
+            "children": []
+          },
+          "sourceTemplates": [],
+          "formScript": {
+            "language": "typescript",
+            "source": "import { defineFormScript } from \"@formbuilder/runtime\";\n\nexport default defineFormScript(({ form, ui, events, logger }) => {\n  // Formularspezifische Logik\n});\n",
+            "compiled": "",
+            "generatedTypes": "declare module \"@formbuilder/runtime\" {\n  export type MaybePromise<T> = T | Promise<T>;\n  export type ChangeSource = \"user\" | \"script\" | \"load\" | \"api\" | \"computed\";\n  export type FieldId = never;\n  export type GroupId = never;\n  export type RepeatableGroupId = never;\n  export type SectionId = never;\n  export type TabId = never;\n  export type ButtonId = never;\n  export type TextId = never;\n  export type AlertId = never;\n  export type ConnectorOperation = never;\n\n  export interface GroupItems {\n    [groupId: string]: never;\n  }\n\n  export interface FormValues {\n    [fieldId: string]: never;\n\n  }\n\n  export interface ConnectorInputs {\n    [operation: string]: never;\n  }\n\n  export interface ConnectorOutputs {\n    [operation: string]: never;\n  }\n\n  export interface ConnectorCatalog {\n    [connector: string]: never;\n  }\n\n  export interface ChangeEvent<T> {\n    value: T;\n    previousValue: T;\n    source: ChangeSource;\n    initialLoad: boolean;\n    signal: AbortSignal;\n  }\n\n  export interface SetValueOptions { emitChange?: boolean; }\n  export interface ChangeHandlerOptions { debounce?: number; cancelPrevious?: boolean; }\n  export interface PrefillMeta {\n    /** Shown next to the field as this value's provenance - typically the\n     * imported AQL function's \"package.name\", but any short label works. */\n    source: string;\n    timestamp?: string;\n  }\n\n  /** A validator's return value. A plain string (or the old bare-string\n   * return every existing script already uses) is always treated as a\n   * blocking error, unchanged from before - only the object form is new,\n   * for a non-blocking warning (or an explicit error with a message). */\n  export type FieldValidatorResult = string | { message: string; severity?: 'error' | 'warning' } | null | undefined;\n\n  export interface FieldApi<T> {\n    readonly value: T | undefined;\n    setValue(value: T, options?: SetValueOptions): void;\n    clear(options?: SetValueOptions): void;\n    /** Applies an AQL-sourced value, or - if the field already holds a\n     * different, non-prefill value (a clinician's own entry) - asks the\n     * host via a conflict dialog first. Resolves once the value actually\n     * landed (or the clinician declined). See docs/features/aql-prefill.md. */\n    prefill(value: T, meta: PrefillMeta): Promise<{ applied: boolean }>;\n    onChange(handler: (event: ChangeEvent<T>) => MaybePromise<void>, options?: ChangeHandlerOptions): void;\n    /** Return a plain string (or throw) for a blocking error, exactly as\n     * before - or { message, severity: 'warning' } for a non-blocking\n     * warning shown at the field without preventing submit. */\n    validate(handler: (value: T | undefined, context: ValidationContext) => MaybePromise<FieldValidatorResult>): void;\n  }\n\n  export interface GroupChangeEvent<T> {\n    index: number;\n    field: keyof T & FieldId;\n    fieldId: keyof T & FieldId;\n    value: T[keyof T];\n    previousValue: T[keyof T];\n    source: ChangeSource;\n  }\n\n  export interface GroupApi<T extends Record<string, unknown>> {\n    readonly items: readonly Readonly<T>[];\n    addItem(initial?: Partial<T>): number;\n    removeItem(index: number): void;\n    replaceItems(items: readonly T[]): void;\n    onAddItem(handler: (event: { index: number; item: Readonly<T> }) => MaybePromise<void>): void;\n    onRemoveItem(handler: (event: { index: number; item: Readonly<T> }) => MaybePromise<void>): void;\n    onItemChange(handler: (event: GroupChangeEvent<T>) => MaybePromise<void>): void;\n  }\n\n  export interface ComputedConfig<K extends FieldId, D extends readonly FieldId[]> {\n    dependsOn: D;\n    persist?: boolean;\n    calculate(values: Pick<FormValues, D[number]>): MaybePromise<FormValues[K]>;\n  }\n\n  export interface ValidationContext {\n    readonly form: FormApi;\n  }\n\n  export interface FormApi {\n    readonly values: Partial<FormValues>;\n    readonly errors: Partial<Record<FieldId, string>>;\n    field<K extends FieldId>(id: K): FieldApi<FormValues[K]>;\n    group<K extends RepeatableGroupId>(id: K): GroupApi<GroupItems[K]>;\n    updateValues(values: Partial<FormValues>): void;\n    computed<K extends FieldId, D extends readonly FieldId[]>(id: K, config: ComputedConfig<K, D>): void;\n    setErrors(errors: Partial<Record<FieldId, string | null | undefined>>): void;\n    isValid(): boolean;\n  }\n\n  export interface UiState {\n    visible?: boolean;\n    enabled?: boolean;\n    readonly?: boolean;\n    required?: boolean;\n  }\n\n  export interface UiComponentApi {\n    show(): void;\n    hide(): void;\n    enable(): void;\n    disable(): void;\n    setVisible(value: boolean): void;\n    setEnabled(value: boolean): void;\n    setReadonly(value: boolean): void;\n    setRequired(value: boolean): void;\n    setState(state: UiState): void;\n  }\n\n  export interface UiFieldApi extends UiComponentApi {\n    setLabel(value: string): void;\n    setPlaceholder(value: string): void;\n    setHelpText(value: string): void;\n    setOptions(options: readonly { value: string; label: string }[]): void;\n    onFocus(handler: () => MaybePromise<void>): void;\n    onBlur(handler: () => MaybePromise<void>): void;\n  }\n\n  export interface UiButtonApi extends UiComponentApi {\n    onClick(handler: () => MaybePromise<void>): void;\n    setLoading(value: boolean): void;\n  }\n\n  export interface UiApi {\n    field<K extends FieldId>(id: K): UiFieldApi;\n    group(id: GroupId): UiComponentApi;\n    section(id: SectionId): UiComponentApi;\n    tab(id: TabId): UiComponentApi;\n    button(id: ButtonId): UiButtonApi;\n    toast: {\n      success(message: string): void;\n      error(message: string): void;\n      info(message: string): void;\n      warning(message: string): void;\n    };\n  }\n\n  export interface LifecycleEvent {\n    cancel(message?: string): void;\n  }\n\n  export interface EventApi {\n    beforeLoad(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterLoad(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    beforeSave(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterSave(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    beforeSubmit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterSubmit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onInit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onReset(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onValidation(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onDestroy(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n  }\n\n  export interface FormScriptContext {\n    formId: string;\n    formVersion: string;\n    templateId?: string;\n    patientId?: string;\n    ehrId?: string;\n    encounterId?: string;\n    sessionId?: string;\n    locale: string;\n    mode: \"create\" | \"edit\" | \"view\" | \"preview\";\n    user: { id?: string; displayName?: string; roles: string[] };\n    /** Latest Flat Composition for the form template. It is read-only context, never field values. */\n    composition?: {\n      ehrId: string;\n      templateId: string;\n      reference?: string;\n      flat: Record<string, unknown>;\n      loadedAt: string;\n    };\n    /** Results of enabled, autoloaded AQL functions, keyed as \"package.name\". */\n    aql: Record<string, unknown>;\n  }\n\n  export interface StateApi {\n    get<T = unknown>(key: string): T | undefined;\n    set<T = unknown>(key: string, value: T): void;\n    delete(key: string): void;\n  }\n\n  export interface LoggerApi {\n    debug(message: string, details?: unknown): void;\n    info(message: string, details?: unknown): void;\n    warn(message: string, details?: unknown): void;\n    error(message: string | unknown, error?: unknown): void;\n  }\n\n  export interface ApiCallOptions {\n    signal?: AbortSignal;\n    timeoutMs?: number;\n  }\n\n  export interface Api {\n    call<K extends ConnectorOperation>(\n      operation: K,\n      input: ConnectorInputs[K],\n      options?: ApiCallOptions,\n    ): Promise<ConnectorOutputs[K]>;\n    request<C extends keyof ConnectorCatalog & string, O extends keyof ConnectorCatalog[C] & string>(\n      request: {\n        connector: C;\n        operation: O;\n        input: ConnectorCatalog[C][O] extends { input: infer I } ? I : never;\n      },\n      options?: ApiCallOptions,\n    ): Promise<ConnectorCatalog[C][O] extends { output: infer R } ? R : never>;\n  }\n\n  /** Built-in helper for resolving a value out of an AQL result row - see\n   * context.aql above for where the row data itself comes from. Not a\n   * function package (functions.*) - always available, core runtime. */\n  export interface AqlApi {\n    resolvePath(result: unknown, path: string): unknown;\n  }\n\n  export interface FormScriptSdk {\n    form: FormApi;\n    ui: UiApi;\n    api: Api;\n    context: FormScriptContext;\n    /** Synchronous, browser-safe functions contributed by installed function packages. */\n    functions: Record<string, Record<string, (...args: unknown[]) => unknown>>;\n    aql: AqlApi;\n    state: StateApi;\n    events: EventApi;\n    logger: LoggerApi;\n  }\n\n  export function defineFormScript(\n    setup: (sdk: FormScriptSdk) => MaybePromise<void>,\n  ): (sdk: FormScriptSdk) => MaybePromise<void>;\n}\n",
+            "diagnostics": []
+          }
+        }
+      },
+      {
+        "key": "form:8d52e984-87c3-4783-9242-b39c7d1301f2",
+        "id": "8d52e984-87c3-4783-9242-b39c7d1301f2",
+        "lineageId": "8d52e984-87c3-4783-9242-b39c7d1301f2",
+        "name": "Trinkeintrag",
+        "version": "1.0.0",
+        "status": "published",
+        "isComposition": false,
+        "definition": {
+          "id": "8d52e984-87c3-4783-9242-b39c7d1301f2",
+          "name": "Trinkeintrag",
+          "version": "1.0.0",
+          "schemaVersion": "1.0",
+          "revision": 0,
+          "bindings": {},
+          "locales": {},
+          "settings": {
+            "description": "Getränk aus der eigenen Codeliste auswählen, Portionen erfassen und die Gesamtmenge automatisch berechnen. Bei Besonderheiten öffnet sich ein Pflichtfeld."
+          },
+          "extensions": {},
+          "layout": {
+            "type": "form",
+            "children": [
+              {
+                "type": "row",
+                "children": [
+                  {
+                    "type": "column",
+                    "spanLarge": 6,
+                    "spanMedium": 6,
+                    "spanSmall": 12,
+                    "children": [
+                      {
+                        "type": "input-date-time",
+                        "id": "zeit",
+                        "name": "zeit",
+                        "label": "Zeitpunkt",
+                        "required": true,
+                        "binding": {
+                          "path": "/content[openEHR-EHR-EVALUATION.onehr_fluid_intake.v0]/data[at0001]/items[at0003]/value",
+                          "flatPath": "trinkprotokoll/trinkeintrag/zeitpunkt",
+                          "rmType": "DV_DATE_TIME",
+                          "templateAlias": "trinken"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": "column",
+                    "spanLarge": 6,
+                    "spanMedium": 6,
+                    "spanSmall": 12,
+                    "children": [
+                      {
+                        "type": "input-text",
+                        "id": "getraenk",
+                        "name": "getraenk",
+                        "label": "Getränk",
+                        "required": true,
+                        "binding": {
+                          "path": "/content[openEHR-EHR-EVALUATION.onehr_fluid_intake.v0]/data[at0001]/items[at0002]/value",
+                          "flatPath": "trinkprotokoll/trinkeintrag/getränk",
+                          "rmType": "DV_TEXT",
+                          "templateAlias": "trinken"
+                        },
+                        "codeMappings": {
+                          "enabled": true,
+                          "allowMultiple": false,
+                          "terminologies": [
+                            {
+                              "id": "onehr-getraenke",
+                              "label": "Getränke",
+                              "providerId": "hapi-terminology",
+                              "bindingId": "urn:onehr:valueset:onehr-getraenke",
+                              "bindingVersion": "1",
+                              "namespace": "urn:onehr:codesystem:onehr-getraenke",
+                              "match": "="
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "row",
+                "children": [
+                  {
+                    "type": "column",
+                    "spanLarge": 6,
+                    "spanMedium": 6,
+                    "spanSmall": 12,
+                    "children": [
+                      {
+                        "type": "input-quantity",
+                        "id": "portion",
+                        "name": "portion",
+                        "label": "Je Portion",
+                        "required": true,
+                        "binding": {
+                          "path": "/content[openEHR-EHR-EVALUATION.onehr_fluid_intake.v0]/data[at0001]/items[at0008]/value",
+                          "flatPath": "trinkprotokoll/trinkeintrag/je_portion",
+                          "rmType": "DV_QUANTITY",
+                          "templateAlias": "trinken"
+                        },
+                        "unitOptions": [
+                          {
+                            "unit": "mL",
+                            "min": 0,
+                            "max": 2000
+                          }
+                        ],
+                        "defaultValue": {
+                          "magnitude": null,
+                          "unit": "mL"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": "column",
+                    "spanLarge": 6,
+                    "spanMedium": 6,
+                    "spanSmall": 12,
+                    "children": [
+                      {
+                        "type": "input-number",
+                        "id": "anzahl",
+                        "name": "anzahl",
+                        "label": "Portionen",
+                        "required": true,
+                        "binding": {
+                          "path": "/content[openEHR-EHR-EVALUATION.onehr_fluid_intake.v0]/data[at0001]/items[at0014]/value",
+                          "flatPath": "trinkprotokoll/trinkeintrag/portionen",
+                          "rmType": "DV_COUNT",
+                          "templateAlias": "trinken"
+                        },
+                        "defaultValue": 1
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "row",
+                "children": [
+                  {
+                    "type": "column",
+                    "spanLarge": 6,
+                    "spanMedium": 6,
+                    "spanSmall": 12,
+                    "children": [
+                      {
+                        "type": "input-quantity",
+                        "id": "gesamt",
+                        "name": "gesamt",
+                        "label": "Gesamtmenge",
+                        "required": false,
+                        "binding": {
+                          "path": "/content[openEHR-EHR-EVALUATION.onehr_fluid_intake.v0]/data[at0001]/items[at0016]/value",
+                          "flatPath": "trinkprotokoll/trinkeintrag/gesamtmenge_in_ml",
+                          "rmType": "DV_QUANTITY",
+                          "templateAlias": "trinken"
+                        },
+                        "unitOptions": [
+                          {
+                            "unit": "mL",
+                            "min": 0
+                          }
+                        ],
+                        "defaultValue": {
+                          "magnitude": null,
+                          "unit": "mL"
+                        },
+                        "readOnly": true
+                      }
+                    ]
+                  },
+                  {
+                    "type": "column",
+                    "spanLarge": 6,
+                    "spanMedium": 6,
+                    "spanSmall": 12,
+                    "children": [
+                      {
+                        "type": "input-select",
+                        "id": "art",
+                        "name": "art",
+                        "label": "Trinkweise",
+                        "required": true,
+                        "binding": {
+                          "path": "/content[openEHR-EHR-EVALUATION.onehr_fluid_intake.v0]/data[at0001]/items[at0004]/value",
+                          "flatPath": "trinkprotokoll/trinkeintrag/trinkweise",
+                          "rmType": "DV_CODED_TEXT",
+                          "templateAlias": "trinken"
+                        },
+                        "options": [
+                          {
+                            "value": "at0005",
+                            "text": "Selbstständig"
+                          },
+                          {
+                            "value": "at0006",
+                            "text": "Mit Hilfe"
+                          },
+                          {
+                            "value": "at0007",
+                            "text": "Mit Trinkhilfe"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "row",
+                "children": [
+                  {
+                    "type": "column",
+                    "spanLarge": 12,
+                    "spanMedium": 12,
+                    "spanSmall": 12,
+                    "children": [
+                      {
+                        "type": "input-boolean",
+                        "id": "besonderheit",
+                        "name": "besonderheit",
+                        "label": "Besonderheit",
+                        "required": false,
+                        "binding": {
+                          "path": "/content[openEHR-EHR-EVALUATION.onehr_fluid_intake.v0]/data[at0001]/items[at0013]/value",
+                          "flatPath": "trinkprotokoll/trinkeintrag/besonderheit",
+                          "rmType": "DV_BOOLEAN",
+                          "templateAlias": "trinken"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "row",
+                "children": [
+                  {
+                    "type": "column",
+                    "spanLarge": 12,
+                    "spanMedium": 12,
+                    "spanSmall": 12,
+                    "children": [
+                      {
+                        "type": "input-textarea",
+                        "id": "notiz",
+                        "name": "notiz",
+                        "label": "Notiz",
+                        "required": false,
+                        "binding": {
+                          "path": "/content[openEHR-EHR-EVALUATION.onehr_fluid_intake.v0]/data[at0001]/items[at0015]/value",
+                          "flatPath": "trinkprotokoll/trinkeintrag/notiz",
+                          "rmType": "DV_TEXT",
+                          "templateAlias": "trinken"
+                        },
+                        "uiElement": "TextArea"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "sourceTemplates": [
+            {
+              "alias": "trinken",
+              "id": "onehr_trinken.v1",
+              "version": "1.0.0",
+              "type": "openEhrWebTemplate"
+            }
+          ],
+          "formScript": {
+            "language": "typescript",
+            "source": "import { defineFormScript } from \"@formbuilder/runtime\";\n\nexport default defineFormScript(({ form, ui, events }) => {\n  form.computed(\"gesamt\", {\n    dependsOn: [\"portion\", \"anzahl\"],\n    calculate: ({ portion, anzahl }) => {\n      if (!portion?.magnitude || !anzahl || anzahl < 1 || !Number.isInteger(anzahl)) return null;\n      return { magnitude: Math.round(portion.magnitude * anzahl * 100) / 100, unit: \"mL\" };\n    },\n  });\n  const note = (show: boolean) => {\n    ui.field(\"notiz\").setVisible(show);\n    ui.field(\"notiz\").setRequired(show);\n  };\n  events.onInit(() => {\n    ui.field(\"gesamt\").setReadonly(true);\n    note(!!form.field(\"besonderheit\").value);\n  });\n  form.field(\"besonderheit\").onChange(({ value }) => {\n    note(!!value);\n    if (!value) form.field(\"notiz\").clear();\n  });\n  form.field(\"anzahl\").validate(value => value != null && (!Number.isInteger(value) || value < 1)\n    ? \"Bitte mindestens eine ganze Portion angeben.\" : null);\n  form.field(\"portion\").validate(value => value?.magnitude != null && (value.magnitude <= 0 || value.magnitude > 2000)\n    ? \"Eine Portion muss größer als 0 und höchstens 2000 mL sein.\" : null);\n});\n",
+            "compiled": "\nexport default defineFormScript(({ form, ui, events }) => {\n    form.computed(\"gesamt\", {\n        dependsOn: [\"portion\", \"anzahl\"],\n        calculate: ({ portion, anzahl }) => {\n            if (!portion?.magnitude || !anzahl || anzahl < 1 || !Number.isInteger(anzahl))\n                return null;\n            return { magnitude: Math.round(portion.magnitude * anzahl * 100) / 100, unit: \"mL\" };\n        },\n    });\n    const note = (show) => {\n        ui.field(\"notiz\").setVisible(show);\n        ui.field(\"notiz\").setRequired(show);\n    };\n    events.onInit(() => {\n        ui.field(\"gesamt\").setReadonly(true);\n        note(!!form.field(\"besonderheit\").value);\n    });\n    form.field(\"besonderheit\").onChange(({ value }) => {\n        note(!!value);\n        if (!value)\n            form.field(\"notiz\").clear();\n    });\n    form.field(\"anzahl\").validate(value => value != null && (!Number.isInteger(value) || value < 1)\n        ? \"Bitte mindestens eine ganze Portion angeben.\" : null);\n    form.field(\"portion\").validate(value => value?.magnitude != null && (value.magnitude <= 0 || value.magnitude > 2000)\n        ? \"Eine Portion muss größer als 0 und höchstens 2000 mL sein.\" : null);\n});\n//# sourceMappingURL=data:application/json;base64,eyJ2ZXJzaW9uIjozLCJmaWxlIjoiZm9ybS1zY3JpcHQuanMiLCJzb3VyY2VSb290IjoiIiwic291cmNlcyI6WyJmb3JtLXNjcmlwdC50cyJdLCJuYW1lcyI6W10sIm1hcHBpbmdzIjoiQUFBQSxPQUFPLEVBQUUsZ0JBQWdCLEVBQUUsTUFBTSxzQkFBc0IsQ0FBQztBQUV4RCxlQUFlLGdCQUFnQixDQUFDLENBQUMsRUFBRSxJQUFJLEVBQUUsRUFBRSxFQUFFLE1BQU0sRUFBRSxFQUFFLEVBQUU7SUFDdkQsSUFBSSxDQUFDLFFBQVEsQ0FBQyxRQUFRLEVBQUU7UUFDdEIsU0FBUyxFQUFFLENBQUMsU0FBUyxFQUFFLFFBQVEsQ0FBQztRQUNoQyxTQUFTLEVBQUUsQ0FBQyxFQUFFLE9BQU8sRUFBRSxNQUFNLEVBQUUsRUFBRSxFQUFFO1lBQ2pDLElBQUksQ0FBQyxPQUFPLEVBQUUsU0FBUyxJQUFJLENBQUMsTUFBTSxJQUFJLE1BQU0sR0FBRyxDQUFDLElBQUksQ0FBQyxNQUFNLENBQUMsU0FBUyxDQUFDLE1BQU0sQ0FBQztnQkFBRSxPQUFPLElBQUksQ0FBQztZQUMzRixPQUFPLEVBQUUsU0FBUyxFQUFFLElBQUksQ0FBQyxLQUFLLENBQUMsT0FBTyxDQUFDLFNBQVMsR0FBRyxNQUFNLEdBQUcsR0FBRyxDQUFDLEdBQUcsR0FBRyxFQUFFLElBQUksRUFBRSxJQUFJLEVBQUUsQ0FBQztRQUN2RixDQUFDO0tBQ0YsQ0FBQyxDQUFDO0lBQ0gsTUFBTSxJQUFJLEdBQUcsQ0FBQyxJQUFhLEVBQUUsRUFBRTtRQUM3QixFQUFFLENBQUMsS0FBSyxDQUFDLE9BQU8sQ0FBQyxDQUFDLFVBQVUsQ0FBQyxJQUFJLENBQUMsQ0FBQztRQUNuQyxFQUFFLENBQUMsS0FBSyxDQUFDLE9BQU8sQ0FBQyxDQUFDLFdBQVcsQ0FBQyxJQUFJLENBQUMsQ0FBQztJQUN0QyxDQUFDLENBQUM7SUFDRixNQUFNLENBQUMsTUFBTSxDQUFDLEdBQUcsRUFBRTtRQUNqQixFQUFFLENBQUMsS0FBSyxDQUFDLFFBQVEsQ0FBQyxDQUFDLFdBQVcsQ0FBQyxJQUFJLENBQUMsQ0FBQztRQUNyQyxJQUFJLENBQUMsQ0FBQyxDQUFDLElBQUksQ0FBQyxLQUFLLENBQUMsY0FBYyxDQUFDLENBQUMsS0FBSyxDQUFDLENBQUM7SUFDM0MsQ0FBQyxDQUFDLENBQUM7SUFDSCxJQUFJLENBQUMsS0FBSyxDQUFDLGNBQWMsQ0FBQyxDQUFDLFFBQVEsQ0FBQyxDQUFDLEVBQUUsS0FBSyxFQUFFLEVBQUUsRUFBRTtRQUNoRCxJQUFJLENBQUMsQ0FBQyxDQUFDLEtBQUssQ0FBQyxDQUFDO1FBQ2QsSUFBSSxDQUFDLEtBQUs7WUFBRSxJQUFJLENBQUMsS0FBSyxDQUFDLE9BQU8sQ0FBQyxDQUFDLEtBQUssRUFBRSxDQUFDO0lBQzFDLENBQUMsQ0FBQyxDQUFDO0lBQ0gsSUFBSSxDQUFDLEtBQUssQ0FBQyxRQUFRLENBQUMsQ0FBQyxRQUFRLENBQUMsS0FBSyxDQUFDLEVBQUUsQ0FBQyxLQUFLLElBQUksSUFBSSxJQUFJLENBQUMsQ0FBQyxNQUFNLENBQUMsU0FBUyxDQUFDLEtBQUssQ0FBQyxJQUFJLEtBQUssR0FBRyxDQUFDLENBQUM7UUFDN0YsQ0FBQyxDQUFDLDhDQUE4QyxDQUFDLENBQUMsQ0FBQyxJQUFJLENBQUMsQ0FBQztJQUMzRCxJQUFJLENBQUMsS0FBSyxDQUFDLFNBQVMsQ0FBQyxDQUFDLFFBQVEsQ0FBQyxLQUFLLENBQUMsRUFBRSxDQUFDLEtBQUssRUFBRSxTQUFTLElBQUksSUFBSSxJQUFJLENBQUMsS0FBSyxDQUFDLFNBQVMsSUFBSSxDQUFDLElBQUksS0FBSyxDQUFDLFNBQVMsR0FBRyxJQUFJLENBQUM7UUFDbEgsQ0FBQyxDQUFDLDREQUE0RCxDQUFDLENBQUMsQ0FBQyxJQUFJLENBQUMsQ0FBQztBQUMzRSxDQUFDLENBQUMsQ0FBQyIsInNvdXJjZXNDb250ZW50IjpbImltcG9ydCB7IGRlZmluZUZvcm1TY3JpcHQgfSBmcm9tIFwiQGZvcm1idWlsZGVyL3J1bnRpbWVcIjtcblxuZXhwb3J0IGRlZmF1bHQgZGVmaW5lRm9ybVNjcmlwdCgoeyBmb3JtLCB1aSwgZXZlbnRzIH0pID0+IHtcbiAgZm9ybS5jb21wdXRlZChcImdlc2FtdFwiLCB7XG4gICAgZGVwZW5kc09uOiBbXCJwb3J0aW9uXCIsIFwiYW56YWhsXCJdLFxuICAgIGNhbGN1bGF0ZTogKHsgcG9ydGlvbiwgYW56YWhsIH0pID0+IHtcbiAgICAgIGlmICghcG9ydGlvbj8ubWFnbml0dWRlIHx8ICFhbnphaGwgfHwgYW56YWhsIDwgMSB8fCAhTnVtYmVyLmlzSW50ZWdlcihhbnphaGwpKSByZXR1cm4gbnVsbDtcbiAgICAgIHJldHVybiB7IG1hZ25pdHVkZTogTWF0aC5yb3VuZChwb3J0aW9uLm1hZ25pdHVkZSAqIGFuemFobCAqIDEwMCkgLyAxMDAsIHVuaXQ6IFwibUxcIiB9O1xuICAgIH0sXG4gIH0pO1xuICBjb25zdCBub3RlID0gKHNob3c6IGJvb2xlYW4pID0+IHtcbiAgICB1aS5maWVsZChcIm5vdGl6XCIpLnNldFZpc2libGUoc2hvdyk7XG4gICAgdWkuZmllbGQoXCJub3RpelwiKS5zZXRSZXF1aXJlZChzaG93KTtcbiAgfTtcbiAgZXZlbnRzLm9uSW5pdCgoKSA9PiB7XG4gICAgdWkuZmllbGQoXCJnZXNhbXRcIikuc2V0UmVhZG9ubHkodHJ1ZSk7XG4gICAgbm90ZSghIWZvcm0uZmllbGQoXCJiZXNvbmRlcmhlaXRcIikudmFsdWUpO1xuICB9KTtcbiAgZm9ybS5maWVsZChcImJlc29uZGVyaGVpdFwiKS5vbkNoYW5nZSgoeyB2YWx1ZSB9KSA9PiB7XG4gICAgbm90ZSghIXZhbHVlKTtcbiAgICBpZiAoIXZhbHVlKSBmb3JtLmZpZWxkKFwibm90aXpcIikuY2xlYXIoKTtcbiAgfSk7XG4gIGZvcm0uZmllbGQoXCJhbnphaGxcIikudmFsaWRhdGUodmFsdWUgPT4gdmFsdWUgIT0gbnVsbCAmJiAoIU51bWJlci5pc0ludGVnZXIodmFsdWUpIHx8IHZhbHVlIDwgMSlcbiAgICA/IFwiQml0dGUgbWluZGVzdGVucyBlaW5lIGdhbnplIFBvcnRpb24gYW5nZWJlbi5cIiA6IG51bGwpO1xuICBmb3JtLmZpZWxkKFwicG9ydGlvblwiKS52YWxpZGF0ZSh2YWx1ZSA9PiB2YWx1ZT8ubWFnbml0dWRlICE9IG51bGwgJiYgKHZhbHVlLm1hZ25pdHVkZSA8PSAwIHx8IHZhbHVlLm1hZ25pdHVkZSA+IDIwMDApXG4gICAgPyBcIkVpbmUgUG9ydGlvbiBtdXNzIGdyw7bDn2VyIGFscyAwIHVuZCBow7ZjaHN0ZW5zIDIwMDAgbUwgc2Vpbi5cIiA6IG51bGwpO1xufSk7XG4iXX0=",
+            "generatedTypes": "declare module \"@formbuilder/runtime\" {\n  export type MaybePromise<T> = T | Promise<T>;\n  export type ChangeSource = \"user\" | \"script\" | \"load\" | \"api\" | \"computed\";\n  export type FieldId = \"anzahl\" | \"art\" | \"besonderheit\" | \"gesamt\" | \"getraenk\" | \"notiz\" | \"portion\" | \"zeit\";\n  export type GroupId = never;\n  export type RepeatableGroupId = never;\n  export type SectionId = never;\n  export type TabId = never;\n  export type ButtonId = never;\n  export type TextId = never;\n  export type AlertId = never;\n  export type ConnectorOperation = never;\n\n  export interface GroupItems {\n    [groupId: string]: never;\n  }\n\n  export interface FormValues {\n    \"zeit\": string | null;\n    \"getraenk\": string | { value: string; mappings?: Array<{ terminologyId: string; code: string; match?: '>' | '=' | '<' | '?'; version?: string; display?: string }> } | null;\n    \"portion\": { magnitude: number; unit: string } | null;\n    \"anzahl\": number | null;\n    \"gesamt\": { magnitude: number; unit: string } | null;\n    \"art\": \"at0005\" | \"at0006\" | \"at0007\" | null;\n    \"besonderheit\": boolean | null;\n    \"notiz\": string | null;\n\n  }\n\n  export interface ConnectorInputs {\n    [operation: string]: never;\n  }\n\n  export interface ConnectorOutputs {\n    [operation: string]: never;\n  }\n\n  export interface ConnectorCatalog {\n    [connector: string]: never;\n  }\n\n  export interface ChangeEvent<T> {\n    value: T;\n    previousValue: T;\n    source: ChangeSource;\n    initialLoad: boolean;\n    signal: AbortSignal;\n  }\n\n  export interface SetValueOptions { emitChange?: boolean; }\n  export interface ChangeHandlerOptions { debounce?: number; cancelPrevious?: boolean; }\n  export interface PrefillMeta {\n    /** Shown next to the field as this value's provenance - typically the\n     * imported AQL function's \"package.name\", but any short label works. */\n    source: string;\n    timestamp?: string;\n  }\n\n  /** A validator's return value. A plain string (or the old bare-string\n   * return every existing script already uses) is always treated as a\n   * blocking error, unchanged from before - only the object form is new,\n   * for a non-blocking warning (or an explicit error with a message). */\n  export type FieldValidatorResult = string | { message: string; severity?: 'error' | 'warning' } | null | undefined;\n\n  export interface FieldApi<T> {\n    readonly value: T | undefined;\n    setValue(value: T, options?: SetValueOptions): void;\n    clear(options?: SetValueOptions): void;\n    /** Applies an AQL-sourced value, or - if the field already holds a\n     * different, non-prefill value (a clinician's own entry) - asks the\n     * host via a conflict dialog first. Resolves once the value actually\n     * landed (or the clinician declined). See docs/features/aql-prefill.md. */\n    prefill(value: T, meta: PrefillMeta): Promise<{ applied: boolean }>;\n    onChange(handler: (event: ChangeEvent<T>) => MaybePromise<void>, options?: ChangeHandlerOptions): void;\n    /** Return a plain string (or throw) for a blocking error, exactly as\n     * before - or { message, severity: 'warning' } for a non-blocking\n     * warning shown at the field without preventing submit. */\n    validate(handler: (value: T | undefined, context: ValidationContext) => MaybePromise<FieldValidatorResult>): void;\n  }\n\n  export interface GroupChangeEvent<T> {\n    index: number;\n    field: keyof T & FieldId;\n    fieldId: keyof T & FieldId;\n    value: T[keyof T];\n    previousValue: T[keyof T];\n    source: ChangeSource;\n  }\n\n  export interface GroupApi<T extends Record<string, unknown>> {\n    readonly items: readonly Readonly<T>[];\n    addItem(initial?: Partial<T>): number;\n    removeItem(index: number): void;\n    replaceItems(items: readonly T[]): void;\n    onAddItem(handler: (event: { index: number; item: Readonly<T> }) => MaybePromise<void>): void;\n    onRemoveItem(handler: (event: { index: number; item: Readonly<T> }) => MaybePromise<void>): void;\n    onItemChange(handler: (event: GroupChangeEvent<T>) => MaybePromise<void>): void;\n  }\n\n  export interface ComputedConfig<K extends FieldId, D extends readonly FieldId[]> {\n    dependsOn: D;\n    persist?: boolean;\n    calculate(values: Pick<FormValues, D[number]>): MaybePromise<FormValues[K]>;\n  }\n\n  export interface ValidationContext {\n    readonly form: FormApi;\n  }\n\n  export interface FormApi {\n    readonly values: Partial<FormValues>;\n    readonly errors: Partial<Record<FieldId, string>>;\n    field<K extends FieldId>(id: K): FieldApi<FormValues[K]>;\n    group<K extends RepeatableGroupId>(id: K): GroupApi<GroupItems[K]>;\n    updateValues(values: Partial<FormValues>): void;\n    computed<K extends FieldId, D extends readonly FieldId[]>(id: K, config: ComputedConfig<K, D>): void;\n    setErrors(errors: Partial<Record<FieldId, string | null | undefined>>): void;\n    isValid(): boolean;\n  }\n\n  export interface UiState {\n    visible?: boolean;\n    enabled?: boolean;\n    readonly?: boolean;\n    required?: boolean;\n  }\n\n  export interface UiComponentApi {\n    show(): void;\n    hide(): void;\n    enable(): void;\n    disable(): void;\n    setVisible(value: boolean): void;\n    setEnabled(value: boolean): void;\n    setReadonly(value: boolean): void;\n    setRequired(value: boolean): void;\n    setState(state: UiState): void;\n  }\n\n  export interface UiFieldApi extends UiComponentApi {\n    setLabel(value: string): void;\n    setPlaceholder(value: string): void;\n    setHelpText(value: string): void;\n    setOptions(options: readonly { value: string; label: string }[]): void;\n    onFocus(handler: () => MaybePromise<void>): void;\n    onBlur(handler: () => MaybePromise<void>): void;\n  }\n\n  export interface UiButtonApi extends UiComponentApi {\n    onClick(handler: () => MaybePromise<void>): void;\n    setLoading(value: boolean): void;\n  }\n\n  export interface UiApi {\n    field<K extends FieldId>(id: K): UiFieldApi;\n    group(id: GroupId): UiComponentApi;\n    section(id: SectionId): UiComponentApi;\n    tab(id: TabId): UiComponentApi;\n    button(id: ButtonId): UiButtonApi;\n    toast: {\n      success(message: string): void;\n      error(message: string): void;\n      info(message: string): void;\n      warning(message: string): void;\n    };\n  }\n\n  export interface LifecycleEvent {\n    cancel(message?: string): void;\n  }\n\n  export interface EventApi {\n    beforeLoad(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterLoad(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    beforeSave(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterSave(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    beforeSubmit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterSubmit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onInit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onReset(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onValidation(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onDestroy(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n  }\n\n  export interface FormScriptContext {\n    formId: string;\n    formVersion: string;\n    templateId?: string;\n    patientId?: string;\n    ehrId?: string;\n    encounterId?: string;\n    sessionId?: string;\n    locale: string;\n    mode: \"create\" | \"edit\" | \"view\" | \"preview\";\n    user: { id?: string; displayName?: string; roles: string[] };\n    /** Latest Flat Composition for the form template. It is read-only context, never field values. */\n    composition?: {\n      ehrId: string;\n      templateId: string;\n      reference?: string;\n      flat: Record<string, unknown>;\n      loadedAt: string;\n    };\n    /** Results of enabled, autoloaded AQL functions, keyed as \"package.name\". */\n    aql: Record<string, unknown>;\n  }\n\n  export interface StateApi {\n    get<T = unknown>(key: string): T | undefined;\n    set<T = unknown>(key: string, value: T): void;\n    delete(key: string): void;\n  }\n\n  export interface LoggerApi {\n    debug(message: string, details?: unknown): void;\n    info(message: string, details?: unknown): void;\n    warn(message: string, details?: unknown): void;\n    error(message: string | unknown, error?: unknown): void;\n  }\n\n  export interface ApiCallOptions {\n    signal?: AbortSignal;\n    timeoutMs?: number;\n  }\n\n  export interface Api {\n    call<K extends ConnectorOperation>(\n      operation: K,\n      input: ConnectorInputs[K],\n      options?: ApiCallOptions,\n    ): Promise<ConnectorOutputs[K]>;\n    request<C extends keyof ConnectorCatalog & string, O extends keyof ConnectorCatalog[C] & string>(\n      request: {\n        connector: C;\n        operation: O;\n        input: ConnectorCatalog[C][O] extends { input: infer I } ? I : never;\n      },\n      options?: ApiCallOptions,\n    ): Promise<ConnectorCatalog[C][O] extends { output: infer R } ? R : never>;\n  }\n\n  /** Built-in helper for resolving a value out of an AQL result row - see\n   * context.aql above for where the row data itself comes from. Not a\n   * function package (functions.*) - always available, core runtime. */\n  export interface AqlApi {\n    resolvePath(result: unknown, path: string): unknown;\n  }\n\n  export interface FormScriptSdk {\n    form: FormApi;\n    ui: UiApi;\n    api: Api;\n    context: FormScriptContext;\n    /** Synchronous, browser-safe functions contributed by installed function packages. */\n    functions: Record<string, Record<string, (...args: unknown[]) => unknown>>;\n    aql: AqlApi;\n    state: StateApi;\n    events: EventApi;\n    logger: LoggerApi;\n  }\n\n  export function defineFormScript(\n    setup: (sdk: FormScriptSdk) => MaybePromise<void>,\n  ): (sdk: FormScriptSdk) => MaybePromise<void>;\n}\n",
+            "diagnostics": [],
+            "compiledAt": "2026-12-23T00:00:00.000Z"
+          }
+        }
+      }
+    ],
+    "templates": [
+      {
+        "key": "template:onehr_trinken.v1",
+        "templateId": "onehr_trinken.v1",
+        "version": "1.0.0",
+        "webTemplate": {
+          "templateId": "onehr_trinken.v1",
+          "version": "2.3",
+          "defaultLanguage": "de",
+          "languages": [
+            "de",
+            "en"
+          ],
+          "tree": {
+            "id": "trinkprotokoll",
+            "name": "Trinkprotokoll",
+            "localizedName": "Trinkprotokoll",
+            "rmType": "COMPOSITION",
+            "nodeId": "openEHR-EHR-COMPOSITION.encounter.v1",
+            "min": 1,
+            "max": 1,
+            "localizedNames": {
+              "de": "Trinkprotokoll"
+            },
+            "localizedDescriptions": {
+              "de": "Trinkprotokoll"
+            },
+            "children": [
+              {
+                "id": "category",
+                "name": "category",
+                "localizedName": "category",
+                "rmType": "DV_CODED_TEXT",
+                "min": 1,
+                "max": 1,
+                "aqlPath": "/category",
+                "inputs": [
+                  {
+                    "suffix": "code",
+                    "type": "CODED_TEXT",
+                    "list": [
+                      {
+                        "value": "433",
+                        "label": "event",
+                        "localizedLabels": {
+                          "de": "event",
+                          "en": "event"
+                        }
+                      }
+                    ],
+                    "terminology": "openehr"
+                  }
+                ],
+                "inContext": true
+              },
+              {
+                "id": "context",
+                "name": "context",
+                "localizedName": "context",
+                "rmType": "EVENT_CONTEXT",
+                "min": 1,
+                "max": 1,
+                "aqlPath": "/context",
+                "children": [
+                  {
+                    "id": "start_time",
+                    "name": "start_time",
+                    "localizedName": "start_time",
+                    "rmType": "DV_DATE_TIME",
+                    "min": 1,
+                    "max": 1,
+                    "aqlPath": "/context/start_time",
+                    "inputs": [
+                      {
+                        "type": "DATETIME"
+                      }
+                    ],
+                    "inContext": true
+                  },
+                  {
+                    "id": "setting",
+                    "name": "setting",
+                    "rmType": "DV_CODED_TEXT",
+                    "min": 1,
+                    "max": 1,
+                    "aqlPath": "/context/setting",
+                    "inputs": [
+                      {
+                        "suffix": "code",
+                        "type": "TEXT"
+                      },
+                      {
+                        "suffix": "value",
+                        "type": "TEXT"
+                      }
+                    ],
+                    "inContext": true
+                  }
+                ]
+              },
+              {
+                "id": "trinkeintrag",
+                "name": "Trinkeintrag",
+                "localizedName": "Trinkeintrag",
+                "rmType": "EVALUATION",
+                "nodeId": "openEHR-EHR-EVALUATION.onehr_fluid_intake.v0",
+                "min": 1,
+                "max": 1,
+                "localizedNames": {
+                  "de": "Trinkeintrag"
+                },
+                "localizedDescriptions": {
+                  "de": "Trinkeintrag"
+                },
+                "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_fluid_intake.v0]",
+                "children": [
+                  {
+                    "id": "getränk",
+                    "name": "Getränk",
+                    "localizedName": "Getränk",
+                    "rmType": "DV_TEXT",
+                    "nodeId": "at0002",
+                    "min": 1,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Getränk"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Getränk"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_fluid_intake.v0]/data[at0001]/items[at0002]/value",
+                    "inputs": [
+                      {
+                        "type": "TEXT"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "zeitpunkt",
+                    "name": "Zeitpunkt",
+                    "localizedName": "Zeitpunkt",
+                    "rmType": "DV_DATE_TIME",
+                    "nodeId": "at0003",
+                    "min": 1,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Zeitpunkt"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Zeitpunkt"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_fluid_intake.v0]/data[at0001]/items[at0003]/value",
+                    "inputs": [
+                      {
+                        "type": "DATETIME"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "trinkweise",
+                    "name": "Trinkweise",
+                    "localizedName": "Trinkweise",
+                    "rmType": "DV_CODED_TEXT",
+                    "nodeId": "at0004",
+                    "min": 1,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Trinkweise"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Trinkweise"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_fluid_intake.v0]/data[at0001]/items[at0004]/value",
+                    "inputs": [
+                      {
+                        "suffix": "code",
+                        "type": "CODED_TEXT",
+                        "list": [
+                          {
+                            "value": "at0005",
+                            "label": "Selbstständig",
+                            "localizedLabels": {
+                              "de": "Selbstständig"
+                            },
+                            "localizedDescriptions": {
+                              "de": "Selbstständig"
+                            }
+                          },
+                          {
+                            "value": "at0006",
+                            "label": "Mit Hilfe",
+                            "localizedLabels": {
+                              "de": "Mit Hilfe"
+                            },
+                            "localizedDescriptions": {
+                              "de": "Mit Hilfe"
+                            }
+                          },
+                          {
+                            "value": "at0007",
+                            "label": "Mit Trinkhilfe",
+                            "localizedLabels": {
+                              "de": "Mit Trinkhilfe"
+                            },
+                            "localizedDescriptions": {
+                              "de": "Mit Trinkhilfe"
+                            }
+                          }
+                        ],
+                        "terminology": "local"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "je_portion",
+                    "name": "Je Portion",
+                    "localizedName": "Je Portion",
+                    "rmType": "DV_QUANTITY",
+                    "nodeId": "at0008",
+                    "min": 0,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Je Portion"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Je Portion"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_fluid_intake.v0]/data[at0001]/items[at0008]/value",
+                    "inputs": [
+                      {
+                        "suffix": "magnitude",
+                        "type": "DECIMAL",
+                        "validation": {
+                          "range": {
+                            "min": 0,
+                            "minOp": ">=",
+                            "max": 2000,
+                            "maxOp": "<="
+                          }
+                        }
+                      },
+                      {
+                        "suffix": "unit",
+                        "type": "CODED_TEXT",
+                        "list": [
+                          {
+                            "value": "mL",
+                            "label": "mL",
+                            "validation": {
+                              "range": {
+                                "min": 0,
+                                "minOp": ">=",
+                                "max": 2000,
+                                "maxOp": "<="
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "id": "besonderheit",
+                    "name": "Besonderheit",
+                    "localizedName": "Besonderheit",
+                    "rmType": "DV_BOOLEAN",
+                    "nodeId": "at0013",
+                    "min": 0,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Besonderheit"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Besonderheit"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_fluid_intake.v0]/data[at0001]/items[at0013]/value",
+                    "inputs": [
+                      {
+                        "type": "BOOLEAN"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "portionen",
+                    "name": "Portionen",
+                    "localizedName": "Portionen",
+                    "rmType": "DV_COUNT",
+                    "nodeId": "at0014",
+                    "min": 0,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Portionen"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Portionen"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_fluid_intake.v0]/data[at0001]/items[at0014]/value",
+                    "inputs": [
+                      {
+                        "type": "INTEGER"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "notiz",
+                    "name": "Notiz",
+                    "localizedName": "Notiz",
+                    "rmType": "DV_TEXT",
+                    "nodeId": "at0015",
+                    "min": 0,
+                    "max": -1,
+                    "localizedNames": {
+                      "de": "Notiz"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Notiz"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_fluid_intake.v0]/data[at0001]/items[at0015]/value",
+                    "inputs": [
+                      {
+                        "type": "TEXT"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "gesamtmenge_in_ml",
+                    "name": "Gesamtmenge in ml",
+                    "localizedName": "Gesamtmenge in ml",
+                    "rmType": "DV_QUANTITY",
+                    "nodeId": "at0016",
+                    "min": 0,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Gesamtmenge in ml"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Gesamtmenge in ml"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_fluid_intake.v0]/data[at0001]/items[at0016]/value",
+                    "inputs": [
+                      {
+                        "suffix": "magnitude",
+                        "type": "DECIMAL",
+                        "validation": {
+                          "range": {
+                            "min": 0,
+                            "minOp": ">="
+                          }
+                        }
+                      },
+                      {
+                        "suffix": "unit",
+                        "type": "CODED_TEXT",
+                        "list": [
+                          {
+                            "value": "mL",
+                            "label": "mL",
+                            "validation": {
+                              "range": {
+                                "min": 0,
+                                "minOp": ">="
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "id": "subject",
+                    "name": "subject",
+                    "rmType": "PARTY_PROXY",
+                    "min": 1,
+                    "max": 1,
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_fluid_intake.v0]/subject",
+                    "inputs": [
+                      {
+                        "suffix": "id",
+                        "type": "TEXT"
+                      },
+                      {
+                        "suffix": "id_scheme",
+                        "type": "TEXT"
+                      },
+                      {
+                        "suffix": "id_namespace",
+                        "type": "TEXT"
+                      },
+                      {
+                        "suffix": "name",
+                        "type": "TEXT"
+                      }
+                    ],
+                    "inContext": true
+                  },
+                  {
+                    "id": "language",
+                    "name": "language",
+                    "rmType": "CODE_PHRASE",
+                    "min": 1,
+                    "max": 1,
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_fluid_intake.v0]/language",
+                    "inContext": true
+                  },
+                  {
+                    "id": "encoding",
+                    "name": "encoding",
+                    "rmType": "CODE_PHRASE",
+                    "min": 1,
+                    "max": 1,
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_fluid_intake.v0]/encoding",
+                    "inContext": true
+                  }
+                ]
+              },
+              {
+                "id": "composer",
+                "name": "composer",
+                "rmType": "PARTY_PROXY",
+                "min": 1,
+                "max": 1,
+                "aqlPath": "/composer",
+                "inputs": [
+                  {
+                    "suffix": "id",
+                    "type": "TEXT"
+                  },
+                  {
+                    "suffix": "id_scheme",
+                    "type": "TEXT"
+                  },
+                  {
+                    "suffix": "id_namespace",
+                    "type": "TEXT"
+                  },
+                  {
+                    "suffix": "name",
+                    "type": "TEXT"
+                  }
+                ],
+                "inContext": true
+              },
+              {
+                "id": "language",
+                "name": "language",
+                "rmType": "CODE_PHRASE",
+                "min": 1,
+                "max": 1,
+                "aqlPath": "/language",
+                "inContext": true
+              },
+              {
+                "id": "territory",
+                "name": "territory",
+                "rmType": "CODE_PHRASE",
+                "min": 1,
+                "max": 1,
+                "aqlPath": "/territory",
+                "inContext": true
+              }
+            ]
+          }
+        },
+        "opt": "<template xmlns=\"http://schemas.openehr.org/v1\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">\n  <language>\n    <terminology_id>\n      <value>ISO_639-1</value>\n    </terminology_id>\n    <code_string>de</code_string>\n  </language>\n  <description>\n    <original_author id=\"date\">2026-12-23</original_author>\n    <lifecycle_state>unmanaged</lifecycle_state>\n    <other_details id=\"licence\" />\n    <other_details id=\"custodian_organisation\" />\n    <other_details id=\"original_namespace\" />\n    <other_details id=\"original_publisher\" />\n    <other_details id=\"custodian_namespace\" />\n    <other_details id=\"sem_ver\">1.0.0</other_details>\n    <other_details id=\"build_uid\" />\n    <details>\n      <language>\n        <terminology_id>\n          <value>ISO_639-1</value>\n        </terminology_id>\n        <code_string>de</code_string>\n      </language>\n      <purpose>Getränke und Trinkmenge dokumentieren</purpose>\n    </details>\n    <details>\n      <language>\n        <terminology_id>\n          <value>ISO_639-1</value>\n        </terminology_id>\n        <code_string>en</code_string>\n      </language>\n      <purpose>Document oral fluid intake</purpose>\n    </details>\n  </description>\n  <uid>\n    <value>c30222fb-3516-4349-a55a-2b12f37a71a1</value>\n  </uid>\n  <template_id>\n    <value>onehr_trinken.v1</value>\n  </template_id>\n  <concept>onehr_trinken.v1</concept>\n  <definition>\n    <rm_type_name>COMPOSITION</rm_type_name>\n    <occurrences>\n      <lower_included>true</lower_included>\n      <upper_included>true</upper_included>\n      <lower_unbounded>false</lower_unbounded>\n      <upper_unbounded>false</upper_unbounded>\n      <lower>1</lower>\n      <upper>1</upper>\n    </occurrences>\n    <node_id>at0000</node_id>\n    <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n      <rm_attribute_name>category</rm_attribute_name>\n      <existence>\n        <lower_included>true</lower_included>\n        <upper_included>true</upper_included>\n        <lower_unbounded>false</lower_unbounded>\n        <upper_unbounded>false</upper_unbounded>\n        <lower>1</lower>\n        <upper>1</upper>\n      </existence>\n      <match_negated>false</match_negated>\n      <children xsi:type=\"C_COMPLEX_OBJECT\">\n        <rm_type_name>DV_CODED_TEXT</rm_type_name>\n        <occurrences>\n          <lower_included>true</lower_included>\n          <upper_included>true</upper_included>\n          <lower_unbounded>false</lower_unbounded>\n          <upper_unbounded>false</upper_unbounded>\n          <lower>1</lower>\n          <upper>1</upper>\n        </occurrences>\n        <node_id />\n        <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n          <rm_attribute_name>defining_code</rm_attribute_name>\n          <existence>\n            <lower_included>true</lower_included>\n            <upper_included>true</upper_included>\n            <lower_unbounded>false</lower_unbounded>\n            <upper_unbounded>false</upper_unbounded>\n            <lower>1</lower>\n            <upper>1</upper>\n          </existence>\n          <match_negated>false</match_negated>\n          <children xsi:type=\"C_CODE_PHRASE\">\n            <rm_type_name>CODE_PHRASE</rm_type_name>\n            <occurrences>\n              <lower_included>true</lower_included>\n              <upper_included>true</upper_included>\n              <lower_unbounded>false</lower_unbounded>\n              <upper_unbounded>false</upper_unbounded>\n              <lower>1</lower>\n              <upper>1</upper>\n            </occurrences>\n            <node_id />\n            <terminology_id>\n              <value>openehr</value>\n            </terminology_id>\n            <code_list>433</code_list>\n          </children>\n        </attributes>\n      </children>\n    </attributes>\n    <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n      <rm_attribute_name>context</rm_attribute_name>\n      <existence>\n        <lower_included>true</lower_included>\n        <upper_included>true</upper_included>\n        <lower_unbounded>false</lower_unbounded>\n        <upper_unbounded>false</upper_unbounded>\n        <lower>0</lower>\n        <upper>1</upper>\n      </existence>\n      <match_negated>false</match_negated>\n      <children xsi:type=\"C_COMPLEX_OBJECT\">\n        <rm_type_name>EVENT_CONTEXT</rm_type_name>\n        <occurrences>\n          <lower_included>true</lower_included>\n          <upper_included>true</upper_included>\n          <lower_unbounded>false</lower_unbounded>\n          <upper_unbounded>false</upper_unbounded>\n          <lower>1</lower>\n          <upper>1</upper>\n        </occurrences>\n        <node_id />\n        <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n          <rm_attribute_name>start_time</rm_attribute_name>\n          <existence>\n            <lower_included>true</lower_included>\n            <upper_included>true</upper_included>\n            <lower_unbounded>false</lower_unbounded>\n            <upper_unbounded>false</upper_unbounded>\n            <lower>1</lower>\n            <upper>1</upper>\n          </existence>\n          <match_negated>false</match_negated>\n          <children xsi:type=\"C_COMPLEX_OBJECT\">\n            <rm_type_name>DV_DATE_TIME</rm_type_name>\n            <occurrences>\n              <lower_included>true</lower_included>\n              <upper_included>true</upper_included>\n              <lower_unbounded>false</lower_unbounded>\n              <upper_unbounded>false</upper_unbounded>\n              <lower>1</lower>\n              <upper>1</upper>\n            </occurrences>\n            <node_id />\n          </children>\n        </attributes>\n      </children>\n    </attributes>\n    <attributes xsi:type=\"C_MULTIPLE_ATTRIBUTE\">\n      <rm_attribute_name>content</rm_attribute_name>\n      <existence>\n        <lower_included>true</lower_included>\n        <upper_included>true</upper_included>\n        <lower_unbounded>false</lower_unbounded>\n        <upper_unbounded>false</upper_unbounded>\n        <lower>0</lower>\n        <upper>1</upper>\n      </existence>\n      <match_negated>false</match_negated>\n      <children xsi:type=\"C_ARCHETYPE_ROOT\">\n        <rm_type_name>EVALUATION</rm_type_name>\n        <occurrences>\n          <lower_included>true</lower_included>\n          <upper_included>true</upper_included>\n          <lower_unbounded>false</lower_unbounded>\n          <upper_unbounded>false</upper_unbounded>\n          <lower>1</lower>\n          <upper>1</upper>\n        </occurrences>\n        <node_id>at0000</node_id>\n        <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n          <rm_attribute_name>data</rm_attribute_name>\n          <existence>\n            <lower_included>true</lower_included>\n            <upper_included>true</upper_included>\n            <lower_unbounded>false</lower_unbounded>\n            <upper_unbounded>false</upper_unbounded>\n            <lower>1</lower>\n            <upper>1</upper>\n          </existence>\n          <match_negated>false</match_negated>\n          <children xsi:type=\"C_COMPLEX_OBJECT\">\n            <rm_type_name>ITEM_TREE</rm_type_name>\n            <occurrences>\n              <lower_included>true</lower_included>\n              <upper_included>true</upper_included>\n              <lower_unbounded>false</lower_unbounded>\n              <upper_unbounded>false</upper_unbounded>\n              <lower>1</lower>\n              <upper>1</upper>\n            </occurrences>\n            <node_id>at0001</node_id>\n            <attributes xsi:type=\"C_MULTIPLE_ATTRIBUTE\">\n              <rm_attribute_name>items</rm_attribute_name>\n              <existence>\n                <lower_included>true</lower_included>\n                <upper_included>true</upper_included>\n                <lower_unbounded>false</lower_unbounded>\n                <upper_unbounded>false</upper_unbounded>\n                <lower>0</lower>\n                <upper>1</upper>\n              </existence>\n              <match_negated>false</match_negated>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>1</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0002</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_COMPLEX_OBJECT\">\n                    <rm_type_name>DV_TEXT</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                  </children>\n                </attributes>\n              </children>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>1</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0003</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_COMPLEX_OBJECT\">\n                    <rm_type_name>DV_DATE_TIME</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                  </children>\n                </attributes>\n              </children>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>1</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0004</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_COMPLEX_OBJECT\">\n                    <rm_type_name>DV_CODED_TEXT</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                    <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                      <rm_attribute_name>defining_code</rm_attribute_name>\n                      <existence>\n                        <lower_included>true</lower_included>\n                        <upper_included>true</upper_included>\n                        <lower_unbounded>false</lower_unbounded>\n                        <upper_unbounded>false</upper_unbounded>\n                        <lower>1</lower>\n                        <upper>1</upper>\n                      </existence>\n                      <match_negated>false</match_negated>\n                      <children xsi:type=\"C_CODE_PHRASE\">\n                        <rm_type_name>CODE_PHRASE</rm_type_name>\n                        <occurrences>\n                          <lower_included>true</lower_included>\n                          <upper_included>true</upper_included>\n                          <lower_unbounded>false</lower_unbounded>\n                          <upper_unbounded>false</upper_unbounded>\n                          <lower>1</lower>\n                          <upper>1</upper>\n                        </occurrences>\n                        <node_id />\n                        <terminology_id>\n                          <value>local</value>\n                        </terminology_id>\n                        <code_list>at0005</code_list>\n                        <code_list>at0006</code_list>\n                        <code_list>at0007</code_list>\n                      </children>\n                    </attributes>\n                  </children>\n                </attributes>\n              </children>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>0</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0008</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_DV_QUANTITY\">\n                    <rm_type_name>DV_QUANTITY</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                    <list>\n                      <units>mL</units>\n                      <magnitude>\n                        <lower_included>true</lower_included>\n                        <upper_included>true</upper_included>\n                        <lower_unbounded>false</lower_unbounded>\n                        <upper_unbounded>false</upper_unbounded>\n                        <lower>0</lower>\n                        <upper>2000</upper>\n                      </magnitude>\n                    </list>\n                  </children>\n                </attributes>\n              </children>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>0</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0013</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_COMPLEX_OBJECT\">\n                    <rm_type_name>DV_BOOLEAN</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                  </children>\n                </attributes>\n              </children>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>0</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0014</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_COMPLEX_OBJECT\">\n                    <rm_type_name>DV_COUNT</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                  </children>\n                </attributes>\n              </children>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>false</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>true</upper_unbounded>\n                  <lower>0</lower>\n                </occurrences>\n                <node_id>at0015</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_COMPLEX_OBJECT\">\n                    <rm_type_name>DV_TEXT</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                  </children>\n                </attributes>\n              </children>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>0</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0016</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_DV_QUANTITY\">\n                    <rm_type_name>DV_QUANTITY</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                    <list>\n                      <units>mL</units>\n                      <magnitude>\n                        <lower_included>true</lower_included>\n                        <upper_included>false</upper_included>\n                        <lower_unbounded>false</lower_unbounded>\n                        <upper_unbounded>true</upper_unbounded>\n                        <lower>0</lower>\n                      </magnitude>\n                    </list>\n                  </children>\n                </attributes>\n              </children>\n              <cardinality>\n                <is_ordered>false</is_ordered>\n                <is_unique>false</is_unique>\n                <interval>\n                  <lower_included>true</lower_included>\n                  <upper_included>false</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>true</upper_unbounded>\n                  <lower>0</lower>\n                </interval>\n              </cardinality>\n            </attributes>\n          </children>\n        </attributes>\n        <archetype_id>\n          <value>openEHR-EHR-EVALUATION.onehr_fluid_intake.v0</value>\n        </archetype_id>\n        <term_definitions code=\"at0000\">\n          <items id=\"text\">Trinkeintrag</items>\n          <items id=\"description\">Trinkeintrag</items>\n        </term_definitions>\n        <term_definitions code=\"at0001\">\n          <items id=\"text\">Flüssigkeitsaufnahme</items>\n          <items id=\"description\">Flüssigkeitsaufnahme</items>\n        </term_definitions>\n        <term_definitions code=\"at0002\">\n          <items id=\"text\">Getränk</items>\n          <items id=\"description\">Getränk</items>\n        </term_definitions>\n        <term_definitions code=\"at0003\">\n          <items id=\"text\">Zeitpunkt</items>\n          <items id=\"description\">Zeitpunkt</items>\n        </term_definitions>\n        <term_definitions code=\"at0004\">\n          <items id=\"text\">Trinkweise</items>\n          <items id=\"description\">Trinkweise</items>\n        </term_definitions>\n        <term_definitions code=\"at0005\">\n          <items id=\"text\">Selbstständig</items>\n          <items id=\"description\">Selbstständig</items>\n        </term_definitions>\n        <term_definitions code=\"at0006\">\n          <items id=\"text\">Mit Hilfe</items>\n          <items id=\"description\">Mit Hilfe</items>\n        </term_definitions>\n        <term_definitions code=\"at0007\">\n          <items id=\"text\">Mit Trinkhilfe</items>\n          <items id=\"description\">Mit Trinkhilfe</items>\n        </term_definitions>\n        <term_definitions code=\"at0008\">\n          <items id=\"text\">Je Portion</items>\n          <items id=\"description\">Je Portion</items>\n        </term_definitions>\n        <term_definitions code=\"at0013\">\n          <items id=\"text\">Besonderheit</items>\n          <items id=\"description\">Besonderheit</items>\n        </term_definitions>\n        <term_definitions code=\"at0014\">\n          <items id=\"text\">Portionen</items>\n          <items id=\"description\">Portionen</items>\n        </term_definitions>\n        <term_definitions code=\"at0015\">\n          <items id=\"text\">Notiz</items>\n          <items id=\"description\">Notiz</items>\n        </term_definitions>\n        <term_definitions code=\"at0016\">\n          <items id=\"text\">Gesamtmenge in ml</items>\n          <items id=\"description\">Gesamtmenge in ml</items>\n        </term_definitions>\n      </children>\n      <cardinality>\n        <is_ordered>false</is_ordered>\n        <is_unique>false</is_unique>\n        <interval>\n          <lower_included>true</lower_included>\n          <upper_included>false</upper_included>\n          <lower_unbounded>false</lower_unbounded>\n          <upper_unbounded>true</upper_unbounded>\n          <lower>1</lower>\n        </interval>\n      </cardinality>\n    </attributes>\n    <archetype_id>\n      <value>openEHR-EHR-COMPOSITION.encounter.v1</value>\n    </archetype_id>\n    <template_id>\n      <value>onehr_trinken.v1</value>\n    </template_id>\n    <term_definitions code=\"at0000\">\n      <items id=\"text\">Trinkprotokoll</items>\n      <items id=\"description\">Trinkprotokoll</items>\n    </term_definitions>\n  </definition>\n</template>"
+      }
+    ],
+    "storedQueries": [
+      {
+        "key": "stored-query:onehr_trinken::verlauf",
+        "id": "8d52e984-87c3-4783-9242-b39c7d1301f5",
+        "qualifiedName": "onehr_trinken::verlauf",
+        "packageName": "onehr_trinken",
+        "name": "verlauf",
+        "version": "1.0.0",
+        "query": "SELECT m/data[at0001]/items[at0003]/value/value AS Zeitpunkt, m/data[at0001]/items[at0016]/value/magnitude AS Milliliter FROM EHR e CONTAINS COMPOSITION c CONTAINS EVALUATION m[openEHR-EHR-EVALUATION.onehr_fluid_intake.v0] WHERE e/ehr_id/value = $ehr_id AND c/archetype_details/template_id/value = 'onehr_trinken.v1' ORDER BY m/data[at0001]/items[at0003]/value/value DESC LIMIT 100",
+        "description": "Trinkprotokoll",
+        "parameters": {
+          "ehr_id": {
+            "type": "string",
+            "required": true
+          }
+        },
+        "autoload": false
+      },
+      {
+        "key": "stored-query:onehr_trinken::eintraege",
+        "id": "8d52e984-87c3-4783-9242-b39c7d1301f6",
+        "qualifiedName": "onehr_trinken::eintraege",
+        "packageName": "onehr_trinken",
+        "name": "eintraege",
+        "version": "1.0.0",
+        "query": "SELECT c/uid/value AS uid, m/data[at0001]/items[at0003]/value/value AS Zeitpunkt, m/data[at0001]/items[at0002]/value/value AS Getraenk, m/data[at0001]/items[at0016]/value/magnitude AS Milliliter, m/data[at0001]/items[at0004]/value/value AS Trinkweise, m/data[at0001]/items[at0015]/value/value AS Notiz FROM EHR e CONTAINS COMPOSITION c CONTAINS EVALUATION m[openEHR-EHR-EVALUATION.onehr_fluid_intake.v0] WHERE e/ehr_id/value = $ehr_id AND c/archetype_details/template_id/value = 'onehr_trinken.v1' ORDER BY m/data[at0001]/items[at0003]/value/value DESC LIMIT 20",
+        "description": "Trinkprotokoll",
+        "parameters": {
+          "ehr_id": {
+            "type": "string",
+            "required": true
+          }
+        },
+        "autoload": false
+      }
+    ],
+    "widgets": [
+      {
+        "key": "widget:8d52e984-87c3-4783-9242-b39c7d1301f3",
+        "id": "8d52e984-87c3-4783-9242-b39c7d1301f3",
+        "name": "Trinkmenge je Eintrag (mL)",
+        "description": "",
+        "storedQuery": "stored-query:onehr_trinken::verlauf",
+        "configuration": {
+          "display": "area",
+          "timeColumn": "Zeitpunkt",
+          "valueColumn": "Milliliter",
+          "limit": 100
+        }
+      },
+      {
+        "key": "widget:8d52e984-87c3-4783-9242-b39c7d1301f4",
+        "id": "8d52e984-87c3-4783-9242-b39c7d1301f4",
+        "name": "Trinkprotokoll · Einträge",
+        "description": "",
+        "storedQuery": "stored-query:onehr_trinken::eintraege",
+        "configuration": {
+          "display": "table",
+          "valueColumn": "Milliliter",
+          "limit": 20,
+          "actions": {
+            "formId": "8d52e984-87c3-4783-9242-b39c7d1301f2",
+            "referenceColumn": "uid",
+            "open": true,
+            "edit": true
+          }
+        }
+      }
+    ],
+    "codeFunctions": [],
+    "terminologies": [
+      {
+        "key": "terminology:hapi-terminology:onehr-getraenke",
+        "providerId": "hapi-terminology",
+        "terminologyId": "onehr-getraenke",
+        "label": "Getränke",
+        "status": "published",
+        "bindingId": "urn:onehr:valueset:onehr-getraenke",
+        "bindingVersion": "1",
+        "namespace": "urn:onehr:codesystem:onehr-getraenke",
+        "concepts": [
+          {
+            "code": "WATER",
+            "display": "Wasser",
+            "namespace": "urn:onehr:codesystem:onehr-getraenke"
+          },
+          {
+            "code": "TEA",
+            "display": "Tee",
+            "namespace": "urn:onehr:codesystem:onehr-getraenke"
+          },
+          {
+            "code": "COFFEE",
+            "display": "Kaffee",
+            "namespace": "urn:onehr:codesystem:onehr-getraenke"
+          },
+          {
+            "code": "JUICE",
+            "display": "Saft",
+            "namespace": "urn:onehr:codesystem:onehr-getraenke"
+          },
+          {
+            "code": "MILK",
+            "display": "Milch",
+            "namespace": "urn:onehr:codesystem:onehr-getraenke"
+          },
+          {
+            "code": "OTHER",
+            "display": "Sonstiges Getränk",
+            "namespace": "urn:onehr:codesystem:onehr-getraenke"
+          }
+        ]
+      }
+    ],
+    "terminologyReferences": [],
+    "scriptConnectors": []
+  },
+  "warnings": []
+}

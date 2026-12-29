@@ -1,0 +1,61 @@
+{
+ "aufnahme": {
+  "grund": "Akute Atemnot",
+  "zeitpunkt": "2026-03-01T10:15",
+  "art": "at0005",
+  "gewicht": {
+   "magnitude": 96.5,
+   "unit": "kg"
+  },
+  "groesse": 176,
+  "schmerz": "at0011",
+  "allergien": "false",
+  "operationen": "Appendektomie 1998\nKnie-TEP 2015",
+  "operationen_anzahl": 2,
+  "hinweis": "BMI 31,2: Adipositas",
+  "vorerkrankungen": [
+   {
+    "diagnose": {
+     "value": "Arterielle Hypertonie",
+     "mappings": [
+      {
+       "terminologyId": "http://fhir.de/CodeSystem/bfarm/icd-10-gm",
+       "code": "I10.90",
+       "match": "=",
+       "version": "2026",
+       "display": "Essentielle Hypertonie, nicht näher bezeichnet"
+      }
+     ]
+    },
+    "seit": "2015-06-01T00:00",
+    "schweregrad": "at0023"
+   },
+   {
+    "diagnose": {
+     "value": "Knieprobleme"
+    }
+   }
+  ]
+ },
+ "diagnose": {
+  "diagnose": {
+   "value": "Vorhofflimmern",
+   "mappings": [
+    {
+     "terminologyId": "http://fhir.de/CodeSystem/bfarm/icd-10-gm",
+     "code": "I48.9",
+     "match": "=",
+     "version": "2026",
+     "display": "Vorhofflimmern und Vorhofflattern, nicht näher bezeichnet"
+    },
+    {
+     "terminologyId": "urn:test:hausliste",
+     "code": "HERZ-07",
+     "match": "<"
+    }
+   ]
+  },
+  "sicherheit": "at0076",
+  "kommentar": "Kodiert: I48.9, HERZ-07"
+ }
+}

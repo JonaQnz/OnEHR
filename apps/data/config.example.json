@@ -1,0 +1,18 @@
+{
+  "ehrbaseUrl": "http://localhost:8080/ehrbase/rest/openehr/v1",
+  "ehrbaseUser": "",
+  "ehrbasePass": "",
+  "ehrbaseSubjectNamespace": "default",
+  "authMode": "basic",
+  "keycloakApi": "",
+  "keycloakTenantName": "",
+  "keycloakClientId": "",
+  "keycloakGrantType": "password",
+  "pluginPackages": [],
+  "userAuthMode": "local",
+  "localUsername": "",
+  "defaultEhrId": "",
+  "sessionCookieSecure": false,
+  "scriptAiBaseUrl": "",
+  "scriptAiModel": ""
+}

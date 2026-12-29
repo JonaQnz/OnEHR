@@ -1,0 +1,1152 @@
+{
+  "bundleVersion": "2.0",
+  "manifest": {
+    "format": "onehr.form-bundle",
+    "bundleId": "b750b433-f37a-40a3-a177-0c4fa6c13a5a",
+    "name": "Klinisches Cockpit",
+    "version": "1.0.0",
+    "description": "Alles Wichtige zu einer Person auf einen Blick, nur zur Ansicht: Diagnosen, Allergien, Medikation, Verläufe und Labor.",
+    "createdAt": "2026-12-25T00:00:00.000Z",
+    "source": {
+      "instance": "onEHR",
+      "application": "onEHR",
+      "formId": "205757b9-45bd-4640-ae2a-6c3e6905176a",
+      "lineageId": "205757b9-45bd-4640-ae2a-6c3e6905176a"
+    },
+    "root": "form:205757b9-45bd-4640-ae2a-6c3e6905176a",
+    "items": [
+      {
+        "key": "form:205757b9-45bd-4640-ae2a-6c3e6905176a",
+        "type": "composition",
+        "id": "205757b9-45bd-4640-ae2a-6c3e6905176a",
+        "name": "Klinisches Cockpit",
+        "version": "1.0.0",
+        "checksum": "sha256:defc8294bf38a2d96f4c1d0df57c1826ecd1ede1c6fcd42858eced8d60ff61ca",
+        "embedded": true
+      },
+      {
+        "key": "stored-query:onehr_demo_labor::crp",
+        "type": "stored-query",
+        "id": "onehr_demo_labor::crp",
+        "name": "onehr_demo_labor::crp",
+        "version": "1.0.0",
+        "checksum": "sha256:fe21d6a646381e27c0099a1ed89eac2988e5e15306053081846b9744b1d0dd60",
+        "embedded": true
+      },
+      {
+        "key": "stored-query:onehr_demo_labor::messwerte",
+        "type": "stored-query",
+        "id": "onehr_demo_labor::messwerte",
+        "name": "onehr_demo_labor::messwerte",
+        "version": "1.0.0",
+        "checksum": "sha256:8b10fd97d17f0484062566e784e69f7d341e913def3fa82b3d8de2c0aaf5b6db",
+        "embedded": true
+      },
+      {
+        "key": "stored-query:onehr_demo_labor::kreatinin",
+        "type": "stored-query",
+        "id": "onehr_demo_labor::kreatinin",
+        "name": "onehr_demo_labor::kreatinin",
+        "version": "1.0.0",
+        "checksum": "sha256:5a68789776c8d9f53deae233b421d1e45c566e48dac59f113d5f789e2a166d99",
+        "embedded": true
+      },
+      {
+        "key": "stored-query:onehr_vitalzeichen::news2",
+        "type": "stored-query",
+        "id": "onehr_vitalzeichen::news2",
+        "name": "onehr_vitalzeichen::news2",
+        "version": "1.0.0",
+        "checksum": "sha256:09e97d9f22aba44cd0d9b7f100eea88cc04a955a4a5f6e52507431814fb6b79b",
+        "embedded": true
+      },
+      {
+        "key": "stored-query:onehr_vitalzeichen::gewicht",
+        "type": "stored-query",
+        "id": "onehr_vitalzeichen::gewicht",
+        "name": "onehr_vitalzeichen::gewicht",
+        "version": "1.0.0",
+        "checksum": "sha256:3ac8106b771f9294f0b22bdfcc223db37c7e8ab3f3d3b1f6f7541dfab4df2aa2",
+        "embedded": true
+      },
+      {
+        "key": "stored-query:onehr_kurzuebersicht::allergien",
+        "type": "stored-query",
+        "id": "onehr_kurzuebersicht::allergien",
+        "name": "onehr_kurzuebersicht::allergien",
+        "version": "1.0.0",
+        "checksum": "sha256:652b2818fb7447c7cfbe13ebce6c8850f932d4cf03c44534db767688a19c1a35",
+        "embedded": true
+      },
+      {
+        "key": "stored-query:onehr_kurzuebersicht::diagnosen",
+        "type": "stored-query",
+        "id": "onehr_kurzuebersicht::diagnosen",
+        "name": "onehr_kurzuebersicht::diagnosen",
+        "version": "1.0.0",
+        "checksum": "sha256:6b466f4017045f1dd18acf08329885331c20c5cdfcf75ffaa54c7a198acc257c",
+        "embedded": true
+      },
+      {
+        "key": "stored-query:onehr_vitalzeichen::saettigung",
+        "type": "stored-query",
+        "id": "onehr_vitalzeichen::saettigung",
+        "name": "onehr_vitalzeichen::saettigung",
+        "version": "1.0.0",
+        "checksum": "sha256:03b91e1ad347a389759b7a568e9f7a7805130dcff1810f166dc7764ade9522d9",
+        "embedded": true
+      },
+      {
+        "key": "stored-query:onehr_vitalzeichen::puls",
+        "type": "stored-query",
+        "id": "onehr_vitalzeichen::puls",
+        "name": "onehr_vitalzeichen::puls",
+        "version": "1.0.0",
+        "checksum": "sha256:2f8a2f097db492c92f30b5ec135e133165e7d07d4ae83e67d36ee388fb2d5ce4",
+        "embedded": true
+      },
+      {
+        "key": "stored-query:onehr_schmerz::ruhe",
+        "type": "stored-query",
+        "id": "onehr_schmerz::ruhe",
+        "name": "onehr_schmerz::ruhe",
+        "version": "1.0.0",
+        "checksum": "sha256:7bfd5635a7ad6c567ca93f3d097fab2a59c01468a59f1ab1006b94cfb7991590",
+        "embedded": true
+      },
+      {
+        "key": "stored-query:onehr_demo_einschaetzung::einschaetzungen",
+        "type": "stored-query",
+        "id": "onehr_demo_einschaetzung::einschaetzungen",
+        "name": "onehr_demo_einschaetzung::einschaetzungen",
+        "version": "1.0.0",
+        "checksum": "sha256:8bc60dcf32795df4c789db31a485a53d4e075d2130692ce3801f4b606a0f05d4",
+        "embedded": true
+      },
+      {
+        "key": "stored-query:onehr_vitalzeichen::blutdruck",
+        "type": "stored-query",
+        "id": "onehr_vitalzeichen::blutdruck",
+        "name": "onehr_vitalzeichen::blutdruck",
+        "version": "1.0.0",
+        "checksum": "sha256:77ced4b707338f820bffa0bc779aec7581be1c1c4bc0b785e8c0c11628137ce8",
+        "embedded": true
+      },
+      {
+        "key": "stored-query:onehr_kurzuebersicht::medikation",
+        "type": "stored-query",
+        "id": "onehr_kurzuebersicht::medikation",
+        "name": "onehr_kurzuebersicht::medikation",
+        "version": "1.0.0",
+        "checksum": "sha256:e151fc38822ac8ce47da8f4e6209ccf74e325d90a9f75b1ade9e271962476d56",
+        "embedded": true
+      },
+      {
+        "key": "stored-query:onehr_vitalzeichen::temperatur",
+        "type": "stored-query",
+        "id": "onehr_vitalzeichen::temperatur",
+        "name": "onehr_vitalzeichen::temperatur",
+        "version": "1.0.0",
+        "checksum": "sha256:b1d6c024e534f8d4b8d001eda6f8a006e8b78628d125b45f3e7ed58888987340",
+        "embedded": true
+      },
+      {
+        "key": "widget:13319b49-e564-4099-a2be-bc199a21f346",
+        "type": "widget",
+        "id": "13319b49-e564-4099-a2be-bc199a21f346",
+        "name": "Blutdruck systolisch (mmHg)",
+        "version": "",
+        "checksum": "sha256:253f2615c0395171ffe5b31d6e4a5620a2c488a3f41c81772da724a024db8b68",
+        "embedded": true
+      },
+      {
+        "key": "widget:1f2de2b6-e77c-43fc-a0f0-c70803e2ffaf",
+        "type": "widget",
+        "id": "1f2de2b6-e77c-43fc-a0f0-c70803e2ffaf",
+        "name": "Gewicht (kg)",
+        "version": "",
+        "checksum": "sha256:a1050245f90d90ff61436c4c01dee32f3af8b75e020a5d7568093fe3dd168f92",
+        "embedded": true
+      },
+      {
+        "key": "widget:28449ada-f67d-4dc7-a3c4-80ca0cc26e52",
+        "type": "widget",
+        "id": "28449ada-f67d-4dc7-a3c4-80ca0cc26e52",
+        "name": "Puls (pro Minute)",
+        "version": "",
+        "checksum": "sha256:f5554d996cba797cbdbd0bc7f4631246896564ffbf75dadc473d88e6b3cc06f5",
+        "embedded": true
+      },
+      {
+        "key": "widget:35647364-60e1-44ea-a958-4149e82bf33d",
+        "type": "widget",
+        "id": "35647364-60e1-44ea-a958-4149e82bf33d",
+        "name": "Klinischer Verlauf",
+        "version": "",
+        "checksum": "sha256:9a3e17c0a23ff2d56193d7d9e0a80f2821b63f8c156d0cbd4e9221e6b9692f38",
+        "embedded": true
+      },
+      {
+        "key": "widget:3d4d765e-5dc7-48fc-abde-3e2a93025c5c",
+        "type": "widget",
+        "id": "3d4d765e-5dc7-48fc-abde-3e2a93025c5c",
+        "name": "Laborwerte im Verlauf",
+        "version": "",
+        "checksum": "sha256:bce4da531b24caae5720298895ae5d487018a1ef7e79f8928d807b0e7b97a7cd",
+        "embedded": true
+      },
+      {
+        "key": "widget:4fbc419f-bf09-4920-a794-ed339a85fa23",
+        "type": "widget",
+        "id": "4fbc419f-bf09-4920-a794-ed339a85fa23",
+        "name": "Temperatur (°C)",
+        "version": "",
+        "checksum": "sha256:bc384dfacc32606f24b511662e1a530ab0bf9564bee2b01b3761a329343e9f8f",
+        "embedded": true
+      },
+      {
+        "key": "widget:67bcded4-c9f1-45fd-a65d-424538d703cf",
+        "type": "widget",
+        "id": "67bcded4-c9f1-45fd-a65d-424538d703cf",
+        "name": "Allergien und Unverträglichkeiten",
+        "version": "",
+        "checksum": "sha256:2be831e0c5d419af9af7190fc141809cbdadafcf240de3550435f1c9f00ddb7e",
+        "embedded": true
+      },
+      {
+        "key": "widget:68bbdb2d-fdaa-4a5e-aa20-1f5866a15f5a",
+        "type": "widget",
+        "id": "68bbdb2d-fdaa-4a5e-aa20-1f5866a15f5a",
+        "name": "Medikation",
+        "version": "",
+        "checksum": "sha256:36d8c93e348c3fcfb2d8a473b29116c8cc9cb38306b4e78e43517a5a254d3f0a",
+        "embedded": true
+      },
+      {
+        "key": "widget:7caa171b-a49d-4749-ab07-27f329e4c264",
+        "type": "widget",
+        "id": "7caa171b-a49d-4749-ab07-27f329e4c264",
+        "name": "CRP (mg/l)",
+        "version": "",
+        "checksum": "sha256:c8a6ad890c462bda78a0c5490ab4469091e9378065a4e5e6d6441c4ef529049d",
+        "embedded": true
+      },
+      {
+        "key": "widget:8a997144-a9c6-4ada-ac63-5908c2b0a71f",
+        "type": "widget",
+        "id": "8a997144-a9c6-4ada-ac63-5908c2b0a71f",
+        "name": "Schmerz in Ruhe",
+        "version": "",
+        "checksum": "sha256:3b6c4fdb3c201c93cd53b8c5e2c4911895cf7005e57573a7a7c8f3f32a8f7049",
+        "embedded": true
+      },
+      {
+        "key": "widget:a85b8700-cf51-4055-a2cd-e4df728d518b",
+        "type": "widget",
+        "id": "a85b8700-cf51-4055-a2cd-e4df728d518b",
+        "name": "NEWS2-Verlauf",
+        "version": "",
+        "checksum": "sha256:4f0de0807734923770163e3b40afeb677f2db5b17da49b88ee9f6211c9473be3",
+        "embedded": true
+      },
+      {
+        "key": "widget:c96704c5-4474-41d4-a69e-437e1e17540d",
+        "type": "widget",
+        "id": "c96704c5-4474-41d4-a69e-437e1e17540d",
+        "name": "Sauerstoffsättigung (%)",
+        "version": "",
+        "checksum": "sha256:5533ede4d0503ce21994bbcba3e81179ab2768b9708e7faccebedb00c13a5895",
+        "embedded": true
+      },
+      {
+        "key": "widget:cf86fa59-c716-47af-aea4-bca2cbad0267",
+        "type": "widget",
+        "id": "cf86fa59-c716-47af-aea4-bca2cbad0267",
+        "name": "Diagnosen",
+        "version": "",
+        "checksum": "sha256:b086688f4668b1b4bcf7c6d619df01521ccf8a5e4571ece86a9af6a5973edb47",
+        "embedded": true
+      },
+      {
+        "key": "widget:ec833380-3818-42da-a15e-f87f50a6e226",
+        "type": "widget",
+        "id": "ec833380-3818-42da-a15e-f87f50a6e226",
+        "name": "Kreatinin (mg/dl)",
+        "version": "",
+        "checksum": "sha256:56f28d0f558a3c38ca03cb8bc2bb9d23235929f896467fa4ffcdc071967c4726",
+        "embedded": true
+      }
+    ],
+    "dependencies": [
+      {
+        "from": "form:205757b9-45bd-4640-ae2a-6c3e6905176a",
+        "to": "widget:cf86fa59-c716-47af-aea4-bca2cbad0267"
+      },
+      {
+        "from": "form:205757b9-45bd-4640-ae2a-6c3e6905176a",
+        "to": "widget:67bcded4-c9f1-45fd-a65d-424538d703cf"
+      },
+      {
+        "from": "form:205757b9-45bd-4640-ae2a-6c3e6905176a",
+        "to": "widget:68bbdb2d-fdaa-4a5e-aa20-1f5866a15f5a"
+      },
+      {
+        "from": "form:205757b9-45bd-4640-ae2a-6c3e6905176a",
+        "to": "widget:35647364-60e1-44ea-a958-4149e82bf33d"
+      },
+      {
+        "from": "form:205757b9-45bd-4640-ae2a-6c3e6905176a",
+        "to": "widget:a85b8700-cf51-4055-a2cd-e4df728d518b"
+      },
+      {
+        "from": "form:205757b9-45bd-4640-ae2a-6c3e6905176a",
+        "to": "widget:7caa171b-a49d-4749-ab07-27f329e4c264"
+      },
+      {
+        "from": "form:205757b9-45bd-4640-ae2a-6c3e6905176a",
+        "to": "widget:4fbc419f-bf09-4920-a794-ed339a85fa23"
+      },
+      {
+        "from": "form:205757b9-45bd-4640-ae2a-6c3e6905176a",
+        "to": "widget:13319b49-e564-4099-a2be-bc199a21f346"
+      },
+      {
+        "from": "form:205757b9-45bd-4640-ae2a-6c3e6905176a",
+        "to": "widget:28449ada-f67d-4dc7-a3c4-80ca0cc26e52"
+      },
+      {
+        "from": "form:205757b9-45bd-4640-ae2a-6c3e6905176a",
+        "to": "widget:c96704c5-4474-41d4-a69e-437e1e17540d"
+      },
+      {
+        "from": "form:205757b9-45bd-4640-ae2a-6c3e6905176a",
+        "to": "widget:1f2de2b6-e77c-43fc-a0f0-c70803e2ffaf"
+      },
+      {
+        "from": "form:205757b9-45bd-4640-ae2a-6c3e6905176a",
+        "to": "widget:8a997144-a9c6-4ada-ac63-5908c2b0a71f"
+      },
+      {
+        "from": "form:205757b9-45bd-4640-ae2a-6c3e6905176a",
+        "to": "widget:3d4d765e-5dc7-48fc-abde-3e2a93025c5c"
+      },
+      {
+        "from": "form:205757b9-45bd-4640-ae2a-6c3e6905176a",
+        "to": "widget:ec833380-3818-42da-a15e-f87f50a6e226"
+      },
+      {
+        "from": "widget:13319b49-e564-4099-a2be-bc199a21f346",
+        "to": "stored-query:onehr_vitalzeichen::blutdruck"
+      },
+      {
+        "from": "widget:1f2de2b6-e77c-43fc-a0f0-c70803e2ffaf",
+        "to": "stored-query:onehr_vitalzeichen::gewicht"
+      },
+      {
+        "from": "widget:28449ada-f67d-4dc7-a3c4-80ca0cc26e52",
+        "to": "stored-query:onehr_vitalzeichen::puls"
+      },
+      {
+        "from": "widget:35647364-60e1-44ea-a958-4149e82bf33d",
+        "to": "stored-query:onehr_demo_einschaetzung::einschaetzungen"
+      },
+      {
+        "from": "widget:3d4d765e-5dc7-48fc-abde-3e2a93025c5c",
+        "to": "stored-query:onehr_demo_labor::messwerte"
+      },
+      {
+        "from": "widget:4fbc419f-bf09-4920-a794-ed339a85fa23",
+        "to": "stored-query:onehr_vitalzeichen::temperatur"
+      },
+      {
+        "from": "widget:67bcded4-c9f1-45fd-a65d-424538d703cf",
+        "to": "stored-query:onehr_kurzuebersicht::allergien"
+      },
+      {
+        "from": "widget:68bbdb2d-fdaa-4a5e-aa20-1f5866a15f5a",
+        "to": "stored-query:onehr_kurzuebersicht::medikation"
+      },
+      {
+        "from": "widget:7caa171b-a49d-4749-ab07-27f329e4c264",
+        "to": "stored-query:onehr_demo_labor::crp"
+      },
+      {
+        "from": "widget:8a997144-a9c6-4ada-ac63-5908c2b0a71f",
+        "to": "stored-query:onehr_schmerz::ruhe"
+      },
+      {
+        "from": "widget:a85b8700-cf51-4055-a2cd-e4df728d518b",
+        "to": "stored-query:onehr_vitalzeichen::news2"
+      },
+      {
+        "from": "widget:c96704c5-4474-41d4-a69e-437e1e17540d",
+        "to": "stored-query:onehr_vitalzeichen::saettigung"
+      },
+      {
+        "from": "widget:cf86fa59-c716-47af-aea4-bca2cbad0267",
+        "to": "stored-query:onehr_kurzuebersicht::diagnosen"
+      },
+      {
+        "from": "widget:ec833380-3818-42da-a15e-f87f50a6e226",
+        "to": "stored-query:onehr_demo_labor::kreatinin"
+      }
+    ],
+    "requirements": {
+      "scriptConnectors": [],
+      "terminologyProviders": [],
+      "externalTerminologies": []
+    }
+  },
+  "content": {
+    "forms": [
+      {
+        "key": "form:205757b9-45bd-4640-ae2a-6c3e6905176a",
+        "id": "205757b9-45bd-4640-ae2a-6c3e6905176a",
+        "lineageId": "205757b9-45bd-4640-ae2a-6c3e6905176a",
+        "name": "Klinisches Cockpit",
+        "version": "1.0.0",
+        "status": "published",
+        "isComposition": true,
+        "definition": {
+          "id": "205757b9-45bd-4640-ae2a-6c3e6905176a",
+          "name": "Klinisches Cockpit",
+          "version": "1.0.0",
+          "schemaVersion": "1.0",
+          "revision": 0,
+          "bindings": {},
+          "locales": {},
+          "settings": {
+            "description": "Alles Wichtige zu einer Person auf einen Blick, nur zur Ansicht: Diagnosen, Allergien, Medikation, Verläufe und Labor."
+          },
+          "extensions": {
+            "watehr.composition": {
+              "schemaVersion": "1.0",
+              "pages": [
+                {
+                  "id": "uebersicht",
+                  "title": "Übersicht",
+                  "description": "Eine leere Liste heißt: nichts dokumentiert. Sie belegt nicht, dass nichts vorliegt.",
+                  "columns": 2,
+                  "blocks": [
+                    {
+                      "id": "widget-kurzuebersicht-diagnosen",
+                      "type": "data",
+                      "widgetId": "cf86fa59-c716-47af-aea4-bca2cbad0267",
+                      "title": "Diagnosen",
+                      "display": "list",
+                      "valueColumn": "Diagnose",
+                      "limit": 50
+                    },
+                    {
+                      "id": "widget-kurzuebersicht-allergien",
+                      "type": "data",
+                      "widgetId": "67bcded4-c9f1-45fd-a65d-424538d703cf",
+                      "title": "Allergien und Unverträglichkeiten",
+                      "display": "list",
+                      "valueColumn": "Eintrag",
+                      "limit": 50
+                    },
+                    {
+                      "id": "widget-kurzuebersicht-medikation",
+                      "type": "data",
+                      "widgetId": "68bbdb2d-fdaa-4a5e-aa20-1f5866a15f5a",
+                      "title": "Medikation",
+                      "display": "list",
+                      "valueColumn": "Eintrag",
+                      "limit": 50
+                    },
+                    {
+                      "id": "widget-demo_einschaetzung-zeitleiste",
+                      "type": "data",
+                      "widgetId": "35647364-60e1-44ea-a958-4149e82bf33d",
+                      "title": "Klinischer Verlauf",
+                      "display": "timeline",
+                      "valueColumn": "Beurteilung",
+                      "labelColumn": "Zustand",
+                      "timeColumn": "Zeitpunkt",
+                      "limit": 20
+                    },
+                    {
+                      "id": "widget-vitalzeichen-news2",
+                      "type": "data",
+                      "widgetId": "a85b8700-cf51-4055-a2cd-e4df728d518b",
+                      "title": "NEWS2-Verlauf",
+                      "display": "trend",
+                      "chartType": "line",
+                      "valueColumn": "NEWS2",
+                      "timeColumn": "Zeitpunkt",
+                      "limit": 100,
+                      "referenceRange": {
+                        "min": 0,
+                        "max": 4,
+                        "criticalLow": 0,
+                        "criticalHigh": 6
+                      }
+                    },
+                    {
+                      "id": "widget-demo_labor-crp",
+                      "type": "data",
+                      "widgetId": "7caa171b-a49d-4749-ab07-27f329e4c264",
+                      "title": "CRP (mg/l)",
+                      "display": "trend",
+                      "chartType": "line",
+                      "valueColumn": "Wert",
+                      "timeColumn": "Zeitpunkt",
+                      "limit": 100,
+                      "referenceRange": {
+                        "min": 0,
+                        "max": 5
+                      }
+                    }
+                  ],
+                  "layout": [
+                    {
+                      "id": "layout-widget-kurzuebersicht-diagnosen",
+                      "element": "block",
+                      "blockId": "widget-kurzuebersicht-diagnosen"
+                    },
+                    {
+                      "id": "layout-widget-kurzuebersicht-allergien",
+                      "element": "block",
+                      "blockId": "widget-kurzuebersicht-allergien"
+                    },
+                    {
+                      "id": "layout-widget-kurzuebersicht-medikation",
+                      "element": "block",
+                      "blockId": "widget-kurzuebersicht-medikation"
+                    },
+                    {
+                      "id": "layout-widget-demo_einschaetzung-zeitleiste",
+                      "element": "block",
+                      "blockId": "widget-demo_einschaetzung-zeitleiste"
+                    },
+                    {
+                      "id": "layout-widget-vitalzeichen-news2",
+                      "element": "block",
+                      "blockId": "widget-vitalzeichen-news2"
+                    },
+                    {
+                      "id": "layout-widget-demo_labor-crp",
+                      "element": "block",
+                      "blockId": "widget-demo_labor-crp"
+                    }
+                  ]
+                },
+                {
+                  "id": "verlauf",
+                  "title": "Verläufe",
+                  "columns": 2,
+                  "blocks": [
+                    {
+                      "id": "widget-vitalzeichen-temperatur",
+                      "type": "data",
+                      "widgetId": "4fbc419f-bf09-4920-a794-ed339a85fa23",
+                      "title": "Temperatur (°C)",
+                      "display": "trend",
+                      "chartType": "line",
+                      "valueColumn": "Temperatur",
+                      "timeColumn": "Zeitpunkt",
+                      "limit": 100
+                    },
+                    {
+                      "id": "widget-vitalzeichen-systolisch",
+                      "type": "data",
+                      "widgetId": "13319b49-e564-4099-a2be-bc199a21f346",
+                      "title": "Blutdruck systolisch (mmHg)",
+                      "display": "trend",
+                      "chartType": "line",
+                      "valueColumn": "Systolisch",
+                      "timeColumn": "Zeitpunkt",
+                      "limit": 100
+                    },
+                    {
+                      "id": "widget-vitalzeichen-puls",
+                      "type": "data",
+                      "widgetId": "28449ada-f67d-4dc7-a3c4-80ca0cc26e52",
+                      "title": "Puls (pro Minute)",
+                      "display": "trend",
+                      "chartType": "line",
+                      "valueColumn": "Puls",
+                      "timeColumn": "Zeitpunkt",
+                      "limit": 100
+                    },
+                    {
+                      "id": "widget-vitalzeichen-saettigung",
+                      "type": "data",
+                      "widgetId": "c96704c5-4474-41d4-a69e-437e1e17540d",
+                      "title": "Sauerstoffsättigung (%)",
+                      "display": "trend",
+                      "chartType": "line",
+                      "valueColumn": "SpO2",
+                      "timeColumn": "Zeitpunkt",
+                      "limit": 100
+                    },
+                    {
+                      "id": "widget-vitalzeichen-gewicht",
+                      "type": "data",
+                      "widgetId": "1f2de2b6-e77c-43fc-a0f0-c70803e2ffaf",
+                      "title": "Gewicht (kg)",
+                      "display": "trend",
+                      "chartType": "line",
+                      "valueColumn": "Gewicht",
+                      "timeColumn": "Zeitpunkt",
+                      "limit": 100
+                    },
+                    {
+                      "id": "widget-schmerz-ruhe",
+                      "type": "data",
+                      "widgetId": "8a997144-a9c6-4ada-ac63-5908c2b0a71f",
+                      "title": "Schmerz in Ruhe",
+                      "display": "trend",
+                      "chartType": "line",
+                      "valueColumn": "Ruhe",
+                      "timeColumn": "Zeitpunkt",
+                      "limit": 100
+                    }
+                  ],
+                  "layout": [
+                    {
+                      "id": "layout-widget-vitalzeichen-temperatur",
+                      "element": "block",
+                      "blockId": "widget-vitalzeichen-temperatur"
+                    },
+                    {
+                      "id": "layout-widget-vitalzeichen-systolisch",
+                      "element": "block",
+                      "blockId": "widget-vitalzeichen-systolisch"
+                    },
+                    {
+                      "id": "layout-widget-vitalzeichen-puls",
+                      "element": "block",
+                      "blockId": "widget-vitalzeichen-puls"
+                    },
+                    {
+                      "id": "layout-widget-vitalzeichen-saettigung",
+                      "element": "block",
+                      "blockId": "widget-vitalzeichen-saettigung"
+                    },
+                    {
+                      "id": "layout-widget-vitalzeichen-gewicht",
+                      "element": "block",
+                      "blockId": "widget-vitalzeichen-gewicht"
+                    },
+                    {
+                      "id": "layout-widget-schmerz-ruhe",
+                      "element": "block",
+                      "blockId": "widget-schmerz-ruhe"
+                    }
+                  ]
+                },
+                {
+                  "id": "labor",
+                  "title": "Labor",
+                  "blocks": [
+                    {
+                      "id": "widget-demo_labor-matrix",
+                      "type": "data",
+                      "widgetId": "3d4d765e-5dc7-48fc-abde-3e2a93025c5c",
+                      "title": "Laborwerte im Verlauf",
+                      "display": "matrix",
+                      "valueColumn": "Wert",
+                      "labelColumn": "Messwert",
+                      "timeColumn": "Zeitpunkt",
+                      "limit": 200
+                    },
+                    {
+                      "id": "widget-demo_labor-kreatinin",
+                      "type": "data",
+                      "widgetId": "ec833380-3818-42da-a15e-f87f50a6e226",
+                      "title": "Kreatinin (mg/dl)",
+                      "display": "trend",
+                      "chartType": "line",
+                      "valueColumn": "Wert",
+                      "timeColumn": "Zeitpunkt",
+                      "limit": 100
+                    }
+                  ],
+                  "layout": [
+                    {
+                      "id": "layout-widget-demo_labor-matrix",
+                      "element": "block",
+                      "blockId": "widget-demo_labor-matrix"
+                    },
+                    {
+                      "id": "layout-widget-demo_labor-kreatinin",
+                      "element": "block",
+                      "blockId": "widget-demo_labor-kreatinin"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "layout": {
+            "type": "form",
+            "children": []
+          },
+          "sourceTemplates": [],
+          "formScript": {
+            "language": "typescript",
+            "source": "import { defineFormScript } from \"@formbuilder/runtime\";\n\nexport default defineFormScript(({ form, ui, events, logger }) => {\n  // Formularspezifische Logik\n});\n",
+            "compiled": "",
+            "generatedTypes": "declare module \"@formbuilder/runtime\" {\n  export type MaybePromise<T> = T | Promise<T>;\n  export type ChangeSource = \"user\" | \"script\" | \"load\" | \"api\" | \"computed\";\n  export type FieldId = never;\n  export type GroupId = never;\n  export type RepeatableGroupId = never;\n  export type SectionId = never;\n  export type TabId = never;\n  export type ButtonId = never;\n  export type TextId = never;\n  export type AlertId = never;\n  export type ConnectorOperation = never;\n\n  export interface GroupItems {\n    [groupId: string]: never;\n  }\n\n  export interface FormValues {\n    [fieldId: string]: never;\n\n  }\n\n  export interface ConnectorInputs {\n    [operation: string]: never;\n  }\n\n  export interface ConnectorOutputs {\n    [operation: string]: never;\n  }\n\n  export interface ConnectorCatalog {\n    [connector: string]: never;\n  }\n\n  export interface ChangeEvent<T> {\n    value: T;\n    previousValue: T;\n    source: ChangeSource;\n    initialLoad: boolean;\n    signal: AbortSignal;\n  }\n\n  export interface SetValueOptions { emitChange?: boolean; }\n  export interface ChangeHandlerOptions { debounce?: number; cancelPrevious?: boolean; }\n  export interface PrefillMeta {\n    /** Shown next to the field as this value's provenance - typically the\n     * imported AQL function's \"package.name\", but any short label works. */\n    source: string;\n    timestamp?: string;\n  }\n\n  /** A validator's return value. A plain string (or the old bare-string\n   * return every existing script already uses) is always treated as a\n   * blocking error, unchanged from before - only the object form is new,\n   * for a non-blocking warning (or an explicit error with a message). */\n  export type FieldValidatorResult = string | { message: string; severity?: 'error' | 'warning' } | null | undefined;\n\n  export interface FieldApi<T> {\n    readonly value: T | undefined;\n    setValue(value: T, options?: SetValueOptions): void;\n    clear(options?: SetValueOptions): void;\n    /** Applies an AQL-sourced value, or - if the field already holds a\n     * different, non-prefill value (a clinician's own entry) - asks the\n     * host via a conflict dialog first. Resolves once the value actually\n     * landed (or the clinician declined). See docs/features/aql-prefill.md. */\n    prefill(value: T, meta: PrefillMeta): Promise<{ applied: boolean }>;\n    onChange(handler: (event: ChangeEvent<T>) => MaybePromise<void>, options?: ChangeHandlerOptions): void;\n    /** Return a plain string (or throw) for a blocking error, exactly as\n     * before - or { message, severity: 'warning' } for a non-blocking\n     * warning shown at the field without preventing submit. */\n    validate(handler: (value: T | undefined, context: ValidationContext) => MaybePromise<FieldValidatorResult>): void;\n  }\n\n  export interface GroupChangeEvent<T> {\n    index: number;\n    field: keyof T & FieldId;\n    fieldId: keyof T & FieldId;\n    value: T[keyof T];\n    previousValue: T[keyof T];\n    source: ChangeSource;\n  }\n\n  export interface GroupApi<T extends Record<string, unknown>> {\n    readonly items: readonly Readonly<T>[];\n    addItem(initial?: Partial<T>): number;\n    removeItem(index: number): void;\n    replaceItems(items: readonly T[]): void;\n    onAddItem(handler: (event: { index: number; item: Readonly<T> }) => MaybePromise<void>): void;\n    onRemoveItem(handler: (event: { index: number; item: Readonly<T> }) => MaybePromise<void>): void;\n    onItemChange(handler: (event: GroupChangeEvent<T>) => MaybePromise<void>): void;\n  }\n\n  export interface ComputedConfig<K extends FieldId, D extends readonly FieldId[]> {\n    dependsOn: D;\n    persist?: boolean;\n    calculate(values: Pick<FormValues, D[number]>): MaybePromise<FormValues[K]>;\n  }\n\n  export interface ValidationContext {\n    readonly form: FormApi;\n  }\n\n  export interface FormApi {\n    readonly values: Partial<FormValues>;\n    readonly errors: Partial<Record<FieldId, string>>;\n    field<K extends FieldId>(id: K): FieldApi<FormValues[K]>;\n    group<K extends RepeatableGroupId>(id: K): GroupApi<GroupItems[K]>;\n    updateValues(values: Partial<FormValues>): void;\n    computed<K extends FieldId, D extends readonly FieldId[]>(id: K, config: ComputedConfig<K, D>): void;\n    setErrors(errors: Partial<Record<FieldId, string | null | undefined>>): void;\n    isValid(): boolean;\n  }\n\n  export interface UiState {\n    visible?: boolean;\n    enabled?: boolean;\n    readonly?: boolean;\n    required?: boolean;\n  }\n\n  export interface UiComponentApi {\n    show(): void;\n    hide(): void;\n    enable(): void;\n    disable(): void;\n    setVisible(value: boolean): void;\n    setEnabled(value: boolean): void;\n    setReadonly(value: boolean): void;\n    setRequired(value: boolean): void;\n    setState(state: UiState): void;\n  }\n\n  export interface UiFieldApi extends UiComponentApi {\n    setLabel(value: string): void;\n    setPlaceholder(value: string): void;\n    setHelpText(value: string): void;\n    setOptions(options: readonly { value: string; label: string }[]): void;\n    onFocus(handler: () => MaybePromise<void>): void;\n    onBlur(handler: () => MaybePromise<void>): void;\n  }\n\n  export interface UiButtonApi extends UiComponentApi {\n    onClick(handler: () => MaybePromise<void>): void;\n    setLoading(value: boolean): void;\n  }\n\n  export interface UiApi {\n    field<K extends FieldId>(id: K): UiFieldApi;\n    group(id: GroupId): UiComponentApi;\n    section(id: SectionId): UiComponentApi;\n    tab(id: TabId): UiComponentApi;\n    button(id: ButtonId): UiButtonApi;\n    toast: {\n      success(message: string): void;\n      error(message: string): void;\n      info(message: string): void;\n      warning(message: string): void;\n    };\n  }\n\n  export interface LifecycleEvent {\n    cancel(message?: string): void;\n  }\n\n  export interface EventApi {\n    beforeLoad(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterLoad(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    beforeSave(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterSave(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    beforeSubmit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterSubmit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onInit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onReset(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onValidation(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onDestroy(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n  }\n\n  export interface FormScriptContext {\n    formId: string;\n    formVersion: string;\n    templateId?: string;\n    patientId?: string;\n    ehrId?: string;\n    encounterId?: string;\n    sessionId?: string;\n    locale: string;\n    mode: \"create\" | \"edit\" | \"view\" | \"preview\";\n    user: { id?: string; displayName?: string; roles: string[] };\n    /** Latest Flat Composition for the form template. It is read-only context, never field values. */\n    composition?: {\n      ehrId: string;\n      templateId: string;\n      reference?: string;\n      flat: Record<string, unknown>;\n      loadedAt: string;\n    };\n    /** Results of enabled, autoloaded AQL functions, keyed as \"package.name\". */\n    aql: Record<string, unknown>;\n  }\n\n  export interface StateApi {\n    get<T = unknown>(key: string): T | undefined;\n    set<T = unknown>(key: string, value: T): void;\n    delete(key: string): void;\n  }\n\n  export interface LoggerApi {\n    debug(message: string, details?: unknown): void;\n    info(message: string, details?: unknown): void;\n    warn(message: string, details?: unknown): void;\n    error(message: string | unknown, error?: unknown): void;\n  }\n\n  export interface ApiCallOptions {\n    signal?: AbortSignal;\n    timeoutMs?: number;\n  }\n\n  export interface Api {\n    call<K extends ConnectorOperation>(\n      operation: K,\n      input: ConnectorInputs[K],\n      options?: ApiCallOptions,\n    ): Promise<ConnectorOutputs[K]>;\n    request<C extends keyof ConnectorCatalog & string, O extends keyof ConnectorCatalog[C] & string>(\n      request: {\n        connector: C;\n        operation: O;\n        input: ConnectorCatalog[C][O] extends { input: infer I } ? I : never;\n      },\n      options?: ApiCallOptions,\n    ): Promise<ConnectorCatalog[C][O] extends { output: infer R } ? R : never>;\n  }\n\n  /** Built-in helper for resolving a value out of an AQL result row - see\n   * context.aql above for where the row data itself comes from. Not a\n   * function package (functions.*) - always available, core runtime. */\n  export interface AqlApi {\n    resolvePath(result: unknown, path: string): unknown;\n  }\n\n  export interface FormScriptSdk {\n    form: FormApi;\n    ui: UiApi;\n    api: Api;\n    context: FormScriptContext;\n    /** Synchronous, browser-safe functions contributed by installed function packages. */\n    functions: Record<string, Record<string, (...args: unknown[]) => unknown>>;\n    aql: AqlApi;\n    state: StateApi;\n    events: EventApi;\n    logger: LoggerApi;\n  }\n\n  export function defineFormScript(\n    setup: (sdk: FormScriptSdk) => MaybePromise<void>,\n  ): (sdk: FormScriptSdk) => MaybePromise<void>;\n}\n",
+            "diagnostics": []
+          }
+        }
+      }
+    ],
+    "templates": [],
+    "storedQueries": [
+      {
+        "key": "stored-query:onehr_demo_labor::crp",
+        "id": "1106c761-ad7f-48d7-a725-b50f0cfc7c25",
+        "qualifiedName": "onehr_demo_labor::crp",
+        "packageName": "onehr_demo_labor",
+        "name": "crp",
+        "version": "1.0.0",
+        "query": "SELECT o/data[at0001]/events[at0002]/time/value AS Zeitpunkt, a/items[at0001]/value/magnitude AS Wert, a/items[at0001]/value/units AS Einheit FROM EHR e CONTAINS COMPOSITION c CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.laboratory_test_result.v1] CONTAINS CLUSTER a[openEHR-EHR-CLUSTER.laboratory_test_analyte.v1] WHERE e/ehr_id/value = $ehr_id AND a/items[at0024]/value/value = 'CRP' ORDER BY o/data[at0001]/events[at0002]/time/value DESC LIMIT 100",
+        "description": "Laborbefunde: crp",
+        "parameters": {
+          "ehr_id": {
+            "type": "string",
+            "required": true
+          }
+        },
+        "autoload": false
+      },
+      {
+        "key": "stored-query:onehr_demo_labor::messwerte",
+        "id": "283a0449-6e2f-4fa9-a91f-1507b44f8dfd",
+        "qualifiedName": "onehr_demo_labor::messwerte",
+        "packageName": "onehr_demo_labor",
+        "name": "messwerte",
+        "version": "1.0.0",
+        "query": "SELECT o/data[at0001]/events[at0002]/time/value AS Zeitpunkt, a/items[at0024]/value/value AS Messwert, a/items[at0001]/value/magnitude AS Wert, a/items[at0001]/value/units AS Einheit, a/items[at0004]/value/value AS Referenz FROM EHR e CONTAINS COMPOSITION c CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.laboratory_test_result.v1] CONTAINS CLUSTER a[openEHR-EHR-CLUSTER.laboratory_test_analyte.v1] WHERE e/ehr_id/value = $ehr_id ORDER BY o/data[at0001]/events[at0002]/time/value DESC LIMIT 200",
+        "description": "Laborbefunde: messwerte",
+        "parameters": {
+          "ehr_id": {
+            "type": "string",
+            "required": true
+          }
+        },
+        "autoload": false
+      },
+      {
+        "key": "stored-query:onehr_demo_labor::kreatinin",
+        "id": "28e04498-802c-45d3-af9e-7de4cbf99a1a",
+        "qualifiedName": "onehr_demo_labor::kreatinin",
+        "packageName": "onehr_demo_labor",
+        "name": "kreatinin",
+        "version": "1.0.0",
+        "query": "SELECT o/data[at0001]/events[at0002]/time/value AS Zeitpunkt, a/items[at0001]/value/magnitude AS Wert, a/items[at0001]/value/units AS Einheit FROM EHR e CONTAINS COMPOSITION c CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.laboratory_test_result.v1] CONTAINS CLUSTER a[openEHR-EHR-CLUSTER.laboratory_test_analyte.v1] WHERE e/ehr_id/value = $ehr_id AND a/items[at0024]/value/value = 'Kreatinin' ORDER BY o/data[at0001]/events[at0002]/time/value DESC LIMIT 100",
+        "description": "Laborbefunde: kreatinin",
+        "parameters": {
+          "ehr_id": {
+            "type": "string",
+            "required": true
+          }
+        },
+        "autoload": false
+      },
+      {
+        "key": "stored-query:onehr_vitalzeichen::news2",
+        "id": "31fabad4-c5c3-446a-ae44-cf46ff18da2a",
+        "qualifiedName": "onehr_vitalzeichen::news2",
+        "packageName": "onehr_vitalzeichen",
+        "name": "news2",
+        "version": "1.0.0",
+        "query": "SELECT o/data[at0001]/events[at0002]/time/value AS Zeitpunkt, o/data[at0001]/events[at0002]/data[at0003]/items[at0004]/value/magnitude AS NEWS2 FROM EHR e CONTAINS COMPOSITION c CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.onehr_news2.v0] WHERE e/ehr_id/value = $ehr_id ORDER BY o/data[at0001]/events[at0002]/time/value DESC LIMIT 100",
+        "description": "Vitalzeichen: news2",
+        "parameters": {
+          "ehr_id": {
+            "type": "string",
+            "required": true
+          }
+        },
+        "autoload": false
+      },
+      {
+        "key": "stored-query:onehr_vitalzeichen::gewicht",
+        "id": "617bc8b5-c477-4838-a08b-000aecb0f970",
+        "qualifiedName": "onehr_vitalzeichen::gewicht",
+        "packageName": "onehr_vitalzeichen",
+        "name": "gewicht",
+        "version": "1.0.0",
+        "query": "SELECT o/data[at0002]/events[at0003]/time/value AS Zeitpunkt, o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/magnitude AS Gewicht FROM EHR e CONTAINS COMPOSITION c CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.body_weight.v2] WHERE e/ehr_id/value = $ehr_id AND o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/units = 'kg' ORDER BY o/data[at0002]/events[at0003]/time/value DESC LIMIT 100",
+        "description": "Vitalzeichen: gewicht",
+        "parameters": {
+          "ehr_id": {
+            "type": "string",
+            "required": true
+          }
+        },
+        "autoload": false
+      },
+      {
+        "key": "stored-query:onehr_kurzuebersicht::allergien",
+        "id": "72c87aca-c79c-40da-acf6-aa88ff3ac341",
+        "qualifiedName": "onehr_kurzuebersicht::allergien",
+        "packageName": "onehr_kurzuebersicht",
+        "name": "allergien",
+        "version": "1.0.0",
+        "query": "SELECT o/data[at0001]/items[at0002]/value/value AS Eintrag, o/data[at0001]/items[at0006]/value/value AS Reaktion, o/data[at0001]/items[at0005]/value/value AS Stand, o/data[at0001]/items[at0008]/value/value AS Status, o/data[at0001]/items[at0003]/value/value AS Erfasst FROM EHR e CONTAINS COMPOSITION c CONTAINS EVALUATION o[openEHR-EHR-EVALUATION.onehr_allergien.v0] WHERE e/ehr_id/value = $ehr_id ORDER BY o/data[at0001]/items[at0003]/value/value DESC LIMIT 50",
+        "description": "Kurzübersicht: allergien",
+        "parameters": {
+          "ehr_id": {
+            "type": "string",
+            "required": true
+          }
+        },
+        "autoload": false
+      },
+      {
+        "key": "stored-query:onehr_kurzuebersicht::diagnosen",
+        "id": "8e43b0bf-4562-4d4c-a92f-886b61cbfe12",
+        "qualifiedName": "onehr_kurzuebersicht::diagnosen",
+        "packageName": "onehr_kurzuebersicht",
+        "name": "diagnosen",
+        "version": "1.0.0",
+        "query": "SELECT o/data[at0001]/items[at0002]/value/value AS Diagnose, o/data[at0001]/items[openEHR-EHR-CLUSTER.problem_qualifier.v2]/items[at0003]/value/value AS Status, o/data[at0001]/items[at0073]/value/value AS Sicherheit, o/data[at0001]/items[at0077]/value/value AS Beginn FROM EHR e CONTAINS COMPOSITION c CONTAINS EVALUATION o[openEHR-EHR-EVALUATION.problem_diagnosis.v1] WHERE e/ehr_id/value = $ehr_id ORDER BY o/data[at0001]/items[at0002]/value/value LIMIT 50",
+        "description": "Kurzübersicht: diagnosen",
+        "parameters": {
+          "ehr_id": {
+            "type": "string",
+            "required": true
+          }
+        },
+        "autoload": false
+      },
+      {
+        "key": "stored-query:onehr_vitalzeichen::saettigung",
+        "id": "beab560b-2566-42cd-a74e-342a102230f3",
+        "qualifiedName": "onehr_vitalzeichen::saettigung",
+        "packageName": "onehr_vitalzeichen",
+        "name": "saettigung",
+        "version": "1.0.0",
+        "query": "SELECT o/data[at0001]/events[at0002]/time/value AS Zeitpunkt, o/data[at0001]/events[at0002]/data[at0003]/items[at0006]/value/numerator AS SpO2 FROM EHR e CONTAINS COMPOSITION c CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.pulse_oximetry.v1] WHERE e/ehr_id/value = $ehr_id ORDER BY o/data[at0001]/events[at0002]/time/value DESC LIMIT 100",
+        "description": "Vitalzeichen: saettigung",
+        "parameters": {
+          "ehr_id": {
+            "type": "string",
+            "required": true
+          }
+        },
+        "autoload": false
+      },
+      {
+        "key": "stored-query:onehr_vitalzeichen::puls",
+        "id": "c8922a84-e5e9-42b0-a047-5820e4348b7c",
+        "qualifiedName": "onehr_vitalzeichen::puls",
+        "packageName": "onehr_vitalzeichen",
+        "name": "puls",
+        "version": "1.0.0",
+        "query": "SELECT o/data[at0002]/events[at0003]/time/value AS Zeitpunkt, o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/magnitude AS Puls FROM EHR e CONTAINS COMPOSITION c CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.pulse.v2] WHERE e/ehr_id/value = $ehr_id ORDER BY o/data[at0002]/events[at0003]/time/value DESC LIMIT 100",
+        "description": "Vitalzeichen: puls",
+        "parameters": {
+          "ehr_id": {
+            "type": "string",
+            "required": true
+          }
+        },
+        "autoload": false
+      },
+      {
+        "key": "stored-query:onehr_schmerz::ruhe",
+        "id": "e122c309-309c-4045-aa02-65abf27e6df8",
+        "qualifiedName": "onehr_schmerz::ruhe",
+        "packageName": "onehr_schmerz",
+        "name": "ruhe",
+        "version": "1.0.0",
+        "query": "SELECT o/data[at0001]/events[at0002]/time/value AS Zeitpunkt, o/data[at0001]/events[at0002]/data[at0003]/items[at0010]/value/magnitude AS Ruhe FROM EHR e CONTAINS COMPOSITION c CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.onehr_schmerz.v0] WHERE e/ehr_id/value = $ehr_id ORDER BY o/data[at0001]/events[at0002]/time/value DESC LIMIT 100",
+        "description": "Schmerzerfassung: ruhe",
+        "parameters": {
+          "ehr_id": {
+            "type": "string",
+            "required": true
+          }
+        },
+        "autoload": false
+      },
+      {
+        "key": "stored-query:onehr_demo_einschaetzung::einschaetzungen",
+        "id": "f29bf933-ad58-45d9-aab8-80f30500f1ac",
+        "qualifiedName": "onehr_demo_einschaetzung::einschaetzungen",
+        "packageName": "onehr_demo_einschaetzung",
+        "name": "einschaetzungen",
+        "version": "1.0.0",
+        "query": "SELECT c/uid/value AS uid, c/context/start_time/value AS Zeitpunkt, c/content[openEHR-EHR-EVALUATION.onehr_allgemeinzustand.v0]/data[at0001]/items[at0002]/value/value AS Zustand, c/content[openEHR-EHR-EVALUATION.onehr_allgemeinzustand.v0]/data[at0001]/items[at0003]/value/value AS Verlauf, o/data[at0001]/items[at0002]/value/value AS Beurteilung, c/content[openEHR-EHR-EVALUATION.recommendation.v2]/data[at0001]/items[at0002]/value/value AS Vorgehen FROM EHR e CONTAINS COMPOSITION c CONTAINS EVALUATION o[openEHR-EHR-EVALUATION.clinical_synopsis.v1] WHERE e/ehr_id/value = $ehr_id AND c/archetype_details/template_id/value = 'onehr_demo_einschaetzung.v1' ORDER BY c/context/start_time/value DESC LIMIT 20",
+        "description": "Klinische Einschätzung (Demo): einschaetzungen",
+        "parameters": {
+          "ehr_id": {
+            "type": "string",
+            "required": true
+          }
+        },
+        "autoload": false
+      },
+      {
+        "key": "stored-query:onehr_vitalzeichen::blutdruck",
+        "id": "f331e320-0648-48ee-a455-ec6fa16a25dd",
+        "qualifiedName": "onehr_vitalzeichen::blutdruck",
+        "packageName": "onehr_vitalzeichen",
+        "name": "blutdruck",
+        "version": "1.0.0",
+        "query": "SELECT o/data[at0001]/events[at0006]/time/value AS Zeitpunkt, o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude AS Systolisch, o/data[at0001]/events[at0006]/data[at0003]/items[at0005]/value/magnitude AS Diastolisch FROM EHR e CONTAINS COMPOSITION c CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.blood_pressure.v2] WHERE e/ehr_id/value = $ehr_id ORDER BY o/data[at0001]/events[at0006]/time/value DESC LIMIT 100",
+        "description": "Vitalzeichen: blutdruck",
+        "parameters": {
+          "ehr_id": {
+            "type": "string",
+            "required": true
+          }
+        },
+        "autoload": false
+      },
+      {
+        "key": "stored-query:onehr_kurzuebersicht::medikation",
+        "id": "f4a5011a-78f4-4a85-a0c1-4b485551a0ce",
+        "qualifiedName": "onehr_kurzuebersicht::medikation",
+        "packageName": "onehr_kurzuebersicht",
+        "name": "medikation",
+        "version": "1.0.0",
+        "query": "SELECT o/data[at0001]/items[at0002]/value/value AS Eintrag, o/data[at0001]/items[at0004]/value/value AS Status, o/data[at0001]/items[at0006]/value/value AS Staerke, o/data[at0001]/items[at0009]/value/value AS Schema, o/data[at0001]/items[at0003]/value/value AS Erfasst FROM EHR e CONTAINS COMPOSITION c CONTAINS EVALUATION o[openEHR-EHR-EVALUATION.onehr_medikation.v0] WHERE e/ehr_id/value = $ehr_id ORDER BY o/data[at0001]/items[at0003]/value/value DESC LIMIT 50",
+        "description": "Kurzübersicht: medikation",
+        "parameters": {
+          "ehr_id": {
+            "type": "string",
+            "required": true
+          }
+        },
+        "autoload": false
+      },
+      {
+        "key": "stored-query:onehr_vitalzeichen::temperatur",
+        "id": "f55ea663-7f7b-4b70-aeb2-8956d3098fc6",
+        "qualifiedName": "onehr_vitalzeichen::temperatur",
+        "packageName": "onehr_vitalzeichen",
+        "name": "temperatur",
+        "version": "1.0.0",
+        "query": "SELECT o/data[at0002]/events[at0003]/time/value AS Zeitpunkt, o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/magnitude AS Temperatur FROM EHR e CONTAINS COMPOSITION c CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.body_temperature.v2] WHERE e/ehr_id/value = $ehr_id AND o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/units = 'Cel' ORDER BY o/data[at0002]/events[at0003]/time/value DESC LIMIT 100",
+        "description": "Vitalzeichen: temperatur",
+        "parameters": {
+          "ehr_id": {
+            "type": "string",
+            "required": true
+          }
+        },
+        "autoload": false
+      }
+    ],
+    "widgets": [
+      {
+        "key": "widget:13319b49-e564-4099-a2be-bc199a21f346",
+        "id": "13319b49-e564-4099-a2be-bc199a21f346",
+        "name": "Blutdruck systolisch (mmHg)",
+        "description": "",
+        "storedQuery": "stored-query:onehr_vitalzeichen::blutdruck",
+        "configuration": {
+          "display": "line",
+          "valueColumn": "Systolisch",
+          "timeColumn": "Zeitpunkt",
+          "limit": 100,
+          "packageName": "Vitalzeichen"
+        }
+      },
+      {
+        "key": "widget:1f2de2b6-e77c-43fc-a0f0-c70803e2ffaf",
+        "id": "1f2de2b6-e77c-43fc-a0f0-c70803e2ffaf",
+        "name": "Gewicht (kg)",
+        "description": "",
+        "storedQuery": "stored-query:onehr_vitalzeichen::gewicht",
+        "configuration": {
+          "display": "line",
+          "valueColumn": "Gewicht",
+          "timeColumn": "Zeitpunkt",
+          "limit": 100,
+          "packageName": "Vitalzeichen"
+        }
+      },
+      {
+        "key": "widget:28449ada-f67d-4dc7-a3c4-80ca0cc26e52",
+        "id": "28449ada-f67d-4dc7-a3c4-80ca0cc26e52",
+        "name": "Puls (pro Minute)",
+        "description": "",
+        "storedQuery": "stored-query:onehr_vitalzeichen::puls",
+        "configuration": {
+          "display": "line",
+          "valueColumn": "Puls",
+          "timeColumn": "Zeitpunkt",
+          "limit": 100,
+          "packageName": "Vitalzeichen"
+        }
+      },
+      {
+        "key": "widget:35647364-60e1-44ea-a958-4149e82bf33d",
+        "id": "35647364-60e1-44ea-a958-4149e82bf33d",
+        "name": "Klinischer Verlauf",
+        "description": "",
+        "storedQuery": "stored-query:onehr_demo_einschaetzung::einschaetzungen",
+        "configuration": {
+          "display": "timeline",
+          "valueColumn": "Beurteilung",
+          "labelColumn": "Zustand",
+          "timeColumn": "Zeitpunkt",
+          "limit": 20,
+          "packageName": "Klinische Einschätzung (Demo)"
+        }
+      },
+      {
+        "key": "widget:3d4d765e-5dc7-48fc-abde-3e2a93025c5c",
+        "id": "3d4d765e-5dc7-48fc-abde-3e2a93025c5c",
+        "name": "Laborwerte im Verlauf",
+        "description": "",
+        "storedQuery": "stored-query:onehr_demo_labor::messwerte",
+        "configuration": {
+          "display": "matrix",
+          "valueColumn": "Wert",
+          "labelColumn": "Messwert",
+          "timeColumn": "Zeitpunkt",
+          "limit": 200,
+          "packageName": "Laborbefunde"
+        }
+      },
+      {
+        "key": "widget:4fbc419f-bf09-4920-a794-ed339a85fa23",
+        "id": "4fbc419f-bf09-4920-a794-ed339a85fa23",
+        "name": "Temperatur (°C)",
+        "description": "",
+        "storedQuery": "stored-query:onehr_vitalzeichen::temperatur",
+        "configuration": {
+          "display": "line",
+          "valueColumn": "Temperatur",
+          "timeColumn": "Zeitpunkt",
+          "limit": 100,
+          "packageName": "Vitalzeichen"
+        }
+      },
+      {
+        "key": "widget:67bcded4-c9f1-45fd-a65d-424538d703cf",
+        "id": "67bcded4-c9f1-45fd-a65d-424538d703cf",
+        "name": "Allergien und Unverträglichkeiten",
+        "description": "",
+        "storedQuery": "stored-query:onehr_kurzuebersicht::allergien",
+        "configuration": {
+          "display": "table",
+          "valueColumn": "Eintrag",
+          "limit": 50,
+          "packageName": "Kurzübersicht"
+        }
+      },
+      {
+        "key": "widget:68bbdb2d-fdaa-4a5e-aa20-1f5866a15f5a",
+        "id": "68bbdb2d-fdaa-4a5e-aa20-1f5866a15f5a",
+        "name": "Medikation",
+        "description": "",
+        "storedQuery": "stored-query:onehr_kurzuebersicht::medikation",
+        "configuration": {
+          "display": "table",
+          "valueColumn": "Eintrag",
+          "limit": 50,
+          "packageName": "Kurzübersicht"
+        }
+      },
+      {
+        "key": "widget:7caa171b-a49d-4749-ab07-27f329e4c264",
+        "id": "7caa171b-a49d-4749-ab07-27f329e4c264",
+        "name": "CRP (mg/l)",
+        "description": "",
+        "storedQuery": "stored-query:onehr_demo_labor::crp",
+        "configuration": {
+          "display": "line",
+          "valueColumn": "Wert",
+          "referenceRange": {
+            "min": 0,
+            "max": 5
+          },
+          "timeColumn": "Zeitpunkt",
+          "limit": 100,
+          "packageName": "Laborbefunde"
+        }
+      },
+      {
+        "key": "widget:8a997144-a9c6-4ada-ac63-5908c2b0a71f",
+        "id": "8a997144-a9c6-4ada-ac63-5908c2b0a71f",
+        "name": "Schmerz in Ruhe",
+        "description": "",
+        "storedQuery": "stored-query:onehr_schmerz::ruhe",
+        "configuration": {
+          "display": "line",
+          "valueColumn": "Ruhe",
+          "timeColumn": "Zeitpunkt",
+          "limit": 100,
+          "packageName": "Schmerzerfassung"
+        }
+      },
+      {
+        "key": "widget:a85b8700-cf51-4055-a2cd-e4df728d518b",
+        "id": "a85b8700-cf51-4055-a2cd-e4df728d518b",
+        "name": "NEWS2-Verlauf",
+        "description": "",
+        "storedQuery": "stored-query:onehr_vitalzeichen::news2",
+        "configuration": {
+          "display": "line",
+          "valueColumn": "NEWS2",
+          "referenceRange": {
+            "min": 0,
+            "max": 4,
+            "criticalLow": 0,
+            "criticalHigh": 6
+          },
+          "timeColumn": "Zeitpunkt",
+          "limit": 100,
+          "packageName": "Vitalzeichen"
+        }
+      },
+      {
+        "key": "widget:c96704c5-4474-41d4-a69e-437e1e17540d",
+        "id": "c96704c5-4474-41d4-a69e-437e1e17540d",
+        "name": "Sauerstoffsättigung (%)",
+        "description": "",
+        "storedQuery": "stored-query:onehr_vitalzeichen::saettigung",
+        "configuration": {
+          "display": "line",
+          "valueColumn": "SpO2",
+          "timeColumn": "Zeitpunkt",
+          "limit": 100,
+          "packageName": "Vitalzeichen"
+        }
+      },
+      {
+        "key": "widget:cf86fa59-c716-47af-aea4-bca2cbad0267",
+        "id": "cf86fa59-c716-47af-aea4-bca2cbad0267",
+        "name": "Diagnosen",
+        "description": "",
+        "storedQuery": "stored-query:onehr_kurzuebersicht::diagnosen",
+        "configuration": {
+          "display": "table",
+          "valueColumn": "Diagnose",
+          "limit": 50,
+          "packageName": "Kurzübersicht"
+        }
+      },
+      {
+        "key": "widget:ec833380-3818-42da-a15e-f87f50a6e226",
+        "id": "ec833380-3818-42da-a15e-f87f50a6e226",
+        "name": "Kreatinin (mg/dl)",
+        "description": "",
+        "storedQuery": "stored-query:onehr_demo_labor::kreatinin",
+        "configuration": {
+          "display": "line",
+          "valueColumn": "Wert",
+          "timeColumn": "Zeitpunkt",
+          "limit": 100,
+          "packageName": "Laborbefunde"
+        }
+      }
+    ],
+    "codeFunctions": [],
+    "terminologies": [],
+    "terminologyReferences": [],
+    "scriptConnectors": []
+  },
+  "warnings": []
+}

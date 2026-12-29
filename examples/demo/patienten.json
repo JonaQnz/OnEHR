@@ -1,0 +1,1658 @@
+{
+ "packages": {
+  "vitalzeichen": "examples/bundles/vitalzeichen/vitalzeichen.json",
+  "schmerz": "examples/bundles/schmerz/schmerz.json",
+  "pflegeassessment": "examples/bundles/pflegeassessment/pflegeassessment.json",
+  "sozialanamnese": "examples/bundles/sozialanamnese/sozialanamnese.json",
+  "mobilitaet": "examples/bundles/mobilitaet/mobilitaet.json",
+  "demo_labor": "examples/demo/pakete/labor/demo_labor.json",
+  "demo_aufnahme": "examples/demo/pakete/aufnahme/demo_aufnahme.json",
+  "demo_cockpit": "examples/demo/pakete/cockpit/demo_cockpit.json"
+ },
+ "patients": [
+  {
+   "patientId": "DEMO-001",
+   "firstName": "Anna",
+   "lastName": "Beispiel",
+   "birthDate": "1952-03-14",
+   "gender": "female",
+   "documents": [
+    {
+     "key": "DEMO-001/1",
+     "form": "demo_aufnahme",
+     "parts": [
+      {
+       "block": "form-vitalzeichen-alle",
+       "values": {
+        "zeit": "-5 10:30",
+        "bewusstsein": "at0005",
+        "rr_sys": {
+         "magnitude": 104,
+         "unit": "mm[Hg]"
+        },
+        "rr_dia": {
+         "magnitude": 62,
+         "unit": "mm[Hg]"
+        },
+        "puls": {
+         "magnitude": 112,
+         "unit": "/min"
+        },
+        "af": {
+         "magnitude": 24,
+         "unit": "/min"
+        },
+        "spo2": {
+         "numerator": 91
+        },
+        "temp": {
+         "magnitude": 39.1,
+         "unit": "Cel"
+        },
+        "raumluft": "false",
+        "o2_fluss": {
+         "magnitude": 2,
+         "unit": "l/min"
+        },
+        "news2": 12,
+        "groesse": {
+         "magnitude": 164,
+         "unit": "cm"
+        },
+        "gewicht": {
+         "magnitude": 68,
+         "unit": "kg"
+        },
+        "bmi": {
+         "magnitude": 25.3,
+         "unit": "kg/m2"
+        },
+        "notiz": "Atemnot seit zwei Tagen, produktiver Husten.",
+        "zeit_rr": "-5 10:30",
+        "zeit_puls": "-5 10:30",
+        "zeit_atmung": "-5 10:30",
+        "zeit_spo2": "-5 10:30",
+        "zeit_temp": "-5 10:30",
+        "zeit_groesse": "-5 10:30",
+        "zeit_gewicht": "-5 10:30",
+        "zeit_bmi": "-5 10:30",
+        "zeit_bewusst": "-5 10:30",
+        "zeit_news": "-5 10:30"
+       }
+      },
+      {
+       "block": "form-demo_diagnose-diagnose",
+       "values": {
+        "zeit": "-5 10:45",
+        "diagnose": "Ambulant erworbene Pneumonie",
+        "rolle": "at0064",
+        "status": "at0026",
+        "sicherheit": "at0076",
+        "schweregrad": "at0048",
+        "beginn": "-7 08:00",
+        "region": "Rechter Unterlappen"
+       }
+      },
+      {
+       "block": "form-demo_diagnose-diagnose",
+       "values": {
+        "zeit": "-5 10:46",
+        "diagnose": "Arterielle Hypertonie",
+        "rolle": "at0066",
+        "status": "at0026",
+        "sicherheit": "at0076",
+        "schweregrad": "at0047"
+       }
+      },
+      {
+       "block": "form-demo_allergie-allergie",
+       "values": {
+        "erfasst": "-5 10:50",
+        "ausloeser": "Penicillin",
+        "reaktion": "Juckender Hautausschlag am Rumpf zwei Tage nach Beginn der Einnahme.",
+        "art": "at0400",
+        "stand": "at0501",
+        "aktuell": "at0800"
+       }
+      },
+      {
+       "block": "form-demo_medikament-medikament",
+       "values": {
+        "erfasst": "-5 10:55",
+        "praeparat": "Ramipril",
+        "staerke": "5 mg",
+        "schema": "1-0-0",
+        "grund": "Blutdruck",
+        "form": "Tablette",
+        "weg": "Oral",
+        "einnahme": "at0400",
+        "art": "at0500"
+       }
+      },
+      {
+       "block": "form-demo_medikament-medikament",
+       "values": {
+        "erfasst": "-5 10:56",
+        "praeparat": "Levofloxacin",
+        "staerke": "500 mg",
+        "schema": "1-0-1",
+        "grund": "Pneumonie bei Penicillinallergie",
+        "form": "Infusion",
+        "weg": "Intravenös",
+        "einnahme": "at0400",
+        "art": "at0500",
+        "beginn": "-5 11:30"
+       }
+      },
+      {
+       "block": "form-demo_labor-befund",
+       "values": {
+        "zeit": "-5 11:00",
+        "untersuchung": "Aufnahmelabor",
+        "befundstatus": "at0038",
+        "beurteilung": "Deutlich erhöhte Entzündungswerte.",
+        "werte": [
+         {
+          "analyt": "Leukozyten",
+          "ergebnis": {
+           "magnitude": 15.8,
+           "unit": "10*3/ul"
+          },
+          "referenz": "4,0–10,0"
+         },
+         {
+          "analyt": "CRP",
+          "ergebnis": {
+           "magnitude": 186,
+           "unit": "mg/l"
+          },
+          "referenz": "unter 5"
+         },
+         {
+          "analyt": "Hämoglobin",
+          "ergebnis": {
+           "magnitude": 12.9,
+           "unit": "g/dl"
+          },
+          "referenz": "12,0–17,0"
+         },
+         {
+          "analyt": "Kreatinin",
+          "ergebnis": {
+           "magnitude": 1.1,
+           "unit": "mg/dl"
+          },
+          "referenz": "0,5–1,2"
+         },
+         {
+          "analyt": "Natrium",
+          "ergebnis": {
+           "magnitude": 134,
+           "unit": "mmol/l"
+          },
+          "referenz": "135–145"
+         },
+         {
+          "analyt": "Kalium",
+          "ergebnis": {
+           "magnitude": 4.1,
+           "unit": "mmol/l"
+          },
+          "referenz": "3,5–5,1"
+         }
+        ]
+       }
+      },
+      {
+       "block": "form-demo_einschaetzung-einschaetzung",
+       "values": {
+        "zeit": "-5 11:20",
+        "zustand": "at0202",
+        "verlauf": "at0300",
+        "zusammenfassung": "Fieber, Atemnot und erhöhte Entzündungswerte passen zu einer Pneumonie rechts basal.",
+        "empfehlung": "Sauerstoffgabe, Antibiose intravenös, Vitalzeichen alle vier Stunden.",
+        "begruendung": "NEWS2 im hohen Bereich, Penicillinallergie bekannt."
+       }
+      }
+     ]
+    },
+    {
+     "key": "DEMO-001/2",
+     "form": "vitalzeichen",
+     "parts": [
+      {
+       "block": "form-alle",
+       "values": {
+        "zeit": "-4 08:00",
+        "bewusstsein": "at0005",
+        "rr_sys": {
+         "magnitude": 108,
+         "unit": "mm[Hg]"
+        },
+        "rr_dia": {
+         "magnitude": 64,
+         "unit": "mm[Hg]"
+        },
+        "puls": {
+         "magnitude": 104,
+         "unit": "/min"
+        },
+        "af": {
+         "magnitude": 22,
+         "unit": "/min"
+        },
+        "spo2": {
+         "numerator": 93
+        },
+        "temp": {
+         "magnitude": 38.6,
+         "unit": "Cel"
+        },
+        "raumluft": "false",
+        "o2_fluss": {
+         "magnitude": 2,
+         "unit": "l/min"
+        },
+        "news2": 9,
+        "zeit_rr": "-4 08:00",
+        "zeit_puls": "-4 08:00",
+        "zeit_atmung": "-4 08:00",
+        "zeit_spo2": "-4 08:00",
+        "zeit_temp": "-4 08:00",
+        "zeit_bewusst": "-4 08:00",
+        "zeit_news": "-4 08:00"
+       }
+      }
+     ]
+    },
+    {
+     "key": "DEMO-001/3",
+     "form": "vitalzeichen",
+     "parts": [
+      {
+       "block": "form-alle",
+       "values": {
+        "zeit": "-4 18:00",
+        "bewusstsein": "at0005",
+        "rr_sys": {
+         "magnitude": 112,
+         "unit": "mm[Hg]"
+        },
+        "rr_dia": {
+         "magnitude": 68,
+         "unit": "mm[Hg]"
+        },
+        "puls": {
+         "magnitude": 98,
+         "unit": "/min"
+        },
+        "af": {
+         "magnitude": 21,
+         "unit": "/min"
+        },
+        "spo2": {
+         "numerator": 94
+        },
+        "temp": {
+         "magnitude": 38.2,
+         "unit": "Cel"
+        },
+        "raumluft": "false",
+        "o2_fluss": {
+         "magnitude": 2,
+         "unit": "l/min"
+        },
+        "news2": 7,
+        "zeit_rr": "-4 18:00",
+        "zeit_puls": "-4 18:00",
+        "zeit_atmung": "-4 18:00",
+        "zeit_spo2": "-4 18:00",
+        "zeit_temp": "-4 18:00",
+        "zeit_bewusst": "-4 18:00",
+        "zeit_news": "-4 18:00"
+       }
+      }
+     ]
+    },
+    {
+     "key": "DEMO-001/4",
+     "form": "vitalzeichen",
+     "parts": [
+      {
+       "block": "form-alle",
+       "values": {
+        "zeit": "-3 08:00",
+        "bewusstsein": "at0005",
+        "rr_sys": {
+         "magnitude": 118,
+         "unit": "mm[Hg]"
+        },
+        "rr_dia": {
+         "magnitude": 70,
+         "unit": "mm[Hg]"
+        },
+        "puls": {
+         "magnitude": 92,
+         "unit": "/min"
+        },
+        "af": {
+         "magnitude": 20,
+         "unit": "/min"
+        },
+        "spo2": {
+         "numerator": 95
+        },
+        "temp": {
+         "magnitude": 37.8,
+         "unit": "Cel"
+        },
+        "raumluft": "false",
+        "o2_fluss": {
+         "magnitude": 1,
+         "unit": "l/min"
+        },
+        "news2": 4,
+        "zeit_rr": "-3 08:00",
+        "zeit_puls": "-3 08:00",
+        "zeit_atmung": "-3 08:00",
+        "zeit_spo2": "-3 08:00",
+        "zeit_temp": "-3 08:00",
+        "zeit_bewusst": "-3 08:00",
+        "zeit_news": "-3 08:00"
+       }
+      }
+     ]
+    },
+    {
+     "key": "DEMO-001/5",
+     "form": "demo_labor",
+     "parts": [
+      {
+       "block": "form-befund",
+       "values": {
+        "zeit": "-3 08:30",
+        "untersuchung": "Verlaufskontrolle",
+        "befundstatus": "at0038",
+        "werte": [
+         {
+          "analyt": "Leukozyten",
+          "ergebnis": {
+           "magnitude": 11.9,
+           "unit": "10*3/ul"
+          },
+          "referenz": "4,0–10,0"
+         },
+         {
+          "analyt": "CRP",
+          "ergebnis": {
+           "magnitude": 112,
+           "unit": "mg/l"
+          },
+          "referenz": "unter 5"
+         },
+         {
+          "analyt": "Kreatinin",
+          "ergebnis": {
+           "magnitude": 1,
+           "unit": "mg/dl"
+          },
+          "referenz": "0,5–1,2"
+         },
+         {
+          "analyt": "Natrium",
+          "ergebnis": {
+           "magnitude": 136,
+           "unit": "mmol/l"
+          },
+          "referenz": "135–145"
+         },
+         {
+          "analyt": "Kalium",
+          "ergebnis": {
+           "magnitude": 4,
+           "unit": "mmol/l"
+          },
+          "referenz": "3,5–5,1"
+         }
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "key": "DEMO-001/6",
+     "form": "demo_aufnahme",
+     "parts": [
+      {
+       "block": "form-demo_einschaetzung-einschaetzung",
+       "values": {
+        "zeit": "-3 10:00",
+        "zustand": "at0201",
+        "verlauf": "at0301",
+        "zusammenfassung": "Fieber rückläufig, weniger Atemnot. CRP fällt.",
+        "empfehlung": "Antibiose fortsetzen, Sauerstoff ausschleichen."
+       }
+      }
+     ]
+    },
+    {
+     "key": "DEMO-001/7",
+     "form": "vitalzeichen",
+     "parts": [
+      {
+       "block": "form-alle",
+       "values": {
+        "zeit": "-2 08:00",
+        "bewusstsein": "at0005",
+        "rr_sys": {
+         "magnitude": 122,
+         "unit": "mm[Hg]"
+        },
+        "rr_dia": {
+         "magnitude": 74,
+         "unit": "mm[Hg]"
+        },
+        "puls": {
+         "magnitude": 84,
+         "unit": "/min"
+        },
+        "af": {
+         "magnitude": 18,
+         "unit": "/min"
+        },
+        "spo2": {
+         "numerator": 95
+        },
+        "temp": {
+         "magnitude": 37.3,
+         "unit": "Cel"
+        },
+        "raumluft": "true",
+        "news2": 1,
+        "zeit_rr": "-2 08:00",
+        "zeit_puls": "-2 08:00",
+        "zeit_atmung": "-2 08:00",
+        "zeit_spo2": "-2 08:00",
+        "zeit_temp": "-2 08:00",
+        "zeit_bewusst": "-2 08:00",
+        "zeit_news": "-2 08:00"
+       }
+      }
+     ]
+    },
+    {
+     "key": "DEMO-001/8",
+     "form": "vitalzeichen",
+     "parts": [
+      {
+       "block": "form-alle",
+       "values": {
+        "zeit": "-1 08:00",
+        "bewusstsein": "at0005",
+        "rr_sys": {
+         "magnitude": 126,
+         "unit": "mm[Hg]"
+        },
+        "rr_dia": {
+         "magnitude": 76,
+         "unit": "mm[Hg]"
+        },
+        "puls": {
+         "magnitude": 78,
+         "unit": "/min"
+        },
+        "af": {
+         "magnitude": 16,
+         "unit": "/min"
+        },
+        "spo2": {
+         "numerator": 97
+        },
+        "temp": {
+         "magnitude": 36.8,
+         "unit": "Cel"
+        },
+        "raumluft": "true",
+        "news2": 0,
+        "zeit_rr": "-1 08:00",
+        "zeit_puls": "-1 08:00",
+        "zeit_atmung": "-1 08:00",
+        "zeit_spo2": "-1 08:00",
+        "zeit_temp": "-1 08:00",
+        "zeit_bewusst": "-1 08:00",
+        "zeit_news": "-1 08:00"
+       }
+      }
+     ]
+    },
+    {
+     "key": "DEMO-001/9",
+     "form": "demo_labor",
+     "parts": [
+      {
+       "block": "form-befund",
+       "values": {
+        "zeit": "-1 08:30",
+        "untersuchung": "Verlaufskontrolle",
+        "befundstatus": "at0038",
+        "werte": [
+         {
+          "analyt": "Leukozyten",
+          "ergebnis": {
+           "magnitude": 8.4,
+           "unit": "10*3/ul"
+          },
+          "referenz": "4,0–10,0"
+         },
+         {
+          "analyt": "CRP",
+          "ergebnis": {
+           "magnitude": 41,
+           "unit": "mg/l"
+          },
+          "referenz": "unter 5"
+         },
+         {
+          "analyt": "Kreatinin",
+          "ergebnis": {
+           "magnitude": 0.9,
+           "unit": "mg/dl"
+          },
+          "referenz": "0,5–1,2"
+         },
+         {
+          "analyt": "Natrium",
+          "ergebnis": {
+           "magnitude": 138,
+           "unit": "mmol/l"
+          },
+          "referenz": "135–145"
+         },
+         {
+          "analyt": "Kalium",
+          "ergebnis": {
+           "magnitude": 4.2,
+           "unit": "mmol/l"
+          },
+          "referenz": "3,5–5,1"
+         }
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "key": "DEMO-001/10",
+     "form": "demo_aufnahme",
+     "parts": [
+      {
+       "block": "form-demo_einschaetzung-einschaetzung",
+       "values": {
+        "zeit": "-1 10:00",
+        "zustand": "at0200",
+        "verlauf": "at0301",
+        "zusammenfassung": "Kein Fieber mehr, Sättigung ohne Sauerstoff stabil.",
+        "empfehlung": "Umstellung auf Tabletten, Entlassung für morgen planen."
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "patientId": "DEMO-002",
+   "firstName": "Bernd",
+   "lastName": "Muster",
+   "birthDate": "1968-11-02",
+   "gender": "male",
+   "documents": [
+    {
+     "key": "DEMO-002/1",
+     "form": "demo_aufnahme",
+     "parts": [
+      {
+       "block": "form-vitalzeichen-alle",
+       "values": {
+        "zeit": "-180 09:00",
+        "bewusstsein": "at0005",
+        "rr_sys": {
+         "magnitude": 148,
+         "unit": "mm[Hg]"
+        },
+        "rr_dia": {
+         "magnitude": 92,
+         "unit": "mm[Hg]"
+        },
+        "puls": {
+         "magnitude": 80,
+         "unit": "/min"
+        },
+        "af": {
+         "magnitude": 14,
+         "unit": "/min"
+        },
+        "spo2": {
+         "numerator": 98
+        },
+        "temp": {
+         "magnitude": 36.6,
+         "unit": "Cel"
+        },
+        "raumluft": "true",
+        "news2": 0,
+        "groesse": {
+         "magnitude": 178,
+         "unit": "cm"
+        },
+        "gewicht": {
+         "magnitude": 102,
+         "unit": "kg"
+        },
+        "bmi": {
+         "magnitude": 32.2,
+         "unit": "kg/m2"
+        },
+        "zeit_rr": "-180 09:00",
+        "zeit_puls": "-180 09:00",
+        "zeit_atmung": "-180 09:00",
+        "zeit_spo2": "-180 09:00",
+        "zeit_temp": "-180 09:00",
+        "zeit_groesse": "-180 09:00",
+        "zeit_gewicht": "-180 09:00",
+        "zeit_bmi": "-180 09:00",
+        "zeit_bewusst": "-180 09:00",
+        "zeit_news": "-180 09:00"
+       }
+      },
+      {
+       "block": "form-demo_diagnose-diagnose",
+       "values": {
+        "zeit": "-180 09:15",
+        "diagnose": "Diabetes mellitus Typ 2",
+        "rolle": "at0064",
+        "status": "at0026",
+        "sicherheit": "at0076",
+        "schweregrad": "at0048"
+       }
+      },
+      {
+       "block": "form-demo_diagnose-diagnose",
+       "values": {
+        "zeit": "-180 09:16",
+        "diagnose": "Adipositas",
+        "rolle": "at0066",
+        "status": "at0026",
+        "sicherheit": "at0076"
+       }
+      },
+      {
+       "block": "form-demo_medikament-medikament",
+       "values": {
+        "erfasst": "-180 09:20",
+        "praeparat": "Metformin",
+        "staerke": "1000 mg",
+        "schema": "1-0-1",
+        "grund": "Diabetes mellitus Typ 2",
+        "form": "Tablette",
+        "weg": "Oral",
+        "einnahme": "at0400",
+        "art": "at0500"
+       }
+      },
+      {
+       "block": "form-demo_labor-befund",
+       "values": {
+        "zeit": "-180 09:30",
+        "untersuchung": "Diabeteskontrolle",
+        "befundstatus": "at0038",
+        "werte": [
+         {
+          "analyt": "Glukose",
+          "ergebnis": {
+           "magnitude": 198,
+           "unit": "mg/dl"
+          },
+          "referenz": "70–99 (nüchtern)"
+         },
+         {
+          "analyt": "HbA1c",
+          "ergebnis": {
+           "magnitude": 8.9,
+           "unit": "%"
+          },
+          "referenz": "unter 5,7"
+         },
+         {
+          "analyt": "Kreatinin",
+          "ergebnis": {
+           "magnitude": 0.9,
+           "unit": "mg/dl"
+          },
+          "referenz": "0,5–1,2"
+         }
+        ]
+       }
+      },
+      {
+       "block": "form-demo_einschaetzung-einschaetzung",
+       "values": {
+        "zeit": "-180 09:45",
+        "zustand": "at0200",
+        "verlauf": "at0300",
+        "zusammenfassung": "Neu entdeckter Diabetes, keine Zeichen einer Stoffwechselentgleisung.",
+        "empfehlung": "Metformin beginnen, Schulung und Ernährungsberatung, Kontrolle in drei Monaten."
+       }
+      }
+     ]
+    },
+    {
+     "key": "DEMO-002/2",
+     "form": "vitalzeichen",
+     "parts": [
+      {
+       "block": "form-koerpermasse",
+       "values": {
+        "zeit": "-90 09:00",
+        "groesse": {
+         "magnitude": 178,
+         "unit": "cm"
+        },
+        "gewicht": {
+         "magnitude": 97.5,
+         "unit": "kg"
+        },
+        "bmi": {
+         "magnitude": 30.8,
+         "unit": "kg/m2"
+        },
+        "zeit_groesse": "-90 09:00",
+        "zeit_gewicht": "-90 09:00",
+        "zeit_bmi": "-90 09:00"
+       }
+      }
+     ]
+    },
+    {
+     "key": "DEMO-002/3",
+     "form": "demo_labor",
+     "parts": [
+      {
+       "block": "form-befund",
+       "values": {
+        "zeit": "-90 09:10",
+        "untersuchung": "Diabeteskontrolle",
+        "befundstatus": "at0038",
+        "werte": [
+         {
+          "analyt": "Glukose",
+          "ergebnis": {
+           "magnitude": 156,
+           "unit": "mg/dl"
+          },
+          "referenz": "70–99 (nüchtern)"
+         },
+         {
+          "analyt": "HbA1c",
+          "ergebnis": {
+           "magnitude": 7.8,
+           "unit": "%"
+          },
+          "referenz": "unter 5,7"
+         },
+         {
+          "analyt": "Kreatinin",
+          "ergebnis": {
+           "magnitude": 0.9,
+           "unit": "mg/dl"
+          },
+          "referenz": "0,5–1,2"
+         }
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "key": "DEMO-002/4",
+     "form": "vitalzeichen",
+     "parts": [
+      {
+       "block": "form-koerpermasse",
+       "values": {
+        "zeit": "-7 09:00",
+        "groesse": {
+         "magnitude": 178,
+         "unit": "cm"
+        },
+        "gewicht": {
+         "magnitude": 93.8,
+         "unit": "kg"
+        },
+        "bmi": {
+         "magnitude": 29.6,
+         "unit": "kg/m2"
+        },
+        "zeit_groesse": "-7 09:00",
+        "zeit_gewicht": "-7 09:00",
+        "zeit_bmi": "-7 09:00"
+       }
+      }
+     ]
+    },
+    {
+     "key": "DEMO-002/5",
+     "form": "demo_labor",
+     "parts": [
+      {
+       "block": "form-befund",
+       "values": {
+        "zeit": "-7 09:10",
+        "untersuchung": "Diabeteskontrolle",
+        "befundstatus": "at0038",
+        "beurteilung": "Zielwert erreicht.",
+        "werte": [
+         {
+          "analyt": "Glukose",
+          "ergebnis": {
+           "magnitude": 128,
+           "unit": "mg/dl"
+          },
+          "referenz": "70–99 (nüchtern)"
+         },
+         {
+          "analyt": "HbA1c",
+          "ergebnis": {
+           "magnitude": 6.9,
+           "unit": "%"
+          },
+          "referenz": "unter 5,7"
+         },
+         {
+          "analyt": "Kreatinin",
+          "ergebnis": {
+           "magnitude": 1,
+           "unit": "mg/dl"
+          },
+          "referenz": "0,5–1,2"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "patientId": "DEMO-003",
+   "firstName": "Clara",
+   "lastName": "Testfall",
+   "birthDate": "1944-07-21",
+   "gender": "female",
+   "documents": [
+    {
+     "key": "DEMO-003/1",
+     "form": "demo_aufnahme",
+     "parts": [
+      {
+       "block": "form-vitalzeichen-alle",
+       "values": {
+        "zeit": "-6 08:00",
+        "bewusstsein": "at0005",
+        "rr_sys": {
+         "magnitude": 134,
+         "unit": "mm[Hg]"
+        },
+        "rr_dia": {
+         "magnitude": 78,
+         "unit": "mm[Hg]"
+        },
+        "puls": {
+         "magnitude": 76,
+         "unit": "/min"
+        },
+        "af": {
+         "magnitude": 16,
+         "unit": "/min"
+        },
+        "spo2": {
+         "numerator": 96
+        },
+        "temp": {
+         "magnitude": 36.9,
+         "unit": "Cel"
+        },
+        "raumluft": "true",
+        "news2": 0,
+        "groesse": {
+         "magnitude": 160,
+         "unit": "cm"
+        },
+        "gewicht": {
+         "magnitude": 59,
+         "unit": "kg"
+        },
+        "bmi": {
+         "magnitude": 23,
+         "unit": "kg/m2"
+        },
+        "zeit_rr": "-6 08:00",
+        "zeit_puls": "-6 08:00",
+        "zeit_atmung": "-6 08:00",
+        "zeit_spo2": "-6 08:00",
+        "zeit_temp": "-6 08:00",
+        "zeit_groesse": "-6 08:00",
+        "zeit_gewicht": "-6 08:00",
+        "zeit_bmi": "-6 08:00",
+        "zeit_bewusst": "-6 08:00",
+        "zeit_news": "-6 08:00"
+       }
+      },
+      {
+       "block": "form-demo_diagnose-diagnose",
+       "values": {
+        "zeit": "-6 08:15",
+        "diagnose": "Zustand nach Hüftgelenkersatz rechts",
+        "rolle": "at0064",
+        "status": "at0026",
+        "sicherheit": "at0076",
+        "region": "Rechte Hüfte",
+        "beginn": "-7 09:00"
+       }
+      },
+      {
+       "block": "form-demo_allergie-allergie",
+       "values": {
+        "erfasst": "-6 08:20",
+        "ausloeser": "Pflaster (Kleber)",
+        "reaktion": "Rötung an der Klebestelle.",
+        "art": "at0401",
+        "stand": "at0501",
+        "aktuell": "at0800"
+       }
+      },
+      {
+       "block": "form-demo_medikament-medikament",
+       "values": {
+        "erfasst": "-6 08:25",
+        "praeparat": "Ibuprofen",
+        "staerke": "400 mg",
+        "schema": "1-1-1",
+        "grund": "Schmerzen nach der Operation",
+        "form": "Tablette",
+        "weg": "Oral",
+        "einnahme": "at0400",
+        "art": "at0500"
+       }
+      },
+      {
+       "block": "form-demo_medikament-medikament",
+       "values": {
+        "erfasst": "-6 08:26",
+        "praeparat": "Metamizol",
+        "staerke": "500 mg",
+        "schema": "bei Bedarf, höchstens 4 Tabletten am Tag",
+        "grund": "Schmerzspitzen",
+        "form": "Tablette",
+        "weg": "Oral",
+        "einnahme": "at0400",
+        "art": "at0501"
+       }
+      }
+     ]
+    },
+    {
+     "key": "DEMO-003/2",
+     "form": "schmerz",
+     "parts": [
+      {
+       "block": "form-voll",
+       "values": {
+        "zeit": "-6 09:00",
+        "quelle": "at1300",
+        "ruhe": 6,
+        "belastung": 8,
+        "akzeptabel": 3,
+        "ort": "Rechte Hüfte",
+        "art": "at1501",
+        "massnahme": "at1901",
+        "massnahme_text": "Bedarfsmedikation laut Plan",
+        "kontrolle": "-6 09:45",
+        "danach": 4
+       }
+      }
+     ]
+    },
+    {
+     "key": "DEMO-003/3",
+     "form": "schmerz",
+     "parts": [
+      {
+       "block": "form-voll",
+       "values": {
+        "zeit": "-5 09:00",
+        "quelle": "at1300",
+        "ruhe": 5,
+        "belastung": 7,
+        "akzeptabel": 3,
+        "ort": "Rechte Hüfte",
+        "art": "at1501",
+        "massnahme": "at1902",
+        "massnahme_text": "Lagerung mit Kissen",
+        "kontrolle": "-5 09:30",
+        "danach": 4
+       }
+      }
+     ]
+    },
+    {
+     "key": "DEMO-003/4",
+     "form": "schmerz",
+     "parts": [
+      {
+       "block": "form-voll",
+       "values": {
+        "zeit": "-3 09:00",
+        "quelle": "at1300",
+        "ruhe": 3,
+        "belastung": 5,
+        "akzeptabel": 3,
+        "ort": "Rechte Hüfte",
+        "art": "at1500"
+       }
+      }
+     ]
+    },
+    {
+     "key": "DEMO-003/5",
+     "form": "schmerz",
+     "parts": [
+      {
+       "block": "form-voll",
+       "values": {
+        "zeit": "-1 09:00",
+        "quelle": "at1300",
+        "ruhe": 2,
+        "belastung": 3,
+        "akzeptabel": 3,
+        "ort": "Rechte Hüfte",
+        "art": "at1500"
+       }
+      }
+     ]
+    },
+    {
+     "key": "DEMO-003/6",
+     "form": "pflegeassessment",
+     "parts": [
+      {
+       "block": "form-barthel",
+       "values": {
+        "zeit": "-6 11:00",
+        "anlass": "at0005",
+        "essen": "at1005",
+        "transfer": "at1105",
+        "waschen": "at1200",
+        "toilette": "at1305",
+        "baden": "at1400",
+        "gehen": "at1505",
+        "treppe": "at1600",
+        "ankleiden": "at1705",
+        "stuhl": "at1810",
+        "harn": "at1905",
+        "summe": 40
+       }
+      }
+     ]
+    },
+    {
+     "key": "DEMO-003/7",
+     "form": "pflegeassessment",
+     "parts": [
+      {
+       "block": "form-barthel",
+       "values": {
+        "zeit": "-1 11:00",
+        "anlass": "at0006",
+        "essen": "at1010",
+        "transfer": "at1110",
+        "waschen": "at1205",
+        "toilette": "at1310",
+        "baden": "at1400",
+        "gehen": "at1510",
+        "treppe": "at1605",
+        "ankleiden": "at1705",
+        "stuhl": "at1810",
+        "harn": "at1910",
+        "summe": 75
+       }
+      }
+     ]
+    },
+    {
+     "key": "DEMO-003/8",
+     "form": "pflegeassessment",
+     "parts": [
+      {
+       "block": "form-sturz",
+       "values": {
+        "sturz_zeit": "-6 11:15",
+        "einschaetzung": "at1101",
+        "gestuerzt": "true",
+        "gang": "true",
+        "schwindel": "false",
+        "sturz_massnahmen": "Aufstehen nur in Begleitung, Gehwagen am Bett."
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "patientId": "DEMO-004",
+   "firstName": "David",
+   "lastName": "Probe",
+   "birthDate": "1985-05-30",
+   "gender": "male",
+   "documents": [
+    {
+     "key": "DEMO-004/1",
+     "form": "demo_aufnahme",
+     "parts": [
+      {
+       "block": "form-demo_diagnose-diagnose",
+       "values": {
+        "zeit": "-21 14:00",
+        "diagnose": "Unspezifischer Kreuzschmerz",
+        "rolle": "at0064",
+        "status": "at0026",
+        "sicherheit": "at0075",
+        "schweregrad": "at0048",
+        "region": "Lendenwirbelsäule"
+       }
+      },
+      {
+       "block": "form-demo_einschaetzung-einschaetzung",
+       "values": {
+        "zeit": "-21 14:20",
+        "zustand": "at0200",
+        "verlauf": "at0300",
+        "zusammenfassung": "Keine Warnzeichen, keine neurologischen Ausfälle.",
+        "empfehlung": "Bewegung statt Schonung, Physiotherapie, Kontrolle in zwei Wochen."
+       }
+      }
+     ]
+    },
+    {
+     "key": "DEMO-004/2",
+     "form": "schmerz",
+     "parts": [
+      {
+       "block": "form-voll",
+       "values": {
+        "zeit": "-21 14:10",
+        "quelle": "at1300",
+        "ruhe": 4,
+        "belastung": 7,
+        "akzeptabel": 3,
+        "ort": "Unterer Rücken",
+        "art": "at1503",
+        "zeitmuster": "at1603",
+        "seit": "drei Wochen",
+        "einfluss": "Schlimmer nach langem Sitzen, besser beim Gehen."
+       }
+      }
+     ]
+    },
+    {
+     "key": "DEMO-004/3",
+     "form": "schmerz",
+     "parts": [
+      {
+       "block": "form-voll",
+       "values": {
+        "zeit": "-7 14:10",
+        "quelle": "at1300",
+        "ruhe": 2,
+        "belastung": 4,
+        "akzeptabel": 3,
+        "ort": "Unterer Rücken",
+        "art": "at1503"
+       }
+      }
+     ]
+    },
+    {
+     "key": "DEMO-004/4",
+     "form": "sozialanamnese",
+     "parts": [
+      {
+       "block": "form-beruf",
+       "values": {
+        "beruf_zeit": "-21 14:15",
+        "erwerb": "at0300",
+        "beruf": "Softwareentwicklung",
+        "belastung": "Überwiegend sitzend",
+        "dolmetschen": "false"
+       }
+      },
+      {
+       "block": "form-genuss",
+       "values": {
+        "genuss_zeit": "-21 14:16",
+        "rauchen": "at0301",
+        "zigaretten": 10,
+        "raucherjahre": {
+         "magnitude": 8,
+         "unit": "a"
+        },
+        "packungsjahre": {
+         "magnitude": 4,
+         "unit": "1"
+        },
+        "rauchfrei": "vor fünf Jahren",
+        "alkohol": "at0801"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "patientId": "DEMO-005",
+   "firstName": "Eva",
+   "lastName": "Exempel",
+   "birthDate": "1939-01-09",
+   "gender": "female",
+   "documents": [
+    {
+     "key": "DEMO-005/1",
+     "form": "demo_aufnahme",
+     "parts": [
+      {
+       "block": "form-vitalzeichen-alle",
+       "values": {
+        "zeit": "-8 09:30",
+        "bewusstsein": "at0005",
+        "rr_sys": {
+         "magnitude": 146,
+         "unit": "mm[Hg]"
+        },
+        "rr_dia": {
+         "magnitude": 84,
+         "unit": "mm[Hg]"
+        },
+        "puls": {
+         "magnitude": 94,
+         "unit": "/min"
+        },
+        "af": {
+         "magnitude": 21,
+         "unit": "/min"
+        },
+        "spo2": {
+         "numerator": 93
+        },
+        "temp": {
+         "magnitude": 36.5,
+         "unit": "Cel"
+        },
+        "raumluft": "true",
+        "news2": 5,
+        "groesse": {
+         "magnitude": 158,
+         "unit": "cm"
+        },
+        "gewicht": {
+         "magnitude": 74.6,
+         "unit": "kg"
+        },
+        "bmi": {
+         "magnitude": 29.9,
+         "unit": "kg/m2"
+        },
+        "rhythmus": "at1028",
+        "notiz": "Beinödeme beidseits.",
+        "zeit_rr": "-8 09:30",
+        "zeit_puls": "-8 09:30",
+        "zeit_atmung": "-8 09:30",
+        "zeit_spo2": "-8 09:30",
+        "zeit_temp": "-8 09:30",
+        "zeit_groesse": "-8 09:30",
+        "zeit_gewicht": "-8 09:30",
+        "zeit_bmi": "-8 09:30",
+        "zeit_bewusst": "-8 09:30",
+        "zeit_news": "-8 09:30"
+       }
+      },
+      {
+       "block": "form-demo_diagnose-diagnose",
+       "values": {
+        "zeit": "-8 09:45",
+        "diagnose": "Chronische Herzinsuffizienz, akut verschlechtert",
+        "rolle": "at0064",
+        "status": "at0026",
+        "sicherheit": "at0076",
+        "schweregrad": "at0049"
+       }
+      },
+      {
+       "block": "form-demo_diagnose-diagnose",
+       "values": {
+        "zeit": "-8 09:46",
+        "diagnose": "Vorhofflimmern",
+        "rolle": "at0066",
+        "status": "at0026",
+        "sicherheit": "at0076"
+       }
+      },
+      {
+       "block": "form-demo_medikament-medikament",
+       "values": {
+        "erfasst": "-8 09:50",
+        "praeparat": "Bisoprolol",
+        "staerke": "2,5 mg",
+        "schema": "1-0-0",
+        "grund": "Herzfrequenz",
+        "form": "Tablette",
+        "weg": "Oral",
+        "einnahme": "at0400",
+        "art": "at0500"
+       }
+      },
+      {
+       "block": "form-demo_medikament-medikament",
+       "values": {
+        "erfasst": "-8 09:51",
+        "praeparat": "Furosemid",
+        "staerke": "40 mg",
+        "schema": "1-1-0",
+        "grund": "Ausschwemmung",
+        "form": "Tablette",
+        "weg": "Oral",
+        "einnahme": "at0400",
+        "art": "at0500",
+        "beginn": "-8 10:00"
+       }
+      },
+      {
+       "block": "form-demo_labor-befund",
+       "values": {
+        "zeit": "-8 10:00",
+        "untersuchung": "Aufnahmelabor",
+        "befundstatus": "at0038",
+        "werte": [
+         {
+          "analyt": "NT-proBNP",
+          "ergebnis": {
+           "magnitude": 6840,
+           "unit": "pg/ml"
+          },
+          "referenz": "unter 450"
+         },
+         {
+          "analyt": "Kreatinin",
+          "ergebnis": {
+           "magnitude": 1.2,
+           "unit": "mg/dl"
+          },
+          "referenz": "0,5–1,2"
+         },
+         {
+          "analyt": "Natrium",
+          "ergebnis": {
+           "magnitude": 133,
+           "unit": "mmol/l"
+          },
+          "referenz": "135–145"
+         },
+         {
+          "analyt": "Kalium",
+          "ergebnis": {
+           "magnitude": 4.3,
+           "unit": "mmol/l"
+          },
+          "referenz": "3,5–5,1"
+         }
+        ]
+       }
+      },
+      {
+       "block": "form-demo_einschaetzung-einschaetzung",
+       "values": {
+        "zeit": "-8 10:20",
+        "zustand": "at0202",
+        "verlauf": "at0300",
+        "zusammenfassung": "Überwässerung bei bekannter Herzinsuffizienz.",
+        "empfehlung": "Entwässern, täglich wiegen, Nierenwerte und Kalium kontrollieren."
+       }
+      }
+     ]
+    },
+    {
+     "key": "DEMO-005/2",
+     "form": "vitalzeichen",
+     "parts": [
+      {
+       "block": "form-koerpermasse",
+       "values": {
+        "zeit": "-7 07:00",
+        "gewicht": {
+         "magnitude": 73.4,
+         "unit": "kg"
+        },
+        "zeit_gewicht": "-7 07:00"
+       }
+      }
+     ]
+    },
+    {
+     "key": "DEMO-005/3",
+     "form": "vitalzeichen",
+     "parts": [
+      {
+       "block": "form-koerpermasse",
+       "values": {
+        "zeit": "-6 07:00",
+        "gewicht": {
+         "magnitude": 72.1,
+         "unit": "kg"
+        },
+        "zeit_gewicht": "-6 07:00"
+       }
+      }
+     ]
+    },
+    {
+     "key": "DEMO-005/4",
+     "form": "vitalzeichen",
+     "parts": [
+      {
+       "block": "form-koerpermasse",
+       "values": {
+        "zeit": "-5 07:00",
+        "gewicht": {
+         "magnitude": 71,
+         "unit": "kg"
+        },
+        "zeit_gewicht": "-5 07:00"
+       }
+      }
+     ]
+    },
+    {
+     "key": "DEMO-005/5",
+     "form": "vitalzeichen",
+     "parts": [
+      {
+       "block": "form-koerpermasse",
+       "values": {
+        "zeit": "-3 07:00",
+        "gewicht": {
+         "magnitude": 69.8,
+         "unit": "kg"
+        },
+        "zeit_gewicht": "-3 07:00"
+       }
+      }
+     ]
+    },
+    {
+     "key": "DEMO-005/6",
+     "form": "demo_labor",
+     "parts": [
+      {
+       "block": "form-befund",
+       "values": {
+        "zeit": "-3 08:00",
+        "untersuchung": "Verlaufskontrolle",
+        "befundstatus": "at0038",
+        "beurteilung": "Kreatinin ansteigend, Kalium im unteren Bereich.",
+        "werte": [
+         {
+          "analyt": "NT-proBNP",
+          "ergebnis": {
+           "magnitude": 3120,
+           "unit": "pg/ml"
+          },
+          "referenz": "unter 450"
+         },
+         {
+          "analyt": "Kreatinin",
+          "ergebnis": {
+           "magnitude": 1.5,
+           "unit": "mg/dl"
+          },
+          "referenz": "0,5–1,2"
+         },
+         {
+          "analyt": "Natrium",
+          "ergebnis": {
+           "magnitude": 135,
+           "unit": "mmol/l"
+          },
+          "referenz": "135–145"
+         },
+         {
+          "analyt": "Kalium",
+          "ergebnis": {
+           "magnitude": 3.6,
+           "unit": "mmol/l"
+          },
+          "referenz": "3,5–5,1"
+         }
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "key": "DEMO-005/7",
+     "form": "vitalzeichen",
+     "parts": [
+      {
+       "block": "form-alle",
+       "values": {
+        "zeit": "-1 07:00",
+        "bewusstsein": "at0005",
+        "rr_sys": {
+         "magnitude": 128,
+         "unit": "mm[Hg]"
+        },
+        "rr_dia": {
+         "magnitude": 74,
+         "unit": "mm[Hg]"
+        },
+        "puls": {
+         "magnitude": 76,
+         "unit": "/min"
+        },
+        "af": {
+         "magnitude": 16,
+         "unit": "/min"
+        },
+        "spo2": {
+         "numerator": 96
+        },
+        "temp": {
+         "magnitude": 36.4,
+         "unit": "Cel"
+        },
+        "raumluft": "true",
+        "news2": 0,
+        "gewicht": {
+         "magnitude": 69.2,
+         "unit": "kg"
+        },
+        "rhythmus": "at1028",
+        "zeit_rr": "-1 07:00",
+        "zeit_puls": "-1 07:00",
+        "zeit_atmung": "-1 07:00",
+        "zeit_spo2": "-1 07:00",
+        "zeit_temp": "-1 07:00",
+        "zeit_gewicht": "-1 07:00",
+        "zeit_bewusst": "-1 07:00",
+        "zeit_news": "-1 07:00"
+       }
+      }
+     ]
+    },
+    {
+     "key": "DEMO-005/8",
+     "form": "demo_labor",
+     "parts": [
+      {
+       "block": "form-befund",
+       "values": {
+        "zeit": "-1 08:00",
+        "untersuchung": "Verlaufskontrolle",
+        "befundstatus": "at0038",
+        "werte": [
+         {
+          "analyt": "NT-proBNP",
+          "ergebnis": {
+           "magnitude": 1980,
+           "unit": "pg/ml"
+          },
+          "referenz": "unter 450"
+         },
+         {
+          "analyt": "Kreatinin",
+          "ergebnis": {
+           "magnitude": 1.4,
+           "unit": "mg/dl"
+          },
+          "referenz": "0,5–1,2"
+         },
+         {
+          "analyt": "Natrium",
+          "ergebnis": {
+           "magnitude": 136,
+           "unit": "mmol/l"
+          },
+          "referenz": "135–145"
+         },
+         {
+          "analyt": "Kalium",
+          "ergebnis": {
+           "magnitude": 4,
+           "unit": "mmol/l"
+          },
+          "referenz": "3,5–5,1"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "patientId": "DEMO-006",
+   "firstName": "Fritz",
+   "lastName": "Leer",
+   "birthDate": "2001-09-17",
+   "gender": "male",
+   "documents": []
+  }
+ ]
+}

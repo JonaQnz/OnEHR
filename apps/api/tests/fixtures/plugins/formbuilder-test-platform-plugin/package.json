@@ -1,0 +1,9 @@
+{
+  "name": "formbuilder-test-platform-plugin",
+  "version": "1.0.0",
+  "displayName": "Test-Plattform",
+  "description": "Nur für Tests: eine Anmeldeart für Systemverbindungen, wie sie eine Plattform mitbringt.",
+  "main": "index.js",
+  "dependencies": { "plugin-api": "*" },
+  "onehr": { "category": "Test", "permissions": ["network:request"], "connectionAuth": ["platform-keycloak"] }
+}

@@ -1,0 +1,380 @@
+{
+  "bundleVersion": "2.0",
+  "manifest": {
+    "format": "onehr.form-bundle",
+    "bundleId": "0a37768c-3220-4090-ac6d-12a31d40df3c",
+    "name": "Kurzübersicht",
+    "version": "1.0.0",
+    "description": "Diagnosen, Allergien, Medikation und Eingriffe auf einer Seite, nur zur Ansicht. Eine leere Liste heißt: nichts dokumentiert, nicht: nichts vorhanden.",
+    "createdAt": "2026-12-25T00:00:00.000Z",
+    "source": {
+      "instance": "onEHR",
+      "application": "onEHR",
+      "formId": "c879518f-b860-4b1b-ad79-2ced8d661cf6",
+      "lineageId": "c879518f-b860-4b1b-ad79-2ced8d661cf6"
+    },
+    "root": "form:c879518f-b860-4b1b-ad79-2ced8d661cf6",
+    "items": [
+      {
+        "key": "form:c879518f-b860-4b1b-ad79-2ced8d661cf6",
+        "type": "composition",
+        "id": "c879518f-b860-4b1b-ad79-2ced8d661cf6",
+        "name": "Kurzübersicht",
+        "version": "1.0.0",
+        "checksum": "sha256:49486fbd1d6db0a26336000df53f22ef796b111c3b386d8b7eb4ca0c68d0941e",
+        "embedded": true
+      },
+      {
+        "key": "stored-query:onehr_kurzuebersicht::eingriffe",
+        "type": "stored-query",
+        "id": "onehr_kurzuebersicht::eingriffe",
+        "name": "onehr_kurzuebersicht::eingriffe",
+        "version": "1.0.0",
+        "checksum": "sha256:c8daa9904fd6ae9be8a108bc196abb7da077ea8477ed38a3f250a779a63b96b5",
+        "embedded": true
+      },
+      {
+        "key": "stored-query:onehr_kurzuebersicht::allergien",
+        "type": "stored-query",
+        "id": "onehr_kurzuebersicht::allergien",
+        "name": "onehr_kurzuebersicht::allergien",
+        "version": "1.0.0",
+        "checksum": "sha256:652b2818fb7447c7cfbe13ebce6c8850f932d4cf03c44534db767688a19c1a35",
+        "embedded": true
+      },
+      {
+        "key": "stored-query:onehr_kurzuebersicht::diagnosen",
+        "type": "stored-query",
+        "id": "onehr_kurzuebersicht::diagnosen",
+        "name": "onehr_kurzuebersicht::diagnosen",
+        "version": "1.0.0",
+        "checksum": "sha256:6b466f4017045f1dd18acf08329885331c20c5cdfcf75ffaa54c7a198acc257c",
+        "embedded": true
+      },
+      {
+        "key": "stored-query:onehr_kurzuebersicht::medikation",
+        "type": "stored-query",
+        "id": "onehr_kurzuebersicht::medikation",
+        "name": "onehr_kurzuebersicht::medikation",
+        "version": "1.0.0",
+        "checksum": "sha256:e151fc38822ac8ce47da8f4e6209ccf74e325d90a9f75b1ade9e271962476d56",
+        "embedded": true
+      },
+      {
+        "key": "widget:44a6e36c-e504-4da3-ae47-2cee24179938",
+        "type": "widget",
+        "id": "44a6e36c-e504-4da3-ae47-2cee24179938",
+        "name": "Operationen und Eingriffe",
+        "version": "",
+        "checksum": "sha256:f05701ae011db7bc97623efaf3d408af3e9a46d56d2ffc4ee2394c9990657158",
+        "embedded": true
+      },
+      {
+        "key": "widget:67bcded4-c9f1-45fd-a65d-424538d703cf",
+        "type": "widget",
+        "id": "67bcded4-c9f1-45fd-a65d-424538d703cf",
+        "name": "Allergien und Unverträglichkeiten",
+        "version": "",
+        "checksum": "sha256:2be831e0c5d419af9af7190fc141809cbdadafcf240de3550435f1c9f00ddb7e",
+        "embedded": true
+      },
+      {
+        "key": "widget:68bbdb2d-fdaa-4a5e-aa20-1f5866a15f5a",
+        "type": "widget",
+        "id": "68bbdb2d-fdaa-4a5e-aa20-1f5866a15f5a",
+        "name": "Medikation",
+        "version": "",
+        "checksum": "sha256:36d8c93e348c3fcfb2d8a473b29116c8cc9cb38306b4e78e43517a5a254d3f0a",
+        "embedded": true
+      },
+      {
+        "key": "widget:cf86fa59-c716-47af-aea4-bca2cbad0267",
+        "type": "widget",
+        "id": "cf86fa59-c716-47af-aea4-bca2cbad0267",
+        "name": "Diagnosen",
+        "version": "",
+        "checksum": "sha256:b086688f4668b1b4bcf7c6d619df01521ccf8a5e4571ece86a9af6a5973edb47",
+        "embedded": true
+      }
+    ],
+    "dependencies": [
+      {
+        "from": "form:c879518f-b860-4b1b-ad79-2ced8d661cf6",
+        "to": "widget:67bcded4-c9f1-45fd-a65d-424538d703cf"
+      },
+      {
+        "from": "form:c879518f-b860-4b1b-ad79-2ced8d661cf6",
+        "to": "widget:cf86fa59-c716-47af-aea4-bca2cbad0267"
+      },
+      {
+        "from": "form:c879518f-b860-4b1b-ad79-2ced8d661cf6",
+        "to": "widget:68bbdb2d-fdaa-4a5e-aa20-1f5866a15f5a"
+      },
+      {
+        "from": "form:c879518f-b860-4b1b-ad79-2ced8d661cf6",
+        "to": "widget:44a6e36c-e504-4da3-ae47-2cee24179938"
+      },
+      {
+        "from": "widget:44a6e36c-e504-4da3-ae47-2cee24179938",
+        "to": "stored-query:onehr_kurzuebersicht::eingriffe"
+      },
+      {
+        "from": "widget:67bcded4-c9f1-45fd-a65d-424538d703cf",
+        "to": "stored-query:onehr_kurzuebersicht::allergien"
+      },
+      {
+        "from": "widget:68bbdb2d-fdaa-4a5e-aa20-1f5866a15f5a",
+        "to": "stored-query:onehr_kurzuebersicht::medikation"
+      },
+      {
+        "from": "widget:cf86fa59-c716-47af-aea4-bca2cbad0267",
+        "to": "stored-query:onehr_kurzuebersicht::diagnosen"
+      }
+    ],
+    "requirements": {
+      "scriptConnectors": [],
+      "terminologyProviders": [],
+      "externalTerminologies": []
+    }
+  },
+  "content": {
+    "forms": [
+      {
+        "key": "form:c879518f-b860-4b1b-ad79-2ced8d661cf6",
+        "id": "c879518f-b860-4b1b-ad79-2ced8d661cf6",
+        "lineageId": "c879518f-b860-4b1b-ad79-2ced8d661cf6",
+        "name": "Kurzübersicht",
+        "version": "1.0.0",
+        "status": "published",
+        "isComposition": true,
+        "definition": {
+          "id": "c879518f-b860-4b1b-ad79-2ced8d661cf6",
+          "name": "Kurzübersicht",
+          "version": "1.0.0",
+          "schemaVersion": "1.0",
+          "revision": 0,
+          "bindings": {},
+          "locales": {},
+          "settings": {
+            "description": "Diagnosen, Allergien, Medikation und Eingriffe auf einer Seite, nur zur Ansicht. Eine leere Liste heißt: nichts dokumentiert, nicht: nichts vorhanden."
+          },
+          "extensions": {
+            "watehr.composition": {
+              "schemaVersion": "1.0",
+              "pages": [
+                {
+                  "id": "uebersicht",
+                  "title": "Kurzübersicht",
+                  "description": "Eine leere Liste heißt: nichts dokumentiert. Sie belegt nicht, dass nichts vorliegt.",
+                  "columns": 2,
+                  "blocks": [
+                    {
+                      "id": "widget-allergien",
+                      "type": "data",
+                      "widgetId": "67bcded4-c9f1-45fd-a65d-424538d703cf",
+                      "title": "Allergien und Unverträglichkeiten",
+                      "display": "list",
+                      "valueColumn": "Eintrag",
+                      "limit": 50
+                    },
+                    {
+                      "id": "widget-diagnosen",
+                      "type": "data",
+                      "widgetId": "cf86fa59-c716-47af-aea4-bca2cbad0267",
+                      "title": "Diagnosen",
+                      "display": "list",
+                      "valueColumn": "Diagnose",
+                      "limit": 50
+                    },
+                    {
+                      "id": "widget-medikation",
+                      "type": "data",
+                      "widgetId": "68bbdb2d-fdaa-4a5e-aa20-1f5866a15f5a",
+                      "title": "Medikation",
+                      "display": "list",
+                      "valueColumn": "Eintrag",
+                      "limit": 50
+                    },
+                    {
+                      "id": "widget-eingriffe",
+                      "type": "data",
+                      "widgetId": "44a6e36c-e504-4da3-ae47-2cee24179938",
+                      "title": "Operationen und Eingriffe",
+                      "display": "list",
+                      "valueColumn": "Eintrag",
+                      "limit": 50
+                    }
+                  ],
+                  "layout": [
+                    {
+                      "id": "layout-widget-allergien",
+                      "element": "block",
+                      "blockId": "widget-allergien"
+                    },
+                    {
+                      "id": "layout-widget-diagnosen",
+                      "element": "block",
+                      "blockId": "widget-diagnosen"
+                    },
+                    {
+                      "id": "layout-widget-medikation",
+                      "element": "block",
+                      "blockId": "widget-medikation"
+                    },
+                    {
+                      "id": "layout-widget-eingriffe",
+                      "element": "block",
+                      "blockId": "widget-eingriffe"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "layout": {
+            "type": "form",
+            "children": []
+          },
+          "sourceTemplates": [],
+          "formScript": {
+            "language": "typescript",
+            "source": "import { defineFormScript } from \"@formbuilder/runtime\";\n\nexport default defineFormScript(({ form, ui, events, logger }) => {\n  // Formularspezifische Logik\n});\n",
+            "compiled": "",
+            "generatedTypes": "declare module \"@formbuilder/runtime\" {\n  export type MaybePromise<T> = T | Promise<T>;\n  export type ChangeSource = \"user\" | \"script\" | \"load\" | \"api\" | \"computed\";\n  export type FieldId = never;\n  export type GroupId = never;\n  export type RepeatableGroupId = never;\n  export type SectionId = never;\n  export type TabId = never;\n  export type ButtonId = never;\n  export type TextId = never;\n  export type AlertId = never;\n  export type ConnectorOperation = never;\n\n  export interface GroupItems {\n    [groupId: string]: never;\n  }\n\n  export interface FormValues {\n    [fieldId: string]: never;\n\n  }\n\n  export interface ConnectorInputs {\n    [operation: string]: never;\n  }\n\n  export interface ConnectorOutputs {\n    [operation: string]: never;\n  }\n\n  export interface ConnectorCatalog {\n    [connector: string]: never;\n  }\n\n  export interface ChangeEvent<T> {\n    value: T;\n    previousValue: T;\n    source: ChangeSource;\n    initialLoad: boolean;\n    signal: AbortSignal;\n  }\n\n  export interface SetValueOptions { emitChange?: boolean; }\n  export interface ChangeHandlerOptions { debounce?: number; cancelPrevious?: boolean; }\n  export interface PrefillMeta {\n    /** Shown next to the field as this value's provenance - typically the\n     * imported AQL function's \"package.name\", but any short label works. */\n    source: string;\n    timestamp?: string;\n  }\n\n  /** A validator's return value. A plain string (or the old bare-string\n   * return every existing script already uses) is always treated as a\n   * blocking error, unchanged from before - only the object form is new,\n   * for a non-blocking warning (or an explicit error with a message). */\n  export type FieldValidatorResult = string | { message: string; severity?: 'error' | 'warning' } | null | undefined;\n\n  export interface FieldApi<T> {\n    readonly value: T | undefined;\n    setValue(value: T, options?: SetValueOptions): void;\n    clear(options?: SetValueOptions): void;\n    /** Applies an AQL-sourced value, or - if the field already holds a\n     * different, non-prefill value (a clinician's own entry) - asks the\n     * host via a conflict dialog first. Resolves once the value actually\n     * landed (or the clinician declined). See docs/features/aql-prefill.md. */\n    prefill(value: T, meta: PrefillMeta): Promise<{ applied: boolean }>;\n    onChange(handler: (event: ChangeEvent<T>) => MaybePromise<void>, options?: ChangeHandlerOptions): void;\n    /** Return a plain string (or throw) for a blocking error, exactly as\n     * before - or { message, severity: 'warning' } for a non-blocking\n     * warning shown at the field without preventing submit. */\n    validate(handler: (value: T | undefined, context: ValidationContext) => MaybePromise<FieldValidatorResult>): void;\n  }\n\n  export interface GroupChangeEvent<T> {\n    index: number;\n    field: keyof T & FieldId;\n    fieldId: keyof T & FieldId;\n    value: T[keyof T];\n    previousValue: T[keyof T];\n    source: ChangeSource;\n  }\n\n  export interface GroupApi<T extends Record<string, unknown>> {\n    readonly items: readonly Readonly<T>[];\n    addItem(initial?: Partial<T>): number;\n    removeItem(index: number): void;\n    replaceItems(items: readonly T[]): void;\n    onAddItem(handler: (event: { index: number; item: Readonly<T> }) => MaybePromise<void>): void;\n    onRemoveItem(handler: (event: { index: number; item: Readonly<T> }) => MaybePromise<void>): void;\n    onItemChange(handler: (event: GroupChangeEvent<T>) => MaybePromise<void>): void;\n  }\n\n  export interface ComputedConfig<K extends FieldId, D extends readonly FieldId[]> {\n    dependsOn: D;\n    persist?: boolean;\n    calculate(values: Pick<FormValues, D[number]>): MaybePromise<FormValues[K]>;\n  }\n\n  export interface ValidationContext {\n    readonly form: FormApi;\n  }\n\n  export interface FormApi {\n    readonly values: Partial<FormValues>;\n    readonly errors: Partial<Record<FieldId, string>>;\n    field<K extends FieldId>(id: K): FieldApi<FormValues[K]>;\n    group<K extends RepeatableGroupId>(id: K): GroupApi<GroupItems[K]>;\n    updateValues(values: Partial<FormValues>): void;\n    computed<K extends FieldId, D extends readonly FieldId[]>(id: K, config: ComputedConfig<K, D>): void;\n    setErrors(errors: Partial<Record<FieldId, string | null | undefined>>): void;\n    isValid(): boolean;\n  }\n\n  export interface UiState {\n    visible?: boolean;\n    enabled?: boolean;\n    readonly?: boolean;\n    required?: boolean;\n  }\n\n  export interface UiComponentApi {\n    show(): void;\n    hide(): void;\n    enable(): void;\n    disable(): void;\n    setVisible(value: boolean): void;\n    setEnabled(value: boolean): void;\n    setReadonly(value: boolean): void;\n    setRequired(value: boolean): void;\n    setState(state: UiState): void;\n  }\n\n  export interface UiFieldApi extends UiComponentApi {\n    setLabel(value: string): void;\n    setPlaceholder(value: string): void;\n    setHelpText(value: string): void;\n    setOptions(options: readonly { value: string; label: string }[]): void;\n    onFocus(handler: () => MaybePromise<void>): void;\n    onBlur(handler: () => MaybePromise<void>): void;\n  }\n\n  export interface UiButtonApi extends UiComponentApi {\n    onClick(handler: () => MaybePromise<void>): void;\n    setLoading(value: boolean): void;\n  }\n\n  export interface UiApi {\n    field<K extends FieldId>(id: K): UiFieldApi;\n    group(id: GroupId): UiComponentApi;\n    section(id: SectionId): UiComponentApi;\n    tab(id: TabId): UiComponentApi;\n    button(id: ButtonId): UiButtonApi;\n    toast: {\n      success(message: string): void;\n      error(message: string): void;\n      info(message: string): void;\n      warning(message: string): void;\n    };\n  }\n\n  export interface LifecycleEvent {\n    cancel(message?: string): void;\n  }\n\n  export interface EventApi {\n    beforeLoad(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterLoad(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    beforeSave(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterSave(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    beforeSubmit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterSubmit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onInit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onReset(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onValidation(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onDestroy(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n  }\n\n  export interface FormScriptContext {\n    formId: string;\n    formVersion: string;\n    templateId?: string;\n    patientId?: string;\n    ehrId?: string;\n    encounterId?: string;\n    sessionId?: string;\n    locale: string;\n    mode: \"create\" | \"edit\" | \"view\" | \"preview\";\n    user: { id?: string; displayName?: string; roles: string[] };\n    /** Latest Flat Composition for the form template. It is read-only context, never field values. */\n    composition?: {\n      ehrId: string;\n      templateId: string;\n      reference?: string;\n      flat: Record<string, unknown>;\n      loadedAt: string;\n    };\n    /** Results of enabled, autoloaded AQL functions, keyed as \"package.name\". */\n    aql: Record<string, unknown>;\n  }\n\n  export interface StateApi {\n    get<T = unknown>(key: string): T | undefined;\n    set<T = unknown>(key: string, value: T): void;\n    delete(key: string): void;\n  }\n\n  export interface LoggerApi {\n    debug(message: string, details?: unknown): void;\n    info(message: string, details?: unknown): void;\n    warn(message: string, details?: unknown): void;\n    error(message: string | unknown, error?: unknown): void;\n  }\n\n  export interface ApiCallOptions {\n    signal?: AbortSignal;\n    timeoutMs?: number;\n  }\n\n  export interface Api {\n    call<K extends ConnectorOperation>(\n      operation: K,\n      input: ConnectorInputs[K],\n      options?: ApiCallOptions,\n    ): Promise<ConnectorOutputs[K]>;\n    request<C extends keyof ConnectorCatalog & string, O extends keyof ConnectorCatalog[C] & string>(\n      request: {\n        connector: C;\n        operation: O;\n        input: ConnectorCatalog[C][O] extends { input: infer I } ? I : never;\n      },\n      options?: ApiCallOptions,\n    ): Promise<ConnectorCatalog[C][O] extends { output: infer R } ? R : never>;\n  }\n\n  /** Built-in helper for resolving a value out of an AQL result row - see\n   * context.aql above for where the row data itself comes from. Not a\n   * function package (functions.*) - always available, core runtime. */\n  export interface AqlApi {\n    resolvePath(result: unknown, path: string): unknown;\n  }\n\n  export interface FormScriptSdk {\n    form: FormApi;\n    ui: UiApi;\n    api: Api;\n    context: FormScriptContext;\n    /** Synchronous, browser-safe functions contributed by installed function packages. */\n    functions: Record<string, Record<string, (...args: unknown[]) => unknown>>;\n    aql: AqlApi;\n    state: StateApi;\n    events: EventApi;\n    logger: LoggerApi;\n  }\n\n  export function defineFormScript(\n    setup: (sdk: FormScriptSdk) => MaybePromise<void>,\n  ): (sdk: FormScriptSdk) => MaybePromise<void>;\n}\n",
+            "diagnostics": []
+          }
+        }
+      }
+    ],
+    "templates": [],
+    "storedQueries": [
+      {
+        "key": "stored-query:onehr_kurzuebersicht::eingriffe",
+        "id": "12936f59-4c89-40dc-a44b-a7221d130748",
+        "qualifiedName": "onehr_kurzuebersicht::eingriffe",
+        "packageName": "onehr_kurzuebersicht",
+        "name": "eingriffe",
+        "version": "1.0.0",
+        "query": "SELECT o/data[at0001]/items[at0002]/value/value AS Eintrag, o/data[at0001]/items[at0007]/value/value AS Zeitraum, o/data[at0001]/items[at0005]/value/value AS Region, o/data[at0001]/items[at0006]/value/value AS Seite, o/data[at0001]/items[at0003]/value/value AS Erfasst FROM EHR e CONTAINS COMPOSITION c CONTAINS EVALUATION o[openEHR-EHR-EVALUATION.onehr_eingriffe.v0] WHERE e/ehr_id/value = $ehr_id ORDER BY o/data[at0001]/items[at0003]/value/value DESC LIMIT 50",
+        "description": "Kurzübersicht: eingriffe",
+        "parameters": {
+          "ehr_id": {
+            "type": "string",
+            "required": true
+          }
+        },
+        "autoload": false
+      },
+      {
+        "key": "stored-query:onehr_kurzuebersicht::allergien",
+        "id": "72c87aca-c79c-40da-acf6-aa88ff3ac341",
+        "qualifiedName": "onehr_kurzuebersicht::allergien",
+        "packageName": "onehr_kurzuebersicht",
+        "name": "allergien",
+        "version": "1.0.0",
+        "query": "SELECT o/data[at0001]/items[at0002]/value/value AS Eintrag, o/data[at0001]/items[at0006]/value/value AS Reaktion, o/data[at0001]/items[at0005]/value/value AS Stand, o/data[at0001]/items[at0008]/value/value AS Status, o/data[at0001]/items[at0003]/value/value AS Erfasst FROM EHR e CONTAINS COMPOSITION c CONTAINS EVALUATION o[openEHR-EHR-EVALUATION.onehr_allergien.v0] WHERE e/ehr_id/value = $ehr_id ORDER BY o/data[at0001]/items[at0003]/value/value DESC LIMIT 50",
+        "description": "Kurzübersicht: allergien",
+        "parameters": {
+          "ehr_id": {
+            "type": "string",
+            "required": true
+          }
+        },
+        "autoload": false
+      },
+      {
+        "key": "stored-query:onehr_kurzuebersicht::diagnosen",
+        "id": "8e43b0bf-4562-4d4c-a92f-886b61cbfe12",
+        "qualifiedName": "onehr_kurzuebersicht::diagnosen",
+        "packageName": "onehr_kurzuebersicht",
+        "name": "diagnosen",
+        "version": "1.0.0",
+        "query": "SELECT o/data[at0001]/items[at0002]/value/value AS Diagnose, o/data[at0001]/items[openEHR-EHR-CLUSTER.problem_qualifier.v2]/items[at0003]/value/value AS Status, o/data[at0001]/items[at0073]/value/value AS Sicherheit, o/data[at0001]/items[at0077]/value/value AS Beginn FROM EHR e CONTAINS COMPOSITION c CONTAINS EVALUATION o[openEHR-EHR-EVALUATION.problem_diagnosis.v1] WHERE e/ehr_id/value = $ehr_id ORDER BY o/data[at0001]/items[at0002]/value/value LIMIT 50",
+        "description": "Kurzübersicht: diagnosen",
+        "parameters": {
+          "ehr_id": {
+            "type": "string",
+            "required": true
+          }
+        },
+        "autoload": false
+      },
+      {
+        "key": "stored-query:onehr_kurzuebersicht::medikation",
+        "id": "f4a5011a-78f4-4a85-a0c1-4b485551a0ce",
+        "qualifiedName": "onehr_kurzuebersicht::medikation",
+        "packageName": "onehr_kurzuebersicht",
+        "name": "medikation",
+        "version": "1.0.0",
+        "query": "SELECT o/data[at0001]/items[at0002]/value/value AS Eintrag, o/data[at0001]/items[at0004]/value/value AS Status, o/data[at0001]/items[at0006]/value/value AS Staerke, o/data[at0001]/items[at0009]/value/value AS Schema, o/data[at0001]/items[at0003]/value/value AS Erfasst FROM EHR e CONTAINS COMPOSITION c CONTAINS EVALUATION o[openEHR-EHR-EVALUATION.onehr_medikation.v0] WHERE e/ehr_id/value = $ehr_id ORDER BY o/data[at0001]/items[at0003]/value/value DESC LIMIT 50",
+        "description": "Kurzübersicht: medikation",
+        "parameters": {
+          "ehr_id": {
+            "type": "string",
+            "required": true
+          }
+        },
+        "autoload": false
+      }
+    ],
+    "widgets": [
+      {
+        "key": "widget:44a6e36c-e504-4da3-ae47-2cee24179938",
+        "id": "44a6e36c-e504-4da3-ae47-2cee24179938",
+        "name": "Operationen und Eingriffe",
+        "description": "",
+        "storedQuery": "stored-query:onehr_kurzuebersicht::eingriffe",
+        "configuration": {
+          "display": "table",
+          "valueColumn": "Eintrag",
+          "limit": 50,
+          "packageName": "Kurzübersicht"
+        }
+      },
+      {
+        "key": "widget:67bcded4-c9f1-45fd-a65d-424538d703cf",
+        "id": "67bcded4-c9f1-45fd-a65d-424538d703cf",
+        "name": "Allergien und Unverträglichkeiten",
+        "description": "",
+        "storedQuery": "stored-query:onehr_kurzuebersicht::allergien",
+        "configuration": {
+          "display": "table",
+          "valueColumn": "Eintrag",
+          "limit": 50,
+          "packageName": "Kurzübersicht"
+        }
+      },
+      {
+        "key": "widget:68bbdb2d-fdaa-4a5e-aa20-1f5866a15f5a",
+        "id": "68bbdb2d-fdaa-4a5e-aa20-1f5866a15f5a",
+        "name": "Medikation",
+        "description": "",
+        "storedQuery": "stored-query:onehr_kurzuebersicht::medikation",
+        "configuration": {
+          "display": "table",
+          "valueColumn": "Eintrag",
+          "limit": 50,
+          "packageName": "Kurzübersicht"
+        }
+      },
+      {
+        "key": "widget:cf86fa59-c716-47af-aea4-bca2cbad0267",
+        "id": "cf86fa59-c716-47af-aea4-bca2cbad0267",
+        "name": "Diagnosen",
+        "description": "",
+        "storedQuery": "stored-query:onehr_kurzuebersicht::diagnosen",
+        "configuration": {
+          "display": "table",
+          "valueColumn": "Diagnose",
+          "limit": 50,
+          "packageName": "Kurzübersicht"
+        }
+      }
+    ],
+    "codeFunctions": [],
+    "terminologies": [],
+    "terminologyReferences": [],
+    "scriptConnectors": []
+  },
+  "warnings": []
+}

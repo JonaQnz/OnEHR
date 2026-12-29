@@ -1,0 +1,59 @@
+name: CDR integration
+
+# The tests in ci.yml need no database and no EHRbase. These do: they start both, store documents
+# through onEHR and read them back. `npm run test:cdr` runs exactly the same on a developer machine.
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+  schedule:
+    - cron: '17 3 * * 1' # Mondays, so that a changed image is noticed without a commit
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cdr-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ehrbase:
+    name: EHRbase ${{ matrix.ehrbase }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest version the tests have to pass and the one compose.yaml uses.
+        ehrbase: ['2.30.0', '2.38.0']
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma Client
+        run: npx prisma generate --schema=apps/api/prisma/schema.prisma
+
+      - name: Build packages and API
+        run: npm run build:packages && npm run build --workspace=api
+
+      # Writes its table to the summary of this run, where anyone can read it.
+      - name: Run the tests against EHRbase, HAPI FHIR and PostgreSQL
+        run: npm run test:cdr -- --ehrbase ${{ matrix.ehrbase }}
+
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cdr-report-ehrbase-${{ matrix.ehrbase }}
+          path: reports/cdr/
+          if-no-files-found: ignore
+          retention-days: 90

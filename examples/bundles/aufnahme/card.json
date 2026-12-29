@@ -1,0 +1,16 @@
+{
+  "source": "Mitgeliefert",
+  "packageId": "org.onehr.aufnahme",
+  "name": "Stationäre Aufnahme",
+  "description": "Klinisches Beispiel vom Überblick bis zum Pflege-Assessment: Allergien, Medikation, Sozialanamnese, Vitalzeichen mit NEWS2, Schmerz, Barthel-Index und Sturzrisiko in einem Formular.",
+  "category": "Aufnahme",
+  "language": "DE",
+  "license": "MIT; internationale openEHR-Archetypen CC BY-SA",
+  "author": "onEHR",
+  "version": "1.0.0",
+  "lineage": "afb1a73f-3336-47b0-ac13-1c58fbec8968",
+  "rootHash": "sha256:70d848fcfe724c35165fc7695bf38383510f7436bb3517b26f3db99b542480ca",
+  "sha256": "3b01b5ddfb452cb219f9d4a98295247a02737dd7f1089993b9e31f30558d991f",
+  "file": "",
+  "example": "Den Beispielfall aus der Anleitung eintragen und absenden. Alle Dokumente werden gemeinsam in einer Contribution gespeichert."
+}

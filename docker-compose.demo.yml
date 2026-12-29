@@ -1,0 +1,65 @@
+# Isolated demo on top of compose.yaml, see docs/demo.md. Use the npm scripts
+# (npm run demo:start), they create the credentials this file expects:
+#
+#   docker compose -p onehr-demo --env-file .demo/onehr-demo.env \
+#     -f compose.yaml -f docker-compose.demo.yml up -d
+#
+# Only the app port is published, on loopback. Both databases and EHRbase stay
+# on the network of this compose project. Everything the demo adds to the app
+# is switched on here and nowhere else.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 5m, max-file: "2" }
+services:
+  app:
+    # Passes the stop signal on; Node.js as the first process would ignore it.
+    init: true
+    environment:
+      # Accounts the sign-in page offers without a password. The server ignores
+      # this unless APP_ENV is "test" (apps/api/src/services/demoMode.ts).
+      ONEHR_DEMO_LOGIN: ${ONEHR_DEMO_LOGIN:?use npm run demo:start}
+      # The test templates of the end-to-end tests are not part of the demo.
+      ONEHR_TEST_TEMPLATE_DIR: /nonexistent
+      NODE_OPTIONS: --max-old-space-size=512
+    # Shows a waiting page on the app port until the database is upgraded, then
+    # starts the API like scripts/start-app.sh does.
+    command:
+      - sh
+      - -c
+      - |
+        node scripts/demo/startup-page.mjs node scripts/db-upgrade.mjs apply --startup --database-url "$$DATABASE_URL" &&
+        cd apps/api && exec node dist/index.js
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/api/health/ready').then(r => process.exit(r.status === 200 ? 0 : 1), () => process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+    # The database upgrade does not need EHRbase, so both start side by side.
+    depends_on:
+      ehrbase:
+        condition: service_started
+    logging: *logging
+  db:
+    environment:
+      POSTGRES_PASSWORD: ${ONEHR_DB_PASSWORD:?use npm run demo:start}
+    logging: *logging
+  ehrbase-db:
+    environment:
+      POSTGRES_PASSWORD: ${ONEHR_EHRBASE_DB_PASSWORD:?use npm run demo:start}
+    logging: *logging
+  ehrbase:
+    environment:
+      # One small instance on two cores: a serial collector and the first compiler
+      # tier start faster and need less memory.
+      JAVA_TOOL_OPTIONS: -Xmx384m -XX:+UseSerialGC -XX:TieredStopAtLevel=1
+    mem_limit: 1g
+    # It does not react to the stop signal, and everything it stores is in its database.
+    stop_grace_period: 2s
+    # compose.yaml only checks the port. The demo waits until EHRbase answers.
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/ehrbase/rest/status"]
+      interval: 3s
+      timeout: 5s
+      retries: 100
+      start_period: 10s
+    logging: *logging

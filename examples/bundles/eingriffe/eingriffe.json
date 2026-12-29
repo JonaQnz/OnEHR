@@ -1,0 +1,1405 @@
+{
+  "bundleVersion": "2.0",
+  "manifest": {
+    "format": "onehr.form-bundle",
+    "bundleId": "1f20d76a-a122-41d0-a8a6-5c5a0668e998",
+    "name": "Operationen und Eingriffe",
+    "version": "1.0.0",
+    "description": "Frühere Eingriffe mit Körperregion, Seite und Ergebnis festhalten. Optionale Bereiche für Implantate, Komplikationen, Nachsorge und Berichte.",
+    "createdAt": "2026-12-24T00:00:00.000Z",
+    "source": {
+      "instance": "onEHR",
+      "application": "onEHR",
+      "formId": "5d69e161-85be-49d2-a1ca-30aabbf27172",
+      "lineageId": "5d69e161-85be-49d2-a1ca-30aabbf27172"
+    },
+    "root": "form:5d69e161-85be-49d2-a1ca-30aabbf27172",
+    "items": [
+      {
+        "key": "form:5d69e161-85be-49d2-a1ca-30aabbf27172",
+        "type": "composition",
+        "id": "5d69e161-85be-49d2-a1ca-30aabbf27172",
+        "name": "Operationen und Eingriffe",
+        "version": "1.0.0",
+        "checksum": "sha256:8d7cc25ce52e7bbbd9eef9abb9b35c00bd993d8690c588e3ff0931854e786e2f",
+        "embedded": true
+      },
+      {
+        "key": "form:8e1a381a-8607-45cc-a020-d750b9d80861",
+        "type": "form",
+        "id": "8e1a381a-8607-45cc-a020-d750b9d80861",
+        "name": "Eingriffsanamnese",
+        "version": "1.0.0",
+        "checksum": "sha256:4727a79d81c7637e58c8c4f744b964ef179041453e24db2c85d04c967cf4ebb6",
+        "embedded": true
+      },
+      {
+        "key": "template:onehr_eingriffe.v1",
+        "type": "template",
+        "id": "onehr_eingriffe.v1",
+        "name": "onehr_eingriffe.v1",
+        "version": "1.0.0",
+        "checksum": "sha256:e09067bb46e2904359c046b6d6bfaca6827b2ef4780db53616b291d5a0f3061c",
+        "embedded": true
+      },
+      {
+        "key": "stored-query:onehr_eingriffe::verlauf",
+        "type": "stored-query",
+        "id": "onehr_eingriffe::verlauf",
+        "name": "onehr_eingriffe::verlauf",
+        "version": "1.0.0",
+        "checksum": "sha256:e43f28ecff1af0ff376dbf7fa5201d6d0cb50b1cb209655e3231e8fa380b0224",
+        "embedded": true
+      },
+      {
+        "key": "widget:3d7748ea-f2e4-4786-aa17-44b44e2769c3",
+        "type": "widget",
+        "id": "3d7748ea-f2e4-4786-aa17-44b44e2769c3",
+        "name": "Operationen und Eingriffe · Verlauf",
+        "version": "",
+        "checksum": "sha256:0de147f286949365e4e5e0303b8566949502b1089804012d1cb227159e0c10ab",
+        "embedded": true
+      },
+      {
+        "key": "terminology:hapi-terminology:onehr-eingriffe",
+        "type": "terminology",
+        "id": "onehr-eingriffe",
+        "name": "Eingriffsgruppen",
+        "version": "1",
+        "checksum": "sha256:770168c794098a82a115f279efa4d7ce400a3b1c1c434ce47bc40fe423ff85ad",
+        "embedded": true
+      }
+    ],
+    "dependencies": [
+      {
+        "from": "form:5d69e161-85be-49d2-a1ca-30aabbf27172",
+        "to": "widget:3d7748ea-f2e4-4786-aa17-44b44e2769c3"
+      },
+      {
+        "from": "widget:3d7748ea-f2e4-4786-aa17-44b44e2769c3",
+        "to": "form:8e1a381a-8607-45cc-a020-d750b9d80861"
+      },
+      {
+        "from": "form:5d69e161-85be-49d2-a1ca-30aabbf27172",
+        "to": "form:8e1a381a-8607-45cc-a020-d750b9d80861"
+      },
+      {
+        "from": "form:8e1a381a-8607-45cc-a020-d750b9d80861",
+        "to": "template:onehr_eingriffe.v1"
+      },
+      {
+        "from": "widget:3d7748ea-f2e4-4786-aa17-44b44e2769c3",
+        "to": "stored-query:onehr_eingriffe::verlauf"
+      },
+      {
+        "from": "form:8e1a381a-8607-45cc-a020-d750b9d80861",
+        "to": "terminology:hapi-terminology:onehr-eingriffe"
+      }
+    ],
+    "requirements": {
+      "scriptConnectors": [],
+      "terminologyProviders": [
+        "hapi-terminology"
+      ],
+      "externalTerminologies": []
+    }
+  },
+  "content": {
+    "forms": [
+      {
+        "key": "form:5d69e161-85be-49d2-a1ca-30aabbf27172",
+        "id": "5d69e161-85be-49d2-a1ca-30aabbf27172",
+        "lineageId": "5d69e161-85be-49d2-a1ca-30aabbf27172",
+        "name": "Operationen und Eingriffe",
+        "version": "1.0.0",
+        "status": "published",
+        "isComposition": true,
+        "definition": {
+          "id": "5d69e161-85be-49d2-a1ca-30aabbf27172",
+          "name": "Operationen und Eingriffe",
+          "version": "1.0.0",
+          "schemaVersion": "1.0",
+          "revision": 0,
+          "bindings": {},
+          "locales": {},
+          "settings": {
+            "description": "Frühere Eingriffe mit Körperregion, Seite und Ergebnis festhalten. Optionale Bereiche für Implantate, Komplikationen, Nachsorge und Berichte."
+          },
+          "extensions": {
+            "watehr.composition": {
+              "schemaVersion": "1.0",
+              "pages": [
+                {
+                  "id": "eingriffe",
+                  "title": "Operationen und Eingriffe",
+                  "blocks": [
+                    {
+                      "id": "liste",
+                      "type": "data",
+                      "widgetId": "3d7748ea-f2e4-4786-aa17-44b44e2769c3",
+                      "title": "Operationen und Eingriffe · Verlauf",
+                      "display": "list",
+                      "valueColumn": "Eintrag",
+                      "limit": 100
+                    },
+                    {
+                      "id": "eintrag",
+                      "type": "form",
+                      "formId": "8e1a381a-8607-45cc-a020-d750b9d80861",
+                      "title": "Eingriffsanamnese",
+                      "mode": "create",
+                      "manualAdd": true,
+                      "load": "never"
+                    }
+                  ],
+                  "layout": [
+                    {
+                      "id": "layout-liste",
+                      "element": "block",
+                      "blockId": "liste"
+                    },
+                    {
+                      "id": "layout-eintrag",
+                      "element": "block",
+                      "blockId": "eintrag"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "layout": {
+            "type": "form",
+            "children": []
+          },
+          "sourceTemplates": [],
+          "formScript": {
+            "language": "typescript",
+            "source": "import { defineFormScript } from \"@formbuilder/runtime\";\n\nexport default defineFormScript(({ form, ui, events, logger }) => {\n  // Formularspezifische Logik\n});\n",
+            "compiled": "",
+            "generatedTypes": "declare module \"@formbuilder/runtime\" {\n  export type MaybePromise<T> = T | Promise<T>;\n  export type ChangeSource = \"user\" | \"script\" | \"load\" | \"api\" | \"computed\";\n  export type FieldId = never;\n  export type GroupId = never;\n  export type RepeatableGroupId = never;\n  export type SectionId = never;\n  export type TabId = never;\n  export type ButtonId = never;\n  export type TextId = never;\n  export type AlertId = never;\n  export type ConnectorOperation = never;\n\n  export interface GroupItems {\n    [groupId: string]: never;\n  }\n\n  export interface FormValues {\n    [fieldId: string]: never;\n\n  }\n\n  export interface ConnectorInputs {\n    [operation: string]: never;\n  }\n\n  export interface ConnectorOutputs {\n    [operation: string]: never;\n  }\n\n  export interface ConnectorCatalog {\n    [connector: string]: never;\n  }\n\n  export interface ChangeEvent<T> {\n    value: T;\n    previousValue: T;\n    source: ChangeSource;\n    initialLoad: boolean;\n    signal: AbortSignal;\n  }\n\n  export interface SetValueOptions { emitChange?: boolean; }\n  export interface ChangeHandlerOptions { debounce?: number; cancelPrevious?: boolean; }\n  export interface PrefillMeta {\n    /** Shown next to the field as this value's provenance - typically the\n     * imported AQL function's \"package.name\", but any short label works. */\n    source: string;\n    timestamp?: string;\n  }\n\n  /** A validator's return value. A plain string (or the old bare-string\n   * return every existing script already uses) is always treated as a\n   * blocking error, unchanged from before - only the object form is new,\n   * for a non-blocking warning (or an explicit error with a message). */\n  export type FieldValidatorResult = string | { message: string; severity?: 'error' | 'warning' } | null | undefined;\n\n  export interface FieldApi<T> {\n    readonly value: T | undefined;\n    setValue(value: T, options?: SetValueOptions): void;\n    clear(options?: SetValueOptions): void;\n    /** Applies an AQL-sourced value, or - if the field already holds a\n     * different, non-prefill value (a clinician's own entry) - asks the\n     * host via a conflict dialog first. Resolves once the value actually\n     * landed (or the clinician declined). See docs/features/aql-prefill.md. */\n    prefill(value: T, meta: PrefillMeta): Promise<{ applied: boolean }>;\n    onChange(handler: (event: ChangeEvent<T>) => MaybePromise<void>, options?: ChangeHandlerOptions): void;\n    /** Return a plain string (or throw) for a blocking error, exactly as\n     * before - or { message, severity: 'warning' } for a non-blocking\n     * warning shown at the field without preventing submit. */\n    validate(handler: (value: T | undefined, context: ValidationContext) => MaybePromise<FieldValidatorResult>): void;\n  }\n\n  export interface GroupChangeEvent<T> {\n    index: number;\n    field: keyof T & FieldId;\n    fieldId: keyof T & FieldId;\n    value: T[keyof T];\n    previousValue: T[keyof T];\n    source: ChangeSource;\n  }\n\n  export interface GroupApi<T extends Record<string, unknown>> {\n    readonly items: readonly Readonly<T>[];\n    addItem(initial?: Partial<T>): number;\n    removeItem(index: number): void;\n    replaceItems(items: readonly T[]): void;\n    onAddItem(handler: (event: { index: number; item: Readonly<T> }) => MaybePromise<void>): void;\n    onRemoveItem(handler: (event: { index: number; item: Readonly<T> }) => MaybePromise<void>): void;\n    onItemChange(handler: (event: GroupChangeEvent<T>) => MaybePromise<void>): void;\n  }\n\n  export interface ComputedConfig<K extends FieldId, D extends readonly FieldId[]> {\n    dependsOn: D;\n    persist?: boolean;\n    calculate(values: Pick<FormValues, D[number]>): MaybePromise<FormValues[K]>;\n  }\n\n  export interface ValidationContext {\n    readonly form: FormApi;\n  }\n\n  export interface FormApi {\n    readonly values: Partial<FormValues>;\n    readonly errors: Partial<Record<FieldId, string>>;\n    field<K extends FieldId>(id: K): FieldApi<FormValues[K]>;\n    group<K extends RepeatableGroupId>(id: K): GroupApi<GroupItems[K]>;\n    updateValues(values: Partial<FormValues>): void;\n    computed<K extends FieldId, D extends readonly FieldId[]>(id: K, config: ComputedConfig<K, D>): void;\n    setErrors(errors: Partial<Record<FieldId, string | null | undefined>>): void;\n    isValid(): boolean;\n  }\n\n  export interface UiState {\n    visible?: boolean;\n    enabled?: boolean;\n    readonly?: boolean;\n    required?: boolean;\n  }\n\n  export interface UiComponentApi {\n    show(): void;\n    hide(): void;\n    enable(): void;\n    disable(): void;\n    setVisible(value: boolean): void;\n    setEnabled(value: boolean): void;\n    setReadonly(value: boolean): void;\n    setRequired(value: boolean): void;\n    setState(state: UiState): void;\n  }\n\n  export interface UiFieldApi extends UiComponentApi {\n    setLabel(value: string): void;\n    setPlaceholder(value: string): void;\n    setHelpText(value: string): void;\n    setOptions(options: readonly { value: string; label: string }[]): void;\n    onFocus(handler: () => MaybePromise<void>): void;\n    onBlur(handler: () => MaybePromise<void>): void;\n  }\n\n  export interface UiButtonApi extends UiComponentApi {\n    onClick(handler: () => MaybePromise<void>): void;\n    setLoading(value: boolean): void;\n  }\n\n  export interface UiApi {\n    field<K extends FieldId>(id: K): UiFieldApi;\n    group(id: GroupId): UiComponentApi;\n    section(id: SectionId): UiComponentApi;\n    tab(id: TabId): UiComponentApi;\n    button(id: ButtonId): UiButtonApi;\n    toast: {\n      success(message: string): void;\n      error(message: string): void;\n      info(message: string): void;\n      warning(message: string): void;\n    };\n  }\n\n  export interface LifecycleEvent {\n    cancel(message?: string): void;\n  }\n\n  export interface EventApi {\n    beforeLoad(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterLoad(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    beforeSave(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterSave(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    beforeSubmit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterSubmit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onInit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onReset(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onValidation(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onDestroy(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n  }\n\n  export interface FormScriptContext {\n    formId: string;\n    formVersion: string;\n    templateId?: string;\n    patientId?: string;\n    ehrId?: string;\n    encounterId?: string;\n    sessionId?: string;\n    locale: string;\n    mode: \"create\" | \"edit\" | \"view\" | \"preview\";\n    user: { id?: string; displayName?: string; roles: string[] };\n    /** Latest Flat Composition for the form template. It is read-only context, never field values. */\n    composition?: {\n      ehrId: string;\n      templateId: string;\n      reference?: string;\n      flat: Record<string, unknown>;\n      loadedAt: string;\n    };\n    /** Results of enabled, autoloaded AQL functions, keyed as \"package.name\". */\n    aql: Record<string, unknown>;\n  }\n\n  export interface StateApi {\n    get<T = unknown>(key: string): T | undefined;\n    set<T = unknown>(key: string, value: T): void;\n    delete(key: string): void;\n  }\n\n  export interface LoggerApi {\n    debug(message: string, details?: unknown): void;\n    info(message: string, details?: unknown): void;\n    warn(message: string, details?: unknown): void;\n    error(message: string | unknown, error?: unknown): void;\n  }\n\n  export interface ApiCallOptions {\n    signal?: AbortSignal;\n    timeoutMs?: number;\n  }\n\n  export interface Api {\n    call<K extends ConnectorOperation>(\n      operation: K,\n      input: ConnectorInputs[K],\n      options?: ApiCallOptions,\n    ): Promise<ConnectorOutputs[K]>;\n    request<C extends keyof ConnectorCatalog & string, O extends keyof ConnectorCatalog[C] & string>(\n      request: {\n        connector: C;\n        operation: O;\n        input: ConnectorCatalog[C][O] extends { input: infer I } ? I : never;\n      },\n      options?: ApiCallOptions,\n    ): Promise<ConnectorCatalog[C][O] extends { output: infer R } ? R : never>;\n  }\n\n  /** Built-in helper for resolving a value out of an AQL result row - see\n   * context.aql above for where the row data itself comes from. Not a\n   * function package (functions.*) - always available, core runtime. */\n  export interface AqlApi {\n    resolvePath(result: unknown, path: string): unknown;\n  }\n\n  export interface FormScriptSdk {\n    form: FormApi;\n    ui: UiApi;\n    api: Api;\n    context: FormScriptContext;\n    /** Synchronous, browser-safe functions contributed by installed function packages. */\n    functions: Record<string, Record<string, (...args: unknown[]) => unknown>>;\n    aql: AqlApi;\n    state: StateApi;\n    events: EventApi;\n    logger: LoggerApi;\n  }\n\n  export function defineFormScript(\n    setup: (sdk: FormScriptSdk) => MaybePromise<void>,\n  ): (sdk: FormScriptSdk) => MaybePromise<void>;\n}\n",
+            "diagnostics": []
+          }
+        }
+      },
+      {
+        "key": "form:8e1a381a-8607-45cc-a020-d750b9d80861",
+        "id": "8e1a381a-8607-45cc-a020-d750b9d80861",
+        "lineageId": "8e1a381a-8607-45cc-a020-d750b9d80861",
+        "name": "Eingriffsanamnese",
+        "version": "1.0.0",
+        "status": "published",
+        "isComposition": false,
+        "definition": {
+          "id": "8e1a381a-8607-45cc-a020-d750b9d80861",
+          "name": "Eingriffsanamnese",
+          "version": "1.0.0",
+          "schemaVersion": "1.0",
+          "revision": 0,
+          "bindings": {},
+          "locales": {},
+          "settings": {
+            "description": "Frühere Eingriffe mit Körperregion, Seite und Ergebnis festhalten. Optionale Bereiche für Implantate, Komplikationen, Nachsorge und Berichte."
+          },
+          "extensions": {},
+          "layout": {
+            "type": "form",
+            "children": [
+              {
+                "type": "row",
+                "children": [
+                  {
+                    "type": "column",
+                    "spanLarge": 6,
+                    "spanMedium": 6,
+                    "spanSmall": 12,
+                    "children": [
+                      {
+                        "type": "input-text",
+                        "id": "eintrag",
+                        "name": "eintrag",
+                        "label": "Eingriff",
+                        "required": true,
+                        "binding": {
+                          "path": "/content[openEHR-EHR-EVALUATION.onehr_eingriffe.v0]/data[at0001]/items[at0002]/value",
+                          "flatPath": "operationen_und_eingriffe/eingriffsanamnese/eingriff",
+                          "rmType": "DV_TEXT",
+                          "templateAlias": "eingriffe"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": "column",
+                    "spanLarge": 6,
+                    "spanMedium": 6,
+                    "spanSmall": 12,
+                    "children": [
+                      {
+                        "type": "input-date-time",
+                        "id": "zeit",
+                        "name": "zeit",
+                        "label": "Erfasst am",
+                        "required": true,
+                        "binding": {
+                          "path": "/content[openEHR-EHR-EVALUATION.onehr_eingriffe.v0]/data[at0001]/items[at0003]/value",
+                          "flatPath": "operationen_und_eingriffe/eingriffsanamnese/erfasst_am",
+                          "rmType": "DV_DATE_TIME",
+                          "templateAlias": "eingriffe"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "row",
+                "children": [
+                  {
+                    "type": "column",
+                    "spanLarge": 4,
+                    "spanMedium": 4,
+                    "spanSmall": 12,
+                    "children": [
+                      {
+                        "type": "input-text",
+                        "id": "gruppe",
+                        "name": "gruppe",
+                        "label": "Eingriffsgruppe",
+                        "required": false,
+                        "binding": {
+                          "path": "/content[openEHR-EHR-EVALUATION.onehr_eingriffe.v0]/data[at0001]/items[at0004]/value",
+                          "flatPath": "operationen_und_eingriffe/eingriffsanamnese/eingriffsgruppe",
+                          "rmType": "DV_TEXT",
+                          "templateAlias": "eingriffe"
+                        },
+                        "codeMappings": {
+                          "enabled": true,
+                          "allowMultiple": false,
+                          "terminologies": [
+                            {
+                              "id": "onehr-eingriffe",
+                              "label": "Eingriffsgruppen",
+                              "providerId": "hapi-terminology",
+                              "match": "=",
+                              "bindingId": "urn:onehr:valueset:onehr-eingriffe",
+                              "namespace": "urn:onehr:codesystem:onehr-eingriffe",
+                              "bindingVersion": "1"
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": "column",
+                    "spanLarge": 4,
+                    "spanMedium": 4,
+                    "spanSmall": 12,
+                    "children": [
+                      {
+                        "type": "input-text",
+                        "id": "region",
+                        "name": "region",
+                        "label": "Körperregion",
+                        "required": false,
+                        "binding": {
+                          "path": "/content[openEHR-EHR-EVALUATION.onehr_eingriffe.v0]/data[at0001]/items[at0005]/value",
+                          "flatPath": "operationen_und_eingriffe/eingriffsanamnese/körperregion",
+                          "rmType": "DV_TEXT",
+                          "templateAlias": "eingriffe"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": "column",
+                    "spanLarge": 4,
+                    "spanMedium": 4,
+                    "spanSmall": 12,
+                    "children": [
+                      {
+                        "type": "input-select",
+                        "id": "seite",
+                        "name": "seite",
+                        "label": "Seite",
+                        "required": false,
+                        "binding": {
+                          "path": "/content[openEHR-EHR-EVALUATION.onehr_eingriffe.v0]/data[at0001]/items[at0006]/value",
+                          "flatPath": "operationen_und_eingriffe/eingriffsanamnese/seite",
+                          "rmType": "DV_CODED_TEXT",
+                          "templateAlias": "eingriffe"
+                        },
+                        "options": [
+                          {
+                            "value": "at0600",
+                            "text": "Links"
+                          },
+                          {
+                            "value": "at0601",
+                            "text": "Rechts"
+                          },
+                          {
+                            "value": "at0602",
+                            "text": "Beidseits"
+                          },
+                          {
+                            "value": "at0603",
+                            "text": "Nicht zutreffend"
+                          },
+                          {
+                            "value": "at0604",
+                            "text": "Unklar"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "row",
+                "children": [
+                  {
+                    "type": "column",
+                    "spanLarge": 4,
+                    "spanMedium": 4,
+                    "spanSmall": 12,
+                    "children": [
+                      {
+                        "type": "input-text",
+                        "id": "zeitraum",
+                        "name": "zeitraum",
+                        "label": "Ungefährer Zeitraum",
+                        "required": false,
+                        "binding": {
+                          "path": "/content[openEHR-EHR-EVALUATION.onehr_eingriffe.v0]/data[at0001]/items[at0007]/value",
+                          "flatPath": "operationen_und_eingriffe/eingriffsanamnese/ungefährer_zeitraum",
+                          "rmType": "DV_TEXT",
+                          "templateAlias": "eingriffe"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": "column",
+                    "spanLarge": 4,
+                    "spanMedium": 4,
+                    "spanSmall": 12,
+                    "children": [
+                      {
+                        "type": "input-text",
+                        "id": "grund",
+                        "name": "grund",
+                        "label": "Anlass",
+                        "required": false,
+                        "binding": {
+                          "path": "/content[openEHR-EHR-EVALUATION.onehr_eingriffe.v0]/data[at0001]/items[at0008]/value",
+                          "flatPath": "operationen_und_eingriffe/eingriffsanamnese/anlass",
+                          "rmType": "DV_TEXT",
+                          "templateAlias": "eingriffe"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": "column",
+                    "spanLarge": 4,
+                    "spanMedium": 4,
+                    "spanSmall": 12,
+                    "children": [
+                      {
+                        "type": "input-text",
+                        "id": "ort",
+                        "name": "ort",
+                        "label": "Einrichtung",
+                        "required": false,
+                        "binding": {
+                          "path": "/content[openEHR-EHR-EVALUATION.onehr_eingriffe.v0]/data[at0001]/items[at0009]/value",
+                          "flatPath": "operationen_und_eingriffe/eingriffsanamnese/einrichtung",
+                          "rmType": "DV_TEXT",
+                          "templateAlias": "eingriffe"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "container",
+                "id": "details_0",
+                "label": "Zeitpunkte und Ergebnis",
+                "collapsible": true,
+                "initiallyCollapsed": true,
+                "children": [
+                  {
+                    "type": "row",
+                    "children": [
+                      {
+                        "type": "column",
+                        "spanLarge": 6,
+                        "spanMedium": 6,
+                        "spanSmall": 12,
+                        "children": [
+                          {
+                            "type": "input-date-time",
+                            "id": "beginn",
+                            "name": "beginn",
+                            "label": "Beginn des Eingriffs",
+                            "required": false,
+                            "binding": {
+                              "path": "/content[openEHR-EHR-EVALUATION.onehr_eingriffe.v0]/data[at0001]/items[at0010]/value",
+                              "flatPath": "operationen_und_eingriffe/eingriffsanamnese/beginn_des_eingriffs",
+                              "rmType": "DV_DATE_TIME",
+                              "templateAlias": "eingriffe"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "type": "column",
+                        "spanLarge": 6,
+                        "spanMedium": 6,
+                        "spanSmall": 12,
+                        "children": [
+                          {
+                            "type": "input-date-time",
+                            "id": "ende",
+                            "name": "ende",
+                            "label": "Ende des Eingriffs",
+                            "required": false,
+                            "binding": {
+                              "path": "/content[openEHR-EHR-EVALUATION.onehr_eingriffe.v0]/data[at0001]/items[at0011]/value",
+                              "flatPath": "operationen_und_eingriffe/eingriffsanamnese/ende_des_eingriffs",
+                              "rmType": "DV_DATE_TIME",
+                              "templateAlias": "eingriffe"
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "row",
+                    "children": [
+                      {
+                        "type": "column",
+                        "spanLarge": 6,
+                        "spanMedium": 6,
+                        "spanSmall": 12,
+                        "children": [
+                          {
+                            "type": "input-textarea",
+                            "id": "ergebnis",
+                            "name": "ergebnis",
+                            "label": "Ergebnis",
+                            "required": false,
+                            "binding": {
+                              "path": "/content[openEHR-EHR-EVALUATION.onehr_eingriffe.v0]/data[at0001]/items[at0012]/value",
+                              "flatPath": "operationen_und_eingriffe/eingriffsanamnese/ergebnis",
+                              "rmType": "DV_TEXT",
+                              "templateAlias": "eingriffe"
+                            },
+                            "uiElement": "TextArea"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "column",
+                        "spanLarge": 6,
+                        "spanMedium": 6,
+                        "spanSmall": 12,
+                        "children": [
+                          {
+                            "type": "input-textarea",
+                            "id": "komplikationen",
+                            "name": "komplikationen",
+                            "label": "Komplikationen und Verlauf",
+                            "required": false,
+                            "binding": {
+                              "path": "/content[openEHR-EHR-EVALUATION.onehr_eingriffe.v0]/data[at0001]/items[at0013]/value",
+                              "flatPath": "operationen_und_eingriffe/eingriffsanamnese/komplikationen_und_verlauf",
+                              "rmType": "DV_TEXT",
+                              "templateAlias": "eingriffe"
+                            },
+                            "uiElement": "TextArea"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "container",
+                "id": "details_1",
+                "label": "Implantate und Unterlagen",
+                "collapsible": true,
+                "initiallyCollapsed": true,
+                "children": [
+                  {
+                    "type": "row",
+                    "children": [
+                      {
+                        "type": "column",
+                        "spanLarge": 6,
+                        "spanMedium": 6,
+                        "spanSmall": 12,
+                        "children": [
+                          {
+                            "type": "input-text",
+                            "id": "implantat",
+                            "name": "implantat",
+                            "label": "Implantat / Material",
+                            "required": false,
+                            "binding": {
+                              "path": "/content[openEHR-EHR-EVALUATION.onehr_eingriffe.v0]/data[at0001]/items[at0014]/value",
+                              "flatPath": "operationen_und_eingriffe/eingriffsanamnese/implantat_material",
+                              "rmType": "DV_TEXT",
+                              "templateAlias": "eingriffe"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "type": "column",
+                        "spanLarge": 6,
+                        "spanMedium": 6,
+                        "spanSmall": 12,
+                        "children": [
+                          {
+                            "type": "input-text",
+                            "id": "kennung",
+                            "name": "kennung",
+                            "label": "Modell / UDI",
+                            "required": false,
+                            "binding": {
+                              "path": "/content[openEHR-EHR-EVALUATION.onehr_eingriffe.v0]/data[at0001]/items[at0015]/value",
+                              "flatPath": "operationen_und_eingriffe/eingriffsanamnese/modell_udi",
+                              "rmType": "DV_TEXT",
+                              "templateAlias": "eingriffe"
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "row",
+                    "children": [
+                      {
+                        "type": "column",
+                        "spanLarge": 6,
+                        "spanMedium": 6,
+                        "spanSmall": 12,
+                        "children": [
+                          {
+                            "type": "input-text",
+                            "id": "quelle",
+                            "name": "quelle",
+                            "label": "Quelle / Bericht",
+                            "required": false,
+                            "binding": {
+                              "path": "/content[openEHR-EHR-EVALUATION.onehr_eingriffe.v0]/data[at0001]/items[at0016]/value",
+                              "flatPath": "operationen_und_eingriffe/eingriffsanamnese/quelle_bericht",
+                              "rmType": "DV_TEXT",
+                              "templateAlias": "eingriffe"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "type": "column",
+                        "spanLarge": 6,
+                        "spanMedium": 6,
+                        "spanSmall": 12,
+                        "children": [
+                          {
+                            "type": "input-text",
+                            "id": "ops",
+                            "name": "ops",
+                            "label": "OPS mit Katalogjahr, falls dokumentiert",
+                            "required": false,
+                            "binding": {
+                              "path": "/content[openEHR-EHR-EVALUATION.onehr_eingriffe.v0]/data[at0001]/items[at0017]/value",
+                              "flatPath": "operationen_und_eingriffe/eingriffsanamnese/ops_mit_katalogjahr_falls_dokumentiert",
+                              "rmType": "DV_TEXT",
+                              "templateAlias": "eingriffe"
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "row",
+                    "children": [
+                      {
+                        "type": "column",
+                        "spanLarge": 12,
+                        "spanMedium": 12,
+                        "spanSmall": 12,
+                        "children": [
+                          {
+                            "type": "input-textarea",
+                            "id": "notiz",
+                            "name": "notiz",
+                            "label": "Nachsorge und offene Fragen",
+                            "required": false,
+                            "binding": {
+                              "path": "/content[openEHR-EHR-EVALUATION.onehr_eingriffe.v0]/data[at0001]/items[at0018]/value",
+                              "flatPath": "operationen_und_eingriffe/eingriffsanamnese/nachsorge_und_offene_fragen",
+                              "rmType": "DV_TEXT",
+                              "templateAlias": "eingriffe"
+                            },
+                            "uiElement": "TextArea"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "sourceTemplates": [
+            {
+              "id": "onehr_eingriffe.v1",
+              "alias": "eingriffe",
+              "version": "1.0.0",
+              "type": "openEhrWebTemplate"
+            }
+          ],
+          "formScript": {
+            "language": "typescript",
+            "source": "import { defineFormScript } from \"@formbuilder/runtime\";\n\nexport default defineFormScript(({ form }) => {\n  form.field(\"ende\").validate(end => {\n    const start = form.field(\"beginn\").value;\n    if (!start || !end) return null;\n    return Date.parse(end) < Date.parse(start) ? \"Das Ende liegt vor dem Beginn. Bitte beide Zeitangaben prüfen.\" : null;\n  });\n});\n",
+            "compiled": "\nexport default defineFormScript(({ form }) => {\n    form.field(\"ende\").validate(end => {\n        const start = form.field(\"beginn\").value;\n        if (!start || !end)\n            return null;\n        return Date.parse(end) < Date.parse(start) ? \"Das Ende liegt vor dem Beginn. Bitte beide Zeitangaben prüfen.\" : null;\n    });\n});\n//# sourceMappingURL=data:application/json;base64,eyJ2ZXJzaW9uIjozLCJmaWxlIjoiZm9ybS1zY3JpcHQuanMiLCJzb3VyY2VSb290IjoiIiwic291cmNlcyI6WyJmb3JtLXNjcmlwdC50cyJdLCJuYW1lcyI6W10sIm1hcHBpbmdzIjoiQUFBQSxPQUFPLEVBQUUsZ0JBQWdCLEVBQUUsTUFBTSxzQkFBc0IsQ0FBQztBQUV4RCxlQUFlLGdCQUFnQixDQUFDLENBQUMsRUFBRSxJQUFJLEVBQUUsRUFBRSxFQUFFO0lBQzNDLElBQUksQ0FBQyxLQUFLLENBQUMsTUFBTSxDQUFDLENBQUMsUUFBUSxDQUFDLEdBQUcsQ0FBQyxFQUFFO1FBQ2hDLE1BQU0sS0FBSyxHQUFHLElBQUksQ0FBQyxLQUFLLENBQUMsUUFBUSxDQUFDLENBQUMsS0FBSyxDQUFDO1FBQ3pDLElBQUksQ0FBQyxLQUFLLElBQUksQ0FBQyxHQUFHO1lBQUUsT0FBTyxJQUFJLENBQUM7UUFDaEMsT0FBTyxJQUFJLENBQUMsS0FBSyxDQUFDLEdBQUcsQ0FBQyxHQUFHLElBQUksQ0FBQyxLQUFLLENBQUMsS0FBSyxDQUFDLENBQUMsQ0FBQyxDQUFDLGdFQUFnRSxDQUFDLENBQUMsQ0FBQyxJQUFJLENBQUM7SUFDdkgsQ0FBQyxDQUFDLENBQUM7QUFDTCxDQUFDLENBQUMsQ0FBQyIsInNvdXJjZXNDb250ZW50IjpbImltcG9ydCB7IGRlZmluZUZvcm1TY3JpcHQgfSBmcm9tIFwiQGZvcm1idWlsZGVyL3J1bnRpbWVcIjtcblxuZXhwb3J0IGRlZmF1bHQgZGVmaW5lRm9ybVNjcmlwdCgoeyBmb3JtIH0pID0+IHtcbiAgZm9ybS5maWVsZChcImVuZGVcIikudmFsaWRhdGUoZW5kID0+IHtcbiAgICBjb25zdCBzdGFydCA9IGZvcm0uZmllbGQoXCJiZWdpbm5cIikudmFsdWU7XG4gICAgaWYgKCFzdGFydCB8fCAhZW5kKSByZXR1cm4gbnVsbDtcbiAgICByZXR1cm4gRGF0ZS5wYXJzZShlbmQpIDwgRGF0ZS5wYXJzZShzdGFydCkgPyBcIkRhcyBFbmRlIGxpZWd0IHZvciBkZW0gQmVnaW5uLiBCaXR0ZSBiZWlkZSBaZWl0YW5nYWJlbiBwcsO8ZmVuLlwiIDogbnVsbDtcbiAgfSk7XG59KTtcbiJdfQ==",
+            "generatedTypes": "declare module \"@formbuilder/runtime\" {\n  export type MaybePromise<T> = T | Promise<T>;\n  export type ChangeSource = \"user\" | \"script\" | \"load\" | \"api\" | \"computed\";\n  export type FieldId = \"beginn\" | \"eintrag\" | \"ende\" | \"ergebnis\" | \"grund\" | \"gruppe\" | \"implantat\" | \"kennung\" | \"komplikationen\" | \"notiz\" | \"ops\" | \"ort\" | \"quelle\" | \"region\" | \"seite\" | \"zeit\" | \"zeitraum\";\n  export type GroupId = \"details_0\" | \"details_1\";\n  export type RepeatableGroupId = never;\n  export type SectionId = never;\n  export type TabId = never;\n  export type ButtonId = never;\n  export type TextId = never;\n  export type AlertId = never;\n  export type ConnectorOperation = never;\n\n  export interface GroupItems {\n    [groupId: string]: never;\n  }\n\n  export interface FormValues {\n    \"eintrag\": string | null;\n    \"zeit\": string | null;\n    \"gruppe\": string | { value: string; mappings?: Array<{ terminologyId: string; code: string; match?: '>' | '=' | '<' | '?'; version?: string; display?: string }> } | null;\n    \"region\": string | null;\n    \"seite\": \"at0600\" | \"at0601\" | \"at0602\" | \"at0603\" | \"at0604\" | null;\n    \"zeitraum\": string | null;\n    \"grund\": string | null;\n    \"ort\": string | null;\n    \"beginn\": string | null;\n    \"ende\": string | null;\n    \"ergebnis\": string | null;\n    \"komplikationen\": string | null;\n    \"implantat\": string | null;\n    \"kennung\": string | null;\n    \"quelle\": string | null;\n    \"ops\": string | null;\n    \"notiz\": string | null;\n\n  }\n\n  export interface ConnectorInputs {\n    [operation: string]: never;\n  }\n\n  export interface ConnectorOutputs {\n    [operation: string]: never;\n  }\n\n  export interface ConnectorCatalog {\n    [connector: string]: never;\n  }\n\n  export interface ChangeEvent<T> {\n    value: T;\n    previousValue: T;\n    source: ChangeSource;\n    initialLoad: boolean;\n    signal: AbortSignal;\n  }\n\n  export interface SetValueOptions { emitChange?: boolean; }\n  export interface ChangeHandlerOptions { debounce?: number; cancelPrevious?: boolean; }\n  export interface PrefillMeta {\n    /** Shown next to the field as this value's provenance - typically the\n     * imported AQL function's \"package.name\", but any short label works. */\n    source: string;\n    timestamp?: string;\n  }\n\n  /** A validator's return value. A plain string (or the old bare-string\n   * return every existing script already uses) is always treated as a\n   * blocking error, unchanged from before - only the object form is new,\n   * for a non-blocking warning (or an explicit error with a message). */\n  export type FieldValidatorResult = string | { message: string; severity?: 'error' | 'warning' } | null | undefined;\n\n  export interface FieldApi<T> {\n    readonly value: T | undefined;\n    setValue(value: T, options?: SetValueOptions): void;\n    clear(options?: SetValueOptions): void;\n    /** Applies an AQL-sourced value, or - if the field already holds a\n     * different, non-prefill value (a clinician's own entry) - asks the\n     * host via a conflict dialog first. Resolves once the value actually\n     * landed (or the clinician declined). See docs/features/aql-prefill.md. */\n    prefill(value: T, meta: PrefillMeta): Promise<{ applied: boolean }>;\n    onChange(handler: (event: ChangeEvent<T>) => MaybePromise<void>, options?: ChangeHandlerOptions): void;\n    /** Return a plain string (or throw) for a blocking error, exactly as\n     * before - or { message, severity: 'warning' } for a non-blocking\n     * warning shown at the field without preventing submit. */\n    validate(handler: (value: T | undefined, context: ValidationContext) => MaybePromise<FieldValidatorResult>): void;\n  }\n\n  export interface GroupChangeEvent<T> {\n    index: number;\n    field: keyof T & FieldId;\n    fieldId: keyof T & FieldId;\n    value: T[keyof T];\n    previousValue: T[keyof T];\n    source: ChangeSource;\n  }\n\n  export interface GroupApi<T extends Record<string, unknown>> {\n    readonly items: readonly Readonly<T>[];\n    addItem(initial?: Partial<T>): number;\n    removeItem(index: number): void;\n    replaceItems(items: readonly T[]): void;\n    onAddItem(handler: (event: { index: number; item: Readonly<T> }) => MaybePromise<void>): void;\n    onRemoveItem(handler: (event: { index: number; item: Readonly<T> }) => MaybePromise<void>): void;\n    onItemChange(handler: (event: GroupChangeEvent<T>) => MaybePromise<void>): void;\n  }\n\n  export interface ComputedConfig<K extends FieldId, D extends readonly FieldId[]> {\n    dependsOn: D;\n    persist?: boolean;\n    calculate(values: Pick<FormValues, D[number]>): MaybePromise<FormValues[K]>;\n  }\n\n  export interface ValidationContext {\n    readonly form: FormApi;\n  }\n\n  export interface FormApi {\n    readonly values: Partial<FormValues>;\n    readonly errors: Partial<Record<FieldId, string>>;\n    field<K extends FieldId>(id: K): FieldApi<FormValues[K]>;\n    group<K extends RepeatableGroupId>(id: K): GroupApi<GroupItems[K]>;\n    updateValues(values: Partial<FormValues>): void;\n    computed<K extends FieldId, D extends readonly FieldId[]>(id: K, config: ComputedConfig<K, D>): void;\n    setErrors(errors: Partial<Record<FieldId, string | null | undefined>>): void;\n    isValid(): boolean;\n  }\n\n  export interface UiState {\n    visible?: boolean;\n    enabled?: boolean;\n    readonly?: boolean;\n    required?: boolean;\n  }\n\n  export interface UiComponentApi {\n    show(): void;\n    hide(): void;\n    enable(): void;\n    disable(): void;\n    setVisible(value: boolean): void;\n    setEnabled(value: boolean): void;\n    setReadonly(value: boolean): void;\n    setRequired(value: boolean): void;\n    setState(state: UiState): void;\n  }\n\n  export interface UiFieldApi extends UiComponentApi {\n    setLabel(value: string): void;\n    setPlaceholder(value: string): void;\n    setHelpText(value: string): void;\n    setOptions(options: readonly { value: string; label: string }[]): void;\n    onFocus(handler: () => MaybePromise<void>): void;\n    onBlur(handler: () => MaybePromise<void>): void;\n  }\n\n  export interface UiButtonApi extends UiComponentApi {\n    onClick(handler: () => MaybePromise<void>): void;\n    setLoading(value: boolean): void;\n  }\n\n  export interface UiApi {\n    field<K extends FieldId>(id: K): UiFieldApi;\n    group(id: GroupId): UiComponentApi;\n    section(id: SectionId): UiComponentApi;\n    tab(id: TabId): UiComponentApi;\n    button(id: ButtonId): UiButtonApi;\n    toast: {\n      success(message: string): void;\n      error(message: string): void;\n      info(message: string): void;\n      warning(message: string): void;\n    };\n  }\n\n  export interface LifecycleEvent {\n    cancel(message?: string): void;\n  }\n\n  export interface EventApi {\n    beforeLoad(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterLoad(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    beforeSave(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterSave(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    beforeSubmit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    afterSubmit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onInit(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onReset(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onValidation(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n    onDestroy(handler: (event: LifecycleEvent) => MaybePromise<void>): void;\n  }\n\n  export interface FormScriptContext {\n    formId: string;\n    formVersion: string;\n    templateId?: string;\n    patientId?: string;\n    ehrId?: string;\n    encounterId?: string;\n    sessionId?: string;\n    locale: string;\n    mode: \"create\" | \"edit\" | \"view\" | \"preview\";\n    user: { id?: string; displayName?: string; roles: string[] };\n    /** Latest Flat Composition for the form template. It is read-only context, never field values. */\n    composition?: {\n      ehrId: string;\n      templateId: string;\n      reference?: string;\n      flat: Record<string, unknown>;\n      loadedAt: string;\n    };\n    /** Results of enabled, autoloaded AQL functions, keyed as \"package.name\". */\n    aql: Record<string, unknown>;\n  }\n\n  export interface StateApi {\n    get<T = unknown>(key: string): T | undefined;\n    set<T = unknown>(key: string, value: T): void;\n    delete(key: string): void;\n  }\n\n  export interface LoggerApi {\n    debug(message: string, details?: unknown): void;\n    info(message: string, details?: unknown): void;\n    warn(message: string, details?: unknown): void;\n    error(message: string | unknown, error?: unknown): void;\n  }\n\n  export interface ApiCallOptions {\n    signal?: AbortSignal;\n    timeoutMs?: number;\n  }\n\n  export interface Api {\n    call<K extends ConnectorOperation>(\n      operation: K,\n      input: ConnectorInputs[K],\n      options?: ApiCallOptions,\n    ): Promise<ConnectorOutputs[K]>;\n    request<C extends keyof ConnectorCatalog & string, O extends keyof ConnectorCatalog[C] & string>(\n      request: {\n        connector: C;\n        operation: O;\n        input: ConnectorCatalog[C][O] extends { input: infer I } ? I : never;\n      },\n      options?: ApiCallOptions,\n    ): Promise<ConnectorCatalog[C][O] extends { output: infer R } ? R : never>;\n  }\n\n  /** Built-in helper for resolving a value out of an AQL result row - see\n   * context.aql above for where the row data itself comes from. Not a\n   * function package (functions.*) - always available, core runtime. */\n  export interface AqlApi {\n    resolvePath(result: unknown, path: string): unknown;\n  }\n\n  export interface FormScriptSdk {\n    form: FormApi;\n    ui: UiApi;\n    api: Api;\n    context: FormScriptContext;\n    /** Synchronous, browser-safe functions contributed by installed function packages. */\n    functions: Record<string, Record<string, (...args: unknown[]) => unknown>>;\n    aql: AqlApi;\n    state: StateApi;\n    events: EventApi;\n    logger: LoggerApi;\n  }\n\n  export function defineFormScript(\n    setup: (sdk: FormScriptSdk) => MaybePromise<void>,\n  ): (sdk: FormScriptSdk) => MaybePromise<void>;\n}\n",
+            "diagnostics": [],
+            "compiledAt": "2026-12-24T00:00:00.000Z"
+          }
+        }
+      }
+    ],
+    "templates": [
+      {
+        "key": "template:onehr_eingriffe.v1",
+        "templateId": "onehr_eingriffe.v1",
+        "version": "1.0.0",
+        "webTemplate": {
+          "templateId": "onehr_eingriffe.v1",
+          "version": "2.3",
+          "defaultLanguage": "de",
+          "languages": [
+            "de"
+          ],
+          "tree": {
+            "id": "operationen_und_eingriffe",
+            "name": "Operationen und Eingriffe",
+            "localizedName": "Operationen und Eingriffe",
+            "rmType": "COMPOSITION",
+            "nodeId": "openEHR-EHR-COMPOSITION.encounter.v1",
+            "min": 1,
+            "max": 1,
+            "localizedNames": {
+              "de": "Operationen und Eingriffe"
+            },
+            "localizedDescriptions": {
+              "de": "Operationen und Eingriffe"
+            },
+            "children": [
+              {
+                "id": "category",
+                "name": "category",
+                "localizedName": "category",
+                "rmType": "DV_CODED_TEXT",
+                "min": 1,
+                "max": 1,
+                "aqlPath": "/category",
+                "inputs": [
+                  {
+                    "suffix": "code",
+                    "type": "CODED_TEXT",
+                    "list": [
+                      {
+                        "value": "433",
+                        "label": "event",
+                        "localizedLabels": {
+                          "de": "event"
+                        }
+                      }
+                    ],
+                    "terminology": "openehr"
+                  }
+                ],
+                "inContext": true
+              },
+              {
+                "id": "context",
+                "name": "context",
+                "localizedName": "context",
+                "rmType": "EVENT_CONTEXT",
+                "min": 1,
+                "max": 1,
+                "aqlPath": "/context",
+                "children": [
+                  {
+                    "id": "start_time",
+                    "name": "start_time",
+                    "localizedName": "start_time",
+                    "rmType": "DV_DATE_TIME",
+                    "min": 1,
+                    "max": 1,
+                    "aqlPath": "/context/start_time",
+                    "inputs": [
+                      {
+                        "type": "DATETIME"
+                      }
+                    ],
+                    "inContext": true
+                  },
+                  {
+                    "id": "setting",
+                    "name": "setting",
+                    "rmType": "DV_CODED_TEXT",
+                    "min": 1,
+                    "max": 1,
+                    "aqlPath": "/context/setting",
+                    "inputs": [
+                      {
+                        "suffix": "code",
+                        "type": "TEXT"
+                      },
+                      {
+                        "suffix": "value",
+                        "type": "TEXT"
+                      }
+                    ],
+                    "inContext": true
+                  }
+                ]
+              },
+              {
+                "id": "eingriffsanamnese",
+                "name": "Eingriffsanamnese",
+                "localizedName": "Eingriffsanamnese",
+                "rmType": "EVALUATION",
+                "nodeId": "openEHR-EHR-EVALUATION.onehr_eingriffe.v0",
+                "min": 1,
+                "max": 1,
+                "localizedNames": {
+                  "de": "Eingriffsanamnese"
+                },
+                "localizedDescriptions": {
+                  "de": "Eingriffsanamnese"
+                },
+                "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_eingriffe.v0]",
+                "children": [
+                  {
+                    "id": "eingriff",
+                    "name": "Eingriff",
+                    "localizedName": "Eingriff",
+                    "rmType": "DV_TEXT",
+                    "nodeId": "at0002",
+                    "min": 1,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Eingriff"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Eingriff"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_eingriffe.v0]/data[at0001]/items[at0002]/value",
+                    "inputs": [
+                      {
+                        "type": "TEXT"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "erfasst_am",
+                    "name": "Erfasst am",
+                    "localizedName": "Erfasst am",
+                    "rmType": "DV_DATE_TIME",
+                    "nodeId": "at0003",
+                    "min": 1,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Erfasst am"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Erfasst am"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_eingriffe.v0]/data[at0001]/items[at0003]/value",
+                    "inputs": [
+                      {
+                        "type": "DATETIME"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "eingriffsgruppe",
+                    "name": "Eingriffsgruppe",
+                    "localizedName": "Eingriffsgruppe",
+                    "rmType": "DV_TEXT",
+                    "nodeId": "at0004",
+                    "min": 0,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Eingriffsgruppe"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Eingriffsgruppe"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_eingriffe.v0]/data[at0001]/items[at0004]/value",
+                    "inputs": [
+                      {
+                        "type": "TEXT"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "körperregion",
+                    "name": "Körperregion",
+                    "localizedName": "Körperregion",
+                    "rmType": "DV_TEXT",
+                    "nodeId": "at0005",
+                    "min": 0,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Körperregion"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Körperregion"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_eingriffe.v0]/data[at0001]/items[at0005]/value",
+                    "inputs": [
+                      {
+                        "type": "TEXT"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "seite",
+                    "name": "Seite",
+                    "localizedName": "Seite",
+                    "rmType": "DV_CODED_TEXT",
+                    "nodeId": "at0006",
+                    "min": 0,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Seite"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Seite"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_eingriffe.v0]/data[at0001]/items[at0006]/value",
+                    "inputs": [
+                      {
+                        "suffix": "code",
+                        "type": "CODED_TEXT",
+                        "list": [
+                          {
+                            "value": "at0600",
+                            "label": "Links",
+                            "localizedLabels": {
+                              "de": "Links"
+                            },
+                            "localizedDescriptions": {
+                              "de": "Links"
+                            }
+                          },
+                          {
+                            "value": "at0601",
+                            "label": "Rechts",
+                            "localizedLabels": {
+                              "de": "Rechts"
+                            },
+                            "localizedDescriptions": {
+                              "de": "Rechts"
+                            }
+                          },
+                          {
+                            "value": "at0602",
+                            "label": "Beidseits",
+                            "localizedLabels": {
+                              "de": "Beidseits"
+                            },
+                            "localizedDescriptions": {
+                              "de": "Beidseits"
+                            }
+                          },
+                          {
+                            "value": "at0603",
+                            "label": "Nicht zutreffend",
+                            "localizedLabels": {
+                              "de": "Nicht zutreffend"
+                            },
+                            "localizedDescriptions": {
+                              "de": "Nicht zutreffend"
+                            }
+                          },
+                          {
+                            "value": "at0604",
+                            "label": "Unklar",
+                            "localizedLabels": {
+                              "de": "Unklar"
+                            },
+                            "localizedDescriptions": {
+                              "de": "Unklar"
+                            }
+                          }
+                        ],
+                        "terminology": "local"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "ungefährer_zeitraum",
+                    "name": "Ungefährer Zeitraum",
+                    "localizedName": "Ungefährer Zeitraum",
+                    "rmType": "DV_TEXT",
+                    "nodeId": "at0007",
+                    "min": 0,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Ungefährer Zeitraum"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Ungefährer Zeitraum"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_eingriffe.v0]/data[at0001]/items[at0007]/value",
+                    "inputs": [
+                      {
+                        "type": "TEXT"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "anlass",
+                    "name": "Anlass",
+                    "localizedName": "Anlass",
+                    "rmType": "DV_TEXT",
+                    "nodeId": "at0008",
+                    "min": 0,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Anlass"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Anlass"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_eingriffe.v0]/data[at0001]/items[at0008]/value",
+                    "inputs": [
+                      {
+                        "type": "TEXT"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "einrichtung",
+                    "name": "Einrichtung",
+                    "localizedName": "Einrichtung",
+                    "rmType": "DV_TEXT",
+                    "nodeId": "at0009",
+                    "min": 0,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Einrichtung"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Einrichtung"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_eingriffe.v0]/data[at0001]/items[at0009]/value",
+                    "inputs": [
+                      {
+                        "type": "TEXT"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "beginn_des_eingriffs",
+                    "name": "Beginn des Eingriffs",
+                    "localizedName": "Beginn des Eingriffs",
+                    "rmType": "DV_DATE_TIME",
+                    "nodeId": "at0010",
+                    "min": 0,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Beginn des Eingriffs"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Beginn des Eingriffs"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_eingriffe.v0]/data[at0001]/items[at0010]/value",
+                    "inputs": [
+                      {
+                        "type": "DATETIME"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "ende_des_eingriffs",
+                    "name": "Ende des Eingriffs",
+                    "localizedName": "Ende des Eingriffs",
+                    "rmType": "DV_DATE_TIME",
+                    "nodeId": "at0011",
+                    "min": 0,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Ende des Eingriffs"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Ende des Eingriffs"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_eingriffe.v0]/data[at0001]/items[at0011]/value",
+                    "inputs": [
+                      {
+                        "type": "DATETIME"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "ergebnis",
+                    "name": "Ergebnis",
+                    "localizedName": "Ergebnis",
+                    "rmType": "DV_TEXT",
+                    "nodeId": "at0012",
+                    "min": 0,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Ergebnis"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Ergebnis"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_eingriffe.v0]/data[at0001]/items[at0012]/value",
+                    "inputs": [
+                      {
+                        "type": "TEXT"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "komplikationen_und_verlauf",
+                    "name": "Komplikationen und Verlauf",
+                    "localizedName": "Komplikationen und Verlauf",
+                    "rmType": "DV_TEXT",
+                    "nodeId": "at0013",
+                    "min": 0,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Komplikationen und Verlauf"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Komplikationen und Verlauf"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_eingriffe.v0]/data[at0001]/items[at0013]/value",
+                    "inputs": [
+                      {
+                        "type": "TEXT"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "implantat_material",
+                    "name": "Implantat / Material",
+                    "localizedName": "Implantat / Material",
+                    "rmType": "DV_TEXT",
+                    "nodeId": "at0014",
+                    "min": 0,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Implantat / Material"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Implantat / Material"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_eingriffe.v0]/data[at0001]/items[at0014]/value",
+                    "inputs": [
+                      {
+                        "type": "TEXT"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "modell_udi",
+                    "name": "Modell / UDI",
+                    "localizedName": "Modell / UDI",
+                    "rmType": "DV_TEXT",
+                    "nodeId": "at0015",
+                    "min": 0,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Modell / UDI"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Modell / UDI"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_eingriffe.v0]/data[at0001]/items[at0015]/value",
+                    "inputs": [
+                      {
+                        "type": "TEXT"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "quelle_bericht",
+                    "name": "Quelle / Bericht",
+                    "localizedName": "Quelle / Bericht",
+                    "rmType": "DV_TEXT",
+                    "nodeId": "at0016",
+                    "min": 0,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Quelle / Bericht"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Quelle / Bericht"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_eingriffe.v0]/data[at0001]/items[at0016]/value",
+                    "inputs": [
+                      {
+                        "type": "TEXT"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "ops_mit_katalogjahr_falls_dokumentiert",
+                    "name": "OPS mit Katalogjahr, falls dokumentiert",
+                    "localizedName": "OPS mit Katalogjahr, falls dokumentiert",
+                    "rmType": "DV_TEXT",
+                    "nodeId": "at0017",
+                    "min": 0,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "OPS mit Katalogjahr, falls dokumentiert"
+                    },
+                    "localizedDescriptions": {
+                      "de": "OPS mit Katalogjahr, falls dokumentiert"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_eingriffe.v0]/data[at0001]/items[at0017]/value",
+                    "inputs": [
+                      {
+                        "type": "TEXT"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "nachsorge_und_offene_fragen",
+                    "name": "Nachsorge und offene Fragen",
+                    "localizedName": "Nachsorge und offene Fragen",
+                    "rmType": "DV_TEXT",
+                    "nodeId": "at0018",
+                    "min": 0,
+                    "max": 1,
+                    "localizedNames": {
+                      "de": "Nachsorge und offene Fragen"
+                    },
+                    "localizedDescriptions": {
+                      "de": "Nachsorge und offene Fragen"
+                    },
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_eingriffe.v0]/data[at0001]/items[at0018]/value",
+                    "inputs": [
+                      {
+                        "type": "TEXT"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "subject",
+                    "name": "subject",
+                    "rmType": "PARTY_PROXY",
+                    "min": 1,
+                    "max": 1,
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_eingriffe.v0]/subject",
+                    "inputs": [
+                      {
+                        "suffix": "id",
+                        "type": "TEXT"
+                      },
+                      {
+                        "suffix": "id_scheme",
+                        "type": "TEXT"
+                      },
+                      {
+                        "suffix": "id_namespace",
+                        "type": "TEXT"
+                      },
+                      {
+                        "suffix": "name",
+                        "type": "TEXT"
+                      }
+                    ],
+                    "inContext": true
+                  },
+                  {
+                    "id": "language",
+                    "name": "language",
+                    "rmType": "CODE_PHRASE",
+                    "min": 1,
+                    "max": 1,
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_eingriffe.v0]/language",
+                    "inContext": true
+                  },
+                  {
+                    "id": "encoding",
+                    "name": "encoding",
+                    "rmType": "CODE_PHRASE",
+                    "min": 1,
+                    "max": 1,
+                    "aqlPath": "/content[openEHR-EHR-EVALUATION.onehr_eingriffe.v0]/encoding",
+                    "inContext": true
+                  }
+                ]
+              },
+              {
+                "id": "composer",
+                "name": "composer",
+                "rmType": "PARTY_PROXY",
+                "min": 1,
+                "max": 1,
+                "aqlPath": "/composer",
+                "inputs": [
+                  {
+                    "suffix": "id",
+                    "type": "TEXT"
+                  },
+                  {
+                    "suffix": "id_scheme",
+                    "type": "TEXT"
+                  },
+                  {
+                    "suffix": "id_namespace",
+                    "type": "TEXT"
+                  },
+                  {
+                    "suffix": "name",
+                    "type": "TEXT"
+                  }
+                ],
+                "inContext": true
+              },
+              {
+                "id": "language",
+                "name": "language",
+                "rmType": "CODE_PHRASE",
+                "min": 1,
+                "max": 1,
+                "aqlPath": "/language",
+                "inContext": true
+              },
+              {
+                "id": "territory",
+                "name": "territory",
+                "rmType": "CODE_PHRASE",
+                "min": 1,
+                "max": 1,
+                "aqlPath": "/territory",
+                "inContext": true
+              }
+            ]
+          }
+        },
+        "opt": "<template xmlns=\"http://schemas.openehr.org/v1\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">\n  <language>\n    <terminology_id>\n      <value>ISO_639-1</value>\n    </terminology_id>\n    <code_string>de</code_string>\n  </language>\n  <description>\n    <original_author id=\"date\">2026-12-23</original_author>\n    <lifecycle_state>unmanaged</lifecycle_state>\n    <other_details id=\"licence\" />\n    <other_details id=\"custodian_organisation\" />\n    <other_details id=\"original_namespace\" />\n    <other_details id=\"original_publisher\" />\n    <other_details id=\"custodian_namespace\" />\n    <other_details id=\"sem_ver\">1.0.0</other_details>\n    <other_details id=\"build_uid\" />\n    <details>\n      <language>\n        <terminology_id>\n          <value>ISO_639-1</value>\n        </terminology_id>\n        <code_string>de</code_string>\n      </language>\n      <purpose>Frühere Eingriffe mit Körperregion, Seite und Ergebnis festhalten. Optionale Bereiche für Implantate, Komplikationen, Nachsorge und Berichte.</purpose>\n    </details>\n  </description>\n  <uid>\n    <value>b0115492-7e5f-5e26-b56a-7c056ee21e23</value>\n  </uid>\n  <template_id>\n    <value>onehr_eingriffe.v1</value>\n  </template_id>\n  <concept>onehr_eingriffe.v1</concept>\n  <definition>\n    <rm_type_name>COMPOSITION</rm_type_name>\n    <occurrences>\n      <lower_included>true</lower_included>\n      <upper_included>true</upper_included>\n      <lower_unbounded>false</lower_unbounded>\n      <upper_unbounded>false</upper_unbounded>\n      <lower>1</lower>\n      <upper>1</upper>\n    </occurrences>\n    <node_id>at0000</node_id>\n    <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n      <rm_attribute_name>category</rm_attribute_name>\n      <existence>\n        <lower_included>true</lower_included>\n        <upper_included>true</upper_included>\n        <lower_unbounded>false</lower_unbounded>\n        <upper_unbounded>false</upper_unbounded>\n        <lower>1</lower>\n        <upper>1</upper>\n      </existence>\n      <match_negated>false</match_negated>\n      <children xsi:type=\"C_COMPLEX_OBJECT\">\n        <rm_type_name>DV_CODED_TEXT</rm_type_name>\n        <occurrences>\n          <lower_included>true</lower_included>\n          <upper_included>true</upper_included>\n          <lower_unbounded>false</lower_unbounded>\n          <upper_unbounded>false</upper_unbounded>\n          <lower>1</lower>\n          <upper>1</upper>\n        </occurrences>\n        <node_id />\n        <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n          <rm_attribute_name>defining_code</rm_attribute_name>\n          <existence>\n            <lower_included>true</lower_included>\n            <upper_included>true</upper_included>\n            <lower_unbounded>false</lower_unbounded>\n            <upper_unbounded>false</upper_unbounded>\n            <lower>1</lower>\n            <upper>1</upper>\n          </existence>\n          <match_negated>false</match_negated>\n          <children xsi:type=\"C_CODE_PHRASE\">\n            <rm_type_name>CODE_PHRASE</rm_type_name>\n            <occurrences>\n              <lower_included>true</lower_included>\n              <upper_included>true</upper_included>\n              <lower_unbounded>false</lower_unbounded>\n              <upper_unbounded>false</upper_unbounded>\n              <lower>1</lower>\n              <upper>1</upper>\n            </occurrences>\n            <node_id />\n            <terminology_id>\n              <value>openehr</value>\n            </terminology_id>\n            <code_list>433</code_list>\n          </children>\n        </attributes>\n      </children>\n    </attributes>\n    <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n      <rm_attribute_name>context</rm_attribute_name>\n      <existence>\n        <lower_included>true</lower_included>\n        <upper_included>true</upper_included>\n        <lower_unbounded>false</lower_unbounded>\n        <upper_unbounded>false</upper_unbounded>\n        <lower>0</lower>\n        <upper>1</upper>\n      </existence>\n      <match_negated>false</match_negated>\n      <children xsi:type=\"C_COMPLEX_OBJECT\">\n        <rm_type_name>EVENT_CONTEXT</rm_type_name>\n        <occurrences>\n          <lower_included>true</lower_included>\n          <upper_included>true</upper_included>\n          <lower_unbounded>false</lower_unbounded>\n          <upper_unbounded>false</upper_unbounded>\n          <lower>1</lower>\n          <upper>1</upper>\n        </occurrences>\n        <node_id />\n        <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n          <rm_attribute_name>start_time</rm_attribute_name>\n          <existence>\n            <lower_included>true</lower_included>\n            <upper_included>true</upper_included>\n            <lower_unbounded>false</lower_unbounded>\n            <upper_unbounded>false</upper_unbounded>\n            <lower>1</lower>\n            <upper>1</upper>\n          </existence>\n          <match_negated>false</match_negated>\n          <children xsi:type=\"C_COMPLEX_OBJECT\">\n            <rm_type_name>DV_DATE_TIME</rm_type_name>\n            <occurrences>\n              <lower_included>true</lower_included>\n              <upper_included>true</upper_included>\n              <lower_unbounded>false</lower_unbounded>\n              <upper_unbounded>false</upper_unbounded>\n              <lower>1</lower>\n              <upper>1</upper>\n            </occurrences>\n            <node_id />\n          </children>\n        </attributes>\n      </children>\n    </attributes>\n    <attributes xsi:type=\"C_MULTIPLE_ATTRIBUTE\">\n      <rm_attribute_name>content</rm_attribute_name>\n      <existence>\n        <lower_included>true</lower_included>\n        <upper_included>true</upper_included>\n        <lower_unbounded>false</lower_unbounded>\n        <upper_unbounded>false</upper_unbounded>\n        <lower>0</lower>\n        <upper>1</upper>\n      </existence>\n      <match_negated>false</match_negated>\n      <children xsi:type=\"C_ARCHETYPE_ROOT\">\n        <rm_type_name>EVALUATION</rm_type_name>\n        <occurrences>\n          <lower_included>true</lower_included>\n          <upper_included>true</upper_included>\n          <lower_unbounded>false</lower_unbounded>\n          <upper_unbounded>false</upper_unbounded>\n          <lower>1</lower>\n          <upper>1</upper>\n        </occurrences>\n        <node_id>at0000</node_id>\n        <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n          <rm_attribute_name>data</rm_attribute_name>\n          <existence>\n            <lower_included>true</lower_included>\n            <upper_included>true</upper_included>\n            <lower_unbounded>false</lower_unbounded>\n            <upper_unbounded>false</upper_unbounded>\n            <lower>1</lower>\n            <upper>1</upper>\n          </existence>\n          <match_negated>false</match_negated>\n          <children xsi:type=\"C_COMPLEX_OBJECT\">\n            <rm_type_name>ITEM_TREE</rm_type_name>\n            <occurrences>\n              <lower_included>true</lower_included>\n              <upper_included>true</upper_included>\n              <lower_unbounded>false</lower_unbounded>\n              <upper_unbounded>false</upper_unbounded>\n              <lower>1</lower>\n              <upper>1</upper>\n            </occurrences>\n            <node_id>at0001</node_id>\n            <attributes xsi:type=\"C_MULTIPLE_ATTRIBUTE\">\n              <rm_attribute_name>items</rm_attribute_name>\n              <existence>\n                <lower_included>true</lower_included>\n                <upper_included>true</upper_included>\n                <lower_unbounded>false</lower_unbounded>\n                <upper_unbounded>false</upper_unbounded>\n                <lower>0</lower>\n                <upper>1</upper>\n              </existence>\n              <match_negated>false</match_negated>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>1</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0002</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_COMPLEX_OBJECT\">\n                    <rm_type_name>DV_TEXT</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                  </children>\n                </attributes>\n              </children>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>1</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0003</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_COMPLEX_OBJECT\">\n                    <rm_type_name>DV_DATE_TIME</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                  </children>\n                </attributes>\n              </children>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>0</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0004</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_COMPLEX_OBJECT\">\n                    <rm_type_name>DV_TEXT</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                  </children>\n                </attributes>\n              </children>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>0</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0005</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_COMPLEX_OBJECT\">\n                    <rm_type_name>DV_TEXT</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                  </children>\n                </attributes>\n              </children>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>0</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0006</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_COMPLEX_OBJECT\">\n                    <rm_type_name>DV_CODED_TEXT</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                    <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                      <rm_attribute_name>defining_code</rm_attribute_name>\n                      <existence>\n                        <lower_included>true</lower_included>\n                        <upper_included>true</upper_included>\n                        <lower_unbounded>false</lower_unbounded>\n                        <upper_unbounded>false</upper_unbounded>\n                        <lower>1</lower>\n                        <upper>1</upper>\n                      </existence>\n                      <match_negated>false</match_negated>\n                      <children xsi:type=\"C_CODE_PHRASE\">\n                        <rm_type_name>CODE_PHRASE</rm_type_name>\n                        <occurrences>\n                          <lower_included>true</lower_included>\n                          <upper_included>true</upper_included>\n                          <lower_unbounded>false</lower_unbounded>\n                          <upper_unbounded>false</upper_unbounded>\n                          <lower>1</lower>\n                          <upper>1</upper>\n                        </occurrences>\n                        <node_id />\n                        <terminology_id>\n                          <value>local</value>\n                        </terminology_id>\n                        <code_list>at0600</code_list>\n                        <code_list>at0601</code_list>\n                        <code_list>at0602</code_list>\n                        <code_list>at0603</code_list>\n                        <code_list>at0604</code_list>\n                      </children>\n                    </attributes>\n                  </children>\n                </attributes>\n              </children>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>0</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0007</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_COMPLEX_OBJECT\">\n                    <rm_type_name>DV_TEXT</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                  </children>\n                </attributes>\n              </children>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>0</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0008</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_COMPLEX_OBJECT\">\n                    <rm_type_name>DV_TEXT</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                  </children>\n                </attributes>\n              </children>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>0</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0009</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_COMPLEX_OBJECT\">\n                    <rm_type_name>DV_TEXT</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                  </children>\n                </attributes>\n              </children>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>0</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0010</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_COMPLEX_OBJECT\">\n                    <rm_type_name>DV_DATE_TIME</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                  </children>\n                </attributes>\n              </children>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>0</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0011</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_COMPLEX_OBJECT\">\n                    <rm_type_name>DV_DATE_TIME</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                  </children>\n                </attributes>\n              </children>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>0</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0012</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_COMPLEX_OBJECT\">\n                    <rm_type_name>DV_TEXT</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                  </children>\n                </attributes>\n              </children>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>0</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0013</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_COMPLEX_OBJECT\">\n                    <rm_type_name>DV_TEXT</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                  </children>\n                </attributes>\n              </children>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>0</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0014</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_COMPLEX_OBJECT\">\n                    <rm_type_name>DV_TEXT</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                  </children>\n                </attributes>\n              </children>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>0</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0015</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_COMPLEX_OBJECT\">\n                    <rm_type_name>DV_TEXT</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                  </children>\n                </attributes>\n              </children>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>0</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0016</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_COMPLEX_OBJECT\">\n                    <rm_type_name>DV_TEXT</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                  </children>\n                </attributes>\n              </children>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>0</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0017</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_COMPLEX_OBJECT\">\n                    <rm_type_name>DV_TEXT</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                  </children>\n                </attributes>\n              </children>\n              <children xsi:type=\"C_COMPLEX_OBJECT\">\n                <rm_type_name>ELEMENT</rm_type_name>\n                <occurrences>\n                  <lower_included>true</lower_included>\n                  <upper_included>true</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>false</upper_unbounded>\n                  <lower>0</lower>\n                  <upper>1</upper>\n                </occurrences>\n                <node_id>at0018</node_id>\n                <attributes xsi:type=\"C_SINGLE_ATTRIBUTE\">\n                  <rm_attribute_name>value</rm_attribute_name>\n                  <existence>\n                    <lower_included>true</lower_included>\n                    <upper_included>true</upper_included>\n                    <lower_unbounded>false</lower_unbounded>\n                    <upper_unbounded>false</upper_unbounded>\n                    <lower>1</lower>\n                    <upper>1</upper>\n                  </existence>\n                  <match_negated>false</match_negated>\n                  <children xsi:type=\"C_COMPLEX_OBJECT\">\n                    <rm_type_name>DV_TEXT</rm_type_name>\n                    <occurrences>\n                      <lower_included>true</lower_included>\n                      <upper_included>true</upper_included>\n                      <lower_unbounded>false</lower_unbounded>\n                      <upper_unbounded>false</upper_unbounded>\n                      <lower>1</lower>\n                      <upper>1</upper>\n                    </occurrences>\n                    <node_id />\n                  </children>\n                </attributes>\n              </children>\n              <cardinality>\n                <is_ordered>false</is_ordered>\n                <is_unique>false</is_unique>\n                <interval>\n                  <lower_included>true</lower_included>\n                  <upper_included>false</upper_included>\n                  <lower_unbounded>false</lower_unbounded>\n                  <upper_unbounded>true</upper_unbounded>\n                  <lower>0</lower>\n                </interval>\n              </cardinality>\n            </attributes>\n          </children>\n        </attributes>\n        <archetype_id>\n          <value>openEHR-EHR-EVALUATION.onehr_eingriffe.v0</value>\n        </archetype_id>\n        <term_definitions code=\"at0000\">\n          <items id=\"text\">Eingriffsanamnese</items>\n          <items id=\"description\">Eingriffsanamnese</items>\n        </term_definitions>\n        <term_definitions code=\"at0001\">\n          <items id=\"text\">Anamnese</items>\n          <items id=\"description\">Anamnese</items>\n        </term_definitions>\n        <term_definitions code=\"at0002\">\n          <items id=\"text\">Eingriff</items>\n          <items id=\"description\">Eingriff</items>\n        </term_definitions>\n        <term_definitions code=\"at0003\">\n          <items id=\"text\">Erfasst am</items>\n          <items id=\"description\">Erfasst am</items>\n        </term_definitions>\n        <term_definitions code=\"at0004\">\n          <items id=\"text\">Eingriffsgruppe</items>\n          <items id=\"description\">Eingriffsgruppe</items>\n        </term_definitions>\n        <term_definitions code=\"at0005\">\n          <items id=\"text\">Körperregion</items>\n          <items id=\"description\">Körperregion</items>\n        </term_definitions>\n        <term_definitions code=\"at0006\">\n          <items id=\"text\">Seite</items>\n          <items id=\"description\">Seite</items>\n        </term_definitions>\n        <term_definitions code=\"at0600\">\n          <items id=\"text\">Links</items>\n          <items id=\"description\">Links</items>\n        </term_definitions>\n        <term_definitions code=\"at0601\">\n          <items id=\"text\">Rechts</items>\n          <items id=\"description\">Rechts</items>\n        </term_definitions>\n        <term_definitions code=\"at0602\">\n          <items id=\"text\">Beidseits</items>\n          <items id=\"description\">Beidseits</items>\n        </term_definitions>\n        <term_definitions code=\"at0603\">\n          <items id=\"text\">Nicht zutreffend</items>\n          <items id=\"description\">Nicht zutreffend</items>\n        </term_definitions>\n        <term_definitions code=\"at0604\">\n          <items id=\"text\">Unklar</items>\n          <items id=\"description\">Unklar</items>\n        </term_definitions>\n        <term_definitions code=\"at0007\">\n          <items id=\"text\">Ungefährer Zeitraum</items>\n          <items id=\"description\">Ungefährer Zeitraum</items>\n        </term_definitions>\n        <term_definitions code=\"at0008\">\n          <items id=\"text\">Anlass</items>\n          <items id=\"description\">Anlass</items>\n        </term_definitions>\n        <term_definitions code=\"at0009\">\n          <items id=\"text\">Einrichtung</items>\n          <items id=\"description\">Einrichtung</items>\n        </term_definitions>\n        <term_definitions code=\"at0010\">\n          <items id=\"text\">Beginn des Eingriffs</items>\n          <items id=\"description\">Beginn des Eingriffs</items>\n        </term_definitions>\n        <term_definitions code=\"at0011\">\n          <items id=\"text\">Ende des Eingriffs</items>\n          <items id=\"description\">Ende des Eingriffs</items>\n        </term_definitions>\n        <term_definitions code=\"at0012\">\n          <items id=\"text\">Ergebnis</items>\n          <items id=\"description\">Ergebnis</items>\n        </term_definitions>\n        <term_definitions code=\"at0013\">\n          <items id=\"text\">Komplikationen und Verlauf</items>\n          <items id=\"description\">Komplikationen und Verlauf</items>\n        </term_definitions>\n        <term_definitions code=\"at0014\">\n          <items id=\"text\">Implantat / Material</items>\n          <items id=\"description\">Implantat / Material</items>\n        </term_definitions>\n        <term_definitions code=\"at0015\">\n          <items id=\"text\">Modell / UDI</items>\n          <items id=\"description\">Modell / UDI</items>\n        </term_definitions>\n        <term_definitions code=\"at0016\">\n          <items id=\"text\">Quelle / Bericht</items>\n          <items id=\"description\">Quelle / Bericht</items>\n        </term_definitions>\n        <term_definitions code=\"at0017\">\n          <items id=\"text\">OPS mit Katalogjahr, falls dokumentiert</items>\n          <items id=\"description\">OPS mit Katalogjahr, falls dokumentiert</items>\n        </term_definitions>\n        <term_definitions code=\"at0018\">\n          <items id=\"text\">Nachsorge und offene Fragen</items>\n          <items id=\"description\">Nachsorge und offene Fragen</items>\n        </term_definitions>\n      </children>\n      <cardinality>\n        <is_ordered>false</is_ordered>\n        <is_unique>false</is_unique>\n        <interval>\n          <lower_included>true</lower_included>\n          <upper_included>false</upper_included>\n          <lower_unbounded>false</lower_unbounded>\n          <upper_unbounded>true</upper_unbounded>\n          <lower>1</lower>\n        </interval>\n      </cardinality>\n    </attributes>\n    <archetype_id>\n      <value>openEHR-EHR-COMPOSITION.encounter.v1</value>\n    </archetype_id>\n    <template_id>\n      <value>onehr_eingriffe.v1</value>\n    </template_id>\n    <term_definitions code=\"at0000\">\n      <items id=\"text\">Operationen und Eingriffe</items>\n      <items id=\"description\">Operationen und Eingriffe</items>\n    </term_definitions>\n  </definition>\n</template>"
+      }
+    ],
+    "storedQueries": [
+      {
+        "key": "stored-query:onehr_eingriffe::verlauf",
+        "id": "5834e671-ee42-4d16-ab22-e6817c6b7df1",
+        "qualifiedName": "onehr_eingriffe::verlauf",
+        "packageName": "onehr_eingriffe",
+        "name": "verlauf",
+        "version": "1.0.0",
+        "query": "SELECT c/uid/value AS uid, m/data[at0001]/items[at0003]/value/value AS Erfasst, m/data[at0001]/items[at0002]/value/value AS Eintrag, m/data[at0001]/items[at0007]/value/value AS Zeitraum, m/data[at0001]/items[at0005]/value/value AS Region, m/data[at0001]/items[at0006]/value/value AS Seite FROM EHR e CONTAINS COMPOSITION c CONTAINS EVALUATION m[openEHR-EHR-EVALUATION.onehr_eingriffe.v0] WHERE e/ehr_id/value = $ehr_id AND c/archetype_details/template_id/value = 'onehr_eingriffe.v1' ORDER BY m/data[at0001]/items[at0003]/value/value DESC LIMIT 100",
+        "description": "Operationen und Eingriffe",
+        "parameters": {
+          "ehr_id": {
+            "type": "string",
+            "required": true
+          }
+        },
+        "autoload": false
+      }
+    ],
+    "widgets": [
+      {
+        "key": "widget:3d7748ea-f2e4-4786-aa17-44b44e2769c3",
+        "id": "3d7748ea-f2e4-4786-aa17-44b44e2769c3",
+        "name": "Operationen und Eingriffe · Verlauf",
+        "description": "",
+        "storedQuery": "stored-query:onehr_eingriffe::verlauf",
+        "configuration": {
+          "display": "table",
+          "valueColumn": "Eintrag",
+          "limit": 100,
+          "actions": {
+            "formId": "8e1a381a-8607-45cc-a020-d750b9d80861",
+            "referenceColumn": "uid",
+            "open": true,
+            "edit": true
+          }
+        }
+      }
+    ],
+    "codeFunctions": [],
+    "terminologies": [
+      {
+        "key": "terminology:hapi-terminology:onehr-eingriffe",
+        "providerId": "hapi-terminology",
+        "terminologyId": "onehr-eingriffe",
+        "label": "Eingriffsgruppen",
+        "status": "published",
+        "bindingId": "urn:onehr:valueset:onehr-eingriffe",
+        "bindingVersion": "1",
+        "namespace": "urn:onehr:codesystem:onehr-eingriffe",
+        "concepts": [
+          {
+            "code": "SURG",
+            "display": "Operativer Eingriff",
+            "namespace": "urn:onehr:codesystem:onehr-eingriffe"
+          },
+          {
+            "code": "ENDO",
+            "display": "Endoskopie",
+            "namespace": "urn:onehr:codesystem:onehr-eingriffe"
+          },
+          {
+            "code": "CATH",
+            "display": "Kathetereingriff",
+            "namespace": "urn:onehr:codesystem:onehr-eingriffe"
+          },
+          {
+            "code": "BIO",
+            "display": "Biopsie",
+            "namespace": "urn:onehr:codesystem:onehr-eingriffe"
+          },
+          {
+            "code": "IMPL",
+            "display": "Implantation",
+            "namespace": "urn:onehr:codesystem:onehr-eingriffe"
+          },
+          {
+            "code": "REM",
+            "display": "Entfernung eines Implantats",
+            "namespace": "urn:onehr:codesystem:onehr-eingriffe"
+          },
+          {
+            "code": "OTHER",
+            "display": "Andere Intervention",
+            "namespace": "urn:onehr:codesystem:onehr-eingriffe"
+          },
+          {
+            "code": "UNKNOWN",
+            "display": "Unbekannt",
+            "namespace": "urn:onehr:codesystem:onehr-eingriffe"
+          }
+        ]
+      }
+    ],
+    "terminologyReferences": [],
+    "scriptConnectors": []
+  },
+  "warnings": []
+}

@@ -1,0 +1,21 @@
+{
+  "hinweis": "Frei erfunden. Keine echte Person, keine Behandlungsempfehlung.",
+  "patient": { "patientId": "DEMO-1001", "firstName": "Martha", "lastName": "Beispiel", "birthDate": "1948-04-12", "gender": "female" },
+  "anlass": "Aufnahme mit zunehmender Atemnot und Husten seit drei Tagen.",
+  "vorwerte": [
+    { "zeit": "2026-02-26T09:00", "bewusstsein": "at0005", "rr_sys": { "magnitude": 134, "unit": "mm[Hg]" }, "rr_dia": { "magnitude": 78, "unit": "mm[Hg]" }, "puls": { "magnitude": 82, "unit": "/min" }, "af": { "magnitude": 17, "unit": "/min" }, "spo2": { "numerator": 95 }, "temp": { "magnitude": 36.8, "unit": "Cel" }, "raumluft": "true" },
+    { "zeit": "2026-02-28T09:00", "bewusstsein": "at0005", "rr_sys": { "magnitude": 139, "unit": "mm[Hg]" }, "rr_dia": { "magnitude": 80, "unit": "mm[Hg]" }, "puls": { "magnitude": 93, "unit": "/min" }, "af": { "magnitude": 21, "unit": "/min" }, "spo2": { "numerator": 93 }, "temp": { "magnitude": 37.6, "unit": "Cel" }, "raumluft": "true" }
+  ],
+  "aufnahme": [
+    { "formular": "Reaktionsanamnese", "werte": { "eintrag": "Penicillin", "zeit": "2026-03-01T10:15", "art": "at0400", "stand": "at0501", "reaktion": "Quaddeln am ganzen Körper", "gruppe": { "code": "MED" }, "status": "at0800", "quelle": "Arztbrief" } },
+    { "formular": "Medikationseintrag", "werte": { "eintrag": "Ramipril", "zeit": "2026-03-01T10:20", "status": "at0400", "modus": "at0500", "staerke": "5 mg", "form": "Tablette", "weg": { "code": "ORAL" }, "schema": "1 Tablette morgens", "grund": "Bluthochdruck", "quelle": "at1701", "abgleich": "at1801" } },
+    { "formular": "Medikationseintrag", "werte": { "eintrag": "Tiotropium", "zeit": "2026-03-01T10:22", "status": "at0400", "modus": "at0500", "staerke": "18 µg", "form": "Kapsel zur Inhalation", "weg": { "code": "INH" }, "schema": "1 Inhalation morgens", "grund": "COPD", "quelle": "at1701", "abgleich": "at1800", "notiz": "Anwendung des Inhalators zeigen lassen" } },
+    { "formular": "Wohnen und Versorgung", "werte": { "wohnen_zeit": "2026-03-01T10:30", "wohnen": "at0300", "versorgung": "at0402", "pflegegrad": "at0502", "zugang": "2. Stock ohne Aufzug" } },
+    { "formular": "Tabak und Alkohol", "werte": { "genuss_zeit": "2026-03-01T10:32", "rauchen": "at0301", "zigaretten": 20, "raucherjahre": { "magnitude": 45, "unit": "a" }, "rauchfrei": "2019", "alkohol": "at0801" } },
+    { "formular": "Vitalzeichen mit NEWS2", "werte": { "zeit": "2026-03-01T10:05", "bewusstsein": "at0005", "rr_sys": { "magnitude": 148, "unit": "mm[Hg]" }, "rr_dia": { "magnitude": 86, "unit": "mm[Hg]" }, "puls": { "magnitude": 104, "unit": "/min" }, "af": { "magnitude": 24, "unit": "/min" }, "spo2": { "numerator": 91 }, "temp": { "magnitude": 38.2, "unit": "Cel" }, "raumluft": "false", "o2_fluss": { "magnitude": 2, "unit": "l/min" }, "groesse": { "magnitude": 164, "unit": "cm" }, "gewicht": { "magnitude": 58, "unit": "kg" } } },
+    { "formular": "Schmerzen im Detail", "werte": { "zeit": "2026-03-01T10:10", "quelle": "at1300", "ruhe": 2, "belastung": 5, "akzeptabel": 3, "ort": "Brustkorb beidseits beim Husten", "art": "at1503", "massnahme": "at1902", "massnahme_text": "Oberkörper hochgelagert" } },
+    { "formular": "Barthel-Index", "werte": { "zeit": "2026-03-01T11:00", "anlass": "at0005", "essen": "at1010", "transfer": "at1110", "waschen": "at1205", "toilette": "at1305", "baden": "at1400", "gehen": "at1510", "treppe": "at1600", "ankleiden": "at1705", "stuhl": "at1810", "harn": "at1910" } },
+    { "formular": "Sturzrisiko", "werte": { "sturz_zeit": "2026-03-01T11:10", "einschaetzung": "at1101", "gestuerzt": "true", "gang": "true", "schwindel": "false", "kognition": "false", "sehen": "true", "ausscheidung": "true", "medikamente": "true", "umgebung": "false", "sturz_massnahmen": "Rufanlage in Reichweite, Begleitung zur Toilette, feste Schuhe" } }
+  ],
+  "berechnet": { "NEWS2": 9, "BMI": 21.6, "Packungsjahre": 45, "Barthel-Index": 65 }
+}
