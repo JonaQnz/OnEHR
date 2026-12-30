@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  Visual form builder and clinical runtime for openEHR.
+  Visual form builder and clinical runtime for openEHR and EHRbase.
 </p>
 
 <p align="center">
