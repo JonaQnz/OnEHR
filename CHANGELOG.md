@@ -42,6 +42,7 @@ approval. Please read the [known limits](docs/limitations.md) first.
 - A message that depends on another field disappears as soon as that field is filled in. Until now, "enter at least one
   measurement" stayed on screen when the time was entered first.
 - Wide tables no longer cover the neighbouring card on pages with two columns.
+- Publishing and saving no longer stop with an error when the database takes longer than five seconds.
 
 ### Known problems
 

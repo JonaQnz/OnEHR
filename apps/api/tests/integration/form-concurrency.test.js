@@ -60,6 +60,15 @@ test('Two designers against PostgreSQL and the real Forms HTTP API', { skip: pro
       assert.equal((await call(path)).data.name, 'merged');
     });
   }
+  await t.test('a slow database does not end a change halfway', async () => {
+    const path = await create('form');
+    // Longer than the five seconds Prisma allows by itself.
+    await prisma.$transaction(async tx => {
+      await tx.$executeRaw`SELECT pg_sleep(6)`;
+      await tx.form.update({ where: { id: path.slice(1) }, data: { name: 'slow' } });
+    });
+    assert.equal((await prisma.form.findUnique({ where: { id: path.slice(1) } })).name, 'slow');
+  });
   await t.test('parallel draft creation and restore allocate distinct versions', async () => {
     const path = await create('form');
     assert.equal((await action(path, 'publish')).status, 200);
