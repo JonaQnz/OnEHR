@@ -42,6 +42,8 @@ approval. Please read the [known limits](docs/limitations.md) first.
 - A message that depends on another field disappears as soon as that field is filled in. Until now, "enter at least one
   measurement" stayed on screen when the time was entered first.
 - Wide tables no longer cover the neighbouring card on pages with two columns.
+- Several people saving at the same moment no longer block each other on a small server. A save waited for a second database
+  connection while holding the first, and ended with an error although EHRbase had stored the documents.
 - Publishing and saving no longer stop with an error when the database takes longer than five seconds.
 
 ### Known problems

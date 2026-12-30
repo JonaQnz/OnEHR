@@ -936,7 +936,8 @@ export async function applySuccessfulProviderCommit(
     if (options.requireVersionEvent) await recordCompositionVersionEventInTransaction(db, event);
     else void recordCompositionVersionEvent(event);
     const steps = async () => {
-      const form = await prisma.form.findUnique({ where: { id: updated.formId } });
+      // On the caller's transaction: a second connection may never come free while this one is held.
+      const form = await db.form.findUnique({ where: { id: updated.formId } });
       // A form deleted meanwhile must not keep an accepted commit unconfirmed.
       if (!form) return console.warn('[formSessionService] Form of a saved document no longer exists; no follow-up steps recorded');
       const definition = migrateCanonicalFormToV1({ ...(form.canonical_json as Record<string, unknown>), id: form.id }, form.id);

@@ -277,6 +277,29 @@ test('a failed local reconciliation after the POST is resumed without a second P
   } finally { store.restore(); }
 });
 
+test('confirming a save locally uses only the connection of its transaction', async () => {
+  const store = installStore({ useRealApply: true });
+  let inside = false;
+  const outside = [];
+  const findForm = prisma.form.findUnique;
+  // With every connection held by a save like this one, a second one never comes free.
+  prisma.form.findUnique = async (args) => { if (inside) outside.push(args.where.id); return findForm(args); };
+  prisma.$transaction = async (work) => {
+    inside = true;
+    try {
+      return await work({
+        form: { findUnique: findForm }, formSession: prisma.formSession, compositionVersionEvent: prisma.compositionVersionEvent,
+        clinicalTransactionOperation: prisma.clinicalTransactionOperation, patient: prisma.patient, postCommitStep: prisma.postCommitStep,
+      });
+    } finally { inside = false; }
+  };
+  try {
+    assert.equal((await clinicalTransactions.commitClinicalTransaction('txn-1', actor)).status, 'committed');
+    assert.equal(store.counts.versionEvents, 2);
+    assert.deepEqual(outside, []);
+  } finally { store.restore(); }
+});
+
 test('two parallel resumptions of the same accepted Contribution: one wins the claim, the other is refused', async () => {
   const store = installStore({ startStatus: 'committing', contributionUid: 'contribution-1' });
   try {
