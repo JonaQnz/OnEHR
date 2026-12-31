@@ -1,6 +1,6 @@
 import { t } from 'core';
 /**
- * Client-side view of the "Komplett-Paket" (form bundle, bundleVersion 2.0)
+ * Client-side view of the "Komplett-Paket" (form bundle, bundleVersion 2.0 or 2.1)
  * the API builds in apps/api/src/services/formBundleService.ts - only the
  * fields the export preview and the import dry-run dialog show.
  */
@@ -24,6 +24,8 @@ export interface BundleManifestItem {
   version: string;
   checksum: string;
   embedded: boolean;
+  /** Belongs to earlier versions of the form only. */
+  earlier?: true;
 }
 
 export interface BundleTerminologyReference {
@@ -38,7 +40,8 @@ export interface BundleTerminologyReference {
 }
 
 export interface FormBundle {
-  bundleVersion: '2.0';
+  /** 2.1 has earlier versions of the form. */
+  bundleVersion: '2.0' | '2.1';
   manifest: {
     bundleId: string;
     name: string;
@@ -51,7 +54,7 @@ export interface FormBundle {
     dependencies: Array<{ from: string; to: string }>;
   };
   /** Only what the package details show of it. */
-  content?: { terminologies?: Array<{ providerId: string }>; terminologyReferences?: BundleTerminologyReference[] };
+  content?: { forms?: Array<{ lineageId: string; earlier?: true }>; terminologies?: Array<{ providerId: string }>; terminologyReferences?: BundleTerminologyReference[] };
   warnings: string[];
 }
 
@@ -65,6 +68,9 @@ export interface BundlePlanEntry {
   action: PlanAction;
   blocking: boolean;
   message: string;
+  earlier?: true;
+  /** Only earlier versions need it, and it is left out. */
+  skipped?: true;
 }
 
 export interface BundlePlan {
@@ -114,7 +120,7 @@ export const PLAN_ACTION_LABELS: Record<PlanAction, string> = {
 };
 
 export function isFormBundle(value: unknown): value is FormBundle {
-  return Boolean(value && typeof value === 'object' && (value as { bundleVersion?: unknown }).bundleVersion === '2.0');
+  return Boolean(value && typeof value === 'object' && ['2.0', '2.1'].includes((value as { bundleVersion?: string }).bundleVersion!));
 }
 
 /** Groups by type in BUNDLE_TYPE_ORDER, dropping empty groups. */

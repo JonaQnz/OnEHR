@@ -3,7 +3,8 @@
 ## Vor dem nächsten klinischen Einsatz prüfen
 
 - [ ] **Maßeinheiten über alle Speicherwege absichern.** Die Ersatzwerte `cm` im Designer und `1` im Canonical Encoder entfernen. Ohne Vorbelegung eine explizite Einheit ermöglichen und validieren. Bereits gespeicherte Werte vor einer Migration prüfen. Testfälle mit fehlender, erlaubter und unzulässiger Einheit für FLAT und Canonical JSON ergänzen.
-- [ ] **Entwürfe im angebundenen CDR verifizieren.** Audit- und Versionsheader an die unterstützte REST-Version anpassen. Nach Einzel- und Sammelspeicherung die konkrete Version anhand des Lifecycle-Codes prüfen. Lokal gewünschten und bestätigten Status unterscheiden. Vorübergehende Lesefehler erneut prüfen. Bei fehlender Unterstützung Entwürfe lokal halten. Im Test-CDR Entwurf, Änderung und Abschluss nachvollziehen.
+- [x] **Entwürfe lokal halten.** EHRbase speichert auch Entwürfe als abgeschlossen. Seit dem 31.12.2026 entsteht dort ein Dokument erst beim Finalisieren, geprüft in `test-forms.test.js`.
+- [ ] **Status und Änderungsart im CDR verifizieren.** Audit- und Versionsheader an die unterstützte REST-Version anpassen. Nach Einzel- und Sammelspeicherung die konkrete Version anhand des Lifecycle-Codes prüfen. Vorübergehende Lesefehler erneut prüfen.
 - [ ] **Änderungsgründe erhalten.** Bei einzelnen CONTRIBUTION-Schreibvorgängen mit LINK oder TERM_MAPPING auch Amendment und Beschreibung übernehmen. Die Audit-Daten der gespeicherten Version zurücklesen und vergleichen.
 
 ## Konformität und Regressionstests

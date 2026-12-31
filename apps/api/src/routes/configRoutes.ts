@@ -1,8 +1,11 @@
 import { t } from 'core';
 import { validateSettings } from '../services/settingsValidation';
+import { formInstanceTemplateFile } from '../services/formInstanceTemplate';
+import { formInstanceIndexRun, rebuildFormInstanceIndex } from '../services/formInstanceIndexService';
 import { checkSetting } from '../services/settingsChecks';
 import { clearConnectionTokens, listConnectionAuthProviders } from '../services/ehrbaseConnectionPlugins';
 import { Router } from 'express';
+import prisma from '../db/prisma';
 import { getConfig, getSafeConfig, saveConfig, type AppConfig } from '../services/configService';
 import { changedFields, noteAuditEvent } from '../services/auditService';
 import { requirePermission } from '../middleware/auth';
@@ -51,6 +54,19 @@ router.get('/hub', requirePermission('form.design'), (_req, res) => {
 router.get('/plugin-hub', requirePermission('plugin.configure'), (_req, res) => {
   res.set('Cache-Control', 'no-store').json(getConfig().pluginHub);
 });
+
+/** For an EHRbase that does not let onEHR add the template itself. */
+router.get('/form-instance-template', requirePermission('system.configure'), (_req, res) => {
+  res.type('application/xml').download(formInstanceTemplateFile);
+});
+
+/** The index of filled-in forms: what is in it, and how far a rebuild is. */
+router.get('/form-instance-index', requirePermission('system.configure'), asyncHandler(async (_req, res) => {
+  res.set('Cache-Control', 'no-store').json({ ...formInstanceIndexRun(), forms: await prisma.formInstance.count() });
+}));
+router.post('/form-instance-index/rebuild', requirePermission('system.configure'), asyncHandler(async (_req, res) => {
+  res.status(202).json({ ...rebuildFormInstanceIndex(), forms: await prisma.formInstance.count() });
+}));
 
 router.post('/check/:service', requirePermission('system.configure'), async (req, res) => {
   const result = await checkSetting(req.params.service);

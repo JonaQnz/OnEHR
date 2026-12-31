@@ -148,7 +148,10 @@ describe('CompositionRuntimeRoute routing', () => {
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url.endsWith(`/forms/${ROUTE_FORM_ID}`)) return jsonResponse(composition);
-      if (url.endsWith('/patients')) return jsonResponse([]);
+      if (url.endsWith('/patients')) return jsonResponse([
+        { patientId: 'p1', ehrId: 'other', firstName: 'Andere', lastName: 'Person' },
+        { patientId: 'p1', ehrId: 'ehr1', firstName: 'Greta', lastName: 'Musterfall' },
+      ]);
       if (url.endsWith('/composition-sessions') && init?.method === 'POST') {
         const body = JSON.parse((init.body as string) || '{}');
         postBodies.push(body);
@@ -171,6 +174,7 @@ describe('CompositionRuntimeRoute routing', () => {
     );
     await waitFor(() => expect(screen.getByText('Routentest')).toBeInTheDocument());
     await waitFor(() => expect(postBodies.length).toBeGreaterThan(0));
+    expect(await screen.findByText('Greta Musterfall · p1')).toBeInTheDocument();
     expect(postBodies[0].mode).toBe('view');
     expect(postBodies[0].patientId).toBe('p1');
     expect(screen.getByText('Zurück zur Patientenakte').closest('a')).toHaveAttribute('href', '/patients/x');
@@ -838,7 +842,7 @@ describe('CompositionRuntime manualAdd (repeatable) blocks', () => {
       } else if (url.endsWith('/forms/diagnosis-form')) {
         result.canonical_json.layout.children[0].defaultValue = 'Vorbelegt';
       } else if (url.endsWith('/form-sessions/one')) {
-        return jsonResponse({ ...result, mode, values: init?.body ? JSON.parse(String(init.body)).values : calls.some(call => call.path.startsWith('PATCH')) ? { notes: 'Vorbelegt' } : {} });
+        return jsonResponse({ ...result, mode, ...(mode === 'edit' ? { providerReference: 'doc::sys::1' } : {}), values: init?.body ? JSON.parse(String(init.body)).values : calls.some(call => call.path.startsWith('PATCH')) ? { notes: 'Vorbelegt' } : {} });
       }
       return jsonResponse(result);
     });
@@ -858,7 +862,7 @@ describe('CompositionRuntime manualAdd (repeatable) blocks', () => {
 
   it('adds no defaults to an unchanged existing document and reports that nothing had to be saved', async () => {
     const calls = stubOptionalSection('edit', { state: 'unchanged', operation: 'skip' });
-    await screen.findByDisplayValue('Vorbelegt');
+    expect(await screen.findByRole('textbox')).toHaveValue('');
     fireEvent.click(screen.getByText('Alle finalisieren'));
     await screen.findByText('Es gab nichts zu speichern. Alle Dokumente sind unverändert.');
     expect(calls.some(call => call.path.startsWith('PATCH'))).toBe(false);

@@ -39,3 +39,24 @@ test('a repeatMin of 0 produces no rows at all', () => {
   const values = createInitialRuntimeValues(formWithRepeatGroup({ repeatMin: 0 }));
   assert.deepEqual(values.meds, []);
 });
+
+test('an existing document gets the rows and units a form needs, but no default value', () => {
+  const field = (id, type, defaultValue) => ({ id, type, ...(defaultValue === undefined ? {} : { defaultValue }) });
+  const form = {
+    layout: {
+      type: 'form',
+      children: [
+        field('status', 'input-text', 'aktiv'), field('portions', 'input-number', 0), field('consent', 'input-boolean', false),
+        field('weight', 'input-quantity', { magnitude: null, unit: 'kg' }), field('height', 'input-quantity', { magnitude: 170, unit: 'cm' }),
+        { type: 'container', id: 'meds', repeatable: true, repeatMin: 1, repeatMax: 5, children: [field('dose', 'input-text', '1-0-0'), field('amount', 'input-quantity', { magnitude: null, unit: 'mg' })] },
+      ],
+    },
+  };
+  assert.deepEqual(createInitialRuntimeValues(form), {
+    status: 'aktiv', portions: 0, consent: false, weight: { magnitude: null, unit: 'kg' }, height: { magnitude: 170, unit: 'cm' },
+    meds: [{ dose: '1-0-0', amount: { magnitude: null, unit: 'mg' } }],
+  });
+  assert.deepEqual(createInitialRuntimeValues(form, { defaults: false }), {
+    weight: { magnitude: null, unit: 'kg' }, meds: [{ amount: { magnitude: null, unit: 'mg' } }],
+  });
+});

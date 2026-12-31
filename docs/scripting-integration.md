@@ -131,6 +131,8 @@ defineFormScript(({ form, ui, events, logger, context, state, api }) => {
   Ergebnis später nachrechnen will, bindet auch die Eingabefelder.
 - Werte mit `persist: false` bleiben im Worker und Renderer verfügbar, werden
   aber aus Save-/Submit-Werten entfernt.
+- Bei abgeschlossenen Dokumenten ändern Skripte keine Werte, siehe
+  [Gespeicherte Dokumente](#gespeicherte-dokumente).
 - `form.isValid()` richtet sich nach denselben Regeln wie das Formular:
   Warnungen zählen nicht, ausgeblendete Pflichtfelder auch nicht. Was nur in
   einem angefangenen Teil des Templates Pflicht ist, prüft erst das Formular.
@@ -166,6 +168,23 @@ defineFormScript(({ form, ui, events, logger, context, state, api }) => {
 
 Direkter Netzwerkzugriff aus dem Formularscript bleibt gesperrt. Neue
 Connectoren werden ausschließlich serverseitig registriert.
+
+## Gespeicherte Dokumente
+
+Ein abgeschlossenes Dokument erscheint so, wie es gespeichert ist: beim Ansehen,
+in der Versionshistorie und direkt nach dem Finalisieren. Skripte laufen dort
+mit diesen Grenzen:
+
+| Aufruf | Wirkung |
+|---|---|
+| `ui.*`, Meldungen, Zustände | wie beim Ausfüllen |
+| `form.computed` | füllt nur, was das Dokument nicht enthält: Felder mit `persist: false` oder ohne Template-Bindung. Gespeicherte Ergebnisse bleiben stehen, fehlende bleiben leer |
+| `setValue`, `clear`, `updateValues`, `prefill`, Zeilen von Gruppen | keine Wirkung, `prefill` meldet `applied: false` |
+| `api.call` | wird beim Ansehen mit einem `AbortError` abgelehnt. In `afterSubmit` funktioniert es |
+
+Vorgabewerte (`defaultValue`) gelten nur für neue Eingaben. Beim Ansehen und
+Bearbeiten eines vorhandenen Dokuments bleibt ein leeres Feld leer. Beim
+Bearbeiten rechnen und schreiben Skripte wie beim Ausfüllen.
 
 ## KI-Codegenerierung und Autocomplete
 

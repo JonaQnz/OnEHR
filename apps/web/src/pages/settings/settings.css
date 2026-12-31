@@ -34,6 +34,8 @@
 .cfg [role=alert], .cfg [data-state=error] { color: #a12626; }
 .cfg .cfg-note[role=alert] { background: #fff1f0; }
 .cfg-probe { border-bottom: 1px solid var(--border); padding-bottom: .9rem; }
+.cfg-probe > div { flex: 1 1 0; min-width: 0; }
+.cfg-probe a { display: inline-block; font-size: .84rem; margin-top: .3rem; }
 .cfg-probe span { display: block; font-size: .84rem; margin-top: .3rem; color: var(--text-muted); }
 .cfg-probe span:before { content: ''; display: inline-block; width: .5rem; height: .5rem; background: currentColor; border-radius: 50%; margin-right: .45rem; }
 .cfg [data-state=ok] { color: var(--teal-600); }

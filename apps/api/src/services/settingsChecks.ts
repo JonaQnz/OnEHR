@@ -2,6 +2,7 @@ import { t } from 'core';
 import axios from 'axios';
 import { getActiveEhrbaseConnection, getConfig } from './configService';
 import { getEhrbaseRequestConfig } from './ehrbaseConnectionPlugins';
+import { provideFormInstanceTemplate } from './formInstanceTemplate';
 import { loadMappingCatalog } from './mappingCatalogService';
 import { getPatientCreationConfiguration } from './patientService';
 import { terminologyProviderRegistry } from './terminologyProviderRegistry';
@@ -10,6 +11,7 @@ const limits = { timeout: 8000, maxRedirects: 0, maxContentLength: 4 * 1024 * 10
 const result = (state: 'ok' | 'warning' | 'error', message: string) => ({ state, message });
 
 // Probe only persisted targets. Do not send records, prompts or raw upstream errors.
+// Only "template" writes: it adds the template it checks if that is missing.
 export async function checkSetting(service: string) {
   try {
     if (service === 'terminology') {
@@ -24,6 +26,16 @@ export async function checkSetting(service: string) {
       const { ehrbaseUrl, headers, auth } = await getEhrbaseRequestConfig();
       const { data } = await axios.get(`${ehrbaseUrl}/definition/template/adl1.4`, { ...limits, headers, auth });
       return Array.isArray(data) ? result('ok', t('Verbunden · {count} {value}', { count: data.length, value: data.length === 1 ? 'Template' : 'Templates' })) : result('error', t('Ungültige Template-Antwort'));
+    }
+    if (service === 'template') {
+      const provision = await provideFormInstanceTemplate({ again: true });
+      if (provision.state === 'present') return result('ok', t('Vorhanden'));
+      if (provision.state === 'added') return result('ok', t('In EHRbase angelegt'));
+      if (provision.state === 'unreachable') return result('error', t('Prüfung fehlgeschlagen. Verbindung und Zugang prüfen.'));
+      const status = provision.status ? ` (HTTP ${provision.status})` : '';
+      return result('error', provision.state === 'missing'
+        ? t('Fehlt und ließ sich nicht anlegen{status}. Neue Formulare starten erst, wenn das Template in EHRbase vorhanden ist.', { status })
+        : t('EHRbase erlaubt keinen Zugriff auf Templates{status}. Neue Formulare starten erst, wenn der Zugriff möglich ist.', { status }));
     }
     if (service === 'fhir') {
       const connection = getActiveEhrbaseConnection();

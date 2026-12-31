@@ -15,8 +15,10 @@ const auth = {
   password: process.env.EHRBASE_TEST_PASSWORD || 'SuperSecretPassword',
 };
 const actor = { userId: 'save-plan-test', authMode: 'local' };
+const storedForms = require('../support/storedForms');
 const TEMPLATE = 'test_Diagnosis.v1.1.1';
 const ROOT = 'test_diagnosis.v1.1.1';
+const ALL = { create: true, open: true, edit: true };
 let services;
 
 async function cdr(method, path, body, headers = {}) {
@@ -101,10 +103,22 @@ async function scenario(mode, blocks) {
     const current = await services.forms.getFormSession(id, actor);
     return services.forms.patchFormSession(id, { values: { ...current.values, ...values }, expectedRevision: current.revision }, actor);
   };
-  const save = async () => services.transactions.commitClinicalTransaction((await services.transactions.prepareClinicalTransaction(parent.id, actor)).id, actor);
-  const versions = async () => {
-    const { data } = await cdr('POST', '/query/aql', { q: 'SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c WHERE e/ehr_id/value = $ehr_id', query_parameters: { ehr_id: ehrId } });
-    return data.rows.map(([uid]) => Number(uid.split('::').pop())).sort();
+  const storedIn = (ehr) => storedForms(async (q, query_parameters) => (await cdr('POST', '/query/aql', { q, query_parameters })).data.rows, ehr);
+  const { versions, forms } = storedIn(ehrId);
+  /** What the form's own document says about its sections. */
+  const parts = async () => (await forms())[parent.id]?.parts.map((part) => [part.blockId, part.outcome, part.document?.versionUid]);
+  const save = async () => {
+    const saved = await services.transactions.commitClinicalTransaction((await services.transactions.prepareClinicalTransaction(parent.id, actor)).id, actor);
+    if (saved.instanceVersionUid) {
+      // Whatever was saved, the form names exactly these versions, and each of them is there.
+      const { ehrId: ehr } = await compositions.getCompositionSession(parent.id, actor);
+      const form = (await storedIn(ehr).forms())[parent.id];
+      assert.equal(form.versionUid, saved.instanceVersionUid);
+      const named = form.parts.flatMap((part) => part.document?.versionUid ?? []);
+      for (const operation of saved.operations) assert.ok(named.includes(operation.resultVersionUid), operation.blockId);
+      for (const uid of named) assert.equal((await cdr('GET', `/ehr/${ehr}/composition/${uid}`)).status, 200, uid);
+    } else assert.deepEqual(saved.operations, []);
+    return saved;
   };
   const contributions = async () => (await prisma.clinicalTransaction.findMany({ where: { compositionSessionId: parent.id } })).filter((row) => row.contributionUid).length;
   // Opens a section the way the browser does, following its own data behaviour.
@@ -139,13 +153,14 @@ async function scenario(mode, blocks) {
   const change = (uid, name) => cdr('PUT', `/ehr/${ehrId}/composition/${uid.split('::')[0]}?templateId=${TEMPLATE}&format=FLAT`, {
     'ctx/language': 'de', 'ctx/territory': 'DE', 'ctx/composer_name': 'Andere Person', [`${ROOT}/primary_diagnosis/problem_diagnosis_name`]: name,
   }, { 'If-Match': uid });
-  return { ehrId, patientId, admission, take, read, act, launch, attach, change, parent, store, open, edit, save, versions, contributions, status: () => compositions.getCompositionSession(parent.id, actor), section };
+  return { ehrId, patientId, admission, take, read, act, launch, attach, change, parent, store, open, edit, save, versions, forms, parts, contributions, status: () => compositions.getCompositionSession(parent.id, actor), section, described: async () => ({ form: host, stored: (await forms())[parent.id] }) };
 }
 
-test('only the changed diagnosis becomes a new version; finalizing again saves nothing', { skip }, async () => {
+test('only the changed diagnosis becomes a new version, the form names both', { skip }, async () => {
   const run = await scenario('edit', [{ id: 'one' }, { id: 'two' }, { id: 'extra', optional: true }]);
-  const first = await run.open('one', await run.store('Hypertonie'));
-  const second = await run.open('two', await run.store('Diabetes mellitus'));
+  const [one, two] = [await run.store('Hypertonie'), await run.store('Diabetes mellitus')];
+  const first = await run.open('one', one);
+  const second = await run.open('two', two);
   await run.edit(first.id, { name: 'Arterielle Hypertonie' });
   // Changed and reverted, with an emptied field the document never had.
   await run.edit(second.id, { name: 'Diabetes', comment: 'x' });
@@ -157,22 +172,55 @@ test('only the changed diagnosis becomes a new version; finalizing again saves n
   assert.deepEqual(saved.skipped.map((item) => [item.blockId, item.state]), [['two', 'unchanged'], ['extra', 'empty']]);
   assert.deepEqual(await run.versions(), [1, 2]);
   assert.equal((await run.status()).status, 'submitted');
+  const next = (uid) => uid.replace(/1$/, '2');
+  assert.deepEqual(await run.parts(), [['one', 'changed', next(one)], ['two', 'unchanged', two], ['extra', 'left-out', undefined]]);
 
   // The unchanged diagnosis stays editable and reopens the form.
   await run.edit(second.id, { name: 'Diabetes mellitus Typ 2' });
   assert.equal((await run.status()).status, 'in_progress');
   assert.deepEqual((await run.save()).operations.map((op) => op.blockId), ['two']);
   assert.deepEqual(await run.versions(), [2, 2]);
+  // A new version of the same form, not a second one.
+  assert.deepEqual(await run.parts(), [['one', 'changed', next(one)], ['two', 'changed', next(two)], ['extra', 'left-out', undefined]]);
+  assert.deepEqual(Object.values(await run.forms()).map((form) => form.version), [2]);
 });
 
-test('an entirely unchanged form succeeds without a Contribution', { skip }, async () => {
-  const run = await scenario('edit', [{ id: 'one' }]);
-  await run.open('one', await run.store('Hypertonie'));
+test('a form that only confirms what is stored is kept, but stores no clinical document', { skip }, async () => {
+  const run = await scenario('edit', [{ id: 'one' }, { id: 'extra', optional: true }]);
+  const uid = await run.store('Hypertonie');
+  await run.open('one', uid);
   const saved = await run.save();
   assert.equal(saved.status, 'committed');
   assert.deepEqual(saved.operations, []);
-  assert.equal(await run.contributions(), 0);
   assert.deepEqual(await run.versions(), [1]);
+  assert.deepEqual(await run.parts(), [['one', 'unchanged', uid], ['extra', 'left-out', undefined]]);
+  assert.equal(await run.contributions(), 1);
+
+  // Finalizing again finds nothing new.
+  const again = await run.save();
+  assert.deepEqual([again.status, again.contributionUid], ['committed', undefined]);
+  assert.equal(await run.contributions(), 1);
+  assert.deepEqual(Object.values(await run.forms()).map((form) => form.version), [1]);
+});
+
+test('a form without any entry leaves nothing in EHRbase', { skip }, async () => {
+  const run = await scenario('create', [{ id: 'one', optional: true }, { id: 'list', actions: ALL }]);
+  await run.open('one');
+  await run.act('list', 'edit', await run.store('Hypertonie')); // opened and left as it is
+  assert.deepEqual((await run.save()).operations, []);
+  assert.deepEqual(await run.forms(), {});
+  assert.equal(await run.contributions(), 0);
+});
+
+test('the form is described so that another installation can find it, and says who filled it in', { skip }, async () => {
+  const run = await scenario('create', [{ id: 'main' }]);
+  await run.edit((await run.open('main')).id, { name: 'Pneumonie' });
+  await run.save();
+  const { form, stored } = await run.described();
+  assert.deepEqual([stored.formId, stored.formVersion, stored.formName, stored.author.name], [form.parent_id, '1.0.0', 'Aufnahme', actor.userId]);
+  assert.match(stored.checksum, /^v1:sha256:[0-9a-f]{64}$/);
+  assert.equal(stored.parts[0].formId, run.section.parent_id);
+  assert.equal(stored.parts[0].document.ehrId, run.ehrId);
 });
 
 test('a new form saves the filled section only', { skip }, async () => {
@@ -309,9 +357,8 @@ test('a read-only section shows data and stays out of the save, a missing docume
   assert.deepEqual(saved.operations.map((op) => [op.blockId, op.type]), [['main', 'create']]);
   assert.deepEqual(await run.versions(), [1, 1]);
   assert.equal((await run.status()).status, 'submitted');
+  assert.deepEqual(await run.parts(), [['main', 'created', saved.operations[0].resultVersionUid], ['shown', 'displayed', shown.providerReference], ['later', 'left-out', undefined]]);
 });
-
-const ALL = { create: true, open: true, edit: true };
 
 test('documents opened from a widget are saved together with the form', { skip }, async () => {
   const run = await scenario('create', [{ id: 'main' }, { id: 'list', actions: ALL }]);
@@ -336,6 +383,9 @@ test('documents opened from a widget are saved together with the form', { skip }
   assert.deepEqual(saved.skipped.map((item) => item.state).sort(), ['empty', 'unchanged']);
   assert.equal(await run.contributions(), 1);
   assert.deepEqual(await run.versions(), [1, 1, 1, 2]);
+  assert.deepEqual((await run.parts()).map(([blockId, outcome]) => [blockId, outcome]), [
+    ['main', 'created'], ['list', 'created'], ['list', 'left-out'], ['list', 'changed'], ['list', 'unchanged'],
+  ]);
 });
 
 test('opening shows exactly the listed version and stores nothing; editing takes the current one', { skip }, async () => {

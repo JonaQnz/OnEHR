@@ -445,12 +445,12 @@ router.post('/import/full', asyncHandler(async (req, res) => {
   res.status(201).json({ message: 'Form imported', form });
 }));
 
-// Komplett-Paket (bundleVersion 2.0) - see services/formBundleService.ts and
+// Komplett-Paket (bundleVersion 2.0, with earlier versions 2.1) - see services/formBundleService.ts and
 // docs/form-bundles.md. The export carries script code, so it needs
 // form.design even though it is a GET.
 router.get('/:id/export/bundle', requirePermission('form.design'), asyncHandler(async (req, res) => {
   const formId = requireNonEmptyString(req.params.id, 'id');
-  res.json(await exportFormBundle(formId));
+  res.json(await exportFormBundle(formId, undefined, { earlierVersions: req.query.earlierVersions === 'true' }));
 }));
 
 router.post('/import/bundle/plan', asyncHandler(async (req, res) => {

@@ -137,6 +137,10 @@ is not read by Prisma and is not part of the history.
 | `20261222010000_save_plan` | Requires `form_sessions` and `clinical_transactions`; adds `base_values` (what a session started from) and `skipped` (sections a save left out). Empty for existing rows. |
 | `20261222020000_take_over_source` | Requires `form_sessions`; adds `source_reference`, the document version whose values a widget took over. Empty for existing rows. |
 | `20261224000000_mapping_probe` | Creates `mapping_test_patients`, `mapping_probe_runs` and `mapping_target_plans` for the [FHIR mappings](features/fhir-mappings.md). |
+| `20261231000000_form_uid` | Requires `forms`; adds `form_uid`, the same in every installation. Existing rows get it when the API starts. |
+| `20261231000100_form_checksum` | Requires `forms`; adds `content_checksum`. Published and archived forms get it when the API starts. |
+| `20261231000200_form_instance` | Requires `composition_sessions`, `form_sessions` and `clinical_transactions`; adds the version of the form instance and, for each section, the form and block it belongs to. Empty for existing rows. |
+| `20261231000300_form_instance_index` | Creates `form_instances`, the list of filled-in forms per EHR. onEHR fills it from EHRbase when a record is opened. |
 
 New migrations must be added to the manifest (name order plus
 `sha256sum` checksum). `node scripts/db-upgrade.mjs manifest` fails when a

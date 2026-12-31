@@ -6,7 +6,7 @@ const prisma = require('../../dist/db/prisma').default;
 const { pluginRegistry } = require('../../dist/plugins/pluginRegistry');
 
 for (const [file, names] of Object.entries({
-  userAuthService: ['ensureBootstrapAdmin'], functionLibraryBootstrap: ['ensureDefaultFunctionLibrary'],
+  formIdentity: ['assignMissingFormUids'], formChecksum: ['assignMissingFormChecksums'], userAuthService: ['ensureBootstrapAdmin'], functionLibraryBootstrap: ['ensureDefaultFunctionLibrary'],
   postCommitSteps: ['schedulePostCommitSteps'], testTemplateSeeder: ['seedTestTemplates'],
 })) for (const name of names) require(`../../dist/services/${file}`)[name] = async () => {};
 

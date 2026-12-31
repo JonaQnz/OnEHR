@@ -258,8 +258,15 @@ export function collectRuntimeGroups(form: Pick<CanonicalForm, 'layout' | 'local
   return groups;
 }
 
-export function createInitialRuntimeValues(form: Pick<CanonicalForm, 'layout' | 'locales'>): RuntimeValues {
+/**
+ * What a form starts with: the rows its groups need at least and its default
+ * values. Those are a suggestion for new input - with `defaults: false`, for a
+ * document that already exists, a field without a value stays empty. A
+ * preselected unit is no value and stays.
+ */
+export function createInitialRuntimeValues(form: Pick<CanonicalForm, 'layout' | 'locales'>, { defaults = true }: { defaults?: boolean } = {}): RuntimeValues {
   const values: RuntimeValues = {};
+  const preset = ({ defaultValue }: RuntimeFieldDescriptor) => (defaults || comparableRuntimeValues(defaultValue) === undefined ? defaultValue : undefined);
   const fields = collectRuntimeFields(form);
   const groups = collectRuntimeGroups(form);
   // Keyed by parentGroupId (undefined = top-level) / repeatableGroupId
@@ -292,8 +299,8 @@ export function createInitialRuntimeValues(form: Pick<CanonicalForm, 'layout' | 
     scope[group.id] = Array.from({ length: group.repeatMin }, () => {
       const row: Record<string, RuntimeValue> = {};
       directFields.forEach((field) => {
-        if (field.defaultValue === undefined) return;
-        row[field.id] = field.repeatable ? [field.defaultValue] : field.defaultValue;
+        const value = preset(field);
+        if (value !== undefined) row[field.id] = field.repeatable ? [value] : value;
       });
       nestedGroups.forEach((nested) => populateGroup(nested, row));
       return row;
@@ -301,8 +308,8 @@ export function createInitialRuntimeValues(form: Pick<CanonicalForm, 'layout' | 
   }
   (groupsByParent.get(undefined) || []).forEach((group) => populateGroup(group, values));
   fields.forEach((field) => {
-    if (field.repeatableGroupId || field.defaultValue === undefined) return;
-    values[field.id] = field.repeatable ? [field.defaultValue] : field.defaultValue;
+    const value = field.repeatableGroupId ? undefined : preset(field);
+    if (value !== undefined) values[field.id] = field.repeatable ? [value] : value;
   });
   return values;
 }

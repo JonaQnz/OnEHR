@@ -11,7 +11,7 @@ interface Section {
   providerReference: string | null; baseVersionUid: string | null; draftReference: string | null; sourceReference: string | null;
 }
 interface Operation { id: string; formSessionId: string; type: string; status: string; baseVersionUid?: string; resultVersionUid?: string; errorCode?: string; errorMessage?: string }
-interface Transaction { id: string; status: string; contributionUid?: string; atomic?: boolean; operations: Operation[]; skipped?: unknown[]; errorCode?: string; errorMessage?: string; createdAt: string }
+interface Transaction { id: string; status: string; contributionUid?: string; instanceVersionUid?: string; atomic?: boolean; operations: Operation[]; skipped?: unknown[]; errorCode?: string; errorMessage?: string; createdAt: string }
 interface Details {
   session: { id: string; ehrId?: string; revision: number; status: string };
   sections: Section[];
@@ -152,6 +152,7 @@ export function TechnicalDetails({ sessionId, encounterId, refreshKey, sectionNa
                       {operation.type} · {operation.status}{operation.baseVersionUid ? t(' · auf {baseVersionUid}', { baseVersionUid: operation.baseVersionUid }) : ''}{operation.resultVersionUid ? ` → ${operation.resultVersionUid}` : ''}
                       {operation.errorMessage && operation.errorMessage !== transaction.errorMessage && <span style={{ color: 'var(--danger-hover)' }}> · {operation.errorMessage}</span>}
                     </span>]),
+                    [t('Ausgefülltes Formular'), transaction.instanceVersionUid && `→ ${transaction.instanceVersionUid}`],
                   ]} />
                 </li>
               ))}</ul> : <p style={{ margin: 0, ...muted }}>{t('Noch nichts gespeichert.')}</p>}

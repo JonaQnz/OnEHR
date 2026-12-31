@@ -24,6 +24,8 @@ const clinicalTransactions = require('../dist/services/clinicalTransactionServic
 // getter) actually observes.
 const canonicalCompositionModule = require(require.resolve('openehr-engine').replace(/index\.js$/, 'canonicalComposition.js'));
 
+const { nextVersionUid, stubFormInstance } = require('./support/formInstance');
+
 const actor = { userId: 'clinician-1', authMode: 'local' };
 
 const original = {
@@ -93,11 +95,13 @@ function installStore({ baseVersionUids = {}, sessionReferences = {} } = {}) {
     operations = operations.map((op) => (op.id === where.id ? { ...op, ...data, updatedAt: now() } : op));
     return operations.find((op) => op.id === where.id);
   };
-  compositionSessions.getCompositionSession = async () => ({ id: 'session-1', compositionFormId: 'composition-form', revision: 2, ehrId: 'ehr-1', mode: 'create', patientId: 'patient-1', patientNamespace: 'default' });
+  compositionSessions.getCompositionSession = async () => ({ id: 'session-1', compositionFormId: 'composition-form', revision: 2, ehrId: 'ehr-1', mode: 'create', patientId: 'patient-1', patientNamespace: 'default', children: ['a', 'b'].map((name) => ({ blockId: `block-${name}`, sessionId: `session-${name}` })) });
   ehrbaseService.getRemoteWebTemplate = async () => ({ tree: {} });
   canonicalCompositionModule.buildCanonicalComposition = () => ({ _type: 'COMPOSITION', name: { value: 'Test' } });
+  const formInstance = stubFormInstance();
   compositionRepo.getCompositionRepository = () => ({
     supportsContribution: true,
+    nextVersionUid,
     postContribution: async (input) => {
       commitContributionCalls.push(input);
       return { contributionUid: 'contribution-1', ehrId: 'ehr-1' };
@@ -116,9 +120,11 @@ function installStore({ baseVersionUids = {}, sessionReferences = {} } = {}) {
   return {
     committedSessions,
     commitContributionCalls,
+    formInstance: formInstance.state,
     getOperations: () => operations,
     getTransaction: () => transaction,
     restore: () => {
+      formInstance.restore();
       patients.resolvePatientReference = original.resolvePatientReference;
       prisma.$transaction = original.transaction;
       prisma.form.findUnique = original.formFindUnique;
@@ -178,6 +184,41 @@ test('a "create" op with no prior draft at all is still sent as a genuine creati
     assert.equal(sentA.precedingVersionUid, undefined);
     assert.equal(sentB.desiredChangeType, 'creation');
     assert.equal(sentB.precedingVersionUid, undefined);
+  } finally { store.restore(); }
+});
+
+test('the filled-in form is the last document of the same Contribution and knows the versions of its sections beforehand', async () => {
+  const store = installStore({
+    baseVersionUids: { a: 'draft-a::sys::1' }, sessionReferences: { a: { draftReference: 'draft-a::sys::1' } },
+  });
+  try {
+    const result = await clinicalTransactions.commitClinicalTransaction('txn-1', actor);
+    assert.deepEqual(store.formInstance.written, [{
+      'session-a': { versionUid: 'draft-a::sys::2', outcome: 'created' }, 'session-b': { versionUid: 'session-b::sys::1', outcome: 'created' },
+    }]);
+    const sent = store.commitContributionCalls[0].operations;
+    assert.equal(sent.length, 3);
+    assert.deepEqual({ ...sent[2], data: sent[2].data.name.value }, {
+      operationIndex: 2, correlationId: 'txn-1', data: 'Form instance', documentId: 'session-1', desiredChangeType: 'creation',
+    });
+    // It stands for no section, so it is none of the operations.
+    assert.equal(result.operations.length, 2);
+    assert.equal(result.instanceVersionUid, 'result-2::sys::1');
+    assert.equal(store.formInstance.versionUid, 'result-2::sys::1');
+    assert.equal(store.getTransaction().instanceBaseVersionUid, null);
+  } finally { store.restore(); }
+});
+
+test('saving the same form again makes the next version of its document', async () => {
+  const store = installStore();
+  store.formInstance.versionUid = 'session-1::sys::4';
+  try {
+    await clinicalTransactions.commitClinicalTransaction('txn-1', actor);
+    const instance = store.commitContributionCalls[0].operations[2];
+    assert.equal(instance.precedingVersionUid, 'session-1::sys::4');
+    assert.equal(instance.documentId, undefined);
+    assert.equal(instance.desiredChangeType, 'modification');
+    assert.equal(store.getTransaction().instanceBaseVersionUid, 'session-1::sys::4');
   } finally { store.restore(); }
 });
 

@@ -189,39 +189,6 @@ test('create and prefill submit new compositions even when given an old referenc
   assert.doesNotMatch(logged.join(' '), /Grace|patient-1|ehr-1|new-version|alice/);
 });
 
-test('draft creates on first write and updates the same composition on subsequent writes', async () => {
-  const calls = [];
-  const versionOne = '55555555-5555-5555-5555-555555555555::vitals.v1::1';
-  const versionTwo = '55555555-5555-5555-5555-555555555555::vitals.v1::2';
-  const http = {
-    async get(url) {
-      calls.push({ method: 'GET', url });
-      return { data: { ehr_id: { value: 'ehr-1' } } };
-    },
-    async post(url, body, options) {
-      calls.push({ method: 'POST', url, body, options });
-      return { data: {}, headers: { location: `/ehr/ehr-1/composition/${versionOne}` } };
-    },
-    async put(url, body, options) {
-      calls.push({ method: 'PUT', url, body, options });
-      return { data: {}, headers: { location: `/ehr/ehr-1/composition/${versionTwo}` } };
-    },
-  };
-  const provider = new EhrbaseDataProvider({ http, config: { ehrbaseUrl: 'http://ehrbase/rest/openehr/v1', ehrbaseUser: 'admin', ehrbasePass: 'secret', authMode: 'basic', ehrbaseSubjectNamespace: 'demo' } });
-  const input = { context: { patientId: 'patient-1', patientNamespace: 'demo', userId: 'alice', mode: 'create' }, form: { id: 'form-1', version: '1.0.0', definition: definition() } };
-
-  const first = await provider.draft({ ...input, values: { name: 'Ada' } });
-  assert.equal(calls.filter((call) => call.method === 'POST' && /\/composition$/.test(call.url)).length, 1, 'first draft creates');
-  assert.equal(calls.filter((call) => call.method === 'PUT').length, 0);
-  assert.equal(first.reference, `/ehr/ehr-1/composition/${versionOne}`);
-
-  const second = await provider.draft({ ...input, values: { name: 'Ada Grace' }, reference: first.reference });
-  const update = calls.find((call) => call.method === 'PUT');
-  assert.ok(update, 'second draft updates via PUT');
-  assert.equal(second.reference, `/ehr/ehr-1/composition/${versionTwo}`);
-  assert.equal(calls.filter((call) => call.method === 'POST' && /\/composition$/.test(call.url)).length, 1, 'still only one create');
-});
-
 test('submit reuses a session\'s own draft reference in create mode when continuesDraft is set', async () => {
   const calls = [];
   const versionOne = '66666666-6666-6666-6666-666666666666::vitals.v1::1';
@@ -344,7 +311,7 @@ test('commitWithLifecycle attempts the audit headers, verifies via readback, and
   const provider = new EhrbaseDataProvider({ http, config: { ehrbaseUrl: 'http://ehrbase/rest/openehr/v1', ehrbaseUser: 'admin', ehrbasePass: 'secret', authMode: 'basic', ehrbaseSubjectNamespace: 'demo' } });
   const input = { context: { patientId: 'patient-1', patientNamespace: 'demo', userId: 'alice', mode: 'create' }, form: { id: 'form-1', version: '1.0.0', definition: definition() }, values: { name: 'Ada' }, desiredLifecycleState: 'incomplete' };
 
-  const first = await provider.commitWithLifecycle(input, 'draft');
+  const first = await provider.commitWithLifecycle(input);
   assert.equal(first.lifecycleState, 'incomplete');
   assert.equal(first.lifecycleConfirmed, false, 'the CDR did not actually apply incomplete, so this must be false, not assumed true');
   const postCall = calls.find((call) => call.method === 'POST');
@@ -356,7 +323,7 @@ test('commitWithLifecycle attempts the audit headers, verifies via readback, and
   // A second commit on the SAME connection should skip both the header
   // attempt and the pointless readback round-trip - the capability is now
   // known to be unsupported here.
-  const second = await provider.commitWithLifecycle(input, 'draft');
+  const second = await provider.commitWithLifecycle(input);
   assert.equal(second.lifecycleConfirmed, false);
   const postCalls = calls.filter((call) => call.method === 'POST');
   assert.equal(postCalls[1].options.headers['openEHR-AUDIT_DETAILS'], undefined, 'a connection known to ignore the headers should not keep re-attempting them');
@@ -954,6 +921,36 @@ test('multiple creations follow their own version audits even when the CDR rever
   await checkFailure([{ ...operations[0], precedingVersionUid: 'missing::sys::1' }, operations[1]]);
 });
 
+test('new documents stored under our own ID are told apart by it, without a note in their audit', async () => {
+  const [a, b] = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222'];
+  const context = { ehrId: 'ehr-1', mode: 'create', userId: 'user' };
+  const operations = [
+    { operationIndex: 0, correlationId: 'alpha', documentId: a, desiredChangeType: 'creation', data: {} },
+    { operationIndex: 1, correlationId: 'beta', precedingVersionUid: 'known::sys::1', desiredChangeType: 'modification', data: {} },
+    { operationIndex: 2, correlationId: 'gamma', documentId: b, desiredChangeType: 'creation', data: {} },
+  ];
+  let posted;
+  const requests = [];
+  const http = {
+    async post(_url, body) { posted = body.versions; return { data: '', status: 204, headers: { etag: '"contribution-1"' } }; },
+    async get(url) {
+      requests.push(url.split('/v1')[1]);
+      if (url.endsWith('/ehr/ehr-1')) return { data: { system_id: { value: 'sys' } } };
+      return { data: { uid: { value: 'contribution-1' }, versions: [`${b}::sys::1`, 'known::sys::2', `${a}::sys::1`].map((value) => ({ id: { value } })) } };
+    },
+  };
+  const provider = new EhrbaseDataProvider({ http, config: { ehrbaseUrl: 'http://own-ids/rest/openehr/v1', authMode: 'none' } });
+  assert.equal(await provider.nextVersionUid(context, { documentId: a }), `${a}::sys::1`);
+  assert.equal(await provider.nextVersionUid(context, { precedingVersionUid: 'known::sys::9' }), 'known::sys::10');
+  // A guess would make the form point to a document that does not exist.
+  await assert.rejects(provider.nextVersionUid(context, { documentId: 'no-uuid' }), { code: 'DOCUMENT_VERSION_UNKNOWN' });
+
+  const result = await provider.commitContribution({ context, operations });
+  assert.deepEqual(posted.map((version) => version.commit_audit.description), [undefined, undefined, undefined]);
+  assert.deepEqual(result.versions.map((version) => version.versionUid), [`${a}::sys::1`, 'known::sys::2', `${b}::sys::1`]);
+  assert.deepEqual(requests, ['/ehr/ehr-1', '/ehr/ehr-1/contribution/contribution-1']);
+});
+
 test('single submit writes the oximetry proportion type and rejects an invalid count before POST', async t => {
   const remote = require('../dist/services/ehrbaseService');
   const path = '/content[openEHR-EHR-OBSERVATION.indirect_oximetry.v1]/data[at0001]/events[at0002]/data[at0001]/items[at0004]/value';
@@ -1019,9 +1016,7 @@ test('a change is refused where the original has content the form does not show'
   const { provider, calls, input } = editProvider({ 'vitals/name': 'Ada', 'vitals/allergy|code': 'Z88', 'vitals/allergy|terminology': 'icd-10-gm' });
   const loaded = await provider.load({ ...input('edit'), reference: 'doc::sys::1' });
   assert.equal(loaded.values.name, 'Ada');
-  for (const save of ['submit', 'draft']) {
-    await assert.rejects(provider[save]({ ...input('edit'), reference: 'doc::sys::1', values: { name: 'Grace' } }), { code: 'COMPOSITION_NOT_PRESERVABLE', status: 409 });
-  }
+  await assert.rejects(provider.submit({ ...input('edit'), reference: 'doc::sys::1', values: { name: 'Grace' } }), { code: 'COMPOSITION_NOT_PRESERVABLE', status: 409 });
   assert.equal(calls.filter((call) => call.method === 'PUT').length, 0);
 });
 

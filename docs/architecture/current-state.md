@@ -79,6 +79,10 @@ npm workspaces (`apps/*`, `packages/*`):
   Form/Form Section's lineage. Code that needs "every prior submission of
   this Form Section regardless of which version was active" resolves by
   `parent_id`, not `id` (see `listFormSessions`'s `parentFormId` filter).
+  Both are local. `form_uid` names the same form in every installation: an
+  import keeps the one of its source, a copy gets its own (`formIdentity.ts`).
+  `content_checksum` tells whether two published versions have the same
+  content, regardless of local ids (`formChecksum.ts`).
 - **Data widgets** - clinical-data cards, optionally with actions that open,
   edit, create or take over the listed documents (`widgetActionService.ts`; mapping rules in `packages/core/src/composition/widgetTake.ts`) (list/text/trend/
   metric/matrix/timeline display), each backed by a stored AQL function.

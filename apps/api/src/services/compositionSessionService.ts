@@ -6,6 +6,7 @@ import { getCompositionDefinition, isFormRuntimeMode, isReadOnlySection, section
 import { getOpenEhrFormOptions } from 'openehr-engine';
 import { HttpError } from '../middleware/errorHandler';
 import { formsShareLineage, getFormSession, validateFormSession, type SessionActor } from './formSessionService';
+import { provideFormInstanceTemplate } from './formInstanceTemplate';
 import { resolvePatientReference } from './patientService';
 import { assertWritableMode } from './formSessionLifecycle';
 import { getConfig, resolveSessionAlwaysNew } from './configService';
@@ -185,6 +186,25 @@ function summarizeSections(record: Pick<CompositionSession, 'mode' | 'status'>, 
   return { children, progress, status: status as PublicCompositionSession['status'] };
 }
 
+/**
+ * Why a form must not be started: EHRbase would refuse it when it is saved,
+ * after all the work of filling it in. If EHRbase cannot be reached the form
+ * starts, because its draft is kept here until it can be saved.
+ */
+async function storageProblem(expected: ExpectedChild[], mode: FormRuntimeMode): Promise<HttpError | undefined> {
+  const sections = mode === 'view' ? [] : expected.filter((child) => !child.widget && !isReadOnlySection(child.block, mode));
+  if (!sections.length) return undefined;
+  const { state } = await provideFormInstanceTemplate();
+  if (state !== 'missing' && state !== 'denied') return undefined;
+  // Forms that are sent to a plugin do not end up in EHRbase.
+  const forms = await prisma.form.findMany({ where: { id: { in: sections.map((child) => child.formId) } }, select: { canonical_json: true } });
+  const target = (form: { canonical_json: unknown }) => (form.canonical_json as { settings?: { submission?: { providerId?: string } } } | null)?.settings?.submission?.providerId || 'ehrbase';
+  if (forms.length && forms.every((form) => target(form) !== 'ehrbase')) return undefined;
+  return new HttpError(409, state === 'missing'
+    ? t('Das Formular startet nicht, weil es sich nicht speichern ließe: In EHRbase fehlt das Template für ausgefüllte Formulare. Die Administration kann es unter „Einstellungen“ → „Verbindungen“ prüfen.')
+    : t('Das Formular startet nicht, weil es sich nicht speichern ließe: EHRbase erlaubt keinen Zugriff auf Templates. Die Administration kann das unter „Einstellungen“ → „Verbindungen“ prüfen.'), { code: 'FORM_INSTANCE_TEMPLATE_MISSING' });
+}
+
 export async function startCompositionSession(input: { compositionFormId: string; patientId: string; patientNamespace?: string; ehrId?: string; mode?: FormRuntimeMode; forceNew?: boolean }, actor: CompositionSessionActor): Promise<PublicCompositionSession> {
   const compositionFormId = text(input.compositionFormId, 'compositionFormId');
   const requestedPatientId = text(input.patientId, 'patientId');
@@ -209,7 +229,11 @@ export async function startCompositionSession(input: { compositionFormId: string
   // 'reuse' - unchanged behavior for every Composition that sets nothing.
   const alwaysNew = resolveSessionAlwaysNew(getOpenEhrFormOptions(form.canonical_json as any).storageStrategy, getConfig().sessionReuseDefault);
   const create = (db: Prisma.TransactionClient) => db.compositionSession.create({ data: { compositionFormId, compositionVersion: form.version, patientId, patientNamespace: patientNamespace || null, ehrId: ehrId || null, userId: actor.userId, authMode: actor.authMode, mode, status: 'draft', childSessions: {} } });
-  if (input.forceNew || alwaysNew) return publicSession(await create(prisma), actor);
+  const problem = await storageProblem(expected, mode);
+  if (input.forceNew || alwaysNew) {
+    if (problem) throw problem;
+    return publicSession(await create(prisma), actor);
+  }
   const key = JSON.stringify(['composition', compositionFormId, patientId, patientNamespace || null, actor.userId, mode]);
   return withTransactionLock(key, async tx => {
     const reusable = await tx.compositionSession.findFirst({ where: { compositionFormId, patientId, patientNamespace: patientNamespace || null, userId: actor.userId, mode, status: { in: ['draft', 'in_progress', 'ready', 'failed'] } }, orderBy: { updatedAt: 'desc' } });
@@ -218,8 +242,10 @@ export async function startCompositionSession(input: { compositionFormId: string
       const rows = await childIndex(links.ids, tx);
       const skipped = await skippedSections([reusable.id], tx);
       const current = summarizeSession(reusable, expected, links, rows, skipped.get(reusable.id));
+      // What has been entered already stays accessible.
       if (current.status !== 'submitted') return current;
     }
+    if (problem) throw problem;
     const created = await create(tx);
     return summarizeSession(created, expected, childLinks(created), new Map());
   });
@@ -335,7 +361,30 @@ export async function attachCompositionChild(id: string, blockId: string, childS
     if (existing.includes(child.id)) return { childSessionGroups: groups }; // already attached - no-op
     return { childSessionGroups: { ...groups, [expectedChild.blockId]: [...existing, child.id] } };
   };
+  // The section names the form it belongs to as well. Usually it was started here already.
+  const place = { compositionSessionId: record.id, blockId: expectedChild.blockId };
+  await prisma.formSession.updateMany({
+    where: { id: child.id, OR: [{ compositionSessionId: null }, { compositionSessionId: { not: place.compositionSessionId } }, { blockId: null }, { blockId: { not: place.blockId } }] },
+    data: place,
+  });
   return updateLinks(record, actor, current => ({ ...patientFields, ...nextData(current), status: 'in_progress' }));
+}
+
+/** Puts a section that was changed later in the place of the one the form was saved with. */
+export async function replaceSection(tx: Prisma.TransactionClient, id: string, savedId: string, changedId: string): Promise<void> {
+  const record = await tx.compositionSession.findUnique({ where: { id } });
+  if (!record) throw new HttpError(404, 'Composition session not found');
+  const { childSessions, childSessionGroups } = childLinks(record);
+  const current = (sessionId: string) => (sessionId === savedId ? changedId : sessionId);
+  const { count } = await tx.compositionSession.updateMany({
+    where: { id, revision: record.revision },
+    data: {
+      childSessions: Object.fromEntries(Object.entries(childSessions).map(([blockId, sessionId]) => [blockId, current(sessionId)])),
+      childSessionGroups: Object.fromEntries(Object.entries(childSessionGroups).map(([blockId, ids]) => [blockId, ids.map(current)])),
+      revision: { increment: 1 },
+    },
+  });
+  if (!count) throw new HttpError(409, 'Composition changed while updating its sections');
 }
 
 /**

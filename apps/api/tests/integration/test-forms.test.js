@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const { execFile } = require('node:child_process');
+const { randomUUID } = require('node:crypto');
 const { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } = require('node:fs');
 const http = require('node:http');
 const { tmpdir } = require('node:os');
@@ -18,13 +19,15 @@ const auth = {
   username: process.env.EHRBASE_TEST_USER || 'ehrbase-user',
   password: process.env.EHRBASE_TEST_PASSWORD || 'SuperSecretPassword',
 };
+const storedForms = require('../support/storedForms');
 const ICD = 'http://fhir.de/CodeSystem/bfarm/icd-10-gm';
 const root = join(__dirname, '../../../..');
 let server; let login; let prisma;
 
 // The app reaches EHRbase through this proxy, so that a test can disturb the
 // connection: `network(request)` returns 'lost' (EHRbase works, the answer
-// does not arrive), 'unsent' or a promise to wait for after answering.
+// does not arrive), 'unsent', 'refused' (no access) or a promise to wait for
+// after answering.
 let network = () => undefined;
 /** Changes a document on its way to EHRbase. */
 let alter;
@@ -35,6 +38,7 @@ const proxy = http.createServer((request, response) => {
     const disturbed = network(request);
     let body = Buffer.concat(chunks);
     if (alter && isWrite(request)) body = Buffer.from(JSON.stringify(JSON.parse(body), alter));
+    if (disturbed === 'refused') return void response.writeHead(403).end('{}');
     if (disturbed && disturbed !== 'lost') response.writeHead(504).end('{}');
     if (disturbed === 'unsent') return;
     await disturbed;
@@ -188,11 +192,15 @@ async function scenario() {
   const sections = await forms;
   const patient = await person();
   const begin = await start(sections, patient);
-  const versions = async () => (await cdr('POST', '/query/aql', {
-    q: 'SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c WHERE e/ehr_id/value = $ehr_id', query_parameters: { ehr_id: patient.ehrId },
-  })).rows.map(([uid]) => Number(uid.split('::').pop())).sort();
+  const { versions, forms: storedAs } = storedForms(async (q, query_parameters) => (await cdr('POST', '/query/aql', { q, query_parameters })).rows, patient.ehrId);
+  /** The current version of each filled-in form. Every document it names has to be there. */
+  const filledIn = async () => {
+    const all = Object.values(await storedAs());
+    for (const { document } of all.flatMap((form) => form.parts)) if (document) assert.ok((await stored(patient, document.versionUid)).content, document.versionUid);
+    return all.map((form) => form.version).sort();
+  };
   return {
-    sections, begin, patient, versions,
+    sections, begin, patient, versions, storedAs, filledIn,
     open: (parent, name, reference) => open(parent, name, sections[name], patient, reference),
     elements: async (reference) => elements((await stored(patient, reference)).content),
   };
@@ -229,13 +237,140 @@ test('both forms are stored together: codes, mappings, units and computed values
   assert.deepEqual(await run.versions(), [1, 2]);
 });
 
-test('a draft and its submission store the same as the common save', { skip }, async () => {
+test('the record finds the filled-in forms again from EHRbase alone', { skip }, async (t) => {
+  const person = await prisma.applicationUser.create({ data: { id: 'test-admin', username: 'test-admin', displayName: 'Test Admin', identities: { create: { issuer: 'test', externalSubject: 'test-admin' } } } });
+  t.after(async () => { network = () => undefined; await prisma.applicationUser.delete({ where: { id: person.id } }); });
+  const run = await scenario();
+  const { id } = await prisma.patient.findUniqueOrThrow({ where: { ehrId: run.patient.ehrId } });
+  const list = () => api('GET', `/patients/${id}/form-instances`);
+  const table = () => prisma.formInstance.findMany({ where: { ehrId: run.patient.ehrId } });
+  assert.deepEqual(await list(), { instances: [], current: true, unreadable: 0 });
+
+  const saveOne = async (reason) => {
+    const parent = await run.begin();
+    await fill(await run.open(parent, 'aufnahme'), { ...testValues('aufnahme'), grund: reason });
+    await fill(await run.open(parent, 'diagnose'), testValues('diagnose'));
+    const { instanceVersionUid } = await save(parent);
+    assert.equal(instanceVersionUid.split('::')[0], parent.id);
+    return instanceVersionUid;
+  };
+  const uids = [await saveOne('Erste'), await saveOne('Zweite')];
+  assert.deepEqual(await table(), [], 'only opening the record asks EHRbase');
+  const found = await list();
+  assert.deepEqual([found.current, found.unreadable, found.instances.map((entry) => entry.versionUid)], [true, 0, uids.toReversed()]);
+  assert.deepEqual(found.instances[0].parts.map((part) => [part.blockId, part.outcome]), [['aufnahme', 'created'], ['diagnose', 'created']]);
+
+  assert.deepEqual(found.instances.map((entry) => [entry.author.name, entry.own]), Array(2).fill(['Test Admin', true]), 'whoever saved it is recognised');
+
+  // A second look changes nothing, an emptied index comes back the same.
+  const rows = await table();
+  assert.deepEqual([await list(), await table()], [found, rows]);
+  await prisma.formInstance.deleteMany({ where: { ehrId: run.patient.ehrId } });
+  assert.deepEqual([await list(), (await table()).length], [found, 2]);
+
+  // The same for all patients at once, whatever the table holds by then.
+  await prisma.formInstance.deleteMany({ where: { id: uids[0].split('::')[0] } });
+  await prisma.formInstance.update({ where: { id: uids[1].split('::')[0] }, data: { formName: 'Falsch' } });
+  await prisma.formInstance.create({ data: { ...rows[0], id: randomUUID(), ehrId: randomUUID() } });
+  assert.equal((await api('POST', '/config/form-instance-index/rebuild')).state, 'running');
+  let index;
+  do { await new Promise((resolve) => { setTimeout(resolve, 100); }); index = await api('GET', '/config/form-instance-index'); } while (index.state === 'running');
+  assert.deepEqual([index.state, index.read >= 2, index.forms <= index.total], ['done', true, true], JSON.stringify(index));
+  const sorted = (list) => list.toSorted((a, b) => a.id.localeCompare(b.id));
+  assert.deepEqual(sorted(await table()), sorted(rows));
+  const [[inEhrbase]] = (await cdr('POST', '/query/aql', { q: "SELECT COUNT(c/uid/value) FROM EHR e CONTAINS COMPOSITION c WHERE c/archetype_details/template_id/value = 'onehr_form_instance.v1'" })).rows;
+  assert.ok(index.forms <= inEhrbase, 'the form of an unknown EHR is gone');
+
+  // No clinical value gets into the table.
+  assert.doesNotMatch(JSON.stringify(rows), /Erste|Zweite|Hypertonie|Vorhofflimmern/);
+
+  network = () => 'unsent';
+  assert.deepEqual(await list(), { ...found, current: false });
+  network = () => undefined;
+
+  // The documents of the record are the clinical ones.
+  const documents = await api('GET', `/patients/${id}/compositions`);
+  assert.equal(documents.length, 4);
+  assert.deepEqual([...new Set(documents.map((row) => row.templateId))].sort(), ['test_Diagnosis.v1.1.1', 'ui_test_aufnahme.v1']);
+});
+
+test('after a new installation a package brings back the version each form was filled in with', { skip }, async () => {
+  const patient = await person();
+  const { id: patientRow } = await prisma.patient.findUniqueOrThrow({ where: { ehrId: patient.ehrId } });
+  const next = async (id, change) => {
+    const { form } = await api('POST', `/forms/${id}/create-draft`);
+    await api('PUT', `/forms/${form.id}`, change(form.canonical_json));
+    return (await api('POST', `/forms/${form.id}/publish`)).form;
+  };
+  const withSection = (id) => (definition) => { for (const page of definition.extensions['watehr.composition'].pages) for (const block of page.blocks) block.formId = id; return definition; };
+  // Three versions; the second brings a new version of the section, the third only another text.
+  const sections = [await publish('diagnose')];
+  const versions = [];
+  const begin = (form, mode = 'create') => call('POST', '/composition-sessions', { compositionFormId: form.id, patientId: patient.patientId, patientNamespace: 'default', mode });
+  const saveOne = async (form, section) => {
+    const { body: parent } = await begin(form);
+    await fill(await open(parent, 'diagnose', section, patient), testValues('diagnose'));
+    return (await save(parent)).instanceVersionUid;
+  };
+  const first = await (await start({ diagnose: sections[0] }, patient))();
+  versions.push(await prisma.form.findUniqueOrThrow({ where: { id: first.compositionFormId } }));
+  const instances = [await saveOne(versions[0], sections[0])];
+  sections.push(await next(sections[0].id, (definition) => ({ ...definition, description: 'Zweite Fassung des Formularteils' })));
+  versions.push(await next(versions[0].id, withSection(sections[1].id)));
+  instances.push(await saveOne(versions[1], sections[1]));
+  versions.push(await next(versions[1].id, (definition) => ({ ...definition, description: 'Dritte Fassung' })));
+  const rows = await prisma.form.findMany({ where: { id: { in: [...versions, ...sections].map((form) => form.id) } }, orderBy: { id: 'asc' } });
+  assert.deepEqual(rows.map((row) => row.status).sort(), ['archived', 'archived', 'archived', 'published', 'published']);
+
+  const bundle = await api('GET', `/forms/${versions[2].id}/export/bundle?earlierVersions=true`);
+  assert.deepEqual([bundle.bundleVersion, bundle.warnings, bundle.content.forms.length], ['2.1', [], 5]);
+  assert.equal((await api('GET', `/forms/${versions[2].id}/export/bundle`)).bundleVersion, '2.0');
+
+  // The new installation: EHRbase as it was, none of these forms and sessions, then the package.
+  await prisma.form.deleteMany({ where: { id: { in: rows.map((row) => row.id) } } });
+  const lost = await prisma.compositionSession.findMany({ where: { patientId: patient.patientId } });
+  await prisma.formSession.deleteMany({ where: { patientId: patient.patientId } });
+  await prisma.compositionSession.deleteMany({ where: { id: { in: lost.map((session) => session.id) } } });
+  const { resolveFormVersions } = require('../../dist/services/formIdentity');
+  const found = (await api('GET', `/patients/${patientRow}/form-instances`)).instances;
+  assert.deepEqual(found.map((entry) => entry.versionUid).sort(), instances.toSorted());
+  const matches = () => resolveFormVersions(found.toSorted((a, b) => a.formVersion.localeCompare(b.formVersion)).flatMap((entry) => [entry, ...entry.parts.map((part) => ({ ...part, checksum: rows.find((row) => row.form_uid === part.formId && row.version === part.formVersion).content_checksum }))]));
+  assert.deepEqual((await matches()).map(({ match }) => match), Array(4).fill('missing'));
+
+  const result = await api('POST', '/forms/import/bundle?publish=true', bundle);
+  assert.equal(result.publication.failed, undefined, JSON.stringify(result.publication));
+  const uids = [...new Set(rows.map((row) => row.form_uid))];
+  const imported = () => prisma.form.findMany({ where: { form_uid: { in: uids } }, orderBy: { id: 'asc' } });
+  const essence = (list) => list.map((row) => [row.form_uid, row.version, row.status, row.content_checksum]).sort();
+  assert.deepEqual(essence(await imported()), essence(rows));
+  const exact = await matches();
+  assert.deepEqual(exact.map(({ match, form }) => [match, form?.version, form?.status]), [
+    ['exact', versions[0].version, 'archived'], ['exact', sections[0].version, 'archived'], ['exact', versions[1].version, 'archived'], ['exact', sections[1].version, 'published'],
+  ]);
+  // The earlier version still has the earlier section, tied to the template here.
+  const [oldest, section] = [exact[0], exact[1]].map(({ form }) => form);
+  const definition = async ({ id }) => (await prisma.form.findUniqueOrThrow({ where: { id } })).canonical_json;
+  assert.equal((await definition(oldest)).extensions['watehr.composition'].pages[0].blocks[0].formId, section.id);
+  assert.ok(sections[0].canonical_json.sourceTemplates[0].treeFingerprint);
+  assert.equal((await definition(section)).sourceTemplates[0].treeFingerprint, sections[0].canonical_json.sourceTemplates[0].treeFingerprint);
+
+  // Only the latest can be started.
+  for (const row of (await imported()).filter((form) => form.canonical_json.extensions['watehr.composition'])) assert.equal((await begin(row)).status, row.status === 'published' ? 201 : 409, row.version);
+
+  const before = await imported();
+  const again = await api('POST', '/forms/import/bundle?publish=true', bundle);
+  assert.deepEqual([again.created, again.publication, await imported()], [[], { published: [] }, before]);
+});
+
+test('a draft stays in onEHR, and its submission stores the same as the common save', { skip }, async () => {
   const run = await scenario();
   const parent = await run.begin();
   for (const name of ['aufnahme', 'diagnose']) {
     const session = await run.open(parent, name);
+    const stored = await run.versions();
     const draft = await api('POST', `/form-sessions/${session.id}/provider/draft`, { values: testValues(name), expectedRevision: session.revision });
-    assert.deepEqual(await run.elements(draft.draftReference), EXPECTED[name], `${name}: draft`);
+    assert.equal(draft.draftReference, undefined);
+    assert.deepEqual(await run.versions(), stored, `${name}: the draft stays in onEHR`);
     const { session: submitted } = await api('POST', `/form-sessions/${session.id}/provider/submit`, {});
     assert.deepEqual(await run.elements(submitted.providerReference), EXPECTED[name], `${name}: submitted`);
   }
@@ -252,6 +387,7 @@ const loseNextAnswer = () => {
   let written = false;
   network = (request) => { if (written || !isWrite(request)) return undefined; written = true; return 'lost'; };
 };
+const unclear = ({ status, body }) => assert.deepEqual([status, body.code], [409, 'CONTRIBUTION_OUTCOME_UNKNOWN'], JSON.stringify(body));
 const reasonIn = (elementsById) => elementsById.at0002[0].value;
 
 test('saving a single form again after a lost answer never stores a second document', { skip }, async (t) => {
@@ -273,7 +409,7 @@ test('saving a single form again after a lost answer never stores a second docum
     // EHRbase stays away; the next attempt recognises the document.
     const second = await begun();
     disconnectAfterWrite();
-    assert.ok((await submit(second)).status >= 500);
+    unclear(await submit(second));
     network = () => undefined;
     assert.equal((await submit(second)).status, 200);
     assert.deepEqual(await run.versions(), [1, 1]);
@@ -281,7 +417,7 @@ test('saving a single form again after a lost answer never stores a second docum
     // Changed in between: the change becomes the next version of the same document.
     const third = await begun();
     disconnectAfterWrite();
-    assert.ok((await submit(third)).status >= 500);
+    unclear(await submit(third));
     network = () => undefined;
     const open = await api('GET', `/form-sessions/${third.id}`);
     await fill(open, { ...open.values, [field]: 'Nachgetragen' });
@@ -294,7 +430,7 @@ test('saving a single form again after a lost answer never stores a second docum
     const edit = await run.open(await run.begin('edit'), name, changed.body.session.providerReference);
     await fill(edit, { ...edit.values, [field]: 'Geändert' });
     disconnectAfterWrite();
-    assert.ok((await submit(edit)).status >= 500);
+    unclear(await submit(edit));
     network = () => undefined;
     const edited = await submit(edit);
     assert.equal(edited.status, 200, JSON.stringify(edited.body));
@@ -302,8 +438,7 @@ test('saving a single form again after a lost answer never stores a second docum
   }
 });
 
-test('two requests at once and lost drafts lead to one document', { skip }, async (t) => {
-  t.after(() => { network = () => undefined; });
+test('two requests at once lead to one document', { skip }, async () => {
   const run = await scenario();
   for (const name of ['aufnahme', 'diagnose']) {
     const session = await run.open(await run.begin(), name);
@@ -315,30 +450,265 @@ test('two requests at once and lost drafts lead to one document', { skip }, asyn
   }
   assert.deepEqual(await run.versions(), [1, 1]);
 
-  const session = await run.open(await run.begin(), 'aufnahme');
-  disconnectAfterWrite();
-  const draft = await api('POST', `/form-sessions/${session.id}/provider/draft`, { values: testValues('aufnahme'), expectedRevision: session.revision });
-  network = () => undefined;
-  const next = await api('POST', `/form-sessions/${session.id}/provider/draft`, { values: { ...testValues('aufnahme'), grund: 'Weitergeschrieben' }, expectedRevision: draft.revision });
-  assert.equal(reasonIn(await run.elements(next.draftReference)), 'Weitergeschrieben');
-  assert.deepEqual(await run.versions(), [1, 1, 2]);
+});
+
+test('an open correction or copy adds no version in EHRbase until it is finalized', { skip }, async () => {
+  const run = await scenario();
+  const session = await fill(await run.open(await run.begin(), 'aufnahme'), testValues('aufnahme'));
+  const { session: { providerReference } } = await api('POST', `/form-sessions/${session.id}/provider/submit`, {});
+  assert.deepEqual(await run.versions(), [1]);
+
+  const saveTwice = async (open) => {
+    for (const grund of ['Halb getippt', 'Fertig getippt']) {
+      open = await api('POST', `/form-sessions/${open.id}/provider/draft`, { values: { ...testValues('aufnahme'), grund }, expectedRevision: open.revision });
+      assert.equal(open.values.grund, grund);
+    }
+    return open;
+  };
+  const correction = await saveTwice(await run.open(await run.begin('edit'), 'aufnahme', providerReference));
+  const copy = await saveTwice(await run.open(await run.begin(), 'aufnahme'));
+  assert.deepEqual(await run.versions(), [1]);
+
+  const corrected = await api('POST', `/form-sessions/${correction.id}/provider/submit`, {});
+  assert.equal(reasonIn(await run.elements(corrected.session.providerReference)), 'Fertig getippt');
+  assert.deepEqual(await run.versions(), [2]);
+  await api('POST', `/form-sessions/${copy.id}/provider/submit`, {});
+  assert.deepEqual(await run.versions(), [1, 2]);
 });
 
 test('a document changed by someone else after a lost answer is a conflict, not overwritten', { skip }, async (t) => {
   t.after(() => { network = () => undefined; });
+  for (const typed of [false, true]) {
+    const run = await scenario();
+    const session = await fill(await run.open(await run.begin(), 'aufnahme'), testValues('aufnahme'));
+    disconnectAfterWrite();
+    await call('POST', `/form-sessions/${session.id}/provider/submit`, {});
+    network = () => undefined;
+    const [[uid]] = (await cdr('POST', '/query/aql', { q: `SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c WHERE e/ehr_id/value = '${run.patient.ehrId}' AND c/archetype_details/template_id/value = 'ui_test_aufnahme.v1'` })).rows;
+    const other = await run.open(await run.begin('edit'), 'aufnahme', uid);
+    await fill(other, { ...other.values, grund: 'Von jemand anderem' });
+    await api('POST', `/form-sessions/${other.id}/provider/submit`, {});
+    // What was typed since the first attempt meets the other change.
+    if (typed) await fill(await api('GET', `/form-sessions/${session.id}`), { ...testValues('aufnahme'), grund: 'Weitergetippt' });
+    const again = await call('POST', `/form-sessions/${session.id}/provider/submit`, {});
+    if (typed) assert.deepEqual([again.status, again.body.code], [409, 'COMPOSITION_VERSION_CONFLICT'], JSON.stringify(again.body));
+    // Without it the first attempt simply was successful, before the other one.
+    else assert.deepEqual([again.status, again.body.session.providerReference.split('::')[2]], [200, '1'], JSON.stringify(again.body));
+    assert.deepEqual(await run.versions(), [2]);
+  }
+});
+
+test('a section changed later stays part of its form, and everything else in it stays as it is', { skip }, async (t) => {
+  t.after(() => { network = () => undefined; login.asAdmin(); });
+  // The author is somebody who signs in with a company account.
+  const account = `sub-${Date.now()}`;
+  const user = await prisma.applicationUser.create({ data: { displayName: 'Maria Weber', identities: { create: { issuer: 'https://login.example.test', externalSubject: account } } } });
+  login.asAdmin({ userId: user.id, subject: account, issuer: 'https://login.example.test', displayName: 'Maria Weber' });
+
   const run = await scenario();
-  const session = await fill(await run.open(await run.begin(), 'aufnahme'), testValues('aufnahme'));
+  const parent = await run.begin();
+  for (const name of ['aufnahme', 'diagnose']) await fill(await run.open(parent, name), testValues(name));
+  await save(parent);
+  const form = async () => {
+    const { version, author, parts } = (await run.storedAs())[parent.id];
+    return { version, author, parts: Object.fromEntries(parts.map((part) => [part.blockId, `${part.outcome} ${part.document.versionUid.split('::')[2]}`])) };
+  };
+  const author = { name: 'Maria Weber', id: account, issuer: 'https://login.example.test' };
+  assert.deepEqual(await form(), { version: 1, author, parts: { aufnahme: 'created 1', diagnose: 'created 1' } });
+  const { id: patientId } = await prisma.patient.findUniqueOrThrow({ where: { ehrId: run.patient.ehrId } });
+  assert.deepEqual((await api('GET', `/patients/${patientId}/form-instances`)).instances.map((entry) => entry.author), [author]);
+
+  const section = async (name) => (await api('GET', `/composition-sessions/${parent.id}`)).children.find((child) => child.blockId === name);
+  /** "Bearbeiten" on a section in the patient record. */
+  const correct = async (name, change = {}, formId = run.sections[name].id) => {
+    const begun = await call('POST', '/form-sessions', {
+      formId, patientId: run.patient.patientId, patientNamespace: 'default', mode: 'edit', forceNew: true,
+      compositionContext: { compositionSessionId: parent.id, blockId: name }, providerReference: (await section(name)).reference,
+    });
+    if (begun.status >= 300) return begun;
+    const { session } = await api('POST', `/form-sessions/${begun.body.id}/provider/load`, {});
+    return { session: await fill(session, { ...session.values, ...change }) };
+  };
+  const submit = (session, more = {}) => call('POST', `/form-sessions/${session.id}/provider/submit`, more);
+  const commentIn = async (reference) => (await run.elements(reference)).at0069[0].value;
+
+  const { session: first } = await correct('diagnose', { kommentar: 'Erste Korrektur' });
+  assert.deepEqual([(await form()).version, (await section('diagnose')).sessionId === first.id], [1, false], 'an open change is nobody else\'s business');
+  const saved = await submit(first, { changeType: 'amendment', changeDescription: 'Tippfehler' });
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  const { providerReference } = saved.body.session;
+  assert.deepEqual([saved.body.session.status, saved.body.session.changeType, saved.body.provider.reference], ['submitted', 'amendment', providerReference]);
+  assert.equal(await commentIn(providerReference), 'Erste Korrektur');
+  assert.deepEqual(await form(), { version: 2, author, parts: { aufnahme: 'created 1', diagnose: 'changed 2' } });
+  // onEHR itself shows the new version in the form as well.
+  const shown = await section('diagnose');
+  assert.deepEqual([shown.sessionId, shown.reference, shown.status], [first.id, providerReference, 'submitted']);
+  assert.equal((await api('GET', `/composition-sessions/${parent.id}`)).status, 'submitted');
+  assert.deepEqual(await run.versions(), [1, 2]);
+
+  // The answer gets lost: trying again finds it saved, once.
+  const { session: second } = await correct('diagnose', { kommentar: 'Zweite Korrektur' });
   disconnectAfterWrite();
-  await call('POST', `/form-sessions/${session.id}/provider/submit`, {});
+  unclear(await submit(second));
   network = () => undefined;
-  const [[uid]] = (await cdr('POST', '/query/aql', { q: `SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c WHERE e/ehr_id/value = '${run.patient.ehrId}'` })).rows;
-  const other = await run.open(await run.begin('edit'), 'aufnahme', uid);
-  await fill(other, { ...other.values, grund: 'Von jemand anderem' });
-  await api('POST', `/form-sessions/${other.id}/provider/submit`, {});
-  const refused = await call('POST', `/form-sessions/${session.id}/provider/submit`, {});
-  assert.equal(refused.status, 409, JSON.stringify(refused.body));
-  assert.equal(refused.body.code ?? refused.body.messages[0].code, 'COMPOSITION_VERSION_CONFLICT');
-  assert.deepEqual(await run.versions(), [2]);
+  assert.equal((await submit(second)).status, 200);
+  assert.deepEqual((await form()).parts, { aufnahme: 'created 1', diagnose: 'changed 3' });
+  assert.deepEqual([(await form()).version, (await section('diagnose')).sessionId, await run.versions()], [3, second.id, [1, 3]]);
+
+  // Both have the same section open: the second one has to look first, and nothing is written.
+  const [{ session: mine }, { session: theirs }] = [await correct('diagnose', { kommentar: 'Von mir' }), await correct('diagnose', { kommentar: 'Von jemand anderem' })];
+  assert.equal((await submit(theirs)).status, 200);
+  const refused = await submit(mine);
+  assert.deepEqual([refused.status, refused.body.code], [409, 'COMPOSITION_VERSION_CONFLICT'], JSON.stringify(refused.body));
+  assert.deepEqual([(await form()).version, await run.versions()], [4, [1, 4]]);
+  const current = await api('GET', `/form-sessions/${mine.id}/provider/current`);
+  const { revision } = await api('GET', `/form-sessions/${mine.id}`);
+  await api('POST', `/form-sessions/${mine.id}/provider/rebase`, { reference: current.reference, values: { ...current.values, kommentar: 'Von mir' }, expectedRevision: revision });
+  assert.equal((await submit(mine)).status, 200);
+  assert.deepEqual([await form(), await commentIn((await section('diagnose')).reference)], [{ version: 5, author, parts: { aufnahme: 'created 1', diagnose: 'changed 5' } }, 'Von mir']);
+
+  // A new document made from this one is none of the form.
+  const copy = await api('POST', '/form-sessions', {
+    formId: run.sections.diagnose.id, patientId: run.patient.patientId, patientNamespace: 'default', mode: 'create', forceNew: true,
+    compositionContext: { compositionSessionId: parent.id, blockId: 'diagnose' },
+  });
+  assert.equal((await submit(await fill(copy, testValues('diagnose')))).status, 200);
+  assert.deepEqual([(await form()).version, await run.versions()], [5, [1, 1, 5]]);
+
+  // The section has a newer version since. What is stored is changed with the one it was saved with.
+  const { createDraftFromVersion, publishFormVersion } = require('../../dist/services/formLifecycleService');
+  const newer = await publishFormVersion((await createDraftFromVersion(run.sections.diagnose.id)).id);
+  forms = undefined;
+  assert.notEqual(newer.id, run.sections.diagnose.id);
+  const wrong = await correct('diagnose', {}, newer.id);
+  assert.deepEqual([wrong.status, wrong.body.code], [409, 'FORM_VERSION_MISMATCH'], JSON.stringify(wrong.body));
+  const { session: exact } = await correct('diagnose', { kommentar: 'Mit der alten Version' });
+  assert.equal((await submit(exact)).status, 200);
+  assert.deepEqual((await form()).parts, { aufnahme: 'created 1', diagnose: 'changed 6' });
+  // Other systems ask for the form and get the right version of it.
+  const { session: launched } = await api('POST', '/form-launches', {
+    formId: newer.id, patient: { id: run.patient.patientId, namespace: 'default' }, forceNew: true, mode: 'edit', load: 'provider',
+    providerReference: (await section('diagnose')).reference, compositionContext: { compositionSessionId: parent.id, blockId: 'diagnose' },
+  });
+  assert.equal(launched.formId, run.sections.diagnose.id);
+});
+
+test('two sections of one form changed at the same moment: neither change is lost', { skip }, async () => {
+  const run = await scenario();
+  const parent = await run.begin();
+  for (const name of ['aufnahme', 'diagnose']) await fill(await run.open(parent, name), testValues(name));
+  await save(parent);
+  const section = async (name) => (await api('GET', `/composition-sessions/${parent.id}`)).children.find((child) => child.blockId === name);
+  const correct = async (name, change) => {
+    const begun = await api('POST', '/form-sessions', {
+      formId: run.sections[name].id, patientId: run.patient.patientId, patientNamespace: 'default', mode: 'edit', forceNew: true,
+      compositionContext: { compositionSessionId: parent.id, blockId: name }, providerReference: (await section(name)).reference,
+    });
+    const { session } = await api('POST', `/form-sessions/${begun.id}/provider/load`, {});
+    return fill(session, { ...session.values, ...change });
+  };
+  const changes = [await correct('aufnahme', { gewicht: { magnitude: 90, unit: 'kg' } }), await correct('diagnose', { kommentar: 'Zur selben Zeit' })];
+  const submit = (session) => call('POST', `/form-sessions/${session.id}/provider/submit`, {});
+  const answers = await Promise.all(changes.map(submit));
+  assert.ok(answers.some(({ status }) => status === 200), JSON.stringify(answers));
+  // The slower one is told to save again. That is all it takes.
+  for (const [index, { status, body }] of answers.entries()) {
+    if (status === 200) continue;
+    assert.equal(status, 409, JSON.stringify(body));
+    assert.match(body.error, /Bitte erneut speichern/);
+    assert.equal((await submit(changes[index])).status, 200);
+  }
+  const { version, parts } = (await run.storedAs())[parent.id];
+  assert.deepEqual([version, parts.map((part) => `${part.blockId} ${part.outcome} ${part.document.versionUid.split('::')[2]}`)], [3, ['aufnahme changed 2', 'diagnose changed 2']]);
+  assert.deepEqual(await run.versions(), [2, 2]);
+  const [aufnahme, diagnose] = await Promise.all(['aufnahme', 'diagnose'].map(async (name) => run.elements((await section(name)).reference)));
+  assert.deepEqual([aufnahme.at0008[0].magnitude, diagnose.at0069[0].value], [90, 'Zur selben Zeit']);
+});
+
+test('a form whose own document is not in EHRbase: its sections can still be changed', { skip }, async () => {
+  const run = await scenario();
+  const correct = async (parentId, kommentar) => {
+    const child = (await api('GET', `/composition-sessions/${parentId}`)).children.find((entry) => entry.blockId === 'diagnose');
+    const begun = await api('POST', '/form-sessions', {
+      formId: run.sections.diagnose.id, patientId: run.patient.patientId, patientNamespace: 'default', mode: 'edit', forceNew: true,
+      compositionContext: { compositionSessionId: parentId, blockId: 'diagnose' }, providerReference: child.reference,
+    });
+    const { session } = await api('POST', `/form-sessions/${begun.id}/provider/load`, {});
+    return fill(session, { ...session.values, kommentar });
+  };
+  const submit = (session) => call('POST', `/form-sessions/${session.id}/provider/submit`, {});
+  const filled = async () => {
+    const parent = await run.begin();
+    for (const name of ['aufnahme', 'diagnose']) await fill(await run.open(parent, name), testValues(name));
+    return { parent, ...(await save(parent)) };
+  };
+
+  // Saved with 1.0.0-beta.1: the documents are there, nothing says which form they belong to.
+  const { parent, instanceVersionUid } = await filled();
+  await cdr('DELETE', `/ehr/${run.patient.ehrId}/composition/${instanceVersionUid}`);
+  const old = randomUUID();
+  await prisma.clinicalTransaction.updateMany({ where: { compositionSessionId: parent.id }, data: { compositionSessionId: old, instanceBaseVersionUid: null, instanceResultVersionUid: null } });
+  await prisma.formSession.updateMany({ where: { patientId: run.patient.patientId }, data: { compositionSessionId: null, blockId: null } });
+  await prisma.compositionSession.update({ where: { id: parent.id }, data: { id: old, instanceVersionUid: null } });
+  assert.deepEqual(await run.storedAs(), {});
+  const now = async (id) => { const { version, parts } = (await run.storedAs())[id]; return [version, parts.map((part) => `${part.blockId} ${part.outcome} ${part.document.versionUid.split('::')[2]}`)]; };
+  assert.equal((await submit(await correct(old, 'Nach dem Update'))).status, 200);
+  assert.deepEqual(await now(old), [1, ['aufnahme created 1', 'diagnose changed 2']], 'from now on EHRbase knows the whole form');
+  assert.deepEqual(await run.versions(), [1, 2]);
+
+  // Withdrawn in EHRbase by somebody else: the first attempt finds out, the second continues it.
+  const second = await filled();
+  await cdr('DELETE', `/ehr/${run.patient.ehrId}/composition/${second.instanceVersionUid}`);
+  const session = await correct(second.parent.id, 'Trotzdem');
+  const refused = await submit(session);
+  assert.deepEqual([refused.status, refused.body.code], [409, 'CONTRIBUTION_VERSION_CONFLICT'], JSON.stringify(refused.body));
+  assert.deepEqual(await run.versions(), [1, 1, 1, 2], 'nothing was stored');
+  assert.equal((await submit(session)).status, 200);
+  assert.deepEqual(await now(second.parent.id), [3, ['aufnahme created 1', 'diagnose changed 2']]);
+});
+
+test('what became of the documents of a form: all five answers, and a lost connection is never taken for a withdrawal', { skip }, async (t) => {
+  t.after(() => { network = () => undefined; });
+  const { documentStates } = require('../../dist/services/documentStateService');
+  const run = await scenario();
+  const parent = await run.begin();
+  for (const name of ['aufnahme', 'diagnose']) await fill(await run.open(parent, name), testValues(name));
+  const { operations } = await save(parent);
+  const [aufnahme, diagnose] = ['aufnahme', 'diagnose'].map((name) => operations.find((operation) => operation.blockId === name));
+  const { id } = await prisma.patient.findUniqueOrThrow({ where: { ehrId: run.patient.ehrId } });
+  await api('GET', `/patients/${id}/form-instances`);
+  const states = async () => {
+    const { documents } = await api('GET', `/patients/${id}/form-instances/${parent.id}/documents`);
+    return Object.fromEntries(operations.map(({ blockId, resultVersionUid }) => { const { versionUid, ...rest } = documents.find((item) => item.versionUid === resultVersionUid); return [blockId, rest]; }));
+  };
+  assert.deepEqual(await states(), { aufnahme: { state: 'available' }, diagnose: { state: 'available' } });
+
+  // Changed by another form: this one keeps naming what it showed.
+  const other = await run.begin('edit');
+  const session = await run.open(other, 'aufnahme', aufnahme.resultVersionUid);
+  await run.open(other, 'diagnose', diagnose.resultVersionUid);
+  await fill(session, { ...session.values, grund: 'In einem anderen Formular geändert' });
+  const [{ resultVersionUid: currentVersionUid }] = (await save(other)).operations;
+  await api('POST', `/form-sessions/${diagnose.formSessionId}/provider/withdraw`, { reason: 'Falscher Patient' });
+  const settled = { aufnahme: { state: 'newer', currentVersionUid }, diagnose: { state: 'withdrawn' } };
+  assert.deepEqual(await states(), settled);
+  assert.ok((await stored(run.patient, diagnose.resultVersionUid)).content, 'the version itself is still there after the withdrawal');
+
+  const context = { mode: 'view', patientId: run.patient.patientId, ehrId: run.patient.ehrId, userId: 'test-admin' };
+  const unknown = `${randomUUID()}::${currentVersionUid.split('::')[1]}::1`; const future = currentVersionUid.replace(/\d+$/, '9');
+  const ask = async (...uids) => [...(await documentStates(context, uids)).values()].map((entry) => entry.state);
+  assert.deepEqual(await ask(currentVersionUid, unknown, future, diagnose.resultVersionUid), ['available', 'missing', 'missing', 'withdrawn']);
+
+  // No connection at all, then only for the documents that are asked for one by one, then no access.
+  const unreachable = { state: 'unreachable' };
+  network = () => 'unsent';
+  assert.deepEqual(await states(), { aufnahme: unreachable, diagnose: unreachable });
+  network = (request) => (request.method === 'GET' ? 'lost' : undefined);
+  assert.deepEqual(await ask(currentVersionUid, unknown, diagnose.resultVersionUid), ['available', 'unreachable', 'unreachable']);
+  network = (request) => (request.method === 'GET' ? 'refused' : undefined);
+  assert.deepEqual(await ask(currentVersionUid, unknown, diagnose.resultVersionUid), ['available', 'unreachable', 'unreachable']);
+  network = () => undefined;
+  assert.deepEqual(await states(), settled);
 });
 
 test('a common save is settled from any page before it is repeated', { skip }, async (t) => {
@@ -358,6 +728,7 @@ test('a common save is settled from any page before it is repeated', { skip }, a
   loseNextAnswer();
   assert.equal((await commit(await prepare(quick.parent, 'tab-1'))).body.status, 'committed');
   assert.deepEqual(await run.versions(), [1, 1]);
+  assert.deepEqual(await run.filledIn(), [1]);
 
   // No answer at all. Another tab finds the save complete.
   const lost = await begun();
@@ -372,6 +743,7 @@ test('a common save is settled from any page before it is repeated', { skip }, a
   assert.equal(found.body.operations.length, 2);
   assert.equal((await commit(found)).body.status, 'committed');
   assert.deepEqual(await run.versions(), [1, 1, 1, 1]);
+  assert.deepEqual(await run.filledIn(), [1, 1]);
 
   // Changed since then: only the change is saved, as a new version.
   const edited = await begun();
@@ -389,6 +761,8 @@ test('a common save is settled from any page before it is repeated', { skip }, a
   assert.deepEqual(saved.operations.map((operation) => [operation.blockId, operation.status]), [['aufnahme', 'committed']]);
   assert.equal(reasonIn(await run.elements(saved.operations[0].resultVersionUid)), 'Nachgetragen');
   assert.deepEqual(await run.versions(), [1, 1, 1, 1, 1, 2]);
+  assert.deepEqual(await run.filledIn(), [1, 1, 2]);
+  assert.deepEqual((await run.storedAs())[edited.parent.id].parts.map((part) => [part.blockId, part.outcome, part.document.versionUid.split('::')[2]]), [['aufnahme', 'created', '2'], ['diagnose', 'created', '1']]);
 
   // The request never arrived: saving again stores everything once.
   const unsent = await begun();
@@ -397,6 +771,31 @@ test('a common save is settled from any page before it is repeated', { skip }, a
   network = () => undefined;
   assert.equal((await commit(await prepare(unsent.parent, 'tab-1'))).body.status, 'committed');
   assert.deepEqual(await run.versions(), [1, 1, 1, 1, 1, 1, 1, 2]);
+  assert.deepEqual(await run.filledIn(), [1, 1, 1, 2]);
+
+  // Clicked twice.
+  const twice = await begun();
+  const [one, two] = await Promise.all([prepare(twice.parent, 'tab-1'), prepare(twice.parent, 'tab-1')]);
+  const clicks = await Promise.all([one, two].filter(({ status }) => status === 201).flatMap((prepared) => [commit(prepared), commit(prepared)]));
+  assert.ok(clicks.some(({ body }) => body.status === 'committed'), JSON.stringify(clicks));
+  assert.deepEqual(await run.filledIn(), [1, 1, 1, 1, 2]);
+  assert.equal((await run.versions()).length, 10);
+});
+
+test('if EHRbase refuses the document of the form, no clinical document is stored either', { skip }, async (t) => {
+  t.after(() => { alter = undefined; });
+  const run = await scenario();
+  const parent = await run.begin();
+  for (const name of ['aufnahme', 'diagnose']) await fill(await run.open(parent, name), testValues(name));
+  const attempt = async () => call('POST', `/composition-sessions/transaction/${(await api('POST', `/composition-sessions/${parent.id}/transaction`, {})).id}/commit`);
+  // Without its checksum, which the template demands.
+  alter = (key, value) => (key === 'items' && Array.isArray(value) ? value.filter((item) => item?.name?.value !== 'Checksum') : value);
+  const refused = await attempt();
+  assert.ok(refused.status >= 400, JSON.stringify(refused.body));
+  assert.deepEqual([await run.versions(), await run.filledIn()], [[], []]);
+  alter = undefined;
+  assert.equal((await attempt()).body.status, 'committed');
+  assert.deepEqual([await run.versions(), await run.filledIn()], [[1, 1], [1]]);
 });
 
 test('a common save arriving late or left behind by a stopped server blocks nobody', { skip }, async (t) => {
@@ -424,6 +823,7 @@ test('a common save arriving late or left behind by a stopped server blocks nobo
   const third = await commit(await prepare(parent, 'tab-2'));
   assert.equal(third.body.status, 'committed', JSON.stringify(third.body));
   assert.deepEqual(await run.versions(), [2, 2]);
+  assert.deepEqual(await run.filledIn(), [2]);
 
   // The server stopped between its two notes; nothing had been sent.
   const stopped = await begun();
@@ -434,6 +834,7 @@ test('a common save arriving late or left behind by a stopped server blocks nobo
   await leave(new Date(Date.now() - 3 * 60_000));
   assert.equal((await commit(await prepare(stopped, 'tab-2'))).body.status, 'committed');
   assert.deepEqual(await run.versions(), [1, 1, 2, 2]);
+  assert.deepEqual(await run.filledIn(), [1, 2]);
 });
 
 test('what a script or a user must not send is refused with the field', { skip }, async () => {

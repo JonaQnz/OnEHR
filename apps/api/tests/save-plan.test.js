@@ -51,8 +51,8 @@ test('values copied from an earlier document are no input', async (t) => {
 
 test('existing documents: unchanged and reverted ones are left out', async (t) => {
   assert.deepEqual(await plan(t, [existing({ name: 'Hypertonie' })]), ['unchanged/skip']);
-  // The browser adds displayed defaults once a field was edited and reverted.
-  assert.deepEqual(await plan(t, [existing({ status: 'aktiv', name: 'Hypertonie' }, { status: 'in_progress' })]), ['unchanged/skip']);
+  // The form adds no default value to a document that exists, so one of the same value was entered.
+  assert.deepEqual(await plan(t, [existing({ status: 'aktiv', name: 'Hypertonie' })]), ['dirty/modification']);
   assert.deepEqual(await plan(t, [existing({ name: 'Arterielle Hypertonie' })]), ['dirty/modification']);
   assert.deepEqual(await plan(t, [existing({ name: 'Arterielle Hypertonie' }, { changeType: 'amendment' })]), ['dirty/amendment']);
   // A documented reason is input, too.

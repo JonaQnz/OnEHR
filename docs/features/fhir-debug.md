@@ -116,12 +116,9 @@ converted anything, and the tab did not say what it had found.
 Deliberately **not** wired to draft autosave, despite the literal request
 covering "submit or save as draft": `LiveForm.tsx`'s `saveDraftNow()` is
 the identical code path for the manual "Entwurf speichern" button and the
-debounced autosave timer (default 2.5s of inactivity, and
-`pushDraftsToProviderByDefault: true` means most forms already round-trip
-every draft to the provider) - not distinguishable server-side, and a FHIR
-verify call on every autosave tick would be noise against a real external
-CDR. The manual "Jetzt prüfen" button covers the "I just saved a draft and
-want to check" case instead.
+debounced autosave timer (default 2.5s of inactivity) - not distinguishable
+server-side. Drafts also stay in onEHR, so there is no document in EHRbase to
+check before the form is finalized.
 
 ### `IntegrationCallLog.formId` / `.sessionId`
 

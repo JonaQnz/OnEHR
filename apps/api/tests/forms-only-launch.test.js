@@ -14,6 +14,9 @@ const patients = require('../dist/services/patientService');
 const aql = require('../dist/services/aqlFunctionService');
 const formSessions = require('../dist/services/formSessionService');
 const compositions = require('../dist/services/compositionSessionService');
+// Starting a form asks EHRbase for a template. Here it is there.
+const templates = require('../dist/services/formInstanceTemplate');
+templates.provideFormInstanceTemplate = async () => ({ state: 'present' });
 
 const actor = { userId: 'clinician-1', authMode: 'local' };
 const otherActor = { userId: 'someone-else', authMode: 'local' };
@@ -110,6 +113,7 @@ function installStore() {
   aql.buildSessionRuntimeContext = async () => ({ aql: {}, codeFunctions: [] });
 
   return {
+    formSessionRecords,
     restore: () => {
       prisma.form.findUnique = original.formFindUnique;
       prisma.compositionSession.findFirst = original.compositionFindFirst;
@@ -197,6 +201,11 @@ test('a genuinely matching compositionContext allows launching the Form Section 
       actor,
     );
     assert.equal(child.formId, 'vitals-form-section');
+    // The section names the form it belongs to and its block, a form of its own names neither.
+    const place = ({ compositionSessionId, blockId }) => [compositionSessionId, blockId];
+    assert.deepEqual(place(store.formSessionRecords.get(child.id)), [parent.id, 'vitals-block']);
+    const alone = await formSessions.createFormSession({ formId: 'discharge-composition', patientId: 'patient-1' }, actor);
+    assert.deepEqual(place(store.formSessionRecords.get(alone.id)), [null, null]);
   } finally { store.restore(); }
 });
 

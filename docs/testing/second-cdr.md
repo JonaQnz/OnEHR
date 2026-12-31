@@ -64,6 +64,8 @@ Two older test templates also describe single attributes as lists. FerroEHR refu
 - **Intervals of counts and of dates are stored empty.** onEHR does not support these types. EHRbase refuses what onEHR sends;
   FerroEHR accepts it and stores an interval without limits.
 - **A code on a plain text field** (`|code` on `DV_TEXT`) is refused in the FLAT format. EHRbase turns it into a coded text.
-- **One check fails because FerroEHR can do more:** intervals of quantities without limits in the template are stored correctly.
+- **One check failed because FerroEHR could do more:** it stored intervals of quantities without limits in the template also for a
+  section saved on its own. onEHR now saves such a section as a contribution, which EHRbase accepts too. FerroEHR was not measured
+  again since.
 - The remaining failures concern times and required fields when a document is changed, one value of repeated measurements, and folders.
   Their causes have not been examined.

@@ -16,6 +16,9 @@ const aql = require('../dist/services/aqlFunctionService');
 const configService = require('../dist/services/configService');
 const formSessions = require('../dist/services/formSessionService');
 const compositions = require('../dist/services/compositionSessionService');
+// Starting a form asks EHRbase for a template. Here it is there.
+const templates = require('../dist/services/formInstanceTemplate');
+templates.provideFormInstanceTemplate = async () => ({ state: 'present' });
 
 const actor = { userId: 'clinician-1', authMode: 'local' };
 

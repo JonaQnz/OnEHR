@@ -1005,6 +1005,10 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
 
   const canSave = Boolean(session && session.progress.total > 0 && mode !== 'view' && !complete);
   // After saving, a log like "Trinkprotokoll" is usually due again for the same patient.
+  const patient = suppliedContext && !embedded ? patients.find(item =>
+    item.patientId === patientId && item.ehrId === ehrId &&
+    (!namespace || (item.patientNamespace || item.namespace) === namespace)) : undefined;
+  const patientName = [patient?.firstName, patient?.lastName].filter(Boolean).join(' ');
   const savedHere = !canSave && Boolean(notice) && suppliedContext && !embedded && mode === 'create';
   const fillInAgain = () => navigate(`/compositions/${encodeURIComponent(record.id)}?${new URLSearchParams({
     patientId, ...(namespace ? { patientNamespace: namespace } : {}), ehrId, ...(encounterId ? { encounterId } : {}), returnUrl, forceNew: 'true' })}`);
@@ -1013,7 +1017,7 @@ export default function CompositionRuntime(props: CompositionRuntimeProps = {}) 
     <header className="clinical-heading">
       <div className="clinical-title">
         <h1>{record.name}</h1>
-        {suppliedContext && !embedded && <span>Patient {patientId}</span>}
+        {suppliedContext && !embedded && <span>{patientName ? `${patientName} · ${patientId}` : `Patient ${patientId}`}</span>}
       </div>
       {visibleChildren.length > 0 && (
         <button type="button" className="section-toggle" aria-expanded={showSections}

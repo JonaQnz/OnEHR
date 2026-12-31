@@ -98,7 +98,7 @@ The Hub includes [thirteen example packages](examples/bundles/README.md). A pack
 **Runtime**
 
 - Create, edit and view modes, autosaved drafts and version history with semantic comparison
-- Drafts stored as EHRbase versions; related documents saved together as one Contribution
+- Drafts stay in onEHR until the form is finalized; related documents saved together as one Contribution in EHRbase
 - TypeScript form scripts for calculations, conditional logic, validation and lifecycle events, run in an isolated worker
 - AQL functions, sandboxed code functions and read-only data widgets
 - Embedding in other applications through a [launch contract](docs/integration/form-launch-v1.md)

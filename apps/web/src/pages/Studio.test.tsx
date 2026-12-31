@@ -84,6 +84,25 @@ it('requires confirmation before publishing and allows cancellation', async () =
   expect(fetcher.mock.calls.some(([url]) => url.endsWith('/publish'))).toBe(false);
 });
 
+it('names the fields whose answers stay in onEHR before publishing, in the drafts published along too', async () => {
+  permissions.push('form.design', 'form.publish');
+  const field = (id: string, label: string, bound = false) => ({ type: 'input-text', id, label, ...(bound && { binding: { path: '/content[at0001]/value', flatPath: 'a/' + id, rmType: 'DV_TEXT' } }) });
+  const layout = (...children: unknown[]) => ({ extensions: { 'watehr.composition': {} }, layout: { type: 'form', children } });
+  const rows = [
+    { ...form('Besuch', 'draft'), canonical_json: layout(field('notiz', 'Interne Notiz')) },
+    { ...form('Block', 'draft'), parent_id: 'Block', canonical_json: { ...layout(field('befund', 'Befund', true), field('rueckruf', 'Rückruf'), field('summe', 'Summe')), extensions: {}, formScript: { source: 'form.computed("summe", {})' } } },
+    { ...form('Fertig', 'draft'), parent_id: 'Fertig', canonical_json: layout(field('befund', 'Befund', true)) },
+  ];
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => json(url.endsWith('/forms') ? rows : url.endsWith('/Besuch/unpublished-parts') ? [{ id: 'Block', name: 'Block' }] : [])));
+  mount(<Dashboard />);
+  const [besuch, fertig] = await screen.findAllByTitle('Veröffentlichen');
+  fireEvent.click(besuch!);
+  expect((await screen.findByText(/Ohne Bindung an openEHR/)).textContent).toContain('Ohne Bindung an openEHR: „Rückruf“, „Interne Notiz“. Diese');
+  fireEvent.click(screen.getByText('Abbrechen'));
+  fireEvent.click(fertig!);
+  await screen.findByText('„Fertig“ veröffentlichen?');
+});
+
 it('publishes the drafts a form is built from together with it, blocks first', async () => {
   permissions.push('form.design', 'form.publish');
   const rows = [form('Besuch', 'draft'), { ...form('Block', 'draft'), parent_id: 'Block', canonical_json: {} }];

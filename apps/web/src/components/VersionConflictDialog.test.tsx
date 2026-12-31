@@ -37,6 +37,15 @@ it('suggests what only one side changed and insists on a decision where both did
   expect(onApply).toHaveBeenCalledWith({ name: 'Arterielle Hypertonie', comment: 'neu', site: 'rechts', status: 'aktiv', rows: [] });
 });
 
+it('names a value that equals the default where a document already exists', () => {
+  const onApply = vi.fn();
+  render(<VersionConflictDialog form={form} existing onCancel={() => {}} onApply={onApply}
+    base={{ name: 'Hypertonie' }} mine={{ name: 'Hypertonie', status: 'aktiv' }} current={{ name: 'Bluthochdruck' }} />);
+  expect(row('Status').getByLabelText(/Meine Eingabe/)).toBeChecked();
+  fireEvent.click(screen.getByText('Übernehmen und weiter bearbeiten'));
+  expect(onApply).toHaveBeenCalledWith({ name: 'Bluthochdruck', status: 'aktiv' });
+});
+
 const entries = (...items: string[][]) => ({ rows: items.map(([drug, dose]) => ({ drug, dose })) });
 
 it('decides repeated entries one by one', () => {

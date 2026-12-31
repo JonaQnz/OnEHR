@@ -34,8 +34,8 @@ export interface HistoricalVersionViewProps {
 /**
  * Renders exactly one historical version, read-only, with NO FormSession
  * created or touched (§9/10) - FormRuntime is used directly with
- * mode='view' + readOnly=true (both already exist for the current-version
- * case), fed by this version's own mapped values. There is nothing here a
+ * mode='view' + readOnly=true + stored='final' (all already exist for the
+ * current-version case), fed by this version's own mapped values. There is nothing here a
  * user could "save" - no draftReference/providerReference exists to ever
  * accidentally overwrite.
  */
@@ -86,6 +86,7 @@ export default function HistoricalVersionView({ sessionId, versionUid, definitio
               <FormRuntime
                 definition={definition}
                 initialValues={detail.values}
+                stored="final"
                 patientId={patientId}
                 ehrId={ehrId}
                 readOnly

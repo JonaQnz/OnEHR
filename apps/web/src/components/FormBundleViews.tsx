@@ -27,6 +27,11 @@ function Group({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
+const Version = ({ entry }: { entry: { version: string; earlier?: true } }) => <>
+  {entry.version && <span className="bundle-version">{entry.version}</span>}
+  {entry.earlier && <span className="bundle-version"> · {t('frühere Version')}</span>}
+</>;
+
 /** Contents of an exported bundle, grouped by item type. */
 export function BundleContentsList({ items }: { items: BundleManifestItem[] }) {
   return (
@@ -37,7 +42,7 @@ export function BundleContentsList({ items }: { items: BundleManifestItem[] }) {
             <div key={item.key} className="bundle-row">
               <div className="bundle-row-main">
                 <div className="bundle-row-name" title={item.id}>
-                  {item.name} {item.version && <span className="bundle-version">{item.version}</span>}
+                  {item.name} <Version entry={item} />
                 </div>
               </div>
               {item.embedded
@@ -73,12 +78,13 @@ export function BundlePlanList({ entries }: { entries: BundlePlanEntry[] }) {
             <div key={entry.key} className={`bundle-row${entry.blocking ? ' is-blocking' : ''}`}>
               <div className="bundle-row-main">
                 <div className="bundle-row-name">
-                  {entry.name} {entry.version && <span className="bundle-version">{entry.version}</span>}
+                  {entry.name} <Version entry={entry} />
                 </div>
                 <div className="bundle-row-message">{entry.message}</div>
               </div>
               {entry.blocking
                 ? <span className="studio-status is-danger">{t('Blockiert')}</span>
+                : entry.skipped ? <span className="studio-status is-muted">{t('Ausgelassen')}</span>
                 : <span className={`studio-status ${ACTION_STATUS[entry.action]}`}>{PLAN_ACTION_LABELS[entry.action]}</span>}
             </div>
           ))}
@@ -122,6 +128,7 @@ export function BundleImportDialog({ plan, importing, error, onConfirm, onClose,
           <BundlePlanList entries={plan.entries} />
           <div className="studio-muted" style={{ fontSize: '.78rem' }}>
             {t('Formulare werden immer als Entwurf angelegt; veröffentlichte Formulare und vorhandene Inhalte werden nie überschrieben.')}
+            {plan.entries.some((entry) => entry.earlier) && ` ${t('Frühere Versionen kommen archiviert dazu und lassen sich nicht starten.')}`}
           </div>
           {!draftOnly && <label style={{ display: 'flex', gap: '.55rem', alignItems: 'flex-start', marginTop: '.8rem' }}>
             <input type="checkbox" checked={publish} disabled={importing} onChange={(event) => setPublish(event.target.checked)} style={{ marginTop: '.2rem' }} />

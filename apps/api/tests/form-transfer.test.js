@@ -94,3 +94,15 @@ test('importFullForm creates a new draft lineage instead of reusing the exported
   assert.equal(created.canonical_json.revision, 0);
   assert.equal(created.canonical_json.id, created.id);
 });
+
+test('a copy is a form of its own: new identity, no link to the package of the original', async () => {
+  const form = storedForm();
+  form.form_uid = 'uid-of-the-original';
+  form.canonical_json.extensions = { 'onehr.bundleOrigin': { sourceFormId: 'a', sourceLineageId: 'a' }, keep: 1 };
+  const exported = await withStoredForm(form, () => exportFullForm('form-1'));
+  const created = await withCreate(() => importFullForm(exported));
+
+  assert.equal(created.form_uid, created.id);
+  assert.equal(created.canonical_json.extensions['onehr.bundleOrigin'], undefined);
+  assert.equal(created.canonical_json.extensions.keep, 1);
+});

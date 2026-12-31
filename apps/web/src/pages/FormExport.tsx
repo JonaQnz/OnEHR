@@ -62,7 +62,8 @@ export default function FormExport() {
 
 function FormExports({ id }: { id: string }) {
   const base = `${API_BASE_URL}/forms/${id}/export`;
-  const [bundle, setBundle] = useState<FormBundle | null>(null);
+  const [packages, setPackages] = useState<{ single: FormBundle; complete?: FormBundle } | null>(null);
+  const [withEarlier, setWithEarlier] = useState(true);
   const [bundleError, setBundleError] = useState('');
   const [formName, setFormName] = useState<string>('Form');
   useDocumentTitle(`${formName} (Export)`);
@@ -74,18 +75,22 @@ function FormExports({ id }: { id: string }) {
       .then(data => setFormName(data.name || 'Form'))
       .catch(() => {});
 
-    setBundle(null);
+    setPackages(null);
     setBundleError('');
-    fetch(`${API_BASE_URL}/forms/${id}/export/bundle`)
-      .then(async res => {
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok || !data?.manifest?.items) throw new Error(data?.error || t('Paket-Export fehlgeschlagen (Status {status})', { status: res.status }));
-        return data as FormBundle;
-      })
-      .then(data => setBundle(data))
+    const load = async (query = '') => {
+      const res = await fetch(`${API_BASE_URL}/forms/${id}/export/bundle${query}`);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.manifest?.items) throw new Error(data?.error || t('Paket-Export fehlgeschlagen (Status {status})', { status: res.status }));
+      return data as FormBundle;
+    };
+    // The Hub takes one version only, so a package with earlier ones is needed without them as well.
+    load('?earlierVersions=true')
+      .then(async complete => setPackages(complete.bundleVersion === '2.1' ? { complete, single: await load() } : { single: complete }))
       .catch(err => setBundleError(err.message));
 
   }, [id]);
+  const bundle = packages && (withEarlier && packages.complete || packages.single);
+  const earlier = packages?.complete?.content?.forms?.filter(form => form.earlier && form.lineageId === packages.single.manifest.source.lineageId).length;
 
   return (
     <div className="export-page">
@@ -113,9 +118,20 @@ function FormExports({ id }: { id: string }) {
           <div className="studio-panel-body" style={{ display: 'flex', flexDirection: 'column', gap: '.9rem' }}>
             {bundleError && <div className="studio-error" role="alert">{bundleError}</div>}
             {!bundle && !bundleError && <div className="studio-empty">{t('Paket wird zusammengestellt …')}</div>}
-            {bundle && (
+            {packages && bundle && (
               <>
-                <HubSubmission key={bundle.manifest.bundleId} bundle={bundle} download={downloadJson} />
+                {packages.complete && (
+                  <label style={{ display: 'flex', gap: '.55rem', alignItems: 'flex-start' }}>
+                    <input type="checkbox" checked={withEarlier} onChange={event => setWithEarlier(event.target.checked)} style={{ marginTop: '.2rem' }} />
+                    <span>
+                      {t('Frühere Versionen mitnehmen ({count})', { count: earlier! })}
+                      <span className="studio-muted" style={{ display: 'block', fontSize: '.78rem' }}>
+                        {t('Damit lassen sich Formulare lesen, die mit einer früheren Version ausgefüllt wurden. Ältere onEHR-Versionen und der Hub nehmen nur Pakete ohne frühere Versionen an.')}
+                      </span>
+                    </span>
+                  </label>
+                )}
+                <HubSubmission key={packages.single.manifest.bundleId} bundle={packages.single} download={downloadJson} />
                 <div className="studio-kpis">
                   <div className="studio-kpi"><div className="studio-kpi-icon"><Package size={18} /></div><div><strong>{bundle.manifest.items.length}</strong><span>{t('Bestandteile')}</span></div></div>
                   <div className="studio-kpi"><div className="studio-kpi-icon is-blue"><GitBranch size={18} /></div><div><strong>{bundle.manifest.dependencies.length}</strong><span>{t('Abhängigkeiten')}</span></div></div>

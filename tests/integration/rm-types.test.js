@@ -53,7 +53,7 @@ test('openEHR data types', { skip: process.env.RM_TYPES !== '1' }, async (t) => 
     await api('POST', `/composition-sessions/${parent.id}/blocks/${blockId}/instances`, { childSessionId: session.id });
     return { parent, session };
   };
-  /** onEHR stores one section on its own, or all sections of a form in one contribution. */
+  /** onEHR stores one section on its own or all sections of a form together, both as a contribution. */
   const ways = {
     single: async ({ session }) => (await api('POST', `/form-sessions/${session.id}/provider/submit`, {})).session.providerReference,
     contribution: async ({ parent }) => {
@@ -98,7 +98,7 @@ test('openEHR data types', { skip: process.env.RM_TYPES !== '1' }, async (t) => 
       const { support, stored, enter, reopened = enter } = type;
       assert.equal(field.type, type.widget);
       for (const [way, result] of Object.entries(outcome)) {
-        if (support === 'none' || (support === 'partial' && way === 'single')) assert.match(result.refused ?? JSON.stringify(result), /^\d+ .*EHRbase request failed/, way);
+        if (support === 'none') assert.match(result.refused ?? JSON.stringify(result), /^\d+ .*EHRbase request failed/, way);
         else assert.deepEqual(result, { stored, reopened: support === 'partial' ? undefined : reopened }, way);
       }
     });

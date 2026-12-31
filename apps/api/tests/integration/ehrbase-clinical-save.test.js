@@ -193,12 +193,12 @@ test('an edit changes only its own fields in a document of another system', asyn
   after.content[0].data.items.splice(after.content[0].data.items.indexOf(added), 1);
   assert.deepEqual(withoutVersion(after), withoutVersion(expected));
 
-  // The same through a draft and a grouped save.
-  const draft = await provider.draft({ context: context(ehrId), form: rich, reference: saved.reference, values: loaded.values });
-  assert.deepEqual(withoutVersion(await canonicalOf(ehrId, draft.reference)), withoutVersion(before));
+  // Back again, then the same through a grouped save.
+  const back = await provider.submit({ context: context(ehrId), form: rich, reference: saved.reference, values: loaded.values });
+  assert.deepEqual(withoutVersion(await canonicalOf(ehrId, back.reference)), withoutVersion(before));
   const grouped = await provider.commitContribution({ context: context(ehrId), operations: [{
-    operationIndex: 0, precedingVersionUid: draft.reference, desiredChangeType: 'modification',
-    data: await provider.buildEdit(context(ehrId), rich, draft.reference, { ...loaded.values, case: 'FALL-3' }),
+    operationIndex: 0, precedingVersionUid: back.reference, desiredChangeType: 'modification',
+    data: await provider.buildEdit(context(ehrId), rich, back.reference, { ...loaded.values, case: 'FALL-3' }),
   }] });
   expected.context.other_context.items[0].items[0].value.value = 'FALL-3';
   assert.deepEqual(withoutVersion(await canonicalOf(ehrId, grouped.versions[0].versionUid)), withoutVersion(expected));
@@ -211,13 +211,11 @@ test('a change that would drop something the form does not show is refused and n
   const { values } = await provider.load(input);
   // The name carries an ICD code, the comment an external mapping.
   for (const change of [{ name: 'Diabetes' }, { comment: 'Kontrolle in 6 Monaten' }]) {
-    for (const save of ['submit', 'draft']) {
-      await assert.rejects(provider[save]({ ...input, values: { ...values, ...change } }), (error) => {
-        assert.equal(error.code, 'COMPOSITION_NOT_PRESERVABLE');
-        assert.match(error.message, change.name ? /Problem\/Diagnosis name/ : /Comment/);
-        return true;
-      });
-    }
+    await assert.rejects(provider.submit({ ...input, values: { ...values, ...change } }), (error) => {
+      assert.equal(error.code, 'COMPOSITION_NOT_PRESERVABLE');
+      assert.match(error.message, change.name ? /Problem\/Diagnosis name/ : /Comment/);
+      return true;
+    });
   }
   assert.deepEqual(await documents(ehrId), [uid]);
   // Removing the comment removes what belongs to it, that is what was asked for.

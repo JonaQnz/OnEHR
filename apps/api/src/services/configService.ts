@@ -110,11 +110,8 @@ export interface AppConfig {
     /** Form line id (parent_id, falls back to id) of the Composition shown as the Klinisches-Cockpit tab in PatientDetail. Empty = legacy name match "Klinisches Cockpit" (transition for existing installations). */
     patientCockpitFormParentId?: string;
     /** Org-wide fallback for a form's own
-     * `settings.runtime.pushDraftsToProvider` - see
-     * formSessionService.ts's autosaveFormSessionDraft. Defaults to `true`
-     * (never silently local-only) - matches the behavior every form already
-     * had before this setting existed: every draft save, debounced or
-     * manual, pushes a real provider draft composition. */
+     * `settings.runtime.pushDraftsToProvider`: whether a plugin's data
+     * provider that takes drafts gets them. EHRbase never does. */
     pushDraftsToProviderByDefault?: boolean;
     /** Org-wide fallback for a form's own `storageStrategy`
      * (OPEN_EHR_FORM_EXTENSION, read via `getOpenEhrFormOptions` - see

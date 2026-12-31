@@ -45,98 +45,50 @@ export function mapProviderError(error: unknown): never {
 }
 
 /**
- * Best-effort push of an already locally-saved draft to the session's data
- * provider. The local write is the caller's responsibility and always
- * happens first, so a transient provider failure here never loses what the
- * user just typed - the next debounced autosave retries. A version conflict
- * is the one exception: someone else's newer version already exists, so it
- * is surfaced via mapProviderError instead of silently swallowed.
+ * Hands an already locally saved draft to a plugin's data provider that takes
+ * drafts. EHRbase is none of them: it stores every version as complete, so a
+ * document only comes into being when the user finalizes the form.
+ *
+ * The local write is the caller's responsibility and always happens first, so
+ * a failure here never loses what the user typed; the next save tries again. A
+ * version conflict is the one exception and is passed on, because someone
+ * else's newer version already exists.
  */
 export async function pushDraftToProvider(args: {
   sessionId: string;
   mode: FormRuntimeMode;
   draftReference: string | null;
   providerReference: string | null;
-  providerId: string;
   context: FormDataProviderContext;
   form: { id: string; version: string; definition: FormDefinitionV1 };
   provider: ReturnType<typeof getDataProvider>;
   values: Record<string, unknown>;
 }): Promise<{ updated?: FormSessionRow; providerResult?: unknown }> {
-  const repository = getCompositionRepository(args.providerId);
-  let updated: FormSessionRow | undefined;
-  let providerResult: unknown;
-  if (repository) {
-    // Continue this session's own prior draft if one exists. Otherwise, for
-    // an edit-mode session, seed from providerReference (the composition
-    // actually being edited) so autosave progressively updates that same
-    // record instead of spawning a separate draft composition. A
-    // create/prefill-mode session with no draft yet gets no seed - its
-    // providerReference, if any, is a prefill *source* that must never be
-    // silently overwritten by autosave.
-    const seedReference = writeReference(args);
-    try {
-      const result = await repository.commit({
-        context: args.context,
-        form: args.form,
-        values: args.values,
-        ...(seedReference ? { reference: seedReference } : {}),
-        desiredLifecycleState: 'incomplete',
-      }, 'draft');
-      providerResult = result;
-      updated = await prisma.formSession.update({ where: { id: args.sessionId }, data: {
-        providerId: result.providerId,
-        draftReference: result.reference || seedReference || null,
-        lifecycleState: result.lifecycleState,
-        lifecycleConfirmed: result.lifecycleConfirmed,
-      } });
-      const eventEhrId = typeof result.metadata?.ehrId === 'string' ? result.metadata.ehrId : undefined;
-      if (result.reference && eventEhrId) {
-        void recordCompositionVersionEvent({
-          versionUid: result.reference,
-          compositionUid: compositionUidFromReference(result.reference) || result.reference,
-          ehrId: eventEhrId,
-          formSessionId: args.sessionId,
-          lifecycleState: result.lifecycleState,
-        });
-      }
-    } catch (error) {
-      // A version conflict is never a transient provider hiccup - it means
-      // someone else's newer version already exists, so silently degrading
-      // here (as every other push failure does) would hide a real risk of
-      // overwriting it. Surface it distinctly instead of swallowing it.
-      if (isVersionConflict(error)) return mapProviderError(error);
-      console.warn('[formSessionCdrWriter] Provider autosave failed, local draft saved', JSON.stringify(errorOrigin(error)));
-    }
-  } else if (args.provider.capabilities.includes('draft') && args.provider.draft) {
-    const seedReference = writeReference(args);
-    try {
-      const result = await args.provider.draft({
-        context: args.context,
-        form: args.form,
-        values: args.values,
-        ...(seedReference ? { reference: seedReference } : {}),
-      });
-      providerResult = result;
-      updated = await prisma.formSession.update({ where: { id: args.sessionId }, data: {
-        providerId: result.providerId,
-        draftReference: result.reference || seedReference || null,
-        // No lifecycle mechanism on this provider - Forms' own tracked
-        // state still advances (there IS a real draft now), just never
-        // CDR-confirmed.
-        lifecycleState: 'incomplete',
-        lifecycleConfirmed: false,
-      } });
-    } catch (error) {
-      // A version conflict is never a transient provider hiccup - it means
-      // someone else's newer version already exists, so silently degrading
-      // here (as every other push failure does) would hide a real risk of
-      // overwriting it. Surface it distinctly instead of swallowing it.
-      if (isVersionConflict(error)) return mapProviderError(error);
-      console.warn('[formSessionCdrWriter] Provider autosave failed, local draft saved', JSON.stringify(errorOrigin(error)));
-    }
+  if (!args.provider.capabilities.includes('draft') || !args.provider.draft) return {};
+  // Continue this session's own prior draft if there is one, else the document
+  // being edited. A prefill source is never handed over: a draft must not
+  // overwrite it.
+  const seedReference = writeReference(args);
+  try {
+    const result = await args.provider.draft({
+      context: args.context,
+      form: args.form,
+      values: args.values,
+      ...(seedReference ? { reference: seedReference } : {}),
+    });
+    const updated = await prisma.formSession.update({ where: { id: args.sessionId }, data: {
+      providerId: result.providerId,
+      draftReference: result.reference || seedReference || null,
+      // No lifecycle mechanism on this provider: the state is our own, never confirmed.
+      lifecycleState: 'incomplete',
+      lifecycleConfirmed: false,
+    } });
+    return { updated, providerResult: result };
+  } catch (error) {
+    if (isVersionConflict(error)) return mapProviderError(error);
+    console.warn('[formSessionCdrWriter] Provider draft failed, local draft saved', JSON.stringify(errorOrigin(error)));
+    return {};
   }
-  return { updated, providerResult };
 }
 
 export interface ProviderCommitOutcome {
@@ -175,7 +127,7 @@ export async function commitSubmission(args: {
         desiredLifecycleState: 'complete',
         ...(args.desiredChangeType ? { desiredChangeType: args.desiredChangeType } : {}),
         ...(args.changeDescription ? { changeDescription: args.changeDescription } : {}),
-      }, 'submit');
+      });
     }
     return await args.provider.submit({
       context: args.context,

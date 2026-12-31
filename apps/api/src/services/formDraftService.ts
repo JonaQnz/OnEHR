@@ -40,7 +40,7 @@ export async function createEmptyForm(input: { name: string; composition: boolea
     ...(currentLanguage() === SOURCE_LANGUAGE ? {} : { settings: { defaultLocale: currentLocale() } }),
     sourceTemplates: [], layout: { type: 'form', children: [{ type: 'container', children: [] }] }, bindings: {}, locales: { en: {} },
   }, id);
-  return prisma.form.create({ data: { id, parent_id: id, name: input.name, version: canonicalForm.version, status: 'draft', canonical_json: canonicalForm as any } });
+  return prisma.form.create({ data: { id, parent_id: id, form_uid: id, name: input.name, version: canonicalForm.version, status: 'draft', canonical_json: canonicalForm as any } });
 }
 
 function requireDraft(status: string) {
@@ -88,7 +88,7 @@ export async function generateFormFromTemplate(templateId: string, formName?: st
   // Whoever makes a form writes it in the language they work in. The name is theirs, the template has no other languages for it.
   const { name, ...content } = generateDefinitionFromTemplate(template, uuidv4(), formName);
   const canonicalForm = { ...formInLanguage(content, currentLanguage()), name };
-  return prisma.form.create({ data: { id: canonicalForm.id, parent_id: canonicalForm.id, name: canonicalForm.name, version: canonicalForm.version, status: 'draft', canonical_json: canonicalForm as any } });
+  return prisma.form.create({ data: { id: canonicalForm.id, parent_id: canonicalForm.id, form_uid: canonicalForm.id, name: canonicalForm.name, version: canonicalForm.version, status: 'draft', canonical_json: canonicalForm as any } });
 }
 
 export async function saveDraft(formId: string, body: unknown, expectedRevision: number | undefined) {

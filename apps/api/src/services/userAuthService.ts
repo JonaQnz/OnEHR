@@ -6,7 +6,7 @@ import prisma from '../db/prisma';
 import { getActiveEhrbaseConnection, getConfig, type AppConfig, type UserAuthMode } from './configService';
 import { authenticateThroughConnection, connectionOfIssuer, findConnectionAuthProvider } from './ehrbaseConnectionPlugins';
 import { writeAuditEvent } from './auditService';
-import { createLocalUser, resolveExternalIdentity, UserServiceError, verifyLocalPassword } from './userService';
+import { createLocalUser, loginIdentity, resolveExternalIdentity, UserServiceError, verifyLocalPassword } from './userService';
 import { permissionsForRoles } from './authorizationService';
 
 const SESSION_COOKIE = 'forms_session';
@@ -37,7 +37,6 @@ function longestSessionMs(config: AppConfig): number { return Math.max(LONGEST_S
 export function sessionEnd(signedInAt: Date, now: Date, config: AppConfig): Date {
   return new Date(Math.min(now.getTime() + sessionLifetimeMs(config), signedInAt.getTime() + longestSessionMs(config)));
 }
-function localIssuer(): string { return 'forms:local'; }
 function isPlatformSignInConfigured(config: AppConfig = getConfig()): boolean {
   const connections = config.ehrbaseConnections || [];
   const active = connections.find((connection) => connection.id === config.activeEhrbaseConnectionId) || connections[0];
@@ -63,13 +62,13 @@ function sessionIdFromRequest(req: Request): string | undefined {
 }
 export async function getCurrentAuthContext(req: Request): Promise<AuthContext | null> {
   const sessionId = sessionIdFromRequest(req); if (!sessionId) return null;
-  const session = await prisma.applicationSession.findUnique({ where: { id: sessionId }, include: { user: { include: { roles: true, identities: true } } } });
+  const session = await prisma.applicationSession.findUnique({ where: { id: sessionId }, include: { user: { include: { roles: true, identities: { orderBy: { createdAt: 'asc' } } } } } });
   const now = new Date();
   if (!session || session.revokedAt || session.expiresAt <= now || session.user.status !== 'active') return null;
   const roles = session.user.roles.map((item) => item.role);
   const identity = session.user.identities[0];
   const method = identity && connectionOfIssuer(identity.issuer);
-  const principal: Principal = { userId: session.user.id, subject: session.user.username || identity?.externalSubject || session.user.id, issuer: identity?.issuer || localIssuer(), authSource: method ? `plugin:${method}` : identity ? 'oidc' : 'local', ...(session.user.displayName ? { displayName: session.user.displayName } : {}), ...(session.user.email ? { email: session.user.email } : {}), roles, permissions: permissionsForRoles(roles) };
+  const principal: Principal = { userId: session.user.id, ...loginIdentity(session.user), authSource: method ? `plugin:${method}` : identity ? 'oidc' : 'local', ...(session.user.displayName ? { displayName: session.user.displayName } : {}), ...(session.user.email ? { email: session.user.email } : {}), roles, permissions: permissionsForRoles(roles) };
   void prisma.applicationSession.update({ where: { id: session.id }, data: { lastSeenAt: now, expiresAt: sessionEnd(session.createdAt, now, getConfig()) } }).catch(() => undefined);
   return { principal, sessionId: session.id };
 }

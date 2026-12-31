@@ -97,7 +97,7 @@ function installStore({ requireAtomicCommit, requireAtomicCommitByDefault, resul
     operations = operations.map((op) => (op.transactionId === where.transactionId && where.status.in.includes(op.status) ? { ...op, ...data } : op));
     return { count: operations.length };
   };
-  compositionSessions.getCompositionSession = async () => ({ id: 'session-1', compositionFormId: 'composition-form', revision: 2, ehrId: 'ehr-1', mode: 'create', patientId: 'patient-1', patientNamespace: 'default' });
+  compositionSessions.getCompositionSession = async () => ({ id: 'session-1', compositionFormId: 'composition-form', revision: 2, ehrId: 'ehr-1', mode: 'create', patientId: 'patient-1', patientNamespace: 'default', children: ['a', 'b'].map((name) => ({ blockId: `block-${name}`, sessionId: `session-${name}` })) });
   compositionRepo.getCompositionRepository = () => ({
     supportsContribution: false,
     commit: async (input) => {
