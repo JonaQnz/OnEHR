@@ -71,7 +71,7 @@ The Hub includes [thirteen example packages](examples/bundles/README.md). A pack
 
 ![OnEHR Hub showing the included form packages](docs/assets/hub.png)
 
-*All patients and values in the screenshots are invented.*
+*All patients and values in the screenshots are invented. The interface is in English here; the texts of the example forms are German.*
 
 **Start with the complete example:** [Stationäre Aufnahme](examples/bundles/aufnahme/README.md) is an admission form on four pages, from allergies and medication to vital signs and nursing assessment, with an invented case to play through.
 
@@ -135,7 +135,7 @@ The Hub includes [thirteen example packages](examples/bundles/README.md). A pack
    docker compose -f docker-compose.yml up --build
    ```
 
-4. Open [http://localhost:3000](http://localhost:3000). The API reports its state at [http://localhost:3001/api/health](http://localhost:3001/api/health).
+4. Open [http://localhost:3000](http://localhost:3000). The API reports its state at [http://localhost:3001/api/health](http://localhost:3001/api/health). Both answer on this computer only; to run OnEHR for others, see [Deployment](docs/deployment.md).
 
 OnEHR needs an EHRbase to store clinical data. To start a local one on port 8082 and import the templates from `debug/ehrbase/templates`:
 
@@ -273,7 +273,7 @@ Details are in [EHRbase integration tests](docs/testing/ehrbase-integration.md).
 | Form scripts | [Scripting integration](docs/scripting-integration.md) |
 | Plugins | [Plugin guide](docs/plugin-store.md) |
 | openEHR support | [Data types](docs/rm-data-types.md), [saving as a contribution](docs/testing/contributions.md), [test results](docs/testing/results.md) |
-| Security | [Scripts and plugins](docs/security/scripts-and-plugins.md) |
+| Security | [Report a vulnerability](SECURITY.md), [scripts and plugins](docs/security/scripts-and-plugins.md) |
 | Limits | [Known limits](docs/limitations.md) |
 | Architecture | [Current state](docs/architecture/current-state.md), [data model and API](docs/api-overview.md) |
 | Further topics | [Wiki](https://github.com/JonaQnz/OnEHR/wiki) |

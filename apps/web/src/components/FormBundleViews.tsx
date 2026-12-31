@@ -58,7 +58,7 @@ export function PlanSummary({ plan }: { plan: BundlePlan }) {
       {parts.map((action) => (
         <span key={action} className={`studio-status ${ACTION_STATUS[action]}`}>{`${plan.summary[action]} ${PLAN_ACTION_LABELS[action]}`}</span>
       ))}
-      {plan.summary.blocking > 0 && <span className="studio-status is-danger">{`${plan.summary.blocking} blockierend`}</span>}
+      {plan.summary.blocking > 0 && <span className="studio-status is-danger">{t('{count} blockierend', { count: plan.summary.blocking })}</span>}
     </div>
   );
 }

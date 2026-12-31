@@ -41,7 +41,12 @@ jobs:
           docker build --build-arg APP_VERSION="demo-${image##*:}" -t onehr:full .
           docker build -f Dockerfile.demo --build-arg APP_IMAGE=onehr:full --build-arg APP_VERSION="demo-${image##*:}" \
             --label org.opencontainers.image.source="https://github.com/${{ github.repository }}" -t "$image-${{ matrix.arch }}" .
-          docker push "$image-${{ matrix.arch }}"
+          # Both jobs upload the same base layers at once, and the registry can miss one it has just been given.
+          for attempt in 1 2 3; do
+            docker push "$image-${{ matrix.arch }}" && exit 0
+            sleep 15
+          done
+          exit 1
 
   manifest:
     name: Publish image (both platforms)

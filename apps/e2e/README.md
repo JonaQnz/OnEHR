@@ -16,7 +16,8 @@ one layer that actually exercises browser → API → EHRbase together.
   `FORMS_BOOTSTRAP_ADMIN_USERNAME`/`FORMS_BOOTSTRAP_ADMIN_PASSWORD`. No new
   credential file needed if any of those are already configured.
 - Playwright's browser binary: `npx playwright install chromium` (once per
-  machine; not installed by a plain `npm install`).
+  machine; not installed by a plain `npm install`). With
+  `E2E_BROWSER_CHANNEL=chrome` the tests use the installed Chrome instead.
 
 ## Running
 

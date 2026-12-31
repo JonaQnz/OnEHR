@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import React from 'react';
 import myxss from './myxss';
 
@@ -17,7 +18,7 @@ const ComponentLabel = (props) => {
     <label className={props.className || 'form-label'}>
       <span dangerouslySetInnerHTML={{ __html: labelText }} />
       {hasRequiredLabel && (
-        <span className="label-required badge badge-danger">Pflicht</span>
+        <span className="label-required badge badge-danger">{t('Pflicht')}</span>
       )}
     </label>
   );

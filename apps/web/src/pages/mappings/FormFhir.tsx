@@ -120,7 +120,7 @@ export default function FormFhir({ form, templateId, patients, ehrId, onPatient,
       {known && <TemplateFlow detail={shown} test={mapping.test} resourceType={resourceType} fields={fields} forms={[own]} formId={onlyForm ? own.id : undefined} onForm={(id) => setOnlyForm(Boolean(id))}
         selection={selection} onSelect={setSelection} saving={mapping.saving} running={mapping.running} onPlan={mapping.plan} />}
     </>}
-    {(detail || error) && locked && <p className="form-fhir-locked"><Lock size={14} />{t('Die folgenden Einstellungen gehören zu Version')} {form.version}{t('. Die ist')} {form.status === 'published' ? t('veröffentlicht') : 'abgelegt'} {t('und lässt sich nicht mehr ändern. Eine neue Version legst du in der Formularliste an.')}</p>}
+    {(detail || error) && locked && <p className="form-fhir-locked"><Lock size={14} />{t('Die folgenden Einstellungen gehören zu Version')} {form.version}{t('. Die ist')} {form.status === 'published' ? t('veröffentlicht') : t('abgelegt')} {t('und lässt sich nicht mehr ändern. Eine neue Version legst du in der Formularliste an.')}</p>}
     {(detail || error) && <div className="form-fhir-cards">
       <FollowUp form={form} locked={locked} mapped={detail?.resourceType ?? null} unmapped={Boolean(detail && !detail.system.problem && !detail.resourceType)} expected={detail?.plan[0]?.resourceType ?? detail?.suggestion?.resourceType ?? ''} onExtension={onExtension}>{(type) => <FhirCheckPanel formId={form.id} resourceType={type} patients={patients} ehrId={ehrId} onPatient={onPatient} />}</FollowUp>
       <FolderPath form={form} locked={locked} onExtension={onExtension} />

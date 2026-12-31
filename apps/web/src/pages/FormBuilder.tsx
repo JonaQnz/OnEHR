@@ -98,7 +98,7 @@ function RegexRuleTester({
           <input
             type="text"
             className="form-input"
-            placeholder="z. B. ^[A-Z]{2}\\d{6}$"
+            placeholder={translate('z. B. {example}', { example: '^[A-Z]{2}\\d{6}$' })}
             value={regex}
             onChange={(e) => onChange({ regex: e.target.value })}
           />
@@ -2044,7 +2044,7 @@ function FormBuilderContent() {
               </label>
               <label style={{ fontSize: '0.8rem', color: '#475569', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
                 {translate('oder Patient-ID manuell')}
-                <input className="form-input" value={previewPatientId} onChange={(event) => setPreviewPatientId(event.target.value)} onBlur={applyPreviewContext} onKeyDown={(event) => { if (event.key === 'Enter') applyPreviewContext(); }} placeholder="z. B. patient-123" style={{ minWidth: '200px' }} />
+                <input className="form-input" value={previewPatientId} onChange={(event) => setPreviewPatientId(event.target.value)} onBlur={applyPreviewContext} onKeyDown={(event) => { if (event.key === 'Enter') applyPreviewContext(); }} placeholder={translate('z. B. {example}', { example: 'patient-123' })} style={{ minWidth: '200px' }} />
               </label>
               <label style={{ fontSize: '0.8rem', color: '#475569', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
                 EHR-ID (Override)
@@ -2610,7 +2610,7 @@ function FormBuilderContent() {
                                      <input
                                        type="text"
                                        className="inspector-input"
-                                       placeholder="z. B. 400px"
+                                       placeholder={translate('z. B. {example}', { example: '400px' })}
                                        value={activeEditElement.props?.height || ''}
                                        onChange={(e) => {
                                          const updated = {
@@ -2701,7 +2701,7 @@ function FormBuilderContent() {
                                             <input
                                               type="text"
                                               className="inspector-input"
-                                              placeholder="terminology_id, z. B. http://fhir.de/CodeSystem/dimdi/icd-10-gm"
+                                              placeholder={`terminology_id, ${translate('z. B. {example}', { example: 'http://fhir.de/CodeSystem/dimdi/icd-10-gm' })}`}
                                               value={terminology.id}
                                               onChange={(e) => updateCodeMappings({
                                                 ...codeMappings,

@@ -29,8 +29,8 @@ function News({ news, fields, resourceType, test }: { news: TestNews; fields: Re
   } else if (field.outcome === 'lost') first = <strong>{quoted(field)} {t('kommt nicht in FHIR an.')}</strong>;
   else first = <><strong>{quoted(field)} {t('ist geändert.')}</strong> {t('Was FHIR daraus macht, zeigt sich, wenn du die Auswahl noch einmal änderst.')}</>;
   return <p>{first}
-    {gained.length > 0 && <> {t('Dadurch')} {gained.length === 1 ? 'kommt' : 'kommen'} {t('jetzt auch')} {list(gained.map(quoted))} {t('an.')}</>}
-    {dropped.length > 0 && <> {t('Dadurch')} {dropped.length === 1 ? 'kommt' : 'kommen'} {list(dropped.map(quoted))} {t('nicht mehr an.')}</>}
+    {gained.length > 0 && <> {t(gained.length === 1 ? 'Dadurch kommt jetzt auch {fields} an.' : 'Dadurch kommen jetzt auch {fields} an.', { fields: list(gained.map(quoted)) })}</>}
+    {dropped.length > 0 && <> {t(dropped.length === 1 ? 'Dadurch kommt {fields} nicht mehr an.' : 'Dadurch kommen {fields} nicht mehr an.', { fields: list(dropped.map(quoted)) })}</>}
     {' '}<small>{news.left ? t('Das Testdokument ließ sich nicht löschen. Der nächste Test holt das nach.') : t('Geprüft in {seconds}, Testdokument wieder gelöscht.', { seconds: seconds(news.milliseconds) })}</small>
   </p>;
 }
