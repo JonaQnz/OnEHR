@@ -19,9 +19,9 @@ conformance is in the [openEHR to-do list](openehr-todo.md).
 - **Templates:** ADL 1.4 operational templates (OPT) only. ADL 2 is not supported. onEHR does not edit archetypes or templates.
 - **Missing values:** an empty field is left out of the document. `null_flavour` cannot be entered.
 - **Partial dates** such as "March 2026" cannot be entered.
-- **CDR:** onEHR is developed for EHRbase and tested against [2.30.0 and 2.38.0](testing/results.md). It uses the openEHR REST
-  API, but also EHRbase's WebTemplate and FLAT formats. No second CDR has been tested so far, so do not expect another one to
-  work without changes.
+- **CDR:** onEHR is built for EHRbase and tested against [2.30.0 and 2.38.0](testing/results.md). It uses the openEHR REST
+  API, but also EHRbase's WebTemplate and FLAT formats. Other CDRs are not supported. A one-time
+  [test against FerroEHR](testing/second-cdr.md) shows where they differ.
 - **AQL widgets** compare times as text, the way EHRbase does. Times with different precision or time zones can end up in a
   different order than expected.
 
