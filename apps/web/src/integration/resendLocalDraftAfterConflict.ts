@@ -1,3 +1,4 @@
+import { t } from 'core';
 import type { FormSaveCoordinator, FormSaveResult } from '../designer/formSaveCoordinator';
 
 /**
@@ -27,7 +28,7 @@ export async function resendLocalDraftAfterConflict(
     if (coordinator.isClosed) return { status: 'ignored', reason: 'closed' };
     return {
       status: 'error',
-      error: error instanceof Error ? error.message : 'Aktueller Formularstand konnte nicht geladen werden.',
+      error: error instanceof Error ? error.message : t('Aktueller Formularstand konnte nicht geladen werden.'),
     };
   }
 
@@ -41,7 +42,7 @@ export async function resendLocalDraftAfterConflict(
   if (!response.ok) {
     return {
       status: 'error',
-      error: body?.error || body?.message || `Aktueller Formularstand konnte nicht geladen werden (HTTP ${response.status}).`,
+      error: body?.error || body?.message || t('Aktueller Formularstand konnte nicht geladen werden (HTTP {status}).', { status: response.status }),
     };
   }
 

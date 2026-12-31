@@ -1,4 +1,5 @@
 /** Finds and downloads the ICD-10-GM files BfArM offers. */
+import { t } from 'plugin-api';
 import type { TerminologySourceVersion } from 'plugin-api';
 import { isZip } from './zip';
 
@@ -30,9 +31,9 @@ export class BfarmClient {
       const version = `${file[1]}${preliminary ? '-vorab' : ''}`;
       const text = decode(content.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ');
       const detail = [text.match(/\d+(?:,\d+)?\s*[MkG]B/)?.[0], text.match(/Stand:\s*(\d{1,2}\.\d{1,2}\.\d{4})/)?.[0].replace(':', '')].filter(Boolean).join(', ');
-      if (!found.has(version)) found.set(version, { version, label: `${file[1]}${preliminary ? ' (Vorabfassung)' : ''}`, ...(detail ? { detail } : {}), url: new URL(href, `${this.origin}/`).href });
+      if (!found.has(version)) found.set(version, { version, label: `${file[1]}${preliminary ? t(' (Vorabfassung)') : ''}`, ...(detail ? { detail } : {}), url: new URL(href, `${this.origin}/`).href });
     }
-    if (!found.size) throw new Error('Auf der Downloadseite des BfArM wurde keine ICD-10-GM im Format ClaML/XML gefunden.');
+    if (!found.size) throw new Error(t('Auf der Downloadseite des BfArM wurde keine ICD-10-GM im Format ClaML/XML gefunden.'));
     return [...found.values()].sort((a, b) => b.version.localeCompare(a.version, 'de', { numeric: true }));
   }
 
@@ -42,14 +43,14 @@ export class BfarmClient {
    */
   async download(version: string): Promise<Buffer> {
     const offer = (await this.offers()).find((entry) => entry.version === version);
-    if (!offer) throw new Error(`Das BfArM bietet die ICD-10-GM ${version} nicht mehr einzeln an.`);
+    if (!offer) throw new Error(t('Das BfArM bietet die ICD-10-GM {version} nicht mehr einzeln an.', { version }));
     const cookies = new Map<string, string>();
     const page = await this.request(offer.url, cookies, 30_000);
     if (isZip(page.body)) return page.body;
     const html = page.body.toString('utf8');
     const form = html.match(/(<form\s[^>]*name="downloadConfirm"[^>]*>)([\s\S]*?)<\/form>/i);
-    const manually = 'Bitte die ZIP-Datei auf der Seite des BfArM herunterladen und hier auswählen.';
-    if (!form) throw new Error(`Der Ablauf der BfArM-Downloadseite hat sich geändert. ${manually}`);
+    const manually = t('Bitte die ZIP-Datei auf der Seite des BfArM herunterladen und hier auswählen.');
+    if (!form) throw new Error(t('Der Ablauf der BfArM-Downloadseite hat sich geändert. {manually}', { manually }));
     const fields = new URLSearchParams();
     for (const [input] of form[2].matchAll(/<input\s[^>]*>/gi)) {
       const name = attribute(input, 'name');
@@ -63,7 +64,7 @@ export class BfarmClient {
       const file = await this.request(new URL(link, answer.url).href, cookies, 180_000);
       if (isZip(file.body)) return file.body;
     }
-    throw new Error(`Das BfArM hat keine ZIP-Datei geliefert. ${manually}`);
+    throw new Error(t('Das BfArM hat keine ZIP-Datei geliefert. {manually}', { manually }));
   }
 
   /**
@@ -77,7 +78,7 @@ export class BfarmClient {
       for (let hop = 0; hop < 6; hop += 1) {
         const target = new URL(url);
         const own = target.origin === this.origin;
-        if (!own && (data || !target.href.startsWith(this.filesUrl))) throw new Error('Das BfArM verweist auf eine fremde Adresse.');
+        if (!own && (data || !target.href.startsWith(this.filesUrl))) throw new Error(t('Das BfArM verweist auf eine fremde Adresse.'));
         const response = await fetch(url, {
           method: data ? 'POST' : 'GET', body: data, redirect: 'manual', signal,
           headers: { 'User-Agent': 'formbuilder-plugin-icd10gm', ...(own && cookies.size ? { Cookie: [...cookies].map(([name, value]) => `${name}=${value}`).join('; ') } : {}) },
@@ -90,19 +91,19 @@ export class BfarmClient {
           if (response.status !== 307 && response.status !== 308) data = undefined;
           continue;
         }
-        if (!response.ok) throw new Error(`Das BfArM antwortet mit Status ${response.status}.`);
+        if (!response.ok) throw new Error(t('Das BfArM antwortet mit Status {status}.', { status: response.status }));
         const parts: Uint8Array[] = []; let size = 0;
         for await (const part of response.body as unknown as AsyncIterable<Uint8Array>) {
           size += part.length;
-          if (size > MAX_DOWNLOAD) throw new Error('Die Datei des BfArM ist unerwartet groß.');
+          if (size > MAX_DOWNLOAD) throw new Error(t('Die Datei des BfArM ist unerwartet groß.'));
           parts.push(part);
         }
         return { url, body: Buffer.concat(parts) };
       }
-      throw new Error('Das BfArM leitet im Kreis weiter.');
+      throw new Error(t('Das BfArM leitet im Kreis weiter.'));
     } catch (error) {
-      if (error instanceof Error && error.name === 'TimeoutError') throw new Error('Das BfArM hat nicht rechtzeitig geantwortet.');
-      if (error instanceof TypeError) throw new Error('Das BfArM ist vom Server aus nicht erreichbar.');
+      if (error instanceof Error && error.name === 'TimeoutError') throw new Error(t('Das BfArM hat nicht rechtzeitig geantwortet.'));
+      if (error instanceof TypeError) throw new Error(t('Das BfArM ist vom Server aus nicht erreichbar.'));
       throw error;
     }
   }

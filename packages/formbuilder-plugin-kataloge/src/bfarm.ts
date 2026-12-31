@@ -1,4 +1,5 @@
 /** Finds and downloads catalogue files on BfArM's download page (same flow as the ICD-10-GM plugin). */
+import { t } from 'plugin-api';
 import type { TerminologySourceVersion } from 'plugin-api';
 import { attribute, decode, links, request, type Publisher } from './web';
 import { isZip } from './zip';
@@ -39,9 +40,9 @@ export class BfarmClient {
       const preliminary = /vorab/i.test(file[2]);
       const version = `${file[1]}${preliminary ? '-vorab' : ''}`;
       const detail = [text.match(/\d+(?:,\d+)?\s*[MkG]B/)?.[0], text.match(/Stand:\s*(\d{1,2}\.\d{1,2}\.\d{4})/)?.[0].replace(':', '')].filter(Boolean).join(', ');
-      if (!found.has(version)) found.set(version, { version, label: `${file[1]}${preliminary ? ' (Vorabfassung)' : ''}`, ...(detail ? { detail } : {}), url: new URL(href, `${this.publisher.origin}/`).href });
+      if (!found.has(version)) found.set(version, { version, label: `${file[1]}${preliminary ? t(' (Vorabfassung)') : ''}`, ...(detail ? { detail } : {}), url: new URL(href, `${this.publisher.origin}/`).href });
     }
-    if (!found.size) throw new Error(`Auf der Downloadseite des BfArM wurde kein ${this.catalogue.name} gefunden.`);
+    if (!found.size) throw new Error(t('Auf der Downloadseite des BfArM wurde kein {name} gefunden.', { name: this.catalogue.name }));
     return [...found.values()].sort((a, b) => b.version.localeCompare(a.version, 'de', { numeric: true }));
   }
 
@@ -51,14 +52,14 @@ export class BfarmClient {
    */
   async download(version: string): Promise<Buffer> {
     const offer = (await this.offers()).find((entry) => entry.version === version);
-    if (!offer) throw new Error(`Das BfArM bietet ${this.catalogue.name} ${version} nicht mehr einzeln an.`);
+    if (!offer) throw new Error(t('Das BfArM bietet {name} {version} nicht mehr einzeln an.', { name: this.catalogue.name, version }));
     const cookies = new Map<string, string>();
     const page = await request(this.publisher, offer.url, cookies, 30_000);
     if (isZip(page.body)) return page.body;
     const html = page.body.toString('utf8');
     const form = html.match(/(<form\s[^>]*name="downloadConfirm"[^>]*>)([\s\S]*?)<\/form>/i);
-    const manually = 'Bitte die ZIP-Datei auf der Seite des BfArM herunterladen und hier auswählen.';
-    if (!form) throw new Error(`Der Ablauf der BfArM-Downloadseite hat sich geändert. ${manually}`);
+    const manually = t('Bitte die ZIP-Datei auf der Seite des BfArM herunterladen und hier auswählen.');
+    if (!form) throw new Error(t('Der Ablauf der BfArM-Downloadseite hat sich geändert. {manually}', { manually }));
     const fields = new URLSearchParams();
     for (const [input] of form[2].matchAll(/<input\s[^>]*>/gi)) {
       const name = attribute(input, 'name');
@@ -72,6 +73,6 @@ export class BfarmClient {
       const file = await request(this.publisher, new URL(link, answer.url).href, cookies, 180_000);
       if (isZip(file.body)) return file.body;
     }
-    throw new Error(`Das BfArM hat keine ZIP-Datei geliefert. ${manually}`);
+    throw new Error(t('Das BfArM hat keine ZIP-Datei geliefert. {manually}', { manually }));
   }
 }

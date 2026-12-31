@@ -4,6 +4,7 @@
  * required, so a change of the format is noticed instead of silently losing
  * codes. It is not a full XSD validator: order and data types are not checked.
  */
+import { t } from 'plugin-api';
 import { SaxesParser } from 'saxes';
 
 interface ElementRule {
@@ -93,9 +94,9 @@ export function readDtd(text: string): Schema {
 /** One line per kind of deviation, however often it occurs. */
 export function checkElement(schema: Schema, found: Set<string>, name: string, attributes: string[], parent: string | undefined): void {
   const entry = schema.get(name);
-  if (!entry) { found.add(`Unbekanntes Element „${name}“`); return; }
+  if (!entry) { found.add(t('Unbekanntes Element „{name}“', { name })); return; }
   const outer = parent === undefined ? undefined : schema.get(parent);
-  if (outer && !outer.open && !outer.children.has(name)) found.add(`„${name}“ steht unerwartet in „${parent}“`);
-  if (!entry.open) for (const attribute of attributes) if (!entry.attributes.has(attribute)) found.add(`Unbekannte Angabe „${attribute}“ an „${name}“`);
-  for (const attribute of entry.required) if (!attributes.includes(attribute)) found.add(`Pflichtangabe „${attribute}“ fehlt an „${name}“`);
+  if (outer && !outer.open && !outer.children.has(name)) found.add(t('„{name}“ steht unerwartet in „{parent}“', { name, parent }));
+  if (!entry.open) for (const attribute of attributes) if (!entry.attributes.has(attribute)) found.add(t('Unbekannte Angabe „{attribute}“ an „{name}“', { attribute, name }));
+  for (const attribute of entry.required) if (!attributes.includes(attribute)) found.add(t('Pflichtangabe „{attribute}“ fehlt an „{name}“', { attribute, name }));
 }

@@ -1,3 +1,4 @@
+import { t } from 'plugin-api';
 /** UTF-8 if it decodes cleanly, otherwise ISO-8859-1 as older BfArM files use it. */
 export function decodeText(bytes: Buffer): string {
   const text = bytes.subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf])) ? bytes.subarray(3) : bytes;
@@ -16,7 +17,7 @@ export function readCsv(text: string, row: (fields: string[]) => void): void {
         quoted = false; i += 1; continue;
       }
       const next = text.indexOf('"', i);
-      if (next < 0) throw new Error('Die CSV-Datei endet mitten in einem Feld.');
+      if (next < 0) throw new Error(t('Die CSV-Datei endet mitten in einem Feld.'));
       field += text.slice(i, next); i = next; continue;
     }
     if (char === '"' && field === '') { quoted = true; i += 1; continue; }
@@ -29,6 +30,6 @@ export function readCsv(text: string, row: (fields: string[]) => void): void {
     }
     field += char; i += 1;
   }
-  if (quoted) throw new Error('Die CSV-Datei endet mitten in einem Feld.');
+  if (quoted) throw new Error(t('Die CSV-Datei endet mitten in einem Feld.'));
   if (field !== '' || fields.length) { fields.push(field); row(fields); }
 }

@@ -1,12 +1,14 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { registerMessages, removeMessages, setLanguageSource } from 'core';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
+import english from '../../../../packages/core/locales/en.json';
 import { AuthStateContext, type AuthState } from '../components/authState';
 import DemoWelcome from './DemoWelcome';
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); setLanguageSource(() => 'de'); removeMessages('app'); });
 const open = (permissions: string[]) => {
   vi.stubGlobal('fetch', vi.fn(async (url: string) => Response.json(String(url).endsWith('/patients/DEMO-006') ? { patientId: 'DEMO-006', patientNamespace: 'default', ehrId: 'e6' } : [{ id: 'old', name: 'Klinische Aufnahme', status: 'archived' }, { id: 'f1', name: 'Klinische Aufnahme', status: 'published' }])));
   render(<MemoryRouter><AuthStateContext.Provider value={{ mode: 'local', permissions, roles: [], demo: true } as unknown as AuthState}><DemoWelcome /></AuthStateContext.Provider></MemoryRouter>);
@@ -14,11 +16,13 @@ const open = (permissions: string[]) => {
 
 it('leads to every part of the demo, in both languages', async () => {
   open(['form.design']);
-  fireEvent.click(screen.queryByRole('button', { name: 'Deutsch' }) ?? document.body);
   expect(await screen.findByRole('link', { name: 'Klinische Aufnahme öffnen' })).toHaveAttribute('href', '/compositions/f1?patientId=DEMO-006&returnUrl=%2Fpatients%2FDEMO-006&patientNamespace=default&ehrId=e6');
   for (const target of ['/patients/DEMO-001', '/functions', '/forms', '/hub', '/widgets']) expect(document.querySelector(`a[href="${target}"]`), target).not.toBeNull();
   expect(screen.getByText('npm run demo:reset')).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'English' }));
+  cleanup();
+  registerMessages('en', english);
+  setLanguageSource(() => 'en');
+  open(['form.design']);
   expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Welcome to the OnEHR demo');
 });
 

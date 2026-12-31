@@ -1,4 +1,5 @@
 import { request } from '@playwright/test';
+import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -31,6 +32,10 @@ export default async function globalSetup(): Promise<void> {
   if (!response.ok()) {
     throw new Error(`E2E login failed (${response.status()}): ${await response.text()}`);
   }
-  await context.storageState({ path: STORAGE_STATE_PATH });
+  const state = await context.storageState();
+  // The tests look for the German texts, whatever the installation is set to.
+  state.cookies.push({ name: 'onehr_language', value: 'de', domain: new URL(API_BASE_URL).hostname, path: '/', expires: -1, httpOnly: false, secure: false, sameSite: 'Lax' });
+  await mkdir(path.dirname(STORAGE_STATE_PATH), { recursive: true });
+  await writeFile(STORAGE_STATE_PATH, JSON.stringify(state));
   await context.dispose();
 }

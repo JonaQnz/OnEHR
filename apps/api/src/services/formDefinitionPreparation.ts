@@ -1,3 +1,4 @@
+import { t } from 'core';
 import prisma from '../db/prisma';
 import { HttpError } from '../middleware/errorHandler';
 import {
@@ -14,7 +15,7 @@ import { generateCanonicalForm } from './formGenerator';
 
 export function assertScriptCompiles(result: Pick<FormScriptCompileResult, 'valid' | 'document'>): void {
   if (result.valid) return;
-  throw new HttpError(422, 'Das Form Script enthält TypeScript- oder Sicherheitsfehler.', {
+  throw new HttpError(422, t('Das Form Script enthält TypeScript- oder Sicherheitsfehler.'), {
     code: 'FORM_SCRIPT_INVALID',
     messages: result.document.diagnostics.map((diagnostic) => ({
       severity: diagnostic.severity,
@@ -122,7 +123,7 @@ export async function assertCompositionDependencies(definition: ReturnType<typeo
     const forms = await prisma.form.findMany({ where: { id: { in: [...new Set(formIds)] } }, select: { id: true, name: true, status: true } });
     const unavailable = [...new Set(formIds)].filter((id) => !forms.some((form) => form.id === id && form.status === 'published'));
     const nameOf = (id: string) => `„${forms.find((form) => form.id === id)?.name || id}“`;
-    if (unavailable.length > 0) throw new HttpError(422, `Das Formular verwendet Bausteine, die nicht veröffentlicht sind: ${unavailable.map(nameOf).join(', ')}.`, { code: 'COMPOSITION_FORM_UNAVAILABLE', messages: unavailable.map((id) => ({ severity: 'error', path: 'extensions.watehr.composition', message: `Der Baustein ${nameOf(id)} ist nicht veröffentlicht.` })) });
+    if (unavailable.length > 0) throw new HttpError(422, t('Das Formular verwendet Bausteine, die nicht veröffentlicht sind: {unavailable}.', { unavailable: unavailable.map(nameOf).join(', ') }), { code: 'COMPOSITION_FORM_UNAVAILABLE', messages: unavailable.map((id) => ({ severity: 'error', path: 'extensions.watehr.composition', message: t('Der Baustein {nameOf} ist nicht veröffentlicht.', { nameOf: nameOf(id) }) })) });
   }
   const widgetIds = composition.pages.flatMap((page) => page.blocks)
     .filter((block): block is Extract<typeof block, { type: 'data' }> => block.type === 'data')

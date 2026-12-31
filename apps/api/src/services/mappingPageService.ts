@@ -1,3 +1,4 @@
+import { t } from 'core';
 import {
   countMappingOutcomes, fhirElements, fhirMappingOf, otherVersionOf, suggestFhirResourceType, valuePaths, withoutIntervals,
   type MappingField, type MappingFieldResult, type MappingFindings, type MappingForm, type MappingOverview, type MappingOverviewTemplate, type MappingPlanEntry, type MappingProblem, type MappingSystem, type MappingTemplateDetail,
@@ -40,7 +41,7 @@ export async function getMappingOverview(refresh = false): Promise<MappingOvervi
     loadMappingCatalog({ refresh, connection }),
     listRemoteTemplates().catch((error: unknown) => {
       console.warn('[mappingPageService] Could not list the templates', JSON.stringify(errorOrigin(error)));
-      templatesProblem = { code: 'templates-unavailable', message: `Die Templates von „${connection.name}“ sind gerade nicht abrufbar. Zu sehen sind nur die aus Mappings und Formularen.` };
+      templatesProblem = { code: 'templates-unavailable', message: t('Die Templates von „{name}“ sind gerade nicht abrufbar. Zu sehen sind nur die aus Mappings und Formularen.', { name: connection.name }) };
       return [];
     }),
     formsByTemplate(),
@@ -91,7 +92,7 @@ export async function getMappingTemplate(templateId: string): Promise<MappingTem
   const [catalog, webTemplate, forms, finished, latest, plan] = await Promise.all([
     loadMappingCatalog({ connection }),
     getRemoteWebTemplate(templateId, connection).catch((error: { cause?: unknown }) => {
-      if (isAxiosError(error.cause) && error.cause.response?.status === 404) throw new HttpError(404, `Das Template „${templateId}“ gibt es auf „${connection.name}“ nicht.`, { code: 'template-missing' });
+      if (isAxiosError(error.cause) && error.cause.response?.status === 404) throw new HttpError(404, t('Das Template „{templateId}“ gibt es auf „{name}“ nicht.', { templateId, name: connection.name }), { code: 'template-missing' });
       throw error;
     }),
     formsByTemplate(),
@@ -144,9 +145,9 @@ export interface PlannedTarget {
 /** Notes where fields are meant to arrive. The mapping itself is maintained in the connected system. */
 export async function planMappingTargets(templateId: string, resourceType: string, targets: PlannedTarget[], updatedBy?: string): Promise<MappingPlanEntry[]> {
   const known = new Set(fhirElements(resourceType).map(({ path }) => path));
-  if (!known.size) throw new HttpError(400, `„${resourceType}“ ist keine FHIR-Ressource, für die onEHR Ziele kennt.`);
+  if (!known.size) throw new HttpError(400, t('„{resourceType}“ ist keine FHIR-Ressource, für die onEHR Ziele kennt.', { resourceType }));
   const wrong = targets.find(({ targetPath }) => targetPath !== null && !known.has(targetPath));
-  if (wrong) throw new HttpError(400, `„${wrong.targetPath}“ gibt es in ${resourceType} nicht.`);
+  if (wrong) throw new HttpError(400, t('„{targetPath}“ gibt es in {resourceType} nicht.', { targetPath: wrong.targetPath, resourceType }));
   await prisma.$transaction(targets.map(({ flatPath, targetPath, note }) => {
     if (targetPath === null) return prisma.mappingTargetPlan.deleteMany({ where: { templateId, flatPath } });
     const data = { resourceType, targetPath, note: note?.trim() || null, updatedBy: updatedBy ?? null };

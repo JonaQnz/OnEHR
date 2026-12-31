@@ -1,5 +1,6 @@
 /* eslint-disable quote-props */
 // eslint-disable-next-line max-classes-per-file
+import { t } from '../i18n';
 import fetch from 'isomorphic-fetch';
 import { saveAs } from 'file-saver';
 import React from 'react';
@@ -23,18 +24,18 @@ const FormElements = {};
  */
 function getUIFieldTypeLabel({ element, custom_metadata: meta }) {
   if (element === 'TextInput') return textInputLabel(meta?.type);
-  if (element === 'NumberInput') return 'Zahlenfeld';
-  if (element === 'Dropdown') return 'Auswahlliste';
-  if (element === 'DatePicker') return 'Datum / Uhrzeit';
-  if (element === 'Checkboxes') return 'Kontrollkästchen';
-  if (element === 'RadioButtons') return 'Optionsfelder';
-  if (element === 'TextArea') return 'Mehrzeiliger Text';
-  if (element === 'Paragraph') return 'Absatz';
-  if (element === 'Header') return 'Überschrift';
-  if (element === 'LineBreak') return 'Trennlinie';
-  if (element === 'Rating') return 'Sterne';
-  if (element === 'Range') return 'Schieberegler';
-  if (element === 'Tags') return 'Schlagwörter';
+  if (element === 'NumberInput') return t('Zahlenfeld');
+  if (element === 'Dropdown') return t('Auswahlliste');
+  if (element === 'DatePicker') return t('Datum / Uhrzeit');
+  if (element === 'Checkboxes') return t('Kontrollkästchen');
+  if (element === 'RadioButtons') return t('Optionsfelder');
+  if (element === 'TextArea') return t('Mehrzeiliger Text');
+  if (element === 'Paragraph') return t('Absatz');
+  if (element === 'Header') return t('Überschrift');
+  if (element === 'LineBreak') return t('Trennlinie');
+  if (element === 'Rating') return t('Sterne');
+  if (element === 'Range') return t('Schieberegler');
+  if (element === 'Tags') return t('Schlagwörter');
   return element || '';
 }
 
@@ -392,7 +393,7 @@ class NumberInput extends React.Component {
           
           {unitOptions.length === 0 && isQuantity && (
             <div style={{ fontSize: '0.8rem', color: '#ef4444', marginTop: '0.25rem' }}>
-              ⚠ Für "{this.props.data.label}" wurde keine erlaubte Einheit gefunden. Bitte Template-Constraint prüfen.
+              {t('⚠ Für "')}{this.props.data.label}{t('" wurde keine erlaubte Einheit gefunden. Bitte Template-Constraint prüfen.')}
             </div>
           )}
           

@@ -4,7 +4,7 @@ import type {
   FormScriptConnectorOperationDefinition,
   FormScriptDiagnostic,
 } from 'core';
-import { getFormScriptConnectorConfiguration } from 'core';
+import { getFormScriptConnectorConfiguration, t } from 'core';
 import { getConfig } from '../services/configService';
 import { compileFormScript, type FormScriptCompileResult } from './formScriptCompiler';
 
@@ -88,7 +88,7 @@ export class OpenAiCompatibleFormScriptProvider implements FormScriptAiProvider 
       throw new FormScriptAiError(
         503,
         'FORM_SCRIPT_AI_NOT_CONFIGURED',
-        'KI-Codegenerierung ist nicht konfiguriert. Bitte Base URL und Modell in den Systemeinstellungen hinterlegen.',
+        t('KI-Codegenerierung ist nicht konfiguriert. Bitte Base URL und Modell in den Systemeinstellungen hinterlegen.'),
       );
     }
     let endpoint: URL;
@@ -98,14 +98,14 @@ export class OpenAiCompatibleFormScriptProvider implements FormScriptAiProvider 
       throw new FormScriptAiError(
         503,
         'FORM_SCRIPT_AI_CONFIG_INVALID',
-        'Die konfigurierte KI Base URL ist ungültig.',
+        t('Die konfigurierte KI Base URL ist ungültig.'),
       );
     }
     if (!['http:', 'https:'].includes(endpoint.protocol)) {
       throw new FormScriptAiError(
         503,
         'FORM_SCRIPT_AI_CONFIG_INVALID',
-        'Die konfigurierte KI Base URL muss HTTP oder HTTPS verwenden.',
+        t('Die konfigurierte KI Base URL muss HTTP oder HTTPS verwenden.'),
       );
     }
 
@@ -134,22 +134,22 @@ export class OpenAiCompatibleFormScriptProvider implements FormScriptAiProvider 
         throw new FormScriptAiError(
           502,
           'FORM_SCRIPT_AI_EMPTY_RESPONSE',
-          'Der KI-Provider hat keinen TypeScript-Code zurückgegeben.',
+          t('Der KI-Provider hat keinen TypeScript-Code zurückgegeben.'),
         );
       }
       return content;
     } catch (error) {
       if (error instanceof FormScriptAiError) throw error;
       if (signal?.aborted) {
-        throw new FormScriptAiError(499, 'FORM_SCRIPT_AI_ABORTED', 'KI-Codegenerierung wurde abgebrochen.');
+        throw new FormScriptAiError(499, 'FORM_SCRIPT_AI_ABORTED', t('KI-Codegenerierung wurde abgebrochen.'));
       }
       if (axios.isAxiosError(error) && error.code === 'ECONNABORTED') {
-        throw new FormScriptAiError(408, 'FORM_SCRIPT_AI_TIMEOUT', 'Der KI-Provider hat nicht rechtzeitig geantwortet.');
+        throw new FormScriptAiError(408, 'FORM_SCRIPT_AI_TIMEOUT', t('Der KI-Provider hat nicht rechtzeitig geantwortet.'));
       }
       throw new FormScriptAiError(
         502,
         'FORM_SCRIPT_AI_PROVIDER_FAILED',
-        'Der KI-Provider konnte keinen Codevorschlag erzeugen.',
+        t('Der KI-Provider konnte keinen Codevorschlag erzeugen.'),
       );
     }
   }
@@ -341,13 +341,13 @@ export async function generateFormScriptCandidate(
 ): Promise<FormScriptAiCandidate> {
   const trimmedInstruction = instruction.trim();
   if (!trimmedInstruction) {
-    throw new FormScriptAiError(400, 'FORM_SCRIPT_AI_INSTRUCTION_REQUIRED', 'Bitte eine Anweisung für die KI eingeben.');
+    throw new FormScriptAiError(400, 'FORM_SCRIPT_AI_INSTRUCTION_REQUIRED', t('Bitte eine Anweisung für die KI eingeben.'));
   }
   if (trimmedInstruction.length > MAX_INSTRUCTION_LENGTH) {
     throw new FormScriptAiError(
       400,
       'FORM_SCRIPT_AI_INSTRUCTION_TOO_LARGE',
-      `Die KI-Anweisung darf höchstens ${MAX_INSTRUCTION_LENGTH} Zeichen enthalten.`,
+      t('Die KI-Anweisung darf höchstens {MAX_INSTRUCTION_LENGTH} Zeichen enthalten.', { MAX_INSTRUCTION_LENGTH }),
     );
   }
 
@@ -360,10 +360,10 @@ export async function generateFormScriptCandidate(
   );
   const candidateSource = stripCodeFence(await provider.generate(messages, signal));
   if (!candidateSource) {
-    throw new FormScriptAiError(502, 'FORM_SCRIPT_AI_EMPTY_RESPONSE', 'Der KI-Provider hat keinen TypeScript-Code zurückgegeben.');
+    throw new FormScriptAiError(502, 'FORM_SCRIPT_AI_EMPTY_RESPONSE', t('Der KI-Provider hat keinen TypeScript-Code zurückgegeben.'));
   }
   if (candidateSource.length > MAX_GENERATED_SOURCE_LENGTH) {
-    throw new FormScriptAiError(502, 'FORM_SCRIPT_AI_SOURCE_TOO_LARGE', 'Der KI-Codevorschlag ist zu groß.');
+    throw new FormScriptAiError(502, 'FORM_SCRIPT_AI_SOURCE_TOO_LARGE', t('Der KI-Codevorschlag ist zu groß.'));
   }
 
   const compilation = compileFormScript(definition, candidateSource);
@@ -401,7 +401,7 @@ export class FormScriptAiRateLimiter {
       throw new FormScriptAiError(
         429,
         'FORM_SCRIPT_AI_RATE_LIMIT',
-        'Zu viele KI-Anfragen. Bitte kurz warten und erneut versuchen.',
+        t('Zu viele KI-Anfragen. Bitte kurz warten und erneut versuchen.'),
       );
     }
   }

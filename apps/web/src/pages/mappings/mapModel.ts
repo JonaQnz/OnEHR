@@ -1,3 +1,4 @@
+import { currentLocale, t } from 'core';
 import {
   fhirMappingOf, fhirResourceLabel, otherVersionOf, readableConditionPath,
   type ConnectionMapping, type MappingOverview, type MappingOverviewTemplate,
@@ -60,11 +61,11 @@ const FILTERS: Record<MapFilter, (template: MapTemplate) => boolean> = {
 function findBy(template: MappingOverviewTemplate, mappings: readonly ConnectionMapping[], words: readonly string[]): string | undefined {
   const shown = `${templateWords(template.templateId)} ${template.resourceType ?? ''} ${template.resourceType ? fhirResourceLabel(template.resourceType) : ''}`.toLowerCase();
   const hidden = [
-    ...template.forms.map(({ name }) => ({ text: name, reason: `Formular „${name}“` })),
+    ...template.forms.map(({ name }) => ({ text: name, reason: t('Formular „{name}“', { name }) })),
     ...mappings.filter(({ source }) => source.protocol !== 'FHIR').map(({ source }) => ({ text: `${source.protocol} ${source.type} ${segmentTitle(source.type)}`, reason: `${source.protocol} ${source.type}` })),
     ...mappings.flatMap(({ conditions }) => conditions.map(({ path, values }) => {
       const condition = `${readableConditionPath(path)}${values.length ? ` = ${values.join(', ')}` : ''}`;
-      return { text: condition, reason: `Bedingung ${condition}` };
+      return { text: condition, reason: t('Bedingung {condition}', { condition }) };
     })),
   ];
   let reason = '';
@@ -96,10 +97,10 @@ export function buildMap(overview: MappingOverview, { query = '', filter = 'all'
   const size = (resourceType: string | null): number => overview.templates.filter((template) => template.resourceType === resourceType).length;
   const groups = [...byResource].map(([resourceType, members]): MapGroup => ({
     resourceType,
-    title: resourceType === null ? 'Kein Ziel in FHIR' : fhirResourceLabel(resourceType),
+    title: resourceType === null ? t('Kein Ziel in FHIR') : fhirResourceLabel(resourceType),
     // What is in use comes first: that is what people come to look after.
-    templates: members.sort((a, b) => Number(b.forms.length > 0) - Number(a.forms.length > 0) || a.title.localeCompare(b.title, 'de')),
-  })).sort((a, b) => Number(a.resourceType === null) - Number(b.resourceType === null) || size(b.resourceType) - size(a.resourceType) || a.title.localeCompare(b.title, 'de'));
+    templates: members.sort((a, b) => Number(b.forms.length > 0) - Number(a.forms.length > 0) || a.title.localeCompare(b.title, currentLocale())),
+  })).sort((a, b) => Number(a.resourceType === null) - Number(b.resourceType === null) || size(b.resourceType) - size(a.resourceType) || a.title.localeCompare(b.title, currentLocale()));
 
   const sources = new Map<string, MapSource>();
   for (const template of templates) {

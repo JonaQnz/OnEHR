@@ -24,11 +24,15 @@ approval. Please read the [known limits](docs/limitations.md) first.
   `npm run demo:start`
 - Clinical example package [Stationäre Aufnahme](examples/bundles/aufnahme/README.md) with an invented case to play through
 - Tests against EHRbase 2.30.0 and 2.38.0 with a [public result](docs/testing/results.md), also as `npm run test:cdr`
+- Interface in [English and German](docs/languages.md), further languages as files. Forms carry translations, taken from the
+  openEHR template where it has them
 - Measured [table of the supported openEHR data types](docs/rm-data-types.md)
 - [Security model of scripts and plugins](docs/security/scripts-and-plugins.md) and [known limits](docs/limitations.md)
 
 ### Changed
 
+- **The interface starts in English**, also on installations that exist already. German is a setting (`language`) or
+  `APP_LANGUAGE=de`.
 - **Script calls and plugin actions know only the patient of the open form.** The server takes form, patient and EHR from the
   stored session, which has to belong to the person. `patient.get` has no input any more: replace
   `api.call("patient.get", { id })` with `api.call("patient.get", {})`. In a plugin, `patientId` is missing without a session,

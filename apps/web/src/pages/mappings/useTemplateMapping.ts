@@ -1,3 +1,4 @@
+import { t } from 'core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MappingRun, MappingTemplateDetail } from 'core';
 import { useConfirmation } from '../../hooks/useConfirmation';
@@ -60,7 +61,7 @@ export function useTemplateMapping(templateId: string) {
     try { const next = await action(); setError(''); if (next.finishedAt) setRun(next); else void follow(next); } catch (reason) { setError(messageOf(reason)); } finally { setSaving(false); }
   };
   const probe = async (): Promise<void> => {
-    if (detail && await ask(`„${templateTitle(templateId)}“ auf „${detail.system.name}“ prüfen. ${TEST_NOTICE}`, 'Probelauf starten')) await act(() => startProbe(templateId));
+    if (detail && await ask(t('„{templateTitle}“ auf „{name}“ prüfen. {TEST_NOTICE}', { templateTitle: templateTitle(templateId), name: detail.system.name, TEST_NOTICE }), t('Probelauf starten'))) await act(() => startProbe(templateId));
   };
 
   return {

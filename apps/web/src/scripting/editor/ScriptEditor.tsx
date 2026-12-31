@@ -1,3 +1,4 @@
+import { t } from 'core';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { API_BASE_URL } from '../../integration/apiBaseUrl';
 import type {
@@ -14,6 +15,7 @@ import {
   getFormScriptConnectorConfiguration,
 } from 'core';
 import CodeEditor, { type CodeEditorHandle } from './CodeEditor';
+import { scriptToEdit } from './startingScript';
 
 const API = API_BASE_URL;
 
@@ -63,12 +65,12 @@ async function readJson(response: Response): Promise<Record<string, unknown>> {
 
 function diagnosticLocation(diagnostic: FormScriptDiagnostic): string {
   return diagnostic.line
-    ? `Zeile ${diagnostic.line}, Spalte ${diagnostic.column || 1}`
-    : 'Form Script';
+    ? t('Zeile {line}, Spalte {column}', { line: diagnostic.line, column: diagnostic.column || 1 })
+    : t('Form Script');
 }
 
 export default function ScriptEditor({ formId, definition, onSaved }: ScriptEditorProps) {
-  const [source, setSource] = useState(definition.formScript.source);
+  const [source, setSource] = useState(scriptToEdit(definition.formScript.source));
   const [diagnostics, setDiagnostics] = useState<FormScriptDiagnostic[]>(definition.formScript.diagnostics);
   const [generatedTypes, setGeneratedTypes] = useState(definition.formScript.generatedTypes);
   const [showTypes, setShowTypes] = useState(false);
@@ -99,13 +101,13 @@ export default function ScriptEditor({ formId, definition, onSaved }: ScriptEdit
   const cursorPosRef = useRef(0);
   const savedAllowedOperations = getFormScriptConnectorConfiguration(definition).allowedOperations;
   const schemaIds = useMemo(() => collectFormScriptSchemaIds(definition), [definition.layout]);
-  const dirty = source !== definition.formScript.source
+  const dirty = source !== scriptToEdit(definition.formScript.source)
     || JSON.stringify(allowedOperations) !== JSON.stringify(savedAllowedOperations)
     || JSON.stringify(codePackages) !== JSON.stringify(savedImports.codePackages)
     || JSON.stringify(aqlFunctionIds) !== JSON.stringify(savedImports.aqlFunctionIds);
 
   useEffect(() => {
-    setSource(definition.formScript.source);
+    setSource(scriptToEdit(definition.formScript.source));
     setDiagnostics(definition.formScript.diagnostics);
     setGeneratedTypes(definition.formScript.generatedTypes);
     setAllowedOperations(getFormScriptConnectorConfiguration(definition).allowedOperations);
@@ -120,7 +122,7 @@ export default function ScriptEditor({ formId, definition, onSaved }: ScriptEdit
     void fetch(`${API}/script-connectors`, { credentials: 'include' })
       .then(async (response) => {
         const body = await readJson(response);
-        if (!response.ok) throw new Error(String(body.error || 'Connectoren konnten nicht geladen werden.'));
+        if (!response.ok) throw new Error(String(body.error || t('Connectoren konnten nicht geladen werden.')));
         setConnectorOperations(
           Array.isArray(body.operations)
             ? body.operations as unknown as FormScriptConnectorOperationDefinition[]
@@ -139,7 +141,7 @@ export default function ScriptEditor({ formId, definition, onSaved }: ScriptEdit
       fetch(`${API}/functions/aql`, { credentials: 'include' }),
     ]).then(async ([codeResponse, aqlResponse]) => {
       const [codeBody, aqlBody] = await Promise.all([readJson(codeResponse), readJson(aqlResponse)]);
-      if (!codeResponse.ok || !aqlResponse.ok) throw new Error('Function-Bibliothek konnte nicht geladen werden.');
+      if (!codeResponse.ok || !aqlResponse.ok) throw new Error(t('Function-Bibliothek konnte nicht geladen werden.'));
       setCodeFunctions(Array.isArray(codeBody.functions) ? codeBody.functions as unknown as CodeFunction[] : []);
       setAqlFunctions(Array.isArray(aqlBody.functions) ? aqlBody.functions as unknown as AqlFunction[] : []);
     }).catch((error: Error) => { setStatusError(true); setStatus(error.message); });
@@ -161,20 +163,20 @@ export default function ScriptEditor({ formId, definition, onSaved }: ScriptEdit
         body: JSON.stringify({ source: candidate, allowedOperations }),
       });
       const body = await readJson(response);
-      if (!response.ok) throw new Error(String(body.error || `Prüfung fehlgeschlagen (${response.status})`));
+      if (!response.ok) throw new Error(String(body.error || t('Prüfung fehlgeschlagen ({status})', { status: response.status })));
       if (sequence !== checkSequence.current) return false;
       const result = body as unknown as FormScriptCompileResult;
       setDiagnostics(result.document.diagnostics);
       setGeneratedTypes(result.document.generatedTypes);
       if (!silent) {
         setStatusError(!result.valid);
-        setStatus(result.valid ? 'TypeScript-Prüfung erfolgreich.' : 'Das Script enthält Fehler.');
+        setStatus(result.valid ? t('TypeScript-Prüfung erfolgreich.') : t('Das Script enthält Fehler.'));
       }
       return result.valid;
     } catch (error) {
       if (sequence === checkSequence.current && !silent) {
         setStatusError(true);
-        setStatus(error instanceof Error ? error.message : 'TypeScript-Prüfung fehlgeschlagen.');
+        setStatus(error instanceof Error ? error.message : t('TypeScript-Prüfung fehlgeschlagen.'));
       }
       return false;
     } finally {
@@ -219,17 +221,17 @@ export default function ScriptEditor({ formId, definition, onSaved }: ScriptEdit
         const messages = Array.isArray(body.messages)
           ? body.messages.map((item) => String((item as Record<string, unknown>).message || '')).filter(Boolean)
           : [];
-        throw new Error(messages.join('\n') || String(body.error || `Speichern fehlgeschlagen (${response.status})`));
+        throw new Error(messages.join('\n') || String(body.error || t('Speichern fehlgeschlagen ({status})', { status: response.status })));
       }
       const record = body as FormRecord;
       onSaved(record);
       setDiagnostics(record.canonical_json.formScript.diagnostics);
       setGeneratedTypes(record.canonical_json.formScript.generatedTypes);
       setStatusError(false);
-      setStatus('Form Script kompiliert und gemeinsam mit dem Formular gespeichert.');
+      setStatus(t('Form Script kompiliert und gemeinsam mit dem Formular gespeichert.'));
     } catch (error) {
       setStatusError(true);
-      setStatus(error instanceof Error ? error.message : 'Form Script konnte nicht gespeichert werden.');
+      setStatus(error instanceof Error ? error.message : t('Form Script konnte nicht gespeichert werden.'));
     } finally {
       setSaving(false);
     }
@@ -238,7 +240,7 @@ export default function ScriptEditor({ formId, definition, onSaved }: ScriptEdit
   const generate = async () => {
     if (!aiInstruction.trim()) {
       setStatusError(true);
-      setStatus('Bitte zuerst eine Anweisung für die KI eingeben.');
+      setStatus(t('Bitte zuerst eine Anweisung für die KI eingeben.'));
       return;
     }
     setGenerating(true);
@@ -253,16 +255,16 @@ export default function ScriptEditor({ formId, definition, onSaved }: ScriptEdit
         body: JSON.stringify({ instruction: aiInstruction, source, allowedOperations }),
       });
       const body = await readJson(response);
-      if (!response.ok) throw new Error(String(body.error || `KI-Codegenerierung fehlgeschlagen (${response.status})`));
+      if (!response.ok) throw new Error(String(body.error || t('KI-Codegenerierung fehlgeschlagen ({status})', { status: response.status })));
       const candidate = body as unknown as FormScriptAiCandidate;
       setAiCandidate(candidate);
       setStatusError(!candidate.valid);
       setStatus(candidate.valid
-        ? 'KI-Vorschlag wurde automatisch geprüft und ist kompilierbar.'
-        : 'KI-Vorschlag wurde geprüft und enthält noch Fehler.');
+        ? t('KI-Vorschlag wurde automatisch geprüft und ist kompilierbar.')
+        : t('KI-Vorschlag wurde geprüft und enthält noch Fehler.'));
     } catch (error) {
       setStatusError(true);
-      setStatus(error instanceof Error ? error.message : 'KI-Codegenerierung ist fehlgeschlagen.');
+      setStatus(error instanceof Error ? error.message : t('KI-Codegenerierung ist fehlgeschlagen.'));
     } finally {
       setGenerating(false);
     }
@@ -277,8 +279,8 @@ export default function ScriptEditor({ formId, definition, onSaved }: ScriptEdit
     setCompletion(null);
     setStatusError(!aiCandidate.valid);
     setStatus(aiCandidate.valid
-      ? 'KI-Vorschlag wurde in den sichtbaren TypeScript-Code übernommen. Zum Persistieren noch speichern.'
-      : 'KI-Vorschlag wurde in den Editor übernommen und muss vor dem Speichern korrigiert werden.');
+      ? t('KI-Vorschlag wurde in den sichtbaren TypeScript-Code übernommen. Zum Persistieren noch speichern.')
+      : t('KI-Vorschlag wurde in den Editor übernommen und muss vor dem Speichern korrigiert werden.'));
   };
 
   const updateCompletions = (value: string, cursor: number) => {
@@ -340,33 +342,33 @@ export default function ScriptEditor({ formId, definition, onSaved }: ScriptEdit
   const codePackageNames = [...new Set(codeFunctions.map((item) => item.packageName))].sort();
 
   return (
-    <section className="script-editor-shell" aria-label="TypeScript Form Script">
+    <section className="script-editor-shell" aria-label={t('TypeScript Form Script')}>
       <div className="script-editor-toolbar">
         <div>
           <strong>form-script.ts</strong>
           <span className={`script-status-badge ${errorCount > 0 ? 'error' : dirty ? 'dirty' : 'valid'}`}>
-            {errorCount > 0 ? `${errorCount} Fehler` : dirty ? 'Ungespeichert' : 'Kompiliert'}
+            {errorCount > 0 ? t('{errorCount} Fehler', { errorCount }) : dirty ? t('Ungespeichert') : t('Kompiliert')}
           </span>
         </div>
         <div className="script-editor-actions">
           <button type="button" className="btn-workbench secondary" onClick={() => setShowTypes((value) => !value)}>
-            {showTypes ? 'Typen ausblenden' : 'Generierte Typen'}
+            {showTypes ? t('Typen ausblenden') : t('Generierte Typen')}
           </button>
           <button type="button" className="btn-workbench secondary" disabled={checking} onClick={() => void check()}>
-            {checking ? 'Prüft…' : 'TypeScript prüfen'}
+            {checking ? t('Prüft…') : t('TypeScript prüfen')}
           </button>
           <button type="button" className="btn-workbench success" disabled={saving || errorCount > 0} onClick={() => void save()}>
-            {saving ? 'Kompiliert…' : 'Speichern & kompilieren'}
+            {saving ? t('Kompiliert…') : t('Speichern & kompilieren')}
           </button>
         </div>
       </div>
 
       <details className="script-connectors">
-        <summary>Freigegebene API-Connectoren ({allowedOperations.length})</summary>
-        <p>Nur ausgewählte Operationen sind für dieses Formular typisiert und serverseitig ausführbar.</p>
+        <summary>{t('Freigegebene API-Connectoren (')}{allowedOperations.length})</summary>
+        <p>{t('Nur ausgewählte Operationen sind für dieses Formular typisiert und serverseitig ausführbar.')}</p>
         <div className="script-connector-list">
           {connectorOperations.length === 0
-            ? <span className="script-diagnostic-empty">Keine Connector-Operationen verfügbar.</span>
+            ? <span className="script-diagnostic-empty">{t('Keine Connector-Operationen verfügbar.')}</span>
             : connectorOperations.map((operation) => (
               <label className="script-connector-option" key={operation.id}>
                 <input
@@ -393,18 +395,18 @@ export default function ScriptEditor({ formId, definition, onSaved }: ScriptEdit
       </details>
 
       <details className="script-connectors" open>
-        <summary>Functions & AQL importieren ({codePackages.length} Pakete · {aqlFunctionIds.length} AQLs)</summary>
-        <p>Code-Pakete werden im isolierten Form-Script-Worker verfügbar. Ausgewählte AQLs werden beim Start dieser Form-Session serverseitig ausgeführt und als Kontext bereitgestellt.</p>
+        <summary>{t('Functions & AQL importieren (')}{codePackages.length} {t('Pakete ·')} {aqlFunctionIds.length} AQLs)</summary>
+        <p>{t('Code-Pakete werden im isolierten Form-Script-Worker verfügbar. Ausgewählte AQLs werden beim Start dieser Form-Session serverseitig ausgeführt und als Kontext bereitgestellt.')}</p>
         <input
           className="script-ai-instruction"
-          aria-label="Functions und AQLs durchsuchen"
+          aria-label={t('Functions und AQLs durchsuchen')}
           value={functionSearch}
           onChange={(event) => setFunctionSearch(event.target.value)}
-          placeholder="Packages, Functions oder AQLs suchen …"
+          placeholder={t('Packages, Functions oder AQLs suchen …')}
           style={{ minHeight: 0, marginBottom: '0.65rem' }}
         />
         <div className="script-connector-list">
-          <strong style={{ gridColumn: '1 / -1' }}>Code-Pakete</strong>
+          <strong style={{ gridColumn: '1 / -1' }}>{t('Code-Pakete')}</strong>
           {codePackageNames.filter((packageName) => packageName.toLowerCase().includes(functionSearch.toLowerCase()) || filteredCode.some((item) => item.packageName === packageName)).map((packageName) => {
             const functions = filteredCode.filter((item) => item.packageName === packageName);
             const selected = codePackages.includes(packageName);
@@ -413,7 +415,7 @@ export default function ScriptEditor({ formId, definition, onSaved }: ScriptEdit
               <span><strong>{packageName}</strong><code>functions.{packageName}.*</code><small>{functions.map((item) => item.name).join(', ')}</small>{selected && functions.map((item) => <button key={item.id} type="button" className="btn-workbench secondary" onClick={() => insertSnippet(`functions.${item.packageName}.${item.name}({});`)} style={{ margin: '0.25rem 0.35rem 0 0', padding: '0.2rem 0.45rem', fontSize: '0.72rem' }}>+ {item.name}</button>)}</span>
             </label>;
           })}
-          <strong style={{ gridColumn: '1 / -1', marginTop: '0.45rem' }}>AQL-Kontext</strong>
+          <strong style={{ gridColumn: '1 / -1', marginTop: '0.45rem' }}>{t('AQL-Kontext')}</strong>
           {filteredAql.map((item) => {
             const selected = aqlFunctionIds.includes(item.id);
             const qualifiedName = `${item.packageName}.${item.name}`;
@@ -422,11 +424,11 @@ export default function ScriptEditor({ formId, definition, onSaved }: ScriptEdit
               <input type="checkbox" checked={selected} onChange={(event) => setAqlFunctionIds((current) => event.target.checked ? [...new Set([...current, item.id])].sort() : current.filter((id) => id !== item.id))} />
               <span>
                 <strong>{qualifiedName}</strong><code>context.aql['{qualifiedName}']</code><small>{item.description}</small>
-                {selected && <button type="button" className="btn-workbench secondary" onClick={() => insertSnippet(`const ${item.name} = context.aql['${qualifiedName}'];`)} style={{ marginTop: '0.25rem', marginRight: '0.35rem', padding: '0.2rem 0.45rem', fontSize: '0.72rem' }}>+ Kontext-Code</button>}
+                {selected && <button type="button" className="btn-workbench secondary" onClick={() => insertSnippet(`const ${item.name} = context.aql['${qualifiedName}'];`)} style={{ marginTop: '0.25rem', marginRight: '0.35rem', padding: '0.2rem 0.45rem', fontSize: '0.72rem' }}>{t('+ Kontext-Code')}</button>}
                 {selected && schemaIds.fields.length > 0 && (
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', marginTop: '0.25rem' }}>
                     <select
-                      aria-label={`Zielfeld für Vorbelegung aus ${qualifiedName}`}
+                      aria-label={t('Zielfeld für Vorbelegung aus {qualifiedName}', { qualifiedName })}
                       value={targetField}
                       onChange={(event) => setPrefillTargets((current) => ({ ...current, [item.id]: event.target.value }))}
                       style={{ fontSize: '0.72rem', padding: '0.15rem 0.3rem' }}
@@ -436,7 +438,7 @@ export default function ScriptEditor({ formId, definition, onSaved }: ScriptEdit
                     <button
                       type="button"
                       className="btn-workbench secondary"
-                      title="Fügt einen beforeLoad-Block ein, der dieses Feld aus dem AQL-Ergebnis vorbelegt - den Ergebnis-Pfad danach selbst eintragen."
+                      title={t('Fügt einen beforeLoad-Block ein, der dieses Feld aus dem AQL-Ergebnis vorbelegt - den Ergebnis-Pfad danach selbst eintragen.')}
                       onClick={() => insertSnippet(
                         `events.beforeLoad(async () => {\n`
                         + `  const result = context.aql['${qualifiedName}'];\n`
@@ -446,7 +448,7 @@ export default function ScriptEditor({ formId, definition, onSaved }: ScriptEdit
                       )}
                       style={{ padding: '0.2rem 0.45rem', fontSize: '0.72rem' }}
                     >
-                      + Vorbelegung
+                      {t('+ Vorbelegung')}
                     </button>
                   </span>
                 )}
@@ -456,11 +458,11 @@ export default function ScriptEditor({ formId, definition, onSaved }: ScriptEdit
         </div>
       </details>
 
-      <section className="script-ai-panel" aria-label="KI-Codegenerierung">
+      <section className="script-ai-panel" aria-label={t('KI-Codegenerierung')}>
         <div className="script-ai-heading">
           <div>
-            <strong>KI-Codevorschlag</strong>
-            <span>Anweisung, Formularschema, Typen und aktueller Code werden an den konfigurierten Provider gesendet. Änderungen werden erst nach deiner Bestätigung übernommen.</span>
+            <strong>{t('KI-Codevorschlag')}</strong>
+            <span>{t('Anweisung, Formularschema, Typen und aktueller Code werden an den konfigurierten Provider gesendet. Änderungen werden erst nach deiner Bestätigung übernommen.')}</span>
           </div>
           <button
             type="button"
@@ -468,36 +470,36 @@ export default function ScriptEditor({ formId, definition, onSaved }: ScriptEdit
             disabled={generating || !aiInstruction.trim()}
             onClick={() => void generate()}
           >
-            {generating ? 'Generiert & prüft…' : 'Vorschlag generieren'}
+            {generating ? t('Generiert & prüft…') : t('Vorschlag generieren')}
           </button>
         </div>
         <textarea
           className="script-ai-instruction"
-          aria-label="Anweisung für KI-Codegenerierung"
+          aria-label={t('Anweisung für KI-Codegenerierung')}
           value={aiInstruction}
           disabled={generating}
-          placeholder="z. B. Wenn smokingStatus auf current gesetzt wird, zeige smokingDetails an und mache cigarettesPerDay zum Pflichtfeld."
+          placeholder={t('z. B. Wenn smokingStatus auf current gesetzt wird, zeige smokingDetails an und mache cigarettesPerDay zum Pflichtfeld.')}
           onChange={(event) => setAiInstruction(event.target.value)}
         />
       </section>
 
       {aiCandidate && (
-        <section className="script-ai-review" aria-label="Diff des KI-Codevorschlags">
+        <section className="script-ai-review" aria-label={t('Diff des KI-Codevorschlags')}>
           <div className="script-ai-review-toolbar">
             <div>
-              <strong>Diff prüfen</strong>
+              <strong>{t('Diff prüfen')}</strong>
               <span className={`script-status-badge ${aiCandidate.valid ? 'valid' : 'error'}`}>
                 {aiCandidate.valid
-                  ? 'Automatische Prüfung erfolgreich'
-                  : `${aiCandidate.diagnostics.filter((item) => item.severity === 'error').length} Fehler`}
+                  ? t('Automatische Prüfung erfolgreich')
+                  : t('{count} Fehler', { count: aiCandidate.diagnostics.filter((item) => item.severity === 'error').length })}
               </span>
             </div>
             <div>
               <button type="button" className="btn-workbench secondary" onClick={() => setAiCandidate(null)}>
-                Verwerfen
+                {t('Verwerfen')}
               </button>
               <button type="button" className="btn-workbench success" onClick={acceptAiCandidate}>
-                In form-script.ts übernehmen
+                {t('In form-script.ts übernehmen')}
               </button>
             </div>
           </div>
@@ -541,12 +543,12 @@ export default function ScriptEditor({ formId, definition, onSaved }: ScriptEdit
           onSave={() => void save()}
           onEscape={() => setCompletion(null)}
         />
-        {showTypes && <pre className="script-generated-types" aria-label="Generierte TypeScript-Typen">{generatedTypes}</pre>}
+        {showTypes && <pre className="script-generated-types" aria-label={t('Generierte TypeScript-Typen')}>{generatedTypes}</pre>}
       </div>
 
       {completion && (
-        <div className="script-completions" role="listbox" aria-label="Autocomplete für Formular-IDs">
-          <span>Passende IDs</span>
+        <div className="script-completions" role="listbox" aria-label={t('Autocomplete für Formular-IDs')}>
+          <span>{t('Passende IDs')}</span>
           {completion.items.map((item) => (
             <button type="button" role="option" key={item} onMouseDown={(event) => event.preventDefault()} onClick={() => insertCompletion(item)}>
               {item}
@@ -558,7 +560,7 @@ export default function ScriptEditor({ formId, definition, onSaved }: ScriptEdit
       {status && <div className={`script-editor-status ${statusError ? 'error' : ''}`}>{status}</div>}
       <div className="script-diagnostics" aria-live="polite">
         {diagnostics.length === 0
-          ? <div className="script-diagnostic-empty">Keine TypeScript- oder Sicherheitsfehler.</div>
+          ? <div className="script-diagnostic-empty">{t('Keine TypeScript- oder Sicherheitsfehler.')}</div>
           : diagnostics.map((diagnostic, index) => (
             <div className={`script-diagnostic ${diagnostic.severity}`} key={`${diagnostic.code}:${diagnostic.line}:${diagnostic.column}:${index}`}>
               <strong>{diagnosticLocation(diagnostic)}</strong>

@@ -1,5 +1,5 @@
 import type { FormSession as SessionRow } from '@prisma/client';
-import { migrateCanonicalFormToV1, type FormDataProviderContext, type FormSessionValues, type RuntimeValues } from 'core';
+import { migrateCanonicalFormToV1, type FormDataProviderContext, type FormSessionValues, type RuntimeValues, t } from 'core';
 import { buildCanonicalComposition, RuntimeValueError } from 'openehr-engine';
 import prisma from '../db/prisma';
 import { HttpError } from '../middleware/errorHandler';
@@ -26,7 +26,7 @@ export async function buildSessionDocument(
   if (!form) throw new HttpError(404, `Form definition for session ${session.id} not found`);
   const definition = migrateCanonicalFormToV1({ ...(form.canonical_json as any), id: form.id }, form.id);
   const templateId = definition.sourceTemplates?.[0]?.id;
-  if (!templateId) throw new HttpError(422, `„${form.name}“ ist mit keinem openEHR-Template verbunden und lässt sich deshalb nicht als Dokument speichern.`);
+  if (!templateId) throw new HttpError(422, t('„{name}“ ist mit keinem openEHR-Template verbunden und lässt sich deshalb nicht als Dokument speichern.', { name: form.name }));
   const webTemplateTree = await documentTree(definition, await (options.loadTemplate ?? getRemoteWebTemplate)(templateId));
   try {
     return session.mode === 'edit' && baseVersionUid && repository.buildEdit

@@ -1,3 +1,4 @@
+import { t } from 'core';
 import type { MappingTestValue, MappingTestValues } from 'core';
 import { Router, type Request } from 'express';
 import { asyncHandler, HttpError } from '../middleware/errorHandler';
@@ -15,11 +16,11 @@ const text = (value: unknown): value is string => typeof value === 'string' && v
 
 function plannedTargets(body: unknown): PlannedTarget[] {
   const targets = (body as { targets?: unknown } | undefined)?.targets;
-  if (!Array.isArray(targets) || !targets.length || targets.length > MOST_TARGETS) throw new HttpError(400, 'targets muss eine Liste mit Zielen sein.');
+  if (!Array.isArray(targets) || !targets.length || targets.length > MOST_TARGETS) throw new HttpError(400, t('targets muss eine Liste mit Zielen sein.'));
   return targets.map((entry: Record<string, unknown> | null) => {
     const { flatPath, targetPath, note } = entry ?? {};
     if (!text(flatPath) || !(targetPath === null || text(targetPath)) || !(note === undefined || note === '' || text(note))) {
-      throw new HttpError(400, 'Jedes Ziel braucht flatPath und targetPath, dazu höchstens eine note.');
+      throw new HttpError(400, t('Jedes Ziel braucht flatPath und targetPath, dazu höchstens eine note.'));
     }
     return { flatPath, targetPath, ...(note ? { note } : {}) };
   });
@@ -29,10 +30,10 @@ const optionalText = (value: unknown): value is string | undefined => value === 
 
 function testValues(body: unknown): MappingTestValues {
   const values = (body as { values?: unknown } | undefined)?.values;
-  if (typeof values !== 'object' || values === null || Array.isArray(values) || Object.keys(values).length > MOST_TARGETS) throw new HttpError(400, 'values muss zu jedem Feld einen Testwert nennen.');
+  if (typeof values !== 'object' || values === null || Array.isArray(values) || Object.keys(values).length > MOST_TARGETS) throw new HttpError(400, t('values muss zu jedem Feld einen Testwert nennen.'));
   return Object.fromEntries(Object.entries(values as Record<string, Partial<MappingTestValue> | null>).map(([flatPath, entry]) => {
     const { value, unit, code, terminology, coded } = entry ?? {};
-    if (!text(flatPath) || value === undefined || ![value, unit, code, terminology].every(optionalText)) throw new HttpError(400, 'Jeder Testwert braucht value, dazu höchstens unit, code, terminology und coded.');
+    if (!text(flatPath) || value === undefined || ![value, unit, code, terminology].every(optionalText)) throw new HttpError(400, t('Jeder Testwert braucht value, dazu höchstens unit, code, terminology und coded.'));
     return [flatPath, { value, ...(unit ? { unit } : {}), ...(code ? { code } : {}), ...(terminology ? { terminology } : {}), ...(coded === true ? { coded } : {}) }];
   }));
 }

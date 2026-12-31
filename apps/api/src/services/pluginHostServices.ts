@@ -1,3 +1,4 @@
+import { t } from 'core';
 import type { JsonObject, PluginHostServices, PluginPatient, PluginPatientInput, PluginRecordForm } from 'plugin-api';
 import prisma from '../db/prisma';
 import { HttpError } from '../middleware/errorHandler';
@@ -27,12 +28,12 @@ export async function savePluginPatient(pluginId: string, input: PluginPatientIn
   const patientId = text(input.patientId, 128);
   const values = { firstName: text(input.firstName), lastName: text(input.lastName), birthDate: text(input.birthDate) || undefined, gender: text(input.gender) || undefined };
   // Cut off, two long numbers could be taken for the same patient.
-  if (tooLong(input.patientId, 128)) throw new HttpError(400, 'Die Patientennummer ist länger als 128 Zeichen.');
-  if (tooLong(input.firstName) || tooLong(input.lastName)) throw new HttpError(400, 'Der Name ist länger als 200 Zeichen.');
-  if (!patientId) throw new HttpError(400, 'Die Patientennummer fehlt.');
-  if (!values.lastName) throw new HttpError(400, 'Der Nachname fehlt.');
-  if (values.birthDate && !validBirthDate(values.birthDate)) throw new HttpError(400, 'Das Geburtsdatum ist ungültig.');
-  if (values.gender && !GENDERS.includes(values.gender)) throw new HttpError(400, 'Das Geschlecht ist ungültig.');
+  if (tooLong(input.patientId, 128)) throw new HttpError(400, t('Die Patientennummer ist länger als 128 Zeichen.'));
+  if (tooLong(input.firstName) || tooLong(input.lastName)) throw new HttpError(400, t('Der Name ist länger als 200 Zeichen.'));
+  if (!patientId) throw new HttpError(400, t('Die Patientennummer fehlt.'));
+  if (!values.lastName) throw new HttpError(400, t('Der Nachname fehlt.'));
+  if (values.birthDate && !validBirthDate(values.birthDate)) throw new HttpError(400, t('Das Geburtsdatum ist ungültig.'));
+  if (values.gender && !GENDERS.includes(values.gender)) throw new HttpError(400, t('Das Geschlecht ist ungültig.'));
   const namespace = namespaceOf(input.namespace);
 
   const update = async (row: PatientRow) => {
@@ -47,7 +48,7 @@ export async function savePluginPatient(pluginId: string, input: PluginPatientIn
   const known = await findRow(patientId, namespace);
   if (known) return update(known);
   if (getPatientCreationConfiguration().mode === 'fhir') {
-    throw new HttpError(409, 'Neue Patienten legt hier das angebundene System über FHIR an. Dieses Plugin kann nur bekannte Patienten aktualisieren.');
+    throw new HttpError(409, t('Neue Patienten legt hier das angebundene System über FHIR an. Dieses Plugin kann nur bekannte Patienten aktualisieren.'));
   }
   try {
     const created = await createPatient({ patientId, patientNamespace: namespace, ...values });

@@ -1,3 +1,4 @@
+import { t } from 'plugin-api';
 import { createHmac } from 'node:crypto';
 import nodemailer from 'nodemailer';
 import { PermanentError, type Message } from './outbox';
@@ -8,9 +9,9 @@ export interface MailTarget { host: string; port: number; secure: boolean; user?
 /** HTTP or HTTPS without user and password in it; anything else is a typo or a risk. */
 export function checkWebhookUrl(value: string): URL {
   let url: URL;
-  try { url = new URL(value); } catch { throw new PermanentError(`„${value}“ ist keine gültige Adresse.`); }
-  if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new PermanentError('Die Webhook-Adresse muss mit http:// oder https:// beginnen.');
-  if (url.username || url.password) throw new PermanentError('Die Webhook-Adresse darf keine Zugangsdaten enthalten. Bitte den Signatur-Schlüssel nutzen.');
+  try { url = new URL(value); } catch { throw new PermanentError(t('„{value}“ ist keine gültige Adresse.', { value })); }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new PermanentError(t('Die Webhook-Adresse muss mit http:// oder https:// beginnen.'));
+  if (url.username || url.password) throw new PermanentError(t('Die Webhook-Adresse darf keine Zugangsdaten enthalten. Bitte den Signatur-Schlüssel nutzen.'));
   return url;
 }
 
@@ -39,14 +40,14 @@ export async function sendWebhook(target: WebhookTarget, message: Message, now =
     // Redirects are not followed: the body would go to an address nobody configured.
     response = await fetch(url, { method: 'POST', headers, body, redirect: 'manual', signal: AbortSignal.timeout(target.timeoutMs ?? 10_000) });
   } catch (error) {
-    const reason = error instanceof Error && error.name === 'TimeoutError' ? 'antwortet nicht rechtzeitig' : 'ist nicht erreichbar';
-    throw new Error(`Das Ziel ${url.host} ${reason}.`);
+    const reason = error instanceof Error && error.name === 'TimeoutError' ? t('antwortet nicht rechtzeitig') : t('ist nicht erreichbar');
+    throw new Error(t('Das Ziel {host} {reason}.', { host: url.host, reason }));
   }
   await response.body?.cancel().catch(() => undefined);
   if (response.ok) return;
-  const text = `Das Ziel ${url.host} antwortet mit HTTP ${response.status}.`;
+  const text = t('Das Ziel {host} antwortet mit HTTP {status}.', { host: url.host, status: response.status });
   if (response.status >= 500 || RETRY_STATUS.has(response.status)) throw new Error(text);
-  throw new PermanentError(response.status >= 300 && response.status < 400 ? `${text} Weiterleitungen werden nicht verfolgt; bitte die Zieladresse prüfen.` : text);
+  throw new PermanentError(response.status >= 300 && response.status < 400 ? t('{text} Weiterleitungen werden nicht verfolgt; bitte die Zieladresse prüfen.', { text }) : text);
 }
 
 export function mailTransport(target: MailTarget) {
@@ -60,16 +61,16 @@ export function mailTransport(target: MailTarget) {
 }
 
 export async function sendMail(target: MailTarget, subject: string, text: string, transport = mailTransport(target)): Promise<void> {
-  if (!target.host) throw new PermanentError('Für E-Mails fehlt der SMTP-Server.');
-  if (!target.from) throw new PermanentError('Für E-Mails fehlt die Absenderadresse.');
-  if (!target.to.length) throw new PermanentError('Für E-Mails fehlt die Empfängeradresse.');
+  if (!target.host) throw new PermanentError(t('Für E-Mails fehlt der SMTP-Server.'));
+  if (!target.from) throw new PermanentError(t('Für E-Mails fehlt die Absenderadresse.'));
+  if (!target.to.length) throw new PermanentError(t('Für E-Mails fehlt die Empfängeradresse.'));
   try {
     await transport.sendMail({ from: target.from, to: target.to, subject, text });
   } catch (error) {
     const code = Number((error as { responseCode?: number }).responseCode);
     const detail = error instanceof Error ? error.message.split('\n')[0] : String(error);
-    if (code === 535 || code === 534) throw new PermanentError('Der SMTP-Server lehnt die Anmeldung ab. Bitte Benutzer und Passwort prüfen.');
-    if (code >= 500) throw new PermanentError(`Der SMTP-Server lehnt die E-Mail ab: ${detail}`);
-    throw new Error(`Die E-Mail konnte nicht gesendet werden: ${detail}`);
+    if (code === 535 || code === 534) throw new PermanentError(t('Der SMTP-Server lehnt die Anmeldung ab. Bitte Benutzer und Passwort prüfen.'));
+    if (code >= 500) throw new PermanentError(t('Der SMTP-Server lehnt die E-Mail ab: {detail}', { detail }));
+    throw new Error(t('Die E-Mail konnte nicht gesendet werden: {detail}', { detail }));
   }
 }

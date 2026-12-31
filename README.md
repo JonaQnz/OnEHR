@@ -28,7 +28,7 @@
 
 OnEHR turns openEHR templates into working clinical forms. Import a WebTemplate, arrange its fields on a canvas and publish a form that reads and writes structured data in EHRbase. Form sections can be reused across forms, codes are looked up through a FHIR terminology server, and earlier observations appear next to the fields through AQL widgets.
 
-The web interface is in German. Code, API and most technical documentation are in English.
+The web interface is in English and German, and [further languages](docs/languages.md) can be added as files. Forms can carry their texts in several languages too, taken from the openEHR template where it has them.
 
 > [!WARNING]
 > **OnEHR is a beta.** Use it with invented patients on a test system. It is not a medical device and has no clinical
@@ -267,6 +267,7 @@ Details are in [EHRbase integration tests](docs/testing/ehrbase-integration.md).
 | --- | --- |
 | Demo in Codespaces or with Docker | [Demo](docs/demo.md) |
 | Installation and updates | [Deployment](docs/deployment.md) |
+| Languages and translations | [Languages](docs/languages.md) |
 | Accounts, roles and sessions | [Authentication](docs/authentication.md) |
 | Form packages | [Format and import](docs/form-bundles.md), [included packages](examples/bundles/README.md) |
 | Form scripts | [Scripting integration](docs/scripting-integration.md) |

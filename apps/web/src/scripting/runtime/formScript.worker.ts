@@ -8,6 +8,7 @@
 // for every one of core's submodules). aql-runtime has no dependencies
 // of its own, so importing just this path sidesteps whatever the culprit
 // elsewhere in the barrel is.
+import { applyLanguagePack, t, type LanguagePack } from 'core/i18n';
 import { resolveAqlResultPath } from 'core/aql-runtime';
 import { everyRow, rowsIn, rowsOf, withRows, type GroupParents, type RowStep } from '../../utils/groupRows';
 import { buildGlobalFunctionsObject } from './registeredFunctions';
@@ -60,6 +61,7 @@ interface GroupChangePayload {
 
 interface InitMessage {
   type: 'init';
+  language: LanguagePack;
   compiled: string;
   values: Record<string, unknown>;
   ids: {
@@ -252,17 +254,17 @@ async function safeHandler<T>(handler: Handler<T>, event: T, label: string): Pro
     log('debug', label, undefined, Math.round((performance.now() - started) * 100) / 100);
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') {
-      log('debug', `${label} abgebrochen.`, undefined, Math.round((performance.now() - started) * 100) / 100);
+      log('debug', t('{label} abgebrochen.', { label }), undefined, Math.round((performance.now() - started) * 100) / 100);
       return;
     }
-    log('error', `Fehler in ${label}`, error, Math.round((performance.now() - started) * 100) / 100);
+    log('error', t('Fehler in {label}', { label }), error, Math.round((performance.now() - started) * 100) / 100);
   }
 }
 
 function assertKnown(kind: keyof InitMessage['ids'], id: string): void {
   const ids = knownIds[kind];
   if (!Array.isArray(ids) || !ids.includes(id)) {
-    throw new Error(`Unbekannte ${kind}-ID "${id}".`);
+    throw new Error(t('Unbekannte {kind}-ID "{id}".', { kind, id }));
   }
 }
 
@@ -278,7 +280,7 @@ function groupsWithin(groupId: string): string[] {
 /** At the top the rows of an inner group belong to no outer row and are not saved. */
 function assertOutermost(groupId: string): void {
   const parent = knownIds.groupParents[groupId];
-  if (parent) throw new Error(`„${groupId}“ gehört zu den Einträgen von „${parent}“ und lässt sich nur dort ändern: form.group("${parent}").`);
+  if (parent) throw new Error(t('„{groupId}“ gehört zu den Einträgen von „{parent}“ und lässt sich nur dort ändern: form.group("{parent2}").', { groupId, parent, parent2: parent }));
 }
 
 function allErrors(): Record<string, FieldMessage> {
@@ -320,7 +322,7 @@ function assertNoComputedCycle(): void {
     if (visiting.has(id)) {
       const cycleStart = path.indexOf(id);
       const cycle = [...path.slice(cycleStart), id].join(' -> ');
-      throw new Error(`Zyklus in berechneten Feldern erkannt: ${cycle}`);
+      throw new Error(t('Zyklus in berechneten Feldern erkannt: {cycle}', { cycle }));
     }
     if (visited.has(id)) return;
     visiting.add(id);
@@ -337,14 +339,14 @@ function assertNoComputedCycle(): void {
 
 function registerComputed(id: string, config: Record<string, unknown>): void {
   assertKnown('fields', id);
-  if (computedDefinitions.has(id)) throw new Error(`Das berechnete Feld "${id}" wurde mehrfach registriert.`);
+  if (computedDefinitions.has(id)) throw new Error(t('Das berechnete Feld "{id}" wurde mehrfach registriert.', { id }));
   if (!Array.isArray(config.dependsOn) || config.dependsOn.some((dependency) => typeof dependency !== 'string')) {
-    throw new Error(`form.computed("${id}") benötigt ein dependsOn-Array.`);
+    throw new Error(t('form.computed("{id}") benötigt ein dependsOn-Array.', { id }));
   }
   const dependsOn = [...new Set(config.dependsOn as string[])];
   dependsOn.forEach((dependency) => assertKnown('fields', dependency));
   if (typeof config.calculate !== 'function') {
-    throw new Error(`form.computed("${id}") benötigt eine calculate-Funktion.`);
+    throw new Error(t('form.computed("{id}") benötigt eine calculate-Funktion.', { id }));
   }
   const definition: ComputedDefinition = {
     id,
@@ -387,12 +389,12 @@ async function runComputed(definition: ComputedDefinition, force = false, loadin
     setFieldValue(definition.id, nextValue, { emitChange: true, initialLoad: loading }, 'computed', definition.persist);
     log(
       'debug',
-      `${definition.id} neu berechnet${definition.persist ? '' : ' (nicht persistent)'}.`,
+      t('{id} neu berechnet{value}.', { id: definition.id, value: definition.persist ? '' : t(' (nicht persistent)') }),
       undefined,
       Math.round((performance.now() - started) * 100) / 100,
     );
   } catch (error) {
-    log('error', `Berechnung für "${definition.id}" fehlgeschlagen.`, error);
+    log('error', t('Berechnung für "{id}" fehlgeschlagen.', { id: definition.id }), error);
   } finally {
     activeEvent = previousEvent;
     activeComponentId = previousComponent;
@@ -454,8 +456,8 @@ async function runValidatorHandlers(path: string, value: unknown, fieldId: strin
         if (normalized.severity === 'error') break;
       }
     } catch (error) {
-      log('error', `Validierung für "${path}" fehlgeschlagen.`, error);
-      validatorErrors.set(path, { message: 'Die Script-Validierung konnte nicht ausgeführt werden.', severity: 'error', source: 'script' });
+      log('error', t('Validierung für "{path}" fehlgeschlagen.', { path }), error);
+      validatorErrors.set(path, { message: t('Die Script-Validierung konnte nicht ausgeführt werden.'), severity: 'error', source: 'script' });
       break;
     }
   }
@@ -551,7 +553,7 @@ async function drainChanges(): Promise<void> {
     const change = pendingChanges.shift() as ChangePayload;
     processed += 1;
     if (processed > 100) {
-      log('error', 'Event-Loop-Schutz: Mehr als 100 Feldänderungen in einer Transaktion.');
+      log('error', t('Event-Loop-Schutz: Mehr als 100 Feldänderungen in einer Transaktion.'));
       pendingChanges.length = 0;
       break;
     }
@@ -559,7 +561,7 @@ async function drainChanges(): Promise<void> {
     const count = (repeated.get(signature) || 0) + 1;
     repeated.set(signature, count);
     if (count > 2) {
-      log('error', `Event-Loop-Schutz: Wiederholte identische Änderung für "${change.id}".`);
+      log('error', t('Event-Loop-Schutz: Wiederholte identische Änderung für "{id}".', { id: change.id }));
       continue;
     }
 
@@ -567,7 +569,7 @@ async function drainChanges(): Promise<void> {
     const previousComponent = activeComponentId;
     activeEvent = `${change.id}.onChange`;
     activeComponentId = change.id;
-    log('debug', `${change.id} geändert (${change.source}).`);
+    log('debug', t('{id} geändert ({source}).', { id: change.id, source: change.source }));
     for (const registration of changeHandlers.get(change.id) || []) {
       await dispatchChangeHandler(registration, change);
     }
@@ -583,7 +585,7 @@ function ensureChangePump(): Promise<void> {
   if (changePumpSuspended > 0) return Promise.resolve();
   if (!changePump) {
     changePump = drainChanges()
-      .catch((error) => log('error', 'Transaktion fehlgeschlagen.', error))
+      .catch((error) => log('error', t('Transaktion fehlgeschlagen.'), error))
       .finally(() => {
         changePump = undefined;
         if (pendingChanges.length > 0) void ensureChangePump();
@@ -698,7 +700,7 @@ function updateValues(nextValues: Record<string, unknown>, source: ChangeSource 
   Object.entries(nextValues).forEach(([id, value]) => {
     const isField = knownIds.fields.includes(id);
     const isGroup = knownIds.repeatableGroups.includes(id);
-    if (!isField && !isGroup) throw new Error(`Unbekannte Formularwert-ID "${id}".`);
+    if (!isField && !isGroup) throw new Error(t('Unbekannte Formularwert-ID "{id}".', { id }));
     const previousValue = values[id];
     if (equal(previousValue, value)) return;
     if (isGroup) assertOutermost(id);
@@ -781,8 +783,8 @@ function callApi(
       settled = true;
       pendingApiRequests.delete(requestId);
       post('api:cancel', { requestId });
-      const error = new DOMException(`API-Aufruf ${operation} wurde abgebrochen.`, 'AbortError');
-      log('debug', `API ${operation} abgebrochen.`);
+      const error = new DOMException(t('API-Aufruf {operation} wurde abgebrochen.', { operation }), 'AbortError');
+      log('debug', t('API {operation} abgebrochen.', { operation }));
       cleanup();
       reject(error);
     };
@@ -825,7 +827,7 @@ function callApi(
       },
       cleanup,
     });
-    log('info', `API ${operation} gestartet.`);
+    log('info', t('API {operation} gestartet.', { operation }));
     try {
       post('api:call', {
         requestId,
@@ -856,11 +858,11 @@ function completeApiRequest(message: Extract<HostMessage, { type: 'api:response'
     if (message.error) {
       const error = new Error(message.error);
       error.name = message.code || 'ScriptConnectorError';
-      log('error', `API ${pending.operation} fehlgeschlagen.`, error, durationMs);
+      log('error', t('API {operation} fehlgeschlagen.', { operation: pending.operation }), error, durationMs);
       pending.reject(error);
       return;
     }
-    log('info', `API ${pending.operation} abgeschlossen.`, undefined, durationMs);
+    log('info', t('API {operation} abgeschlossen.', { operation: pending.operation }), undefined, durationMs);
     pending.resolve(message.result);
   } finally {
     pending.cleanup();
@@ -895,7 +897,7 @@ function createSdk(functions: Record<string, any> = buildGlobalFunctionsObject()
         ) => {
           const debounce = options.debounce === undefined ? 0 : Number(options.debounce);
           if (!Number.isFinite(debounce) || debounce < 0 || debounce > 10_000) {
-            throw new Error(`onChange debounce für "${id}" muss zwischen 0 und 10000 ms liegen.`);
+            throw new Error(t('onChange debounce für "{id}" muss zwischen 0 und 10000 ms liegen.', { id }));
           }
           changeHandlers.set(id, [
             ...(changeHandlers.get(id) || []),
@@ -931,7 +933,7 @@ function createSdk(functions: Record<string, any> = buildGlobalFunctionsObject()
           assertOutermost(id);
           const rows = rowsOf(values[id]);
           if (!Number.isInteger(index) || index < 0 || index >= rows.length) {
-            throw new Error(`Ungültiger Index ${index} für Gruppe "${id}".`);
+            throw new Error(t('Ungültiger Index {index} für Gruppe "{id}".', { index, id }));
           }
           const item = rows[index];
           setGroupItems(id, rows.filter((_, itemIndex) => itemIndex !== index));
@@ -940,7 +942,7 @@ function createSdk(functions: Record<string, any> = buildGlobalFunctionsObject()
           }
         },
         replaceItems(items: readonly Record<string, unknown>[]) {
-          if (!Array.isArray(items)) throw new Error(`replaceItems für "${id}" erwartet ein Array.`);
+          if (!Array.isArray(items)) throw new Error(t('replaceItems für "{id}" erwartet ein Array.', { id }));
           setGroupItems(id, items);
         },
         onAddItem(handler: Handler<{ index: number; item: Record<string, unknown> }>) {
@@ -988,7 +990,7 @@ function createSdk(functions: Record<string, any> = buildGlobalFunctionsObject()
           if (!Array.isArray(options) || options.some((option) => (
             !option || typeof option.value !== 'string' || typeof option.label !== 'string'
           ))) {
-            throw new Error(`setOptions für "${id}" erwartet { value, label }-Einträge.`);
+            throw new Error(t('setOptions für "{id}" erwartet { value, label }-Einträge.', { id }));
           }
           post('ui:set-state', { kind: 'fields', id, state: { options: options.map((option) => ({ ...option })) } });
         },
@@ -1109,7 +1111,7 @@ async function runLifecycle(name: LifecycleName): Promise<{ cancelled: boolean; 
     if (cancelled) break;
   }
   await waitForIdle();
-  log('debug', `${name} abgeschlossen.`, undefined, Math.round((performance.now() - started) * 100) / 100);
+  log('debug', t('{name} abgeschlossen.', { name }), undefined, Math.round((performance.now() - started) * 100) / 100);
   activeEvent = previousEvent;
   return { cancelled, ...(message ? { message } : {}) };
 }
@@ -1133,7 +1135,7 @@ ${SCRIPT_LOCKDOWN}`;
   try {
     const loaded = await import(/* @vite-ignore */ moduleUrl);
     if (typeof loaded.default !== 'function') {
-      throw new Error('Das Form Script muss defineFormScript(...) als Default Export bereitstellen.');
+      throw new Error(t('Das Form Script muss defineFormScript(...) als Default Export bereitstellen.'));
     }
     await loaded.default(createSdk(functions));
     assertNoComputedCycle();
@@ -1164,7 +1166,7 @@ async function dispatchGroupChange(change: GroupChangePayload): Promise<void> {
   assertKnown('repeatableGroups', change.groupId);
   const rows = rowsIn(values, change.outer ?? [], change.groupId);
   const row = rows[change.index];
-  if (!row) throw new Error(`Ungültiger Index ${change.index} für Gruppe "${change.groupId}".`);
+  if (!row) throw new Error(t('Ungültiger Index {index} für Gruppe "{groupId}".', { index: change.index, groupId: change.groupId }));
   rows[change.index] = { ...row, [change.fieldId]: change.value };
   values = withRows(values, change.outer ?? [], change.groupId, rows);
   const previousEvent = activeEvent;
@@ -1235,7 +1237,7 @@ function cancelRuntimeTasks(): void {
   }));
   pendingApiRequests.forEach((pending, requestId) => {
     post('api:cancel', { requestId });
-    pending.reject(new DOMException('Form Script Runtime wurde beendet.', 'AbortError'));
+    pending.reject(new DOMException(t('Form Script Runtime wurde beendet.'), 'AbortError'));
     pending.cleanup();
   });
   pendingApiRequests.clear();
@@ -1246,6 +1248,7 @@ workerScope.onmessage = (event) => {
   void (async () => {
     try {
       if (message.type === 'init') {
+        applyLanguagePack(message.language);
         await loadScript(message);
         return;
       }
@@ -1318,14 +1321,14 @@ workerScope.onmessage = (event) => {
         post('response', { requestId: message.requestId, result });
       }
     } catch (error) {
-      log('error', 'Form Script Runtime-Fehler', error);
+      log('error', t('Form Script Runtime-Fehler'), error);
       if ('requestId' in message) {
         post('response', {
           requestId: message.requestId,
-          result: { cancelled: true, message: plainMessage(error) || 'Form Script Runtime-Fehler' },
+          result: { cancelled: true, message: plainMessage(error) || t('Form Script Runtime-Fehler') },
         });
       } else if (message.type === 'init') {
-        post('init-error', { message: `Das Script dieses Formulars konnte nicht starten, Berechnungen und Prüfungen fehlen deshalb: ${plainMessage(error) || 'unbekannter Fehler'}` });
+        post('init-error', { message: t('Das Script dieses Formulars konnte nicht starten, Berechnungen und Prüfungen fehlen deshalb: {plainMessage}', { plainMessage: plainMessage(error) || t('unbekannter Fehler') }) });
       }
     }
   })();

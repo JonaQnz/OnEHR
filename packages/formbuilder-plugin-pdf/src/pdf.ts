@@ -3,6 +3,7 @@
  * standard fonts, so nothing needs to be embedded; characters they cannot
  * show are replaced (see `printable`).
  */
+import { currentLocale, t } from 'plugin-api';
 import { PDFDocument, PDFFont, PDFPage, StandardFonts, rgb } from 'pdf-lib';
 import type { DocumentSection } from './document';
 
@@ -61,7 +62,7 @@ export function undrawable(text: string): string[] {
   return [...new Set(tidy(text).filter((char) => drawn(char) === undefined && !/\p{C}/u.test(char)))];
 }
 
-const germanDate = (date: Date) => `${String(date.getDate()).padStart(2, '0')}.${String(date.getMonth() + 1).padStart(2, '0')}.${date.getFullYear()}`;
+const shownDate = (date: Date) => date.toLocaleDateString(currentLocale(), { day: '2-digit', month: '2-digit', year: 'numeric' });
 
 function wrap(text: string, font: PDFFont, size: number, width: number): string[] {
   const lines: string[] = [];
@@ -117,7 +118,7 @@ function drawLetterhead(writer: Writer, input: PdfInput, first: boolean) {
   if (organisation) writer.text(organisation, { size: first ? 14 : 10, font: writer.bold });
   if (first && lines) writer.text(lines, { size: 8.5, color: MUTED, gap: 1.3 });
   if (input.draft) {
-    const label = 'ENTWURF';
+    const label = t('ENTWURF');
     writer.page.drawText(label, { x: LEFT + WIDTH - writer.bold.widthOfTextAtSize(label, 10), y: startY - 12, size: 10, font: writer.bold, color: rgb(0.7, 0.33, 0.04) });
     writer.y = Math.min(writer.y, startY - 13); // without a letterhead nothing else has moved the line below the mark
   }
@@ -127,7 +128,7 @@ function drawLetterhead(writer: Writer, input: PdfInput, first: boolean) {
 function drawPatient(writer: Writer, patient: PatientInfo | undefined) {
   if (!patient) return;
   const parts = [
-    ['Patient/in', patient.name], ['Geboren am', patient.birthDate], ['Geschlecht', patient.gender], ['Patienten-ID', patient.identifier],
+    [t('Patient/in'), patient.name], [t('Geboren am'), patient.birthDate], [t('Geschlecht'), patient.gender], [t('Patienten-ID'), patient.identifier],
   ].filter(([, value]) => value) as Array<[string, string]>;
   if (!parts.length) return;
   const top = writer.y;
@@ -194,11 +195,11 @@ function drawSignature(writer: Writer, input: PdfInput) {
   writer.need(110);
   writer.space(28);
   const lineY = writer.y - 34;
-  const placeDate = [place, germanDate(input.date)].filter(Boolean).join(', ');
+  const placeDate = [place, shownDate(input.date)].filter(Boolean).join(', ');
   writer.page.drawText(printable(placeDate), { x: LEFT, y: lineY + 5, size: 10, font: writer.regular, color: INK });
   for (const x of [LEFT, LEFT + half + 24]) writer.page.drawLine({ start: { x, y: lineY }, end: { x: x + half, y: lineY }, thickness: 0.8, color: INK });
-  writer.page.drawText('Ort, Datum', { x: LEFT, y: lineY - 11, size: 8, font: writer.regular, color: MUTED });
-  writer.page.drawText('Unterschrift', { x: LEFT + half + 24, y: lineY - 11, size: 8, font: writer.regular, color: MUTED });
+  writer.page.drawText(t('Ort, Datum'), { x: LEFT, y: lineY - 11, size: 8, font: writer.regular, color: MUTED });
+  writer.page.drawText(t('Unterschrift'), { x: LEFT + half + 24, y: lineY - 11, size: 8, font: writer.regular, color: MUTED });
   writer.y = lineY - 14;
   if (name) writer.text(name, { x: LEFT + half + 24, width: half, size: 10, font: writer.bold });
   if (role) writer.text(role, { x: LEFT + half + 24, width: half, size: 9, color: MUTED });
@@ -210,7 +211,7 @@ function drawFooters(writer: Writer, input: PdfInput) {
     const y = BOTTOM - 12;
     page.drawLine({ start: { x: LEFT, y: y + 10 }, end: { x: LEFT + WIDTH, y: y + 10 }, thickness: 0.4, color: RULE });
     const footer = printable(input.footer || [input.letterhead.organisation, input.title].filter(Boolean).join(' · '));
-    const pageLabel = `Seite ${index + 1} von ${total}`;
+    const pageLabel = t('Seite {index} von {total}', { index: index + 1, total });
     const pageWidth = writer.regular.widthOfTextAtSize(pageLabel, 7.5);
     const lines = wrap(footer, writer.regular, 7.5, WIDTH - pageWidth - 16).slice(0, 2);
     lines.forEach((line, row) => page.drawText(line, { x: LEFT, y: y - row * 9, size: 7.5, font: writer.regular, color: MUTED }));
@@ -221,7 +222,7 @@ function drawFooters(writer: Writer, input: PdfInput) {
 export async function renderPdf(input: PdfInput): Promise<Uint8Array> {
   const pdf = await PDFDocument.create();
   pdf.setTitle(printable(input.title));
-  pdf.setLanguage('de-DE');
+  pdf.setLanguage(currentLocale());
   if (input.letterhead.organisation) pdf.setAuthor(printable(input.letterhead.organisation));
   pdf.setCreator('onEHR');
   pdf.setProducer('onEHR formbuilder-plugin-pdf');
@@ -236,28 +237,28 @@ export async function renderPdf(input: PdfInput): Promise<Uint8Array> {
     const fieldTop = writer.y;
     if (sender) writer.text(sender, { size: 7, color: MUTED, width: 85 * MM });
     writer.space(4);
-    writer.text(input.recipient || 'An die weiterbehandelnde Ärztin\nbzw. den weiterbehandelnden Arzt', { width: 85 * MM, size: 10.5 });
+    writer.text(input.recipient || t('An die weiterbehandelnde Ärztin\nbzw. den weiterbehandelnden Arzt'), { width: 85 * MM, size: 10.5 });
     const after = writer.y;
     writer.y = fieldTop;
-    writer.text([input.signature.place, germanDate(input.date)].filter(Boolean).join(', '), { size: 10, right: true });
+    writer.text([input.signature.place, shownDate(input.date)].filter(Boolean).join(', '), { size: 10, right: true });
     writer.y = Math.min(after, fieldTop - 40 * MM) - 6;
     writer.text(input.title, { size: 12, font: bold });
-    if (input.patient?.name) writer.text(`Patient/in: ${[input.patient.name, input.patient.birthDate && `geb. ${input.patient.birthDate}`].filter(Boolean).join(', ')}`, { size: 10.5, font: bold });
+    if (input.patient?.name) writer.text(t('Patient/in: {value}', { value: [input.patient.name, input.patient.birthDate && `geb. ${input.patient.birthDate}`].filter(Boolean).join(', ') }), { size: 10.5, font: bold });
     writer.space(12);
-    writer.text('Sehr geehrte Kollegin, sehr geehrter Kollege,');
+    writer.text(t('Sehr geehrte Kollegin, sehr geehrter Kollege,'));
     writer.space(6);
-    writer.text(input.patient?.name ? `wir berichten über ${input.patient.name}${input.patient.birthDate ? `, geboren am ${input.patient.birthDate}` : ''}.` : 'wir berichten über unsere gemeinsame Patientin bzw. unseren gemeinsamen Patienten.');
+    writer.text(input.patient?.name ? t('wir berichten über {name}{value}.', { name: input.patient.name, value: input.patient.birthDate ? t(', geboren am {birthDate}', { birthDate: input.patient.birthDate }) : '' }) : t('wir berichten über unsere gemeinsame Patientin bzw. unseren gemeinsamen Patienten.'));
     writer.space(6);
     drawSections(writer, input.sections, 'letter');
     writer.space(10);
     writer.need(100);
-    writer.text('Mit freundlichen kollegialen Grüßen');
+    writer.text(t('Mit freundlichen kollegialen Grüßen'));
   } else {
     writer.text(input.title, { size: 15, font: bold });
-    writer.text(`Erstellt am ${germanDate(input.date)}`, { size: 8.5, color: MUTED });
+    writer.text(t('Erstellt am {germanDate}', { germanDate: shownDate(input.date) }), { size: 8.5, color: MUTED });
     writer.space(10);
     drawPatient(writer, input.patient);
-    if (!input.sections.length) writer.text('Das Formular enthält noch keine Angaben.', { color: MUTED });
+    if (!input.sections.length) writer.text(t('Das Formular enthält noch keine Angaben.'), { color: MUTED });
     drawSections(writer, input.sections, 'form');
   }
   drawSignature(writer, input);

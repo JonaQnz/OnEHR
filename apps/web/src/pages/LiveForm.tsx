@@ -2,6 +2,7 @@ import { useDraftGuard } from '../hooks/useDraftGuard';
 import { forwardRef, useId, useImperativeHandle, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useSearchParams, useNavigate } from 'react-router-dom';
 import { API_BASE_URL } from '../integration/apiBaseUrl';
+import { inReadersLanguage } from '../integration/formLanguage';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -13,7 +14,7 @@ import {
   Undo2,
   XCircle,
 } from 'lucide-react';
-import { collectRuntimeFields, comparableRuntimeValues, FORM_LAUNCH_PROTOCOL_VERSION, summarizeRuntimeValues, isBlockingIssue, type FormDefinitionV1, type FormEmbedEventName, type RuntimeValues, type FormSessionRuntimeContext, type FormSessionLifecycleState, type FormSessionChangeType, type SaveState, type CompositionVersion } from 'core';
+import { currentLocale, collectRuntimeFields, comparableRuntimeValues, FORM_LAUNCH_PROTOCOL_VERSION, summarizeRuntimeValues, isBlockingIssue, type FormDefinitionV1, type FormEmbedEventName, type RuntimeValues, type FormSessionRuntimeContext, type FormSessionLifecycleState, type FormSessionChangeType, type SaveState, type CompositionVersion, t } from 'core';
 import FormRuntime, { type FormRuntimeHandle } from '../components/FormRuntime';
 import PluginHost from '../components/PluginHost';
 import PluginViews from '../components/PluginViews';
@@ -125,15 +126,15 @@ function parseFieldLabelOverrides(raw: string | null): Record<string, string> {
 // own status area.
 function clinicalStatusLabel(session: SessionRecord | null, saveState: SaveState): { text: string; tone: Tone } {
   if (!session) return { text: '', tone: 'neutral' };
-  if (session.lifecycleState === 'deleted') return { text: 'Dokument zurückgezogen', tone: 'warning' };
-  if (session.mode === 'view') return { text: 'Nur lesen', tone: 'neutral' };
-  if (saveState === 'saving') return { text: 'Speichert…', tone: 'neutral' };
-  if (saveState === 'conflict') return { text: 'Konflikt: Eine neuere Version liegt bereits vor', tone: 'error' };
-  if (saveState === 'error') return { text: 'Speichern fehlgeschlagen', tone: 'error' };
-  if (session.lifecycleState === 'complete' && session.status === 'submitted' && saveState !== 'dirty') return { text: 'Finalisiert', tone: 'positive' };
-  if (saveState === 'dirty') return { text: 'Ungespeicherte Änderungen', tone: 'warning' };
-  if (saveState === 'saved' || session.lifecycleState === 'incomplete') return { text: 'Entwurf gespeichert', tone: 'neutral' };
-  return { text: 'Entwurf', tone: 'neutral' };
+  if (session.lifecycleState === 'deleted') return { text: t('Dokument zurückgezogen'), tone: 'warning' };
+  if (session.mode === 'view') return { text: t('Nur lesen'), tone: 'neutral' };
+  if (saveState === 'saving') return { text: t('Speichert…'), tone: 'neutral' };
+  if (saveState === 'conflict') return { text: t('Konflikt: Eine neuere Version liegt bereits vor'), tone: 'error' };
+  if (saveState === 'error') return { text: t('Speichern fehlgeschlagen'), tone: 'error' };
+  if (session.lifecycleState === 'complete' && session.status === 'submitted' && saveState !== 'dirty') return { text: t('Finalisiert'), tone: 'positive' };
+  if (saveState === 'dirty') return { text: t('Ungespeicherte Änderungen'), tone: 'warning' };
+  if (saveState === 'saved' || session.lifecycleState === 'incomplete') return { text: t('Entwurf gespeichert'), tone: 'neutral' };
+  return { text: t('Entwurf'), tone: 'neutral' };
 }
 
 const TONE_COLORS: Record<Tone, { bg: string; fg: string; border: string }> = {
@@ -360,7 +361,7 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
         const summaryFieldIds = form.canonical_json.settings?.reuse?.summaryFieldIds;
         const entries = sessions
           .filter((candidate) => candidate.status === 'submitted' && candidate.id !== session.id)
-          .map((candidate) => ({ id: candidate.id, updatedAt: candidate.updatedAt, values: candidate.values, label: summarizeRuntimeValues(form.canonical_json, candidate.values, summaryFieldIds) || `Eintrag vom ${candidate.updatedAt ? new Date(candidate.updatedAt).toLocaleDateString('de-DE') : '?'}` }));
+          .map((candidate) => ({ id: candidate.id, updatedAt: candidate.updatedAt, values: candidate.values, label: summarizeRuntimeValues(form.canonical_json, candidate.values, summaryFieldIds) || t('Eintrag vom {value}', { value: candidate.updatedAt ? new Date(candidate.updatedAt).toLocaleDateString(currentLocale()) : '?' }) }));
         setPriorEntries(entries);
       })
       .catch(() => { if (!cancelled) setPriorEntries([]); });
@@ -457,12 +458,12 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
           navigate(`/compositions/${encodeURIComponent(formData.id)}?${searchParams}`, { replace: true });
           return;
         }
-        setForm(formData);
+        setForm(inReadersLanguage(formData));
 
         const openSession = (record: SessionRecord) => {
           const patient = searchParams.get('patientId');
           if (patient && patient !== record.patientId && patient !== record.ehrId && launchSessionId) {
-            throw new Error('Der Entwurf gehört zu einer anderen Patientenakte.');
+            throw new Error(t('Der Entwurf gehört zu einer anderen Patientenakte.'));
           }
           baselinePendingRef.current = true;
           acceptSession(record);
@@ -533,14 +534,14 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
               window.history.replaceState(window.history.state, '', url);
             }
           } catch (e: any) {
-            publishEmbedEvent('error', formData.id, undefined, e.message || 'Session konnte nicht gestartet werden.');
-            setError(e.message || 'Session konnte nicht gestartet werden.');
+            publishEmbedEvent('error', formData.id, undefined, e.message || t('Session konnte nicht gestartet werden.'));
+            setError(e.message || t('Session konnte nicht gestartet werden.'));
           }
         }
       })
       .catch((e: any) => {
-        publishEmbedEvent('error', parentId, undefined, e.message || 'Live Formular nicht gefunden oder nicht veröffentlicht.');
-        setError(e.message || 'Live Formular nicht gefunden oder nicht veröffentlicht.');
+        publishEmbedEvent('error', parentId, undefined, e.message || t('Live Formular nicht gefunden oder nicht veröffentlicht.'));
+        setError(e.message || t('Live Formular nicht gefunden oder nicht veröffentlicht.'));
       })
       .finally(() => setLoading(false));
   }, [parentId, searchParams, loadAttempt]);
@@ -562,10 +563,10 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
     setActionError('');
     try {
       if (pendingSave.current && !await pendingSave.current) return false as const;
-      if (!runtimeRef.current) throw new Error('Formular ist noch nicht bereit.');
+      if (!runtimeRef.current) throw new Error(t('Formular ist noch nicht bereit.'));
       if (external) await runtimeRef.current.check(true);
       const beforeSave = await runtimeRef.current.runLifecycle('beforeSave');
-      if (beforeSave?.cancelled) throw new Error(beforeSave.message || 'Das Speichern wurde vom Form Script abgebrochen.');
+      if (beforeSave?.cancelled) throw new Error(beforeSave.message || t('Das Speichern wurde vom Form Script abgebrochen.'));
       const valuesToSave = runtimeRef.current?.getValues() || values;
       // Save draft
       const saved = await request<SessionRecord>(`/form-sessions/${session.id}`, {
@@ -601,7 +602,7 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
       if (form) publishEmbedEvent('submitted', form.id, session.id);
       if (external) await runtimeRef.current?.runLifecycle('afterSubmit');
     } catch (error) {
-      reportFailure(error, 'Finalisieren fehlgeschlagen.');
+      reportFailure(error, t('Finalisieren fehlgeschlagen.'));
       // Validation can advance the revision even when submission failed.
       if (!conflictRef.current) await refreshMetadata().catch(() => undefined);
       return false as const;
@@ -628,12 +629,12 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
 
   async function refreshMetadata() {
     const previous = sessionRef.current;
-    if (!previous) throw new Error('Formular ist noch nicht bereit.');
+    if (!previous) throw new Error(t('Formular ist noch nicht bereit.'));
     const fresh = await request<SessionRecord>(`/form-sessions/${encodeURIComponent(previous.id)}`);
     if (sessionRef.current !== previous) return;
     if (fresh.status !== 'submitted' && (JSON.stringify(fresh.values) !== JSON.stringify(previous.values)
       || fresh.changeType !== previous.changeType || fresh.changeDescription !== previous.changeDescription)) {
-      const conflict = new RequestError('Der Entwurf wurde inzwischen geändert.');
+      const conflict = new RequestError(t('Der Entwurf wurde inzwischen geändert.'));
       conflict.code = 'SESSION_REVISION_CONFLICT';
       reportFailure(conflict, conflict.message);
       throw conflict;
@@ -669,11 +670,11 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
     }).then(updated => {
       acceptSession(updated);
       acknowledge(values);
-      setSavedAt(new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }));
+      setSavedAt(new Date().toLocaleTimeString(currentLocale(), { hour: '2-digit', minute: '2-digit' }));
       setSaveState(JSON.stringify(currentValues()) === savedSignature.current ? 'saved' : 'dirty');
       return true;
     }).catch((reason: unknown) => {
-      reportFailure(reason, 'Entwurf konnte nicht gespeichert werden.');
+      reportFailure(reason, t('Entwurf konnte nicht gespeichert werden.'));
       return false;
     }).finally(() => { pendingSave.current = null; });
     pendingSave.current = operation;
@@ -681,7 +682,7 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
   }
 
   async function flush(finalize = false, withPreset = false) {
-    if (!runtimeRef.current) throw new Error('Formular ist noch nicht bereit.');
+    if (!runtimeRef.current) throw new Error(t('Formular ist noch nicht bereit.'));
     // A finished document takes no more input. What it shows may differ from
     // what was typed: the server or a plugin has the last word on saving.
     if (submitted || sessionRef.current?.status === 'submitted' || sessionRef.current?.mode === 'view') return;
@@ -691,7 +692,7 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
     const preset = withPreset && sessionRef.current?.mode !== 'edit'
       && JSON.stringify(currentValues()) !== JSON.stringify(sessionRef.current?.values || {});
     if (!await saveDraftNow('flush', preset) || JSON.stringify(currentValues()) !== savedSignature.current) {
-      throw new Error('Offene Änderungen konnten nicht gespeichert werden.');
+      throw new Error(t('Offene Änderungen konnten nicht gespeichert werden.'));
     }
     if (finalize && sessionRef.current?.revision !== previousRevision) {
       await runtimeRef.current.runLifecycle('afterSave');
@@ -701,11 +702,11 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
   async function checkSection(finalize: boolean) {
     if (sessionRef.current?.status === 'submitted') return;
     const runtime = runtimeRef.current;
-    if (!runtime) throw new Error('Formular ist noch nicht bereit.');
+    if (!runtime) throw new Error(t('Formular ist noch nicht bereit.'));
     await runtime.check(finalize);
     if (!finalize) return;
     const event = await runtime.runLifecycle('beforeSave');
-    if (event.cancelled) throw new Error(event.message || 'Speichern wurde abgebrochen.');
+    if (event.cancelled) throw new Error(event.message || t('Speichern wurde abgebrochen.'));
   }
 
   async function refresh() {
@@ -744,10 +745,10 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
         try {
           if (event.data.command === 'refresh') await refresh();
           else if (event.data.command === 'flush') await flush();
-          else throw new Error('Unbekannte Aktion.');
+          else throw new Error(t('Unbekannte Aktion.'));
           port.postMessage({ ok: true });
         } catch (reason) {
-          port.postMessage({ ok: false, message: reason instanceof Error ? reason.message : 'Formularfehler' });
+          port.postMessage({ ok: false, message: reason instanceof Error ? reason.message : t('Formularfehler') });
         } finally { port.close(); }
       }
       if (event.data?.type === 'EXTERNAL_FORM_SUBMIT') void handleSubmit(currentValues(), true);
@@ -809,7 +810,7 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
       setWithdrawOpen(false);
       setWithdrawReason('');
     } catch (e: any) {
-      setActionError(e.message || 'Zurückziehen fehlgeschlagen.');
+      setActionError(e.message || t('Zurückziehen fehlgeschlagen.'));
     } finally {
       setWithdrawing(false);
     }
@@ -859,7 +860,7 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
       setConflict(null);
       conflictRef.current = true;
       setSaveState('conflict');
-      setActionError(reason instanceof Error ? reason.message : 'Der aktuelle Stand konnte nicht geladen werden.');
+      setActionError(reason instanceof Error ? reason.message : t('Der aktuelle Stand konnte nicht geladen werden.'));
     } finally { setConflictBusy(false); }
   }
 
@@ -885,7 +886,7 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
       setConflictBusy(false);
       // Changed yet again: compare with the newest state, keep the input.
       if (code === 'COMPOSITION_VERSION_CONFLICT' || code === 'SESSION_REVISION_CONFLICT') await openConflict();
-      setConflictError(reason instanceof Error ? reason.message : 'Übernehmen fehlgeschlagen.');
+      setConflictError(reason instanceof Error ? reason.message : t('Übernehmen fehlgeschlagen.'));
     } finally { setConflictBusy(false); }
   }
 
@@ -903,7 +904,7 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
       adopt(latest);
       onConflictResolved?.();
     } catch (e: any) {
-      setActionError(e.message || 'Neue Version konnte nicht geladen werden.');
+      setActionError(e.message || t('Neue Version konnte nicht geladen werden.'));
       setValidationIssues(null);
     }
   };
@@ -927,7 +928,7 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
   if (loading) {
     return (
       <div style={{ ...pageStyle, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.6rem', color: 'var(--text-muted, #64748b)' }}>
-        <Loader2 size={18} className="lf-spin" /> Lade Live Formular…
+        <Loader2 size={18} className="lf-spin" /> {t('Lade Live Formular…')}
         <style>{'.lf-spin{animation:lf-spin 0.9s linear infinite}@keyframes lf-spin{to{transform:rotate(360deg)}}'}</style>
       </div>
     );
@@ -940,7 +941,7 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
           <span role="alert">{error}</span>
           {searchParams.get('sessionId') && (
             <button type="button" className="btn btn-secondary" onClick={() => setLoadAttempt(value => value + 1)}>
-              Erneut laden
+              {t('Erneut laden')}
             </button>
           )}
         </div>
@@ -951,7 +952,7 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
     return (
       <div style={pageStyle}>
         <div className="card" style={{ maxWidth: 560, margin: '2rem auto', textAlign: 'center', color: 'var(--text-muted, #64748b)' }}>
-          Formular nicht gefunden.
+          {t('Formular nicht gefunden.')}
         </div>
       </div>
     );
@@ -971,9 +972,9 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
             <h1 style={{ margin: 0, fontSize: '1.3rem' }}>{form.name}</h1>
           </div>
           <p style={{ color: 'var(--text-muted, #64748b)', lineHeight: 1.6 }}>
-            Bitte übergeben Sie eine <code>patientId</code> oder <code>ehrId</code> per URL-Parameter, um das Formular zu starten.
+            {t('Bitte übergeben Sie eine')} <code>patientId</code> {t('oder')} <code>ehrId</code> {t('per URL-Parameter, um das Formular zu starten.')}
             <br/><br/>
-            Beispiel: <code>?ehrId=838d21b7-781e-450f-9f7a-8dd2d1234567</code>
+            {t('Beispiel:')} <code>?ehrId=838d21b7-781e-450f-9f7a-8dd2d1234567</code>
           </p>
         </div>
       ) : (
@@ -983,14 +984,14 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
               <div>
                 {searchParams.get('returnUrl')?.startsWith('/') && !searchParams.get('returnUrl')?.startsWith('//') && (
                   <button className="clinical-back" onClick={() => guardedNavigate(() => navigate(searchParams.get('returnUrl')!))}>
-                    <ArrowLeft size={15} /> Zurück zur Übersicht
+                    <ArrowLeft size={15} /> {t('Zurück zur Übersicht')}
                   </button>
                 )}
                 <h1>{form.name}</h1>
                 <span>Patient {session.patientId}</span>
               </div>
               <button className="btn btn-secondary" aria-expanded={historyOpen} onClick={() => setHistoryOpen(!historyOpen)}>
-                <History size={15} /> Verlauf
+                <History size={15} /> {t('Verlauf')}
               </button>
             </header>
           )}
@@ -1000,7 +1001,7 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
           {!isEmbedded && historyOpen && (
             <div className="card">
               <div style={{ fontWeight: 700, marginBottom: '0.6rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                <History size={16} /> Dokumenthistorie
+                <History size={16} /> {t('Dokumenthistorie')}
               </div>
               <CompositionHistoryPanel
                 sessionId={session.id}
@@ -1014,25 +1015,25 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
           {saveState === 'conflict' && (
             <AlertCard
               tone="error"
-              title="Diese Dokumentation wurde inzwischen von anderer Stelle geändert."
+              title={t('Diese Dokumentation wurde inzwischen von anderer Stelle geändert.')}
               actions={<>
-                <button className="btn btn-primary" disabled={conflictBusy} onClick={() => void openConflict()}>Änderungen vergleichen</button>
-                <button className="btn btn-danger" disabled={conflictBusy} onClick={reloadLatestVersion}>Lokale Änderungen verwerfen und neu laden</button>
+                <button className="btn btn-primary" disabled={conflictBusy} onClick={() => void openConflict()}>{t('Änderungen vergleichen')}</button>
+                <button className="btn btn-danger" disabled={conflictBusy} onClick={reloadLatestVersion}>{t('Lokale Änderungen verwerfen und neu laden')}</button>
               </>}
             >
-              {actionError} Ihre Eingaben bleiben erhalten.
+              {actionError} {t('Ihre Eingaben bleiben erhalten.')}
             </AlertCard>
           )}
 
           {validationIssues && validationIssues.length > 0 && (() => {
             const blocking = validationIssues.filter(isBlockingIssue);
-            const warnings = (count: number) => (count === 1 ? '1 Hinweis' : `${count} Hinweise`);
+            const warnings = (count: number) => (count === 1 ? t('1 Hinweis') : t('{count} Hinweise', { count }));
             // The card's own tone reflects the worst issue present - a pure
             // warning list (nothing actually blocking) reads as "warning",
             // any real blocker escalates the whole card to "error".
             const tone: Tone = blocking.length > 0 ? 'error' : 'warning';
             const title = blocking.length > 0
-              ? `${blocking.length} Fehler im Formular${validationIssues.length > blocking.length ? ` und ${warnings(validationIssues.length - blocking.length)}` : ''}`
+              ? t('{count} Fehler im Formular{value}', { count: blocking.length, value: validationIssues.length > blocking.length ? t(' und {warnings}', { warnings: warnings(validationIssues.length - blocking.length) }) : '' })
               : warnings(validationIssues.length);
             return (
               <AlertCard tone={tone} title={title}>
@@ -1048,15 +1049,15 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
           })()}
 
           {isWithdrawn && (
-            <AlertCard tone="warning" title="Dieses Dokument wurde zurückgezogen." />
+            <AlertCard tone="warning" title={t('Dieses Dokument wurde zurückgezogen.')} />
           )}
 
           {noExistingData && !submitted && (
-            <AlertCard tone="neutral" title="Für dieses Formular sind noch keine Daten vorhanden." />
+            <AlertCard tone="neutral" title={t('Für dieses Formular sind noch keine Daten vorhanden.')} />
           )}
 
           {newerVersion && !submitted && (
-            <AlertCard tone="warning" title="Dieses Dokument wurde inzwischen geändert. Angezeigt wird der aktuelle Stand." />
+            <AlertCard tone="warning" title={t('Dieses Dokument wurde inzwischen geändert. Angezeigt wird der aktuelle Stand.')} />
           )}
 
           {conflict && (
@@ -1075,21 +1076,21 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
 
           {isModifyingComplete && (
             <fieldset disabled={busy} className="card">
-              <div className="form-label" style={{ marginBottom: '0.6rem' }}>Art der Änderung</div>
+              <div className="form-label" style={{ marginBottom: '0.6rem' }}>{t('Art der Änderung')}</div>
               <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
                 <label className="lf-radio">
                   <input type="radio" name={instanceId + '-changeType'} checked={changeType === 'modification'} onChange={() => setChangeType('modification')} />
-                  Routinemäßige Aktualisierung
+                  {t('Routinemäßige Aktualisierung')}
                 </label>
                 <label className="lf-radio">
                   <input type="radio" name={instanceId + '-changeType'} checked={changeType === 'amendment'} onChange={() => setChangeType('amendment')} />
-                  Korrektur eines Dokumentationsfehlers
+                  {t('Korrektur eines Dokumentationsfehlers')}
                 </label>
               </div>
               <input
                 className="form-input"
                 type="text"
-                placeholder="Grund der Änderung (optional)"
+                placeholder={t('Grund der Änderung (optional)')}
                 value={changeDescription}
                 onChange={(event) => setChangeDescription(event.target.value)}
                 style={{ marginTop: '0.75rem' }}
@@ -1100,9 +1101,9 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
           <div className="clinical-fields">
             {priorEntries.length > 0 && !submitted && session.mode !== 'view' && !isWithdrawn && (
               <div style={{ marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '.6rem', flexWrap: 'wrap' }}>
-                <label htmlFor={instanceId + '-reuse-prior'} style={{ fontSize: '.85rem', fontWeight: 600, color: 'var(--text-muted, #64748b)', whiteSpace: 'nowrap' }}>Aus vorheriger Dokumentation übernehmen</label>
+                <label htmlFor={instanceId + '-reuse-prior'} style={{ fontSize: '.85rem', fontWeight: 600, color: 'var(--text-muted, #64748b)', whiteSpace: 'nowrap' }}>{t('Aus vorheriger Dokumentation übernehmen')}</label>
                 <select id={instanceId + '-reuse-prior'} className="form-input" style={{ flex: 1, minWidth: 220 }} value={priorSelection} onChange={(event) => applyPriorEntry(event.target.value)}>
-                  <option value="">Eintrag auswählen…</option>
+                  <option value="">{t('Eintrag auswählen…')}</option>
                   {priorEntries.map((entry) => <option key={entry.id} value={entry.id}>{entry.label}</option>)}
                 </select>
               </div>
@@ -1131,7 +1132,7 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
           </div>
           <PluginHost
             slot="runtime"
-            title="Aktionen"
+            title={t('Aktionen')}
             disabled={busy || isWithdrawn}
             locked={submitted || session.mode === 'view'}
             context={{
@@ -1158,14 +1159,14 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
 
           {!isEmbedded && !isWithdrawn && (
             <footer className="clinical-actions">
-              <StatusPill tone={status.tone} text={saveState === 'saved' && savedAt && !submitted ? `Gespeichert um ${savedAt}` : status.text} saveState={saveState} />
+              <StatusPill tone={status.tone} text={saveState === 'saved' && savedAt && !submitted ? t('Gespeichert um {savedAt}', { savedAt }) : status.text} saveState={saveState} />
               {!submitted && session.mode !== 'view' && (
                 <>
                   <button className="btn btn-secondary" disabled={busy || saveState === 'saving' || saveState === 'conflict'} onClick={() => void saveDraftNow('manual')}>
-                    <Save size={15} /> Entwurf speichern
+                    <Save size={15} /> {t('Entwurf speichern')}
                   </button>
                   <button className="btn btn-primary" type="submit" form={instanceId} disabled={busy || saveState === 'conflict'}>
-                    {busy ? 'Speichert…' : isModifyingComplete ? 'Änderung finalisieren' : 'Finalisieren'}
+                    {busy ? t('Speichert…') : isModifyingComplete ? t('Änderung finalisieren') : t('Finalisieren')}
                   </button>
                 </>
               )}
@@ -1174,7 +1175,7 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
           {!isEmbedded && session.lifecycleState === 'complete' && session.mode !== 'view' && !isWithdrawn && (
             <div style={{ marginTop: '1rem', textAlign: 'right' }}>
               <button className="btn btn-danger" onClick={() => setWithdrawOpen(true)}>
-                <Undo2 size={15} /> Dokument zurückziehen
+                <Undo2 size={15} /> {t('Dokument zurückziehen')}
               </button>
             </div>
           )}
@@ -1195,12 +1196,12 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
                 }
               }}
             >
-              <summary style={{ cursor: 'pointer', fontFamily: 'var(--font-family, sans-serif)', fontWeight: 600, color: 'var(--text-main, #0f172a)' }}>Clinical Editing (Entwickler-Inspektor)</summary>
+              <summary style={{ cursor: 'pointer', fontFamily: 'var(--font-family, sans-serif)', fontWeight: 600, color: 'var(--text-main, #0f172a)' }}>{t('Clinical Editing (Entwickler-Inspektor)')}</summary>
               <div style={{ marginTop: '0.75rem', display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '0.3rem 1rem' }}>
                 <span>Composition UID</span><span style={{ overflowWrap: 'anywhere' }}>{session.providerReference || '—'}</span>
                 <span>Version UID (Base)</span><span style={{ overflowWrap: 'anywhere' }}>{session.baseVersionUid || '—'}</span>
                 <span>Draft Reference</span><span style={{ overflowWrap: 'anywhere' }}>{session.draftReference || '—'}</span>
-                <span>Lifecycle State</span><span>{session.lifecycleState}{!session.lifecycleConfirmed ? ' (nicht vom CDR bestätigt)' : ''}</span>
+                <span>Lifecycle State</span><span>{session.lifecycleState}{!session.lifecycleConfirmed ? t(' (nicht vom CDR bestätigt)') : ''}</span>
                 <span>Editing Mode</span><span>{session.mode}</span>
                 <span>Dirty</span><span>{String(dirty)}</span>
                 <span>Save State</span><span>{saveState}</span>
@@ -1219,10 +1220,10 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
 
       {pendingNav && (
         <Modal>
-          <h3 style={{ marginTop: 0 }}>Ungespeicherte Änderungen</h3>
-          <p style={{ color: 'var(--text-muted, #475569)' }}>Sie haben nicht gespeicherte Änderungen an diesem Formular. Wie möchten Sie fortfahren?</p>
+          <h3 style={{ marginTop: 0 }}>{t('Ungespeicherte Änderungen')}</h3>
+          <p style={{ color: 'var(--text-muted, #475569)' }}>{t('Sie haben nicht gespeicherte Änderungen an diesem Formular. Wie möchten Sie fortfahren?')}</p>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginTop: '1rem' }}>
-            <button className="btn btn-secondary" onClick={() => setPendingNav(null)}>Weiter bearbeiten</button>
+            <button className="btn btn-secondary" onClick={() => setPendingNav(null)}>{t('Weiter bearbeiten')}</button>
             <button
               className="btn"
               disabled={saveState === 'saving' || busy}
@@ -1231,10 +1232,10 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
                 setPendingNav(null);
               }}
             >
-              <Save size={15} /> Entwurf speichern und verlassen
+              <Save size={15} /> {t('Entwurf speichern und verlassen')}
             </button>
             <button className="btn btn-danger" onClick={() => { const go = pendingNav; setPendingNav(null); go?.(); }}>
-              Änderungen verwerfen und verlassen
+              {t('Änderungen verwerfen und verlassen')}
             </button>
           </div>
         </Modal>
@@ -1262,21 +1263,21 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
 
       {withdrawOpen && (
         <Modal>
-          <h3 style={{ marginTop: 0 }}>Dokument zurückziehen</h3>
-          <p style={{ color: 'var(--text-muted, #475569)' }}>Das Dokument wird als zurückgezogen markiert. Die bisherige Version bleibt im Verlauf erhalten, gilt aber nicht mehr als aktuell.</p>
+          <h3 style={{ marginTop: 0 }}>{t('Dokument zurückziehen')}</h3>
+          <p style={{ color: 'var(--text-muted, #475569)' }}>{t('Das Dokument wird als zurückgezogen markiert. Die bisherige Version bleibt im Verlauf erhalten, gilt aber nicht mehr als aktuell.')}</p>
           <input
             className="form-input"
             type="text"
-            placeholder="Grund (optional)"
+            placeholder={t('Grund (optional)')}
             value={withdrawReason}
             onChange={(event) => setWithdrawReason(event.target.value)}
             style={{ marginBottom: '1rem' }}
           />
           <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
-            <button className="btn btn-secondary" onClick={() => setWithdrawOpen(false)} disabled={withdrawing}>Abbrechen</button>
+            <button className="btn btn-secondary" onClick={() => setWithdrawOpen(false)} disabled={withdrawing}>{t('Abbrechen')}</button>
             <button className="btn btn-danger" onClick={withdrawNow} disabled={withdrawing} style={{ background: 'var(--danger, #ef4444)', color: '#fff' }}>
               {withdrawing ? <Loader2 size={15} className="lf-spin" /> : <Undo2 size={15} />}
-              {withdrawing ? 'Wird zurückgezogen…' : 'Zurückziehen'}
+              {withdrawing ? t('Wird zurückgezogen…') : t('Zurückziehen')}
             </button>
           </div>
         </Modal>

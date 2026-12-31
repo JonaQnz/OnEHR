@@ -1,3 +1,4 @@
+import { t } from 'plugin-api';
 import React from 'react';
 import type { FrontendPluginRegistrar } from 'plugin-api';
 
@@ -37,7 +38,7 @@ const IframeDesignerPreview = React.forwardRef((props: any, ref: any) => {
       color: '#6c757d',
       minHeight: '100px'
     }}>
-      {address ? `Webseite: ${address}` : props.url ? 'Diese Adresse lässt sich nicht einbetten. Sie muss mit https:// beginnen.' : 'Webseite: noch keine Adresse eingetragen'}
+      {address ? t('Webseite: {address}', { address }) : props.url ? t('Diese Adresse lässt sich nicht einbetten. Sie muss mit https:// beginnen.') : t('Webseite: noch keine Adresse eingetragen')}
     </div>
   );
 });
@@ -56,12 +57,12 @@ const IframeRuntimeRenderer = (props: any) => {
   if (!address) {
     return (
       <div role="note" style={{ width: '100%', padding: '1rem', background: '#fff7ed', color: '#9a3412', borderRadius: 8 }}>
-        Für dieses Feld ist keine gültige Webadresse eingetragen.
+        {t('Für dieses Feld ist keine gültige Webadresse eingetragen.')}
       </div>
     );
   }
 
-  const title = node.label || 'Eingebettete Webseite';
+  const title = node.label || t('Eingebettete Webseite');
   return (
     <div style={{ margin: '1rem 0' }}>
       <iframe
@@ -78,7 +79,7 @@ const IframeRuntimeRenderer = (props: any) => {
         title={title}
         allow="fullscreen"
       />
-      <small><a href={address} target="_blank" rel="noopener noreferrer">In eigenem Fenster öffnen</a></small>
+      <small><a href={address} target="_blank" rel="noopener noreferrer">{t('In eigenem Fenster öffnen')}</a></small>
     </div>
   );
 };

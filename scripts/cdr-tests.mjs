@@ -80,7 +80,7 @@ function runSuite([title, file], index) {
   // One database connection: code that asks for a second one inside a transaction waits for itself. With
   // more of them this only shows on small servers, when several people save at the same moment.
   return new Promise((done) => {
-    const child = spawn(process.execPath, ['--test', '--test-concurrency=1', '--test-reporter=./tests/integration/reporter.js', `--test-reporter-destination=${lines}`, '--test-reporter=spec', '--test-reporter-destination=stdout', file], {
+    const child = spawn(process.execPath, ['--require', './apps/api/tests/support/german.js', '--test', '--test-concurrency=1', '--test-reporter=./tests/integration/reporter.js', `--test-reporter-destination=${lines}`, '--test-reporter=spec', '--test-reporter-destination=stdout', file], {
       cwd: ROOT, stdio: ['ignore', output, output],
       env: {
         ...environment, EHRBASE_TEST_URL: EHRBASE, TERMINOLOGY_TEST_URL: FHIR, HAPI_TEST_URL: FHIR, FORMS_TEST_DATABASE_URL: `${POSTGRES}/${database}?connection_limit=1`,

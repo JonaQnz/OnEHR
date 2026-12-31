@@ -3,7 +3,13 @@ import {
   COMPOSITION_EXTENSION_KEY,
   COMPOSITION_SCHEMA_VERSION,
   FORM_DEFINITION_SCHEMA_VERSION,
+  SOURCE_LANGUAGE,
+  currentLanguage,
+  currentLocale,
+  formInLanguage,
+  formLanguage,
   migrateCanonicalFormToV1,
+  t,
 } from 'core';
 import prisma from '../db/prisma';
 import { HttpError } from '../middleware/errorHandler';
@@ -30,7 +36,8 @@ export async function createEmptyForm(input: { name: string; composition: boolea
   const id = uuidv4();
   const canonicalForm = prepareNewDefinition({
     id, name: input.name, version: '0.1.0-draft', schemaVersion: FORM_DEFINITION_SCHEMA_VERSION, revision: 0,
-    extensions: input.composition ? { [COMPOSITION_EXTENSION_KEY]: { schemaVersion: COMPOSITION_SCHEMA_VERSION, pages: [{ id: 'page-1', title: 'Seite 1', blocks: [] }] } } : {},
+    extensions: input.composition ? { [COMPOSITION_EXTENSION_KEY]: { schemaVersion: COMPOSITION_SCHEMA_VERSION, pages: [{ id: 'page-1', title: t('Seite 1'), blocks: [] }] } } : {},
+    ...(currentLanguage() === SOURCE_LANGUAGE ? {} : { settings: { defaultLocale: currentLocale() } }),
     sourceTemplates: [], layout: { type: 'form', children: [{ type: 'container', children: [] }] }, bindings: {}, locales: { en: {} },
   }, id);
   return prisma.form.create({ data: { id, parent_id: id, name: input.name, version: canonicalForm.version, status: 'draft', canonical_json: canonicalForm as any } });
@@ -52,7 +59,7 @@ export async function applyTemplateToDraft(formId: string, templateId: string, e
 
   const current = formRecord.canonical_json as any;
   let canonicalForm = {
-    ...generateDefinitionFromTemplate(template, formRecord.id, current.name || formRecord.name),
+    ...formInLanguage(generateDefinitionFromTemplate(template, formRecord.id, current.name || formRecord.name), formLanguage(current)),
     status: 'draft' as const,
     version: formRecord.version,
     settings: current.settings,
@@ -78,7 +85,9 @@ export async function generateFormFromTemplate(templateId: string, formName?: st
   const template = await prisma.template.findUnique({ where: { id: templateId } });
   if (!template) throw new HttpError(404, 'Template not found');
 
-  const canonicalForm = generateDefinitionFromTemplate(template, uuidv4(), formName);
+  // Whoever makes a form writes it in the language they work in. The name is theirs, the template has no other languages for it.
+  const { name, ...content } = generateDefinitionFromTemplate(template, uuidv4(), formName);
+  const canonicalForm = { ...formInLanguage(content, currentLanguage()), name };
   return prisma.form.create({ data: { id: canonicalForm.id, parent_id: canonicalForm.id, name: canonicalForm.name, version: canonicalForm.version, status: 'draft', canonical_json: canonicalForm as any } });
 }
 

@@ -1,3 +1,4 @@
+import { t } from 'core';
 import { useState } from 'react';
 
 /**
@@ -25,7 +26,7 @@ export interface PrefillConflictDialogProps {
 }
 
 function formatVal(val: unknown): string {
-  if (val === undefined || val === null || val === '') return '(leer)';
+  if (val === undefined || val === null || val === '') return t('(leer)');
   if (typeof val === 'object') {
     const rec = val as Record<string, unknown>;
     if (rec.magnitude !== undefined) return `${rec.magnitude} ${rec.unit || ''}`.trim();
@@ -55,9 +56,9 @@ export function PrefillConflictDialog({ conflicts, onResolve }: PrefillConflictD
   return (
     <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(15, 23, 42, 0.65)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 9999, padding: '1rem' }}>
       <div style={{ background: 'var(--surface, #ffffff)', borderRadius: '12px', padding: '1.5rem', maxWidth: '540px', width: '100%', boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)' }}>
-        <h3 style={{ margin: '0 0 0.5rem 0', color: 'var(--text-main, #0f172a)', fontSize: '1.1rem' }}>Konflikt beim Vorbelegen</h3>
+        <h3 style={{ margin: '0 0 0.5rem 0', color: 'var(--text-main, #0f172a)', fontSize: '1.1rem' }}>{t('Konflikt beim Vorbelegen')}</h3>
         <p style={{ margin: '0 0 1rem 0', color: 'var(--text-muted, #475569)', fontSize: '0.85rem' }}>
-          {conflicts.length === 1 ? 'Dieses Feld enthält' : 'Folgende Felder enthalten'} bereits eine manuelle Eingabe. Bitte wähle, wie damit umgegangen werden soll:
+          {conflicts.length === 1 ? t('Dieses Feld enthält') : t('Folgende Felder enthalten')} {t('bereits eine manuelle Eingabe. Bitte wähle, wie damit umgegangen werden soll:')}
         </p>
         <div style={{ maxHeight: '240px', overflowY: 'auto', marginBottom: '1.25rem', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
           {conflicts.map((item) => (
@@ -66,25 +67,25 @@ export function PrefillConflictDialog({ conflicts, onResolve }: PrefillConflictD
                 <strong style={{ fontSize: '0.85rem', color: 'var(--text-main, #1e293b)' }}>{item.fieldLabel || item.fieldId}</strong>
                 <label style={{ fontSize: '0.75rem', color: '#2563eb', display: 'flex', alignItems: 'center', gap: '0.3rem', cursor: 'pointer' }}>
                   <input type="checkbox" checked={selectedForOverwrite.has(item.requestId)} onChange={() => toggleField(item.requestId)} />
-                  Überschreiben
+                  {t('Überschreiben')}
                 </label>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', fontSize: '0.8rem' }}>
-                <div style={{ color: '#dc2626' }}><strong>Aktuell:</strong> {formatVal(item.currentValue)}</div>
-                <div style={{ color: '#16a34a' }}><strong>Aus AQL:</strong> {formatVal(item.prefillValue)}</div>
+                <div style={{ color: '#dc2626' }}><strong>{t('Aktuell:')}</strong> {formatVal(item.currentValue)}</div>
+                <div style={{ color: '#16a34a' }}><strong>{t('Aus AQL:')}</strong> {formatVal(item.prefillValue)}</div>
               </div>
             </div>
           ))}
         </div>
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', flexWrap: 'wrap' }}>
           <button type="button" onClick={() => resolveAll(false)} style={{ padding: '0.5rem 0.85rem', fontSize: '0.82rem', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#1e293b', fontWeight: 600, cursor: 'pointer' }}>
-            Manuelle Werte behalten
+            {t('Manuelle Werte behalten')}
           </button>
           <button type="button" onClick={resolveIndividual} style={{ padding: '0.5rem 0.85rem', fontSize: '0.82rem', borderRadius: '6px', border: '1px solid #93c5fd', background: '#eff6ff', color: '#1d4ed8', fontWeight: 600, cursor: 'pointer' }}>
-            Auswahl übernehmen
+            {t('Auswahl übernehmen')}
           </button>
           <button type="button" onClick={() => resolveAll(true)} style={{ padding: '0.5rem 0.85rem', fontSize: '0.82rem', borderRadius: '6px', border: 'none', background: '#dc2626', color: '#ffffff', fontWeight: 600, cursor: 'pointer' }}>
-            Werte aus AQL übernehmen
+            {t('Werte aus AQL übernehmen')}
           </button>
         </div>
       </div>

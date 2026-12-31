@@ -71,7 +71,7 @@ test('add-plugin takes only the checked file and replaces only on request', asyn
     return [file, crypto.createHash('sha256').update(raw).digest('hex')];
   };
   const [file, sha256] = save();
-  assert.throws(() => addPlugin(file, { root, sha256: '0'.repeat(64) }), /Prüfsumme/);
+  assert.throws(() => addPlugin(file, { root, sha256: '0'.repeat(64) }), /checksum/);
   assert.deepEqual(fs.readdirSync(path.join(root, 'packages')), ['own-folder']);
   const added = addPlugin(file, { root, sha256 });
   assert.equal(added.folder, path.join(root, 'packages/formbuilder-plugin-labor'));

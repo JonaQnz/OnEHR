@@ -1,6 +1,8 @@
+import { t } from 'core';
 import { FormEvent, useEffect, useState, type ReactNode } from 'react';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import DemoLogin, { type DemoInfo } from '../components/DemoLogin';
+import LanguageSwitch from '../components/LanguageSwitch';
 import { API_BASE_URL } from '../integration/apiBaseUrl';
 
 interface LoginProps {
@@ -13,12 +15,12 @@ interface LoginProps {
 }
 
 const SSO_ERRORS: Record<string, string> = {
-  expired: 'Die Anmeldung hat zu lange gedauert oder wurde in einem anderen Browser begonnen. Bitte erneut versuchen.',
-  denied: 'Die Anmeldung wurde abgebrochen.',
-  'not-allowed': 'Dieses Konto ist für onEHR nicht freigeschaltet. Bitte an die Administration wenden.',
-  locked: 'Dieses Benutzerkonto ist gesperrt. Bitte an die Administration wenden.',
-  unavailable: 'Der Anmeldedienst antwortet nicht. Bitte später erneut versuchen.',
-  failed: 'Die Anmeldung ist fehlgeschlagen. Bitte erneut versuchen oder an die Administration wenden.',
+  expired: t('Die Anmeldung hat zu lange gedauert oder wurde in einem anderen Browser begonnen. Bitte erneut versuchen.'),
+  denied: t('Die Anmeldung wurde abgebrochen.'),
+  'not-allowed': t('Dieses Konto ist für onEHR nicht freigeschaltet. Bitte an die Administration wenden.'),
+  locked: t('Dieses Benutzerkonto ist gesperrt. Bitte an die Administration wenden.'),
+  unavailable: t('Der Anmeldedienst antwortet nicht. Bitte später erneut versuchen.'),
+  failed: t('Die Anmeldung ist fehlgeschlagen. Bitte erneut versuchen oder an die Administration wenden.'),
 };
 interface SsoProvider { id: string; label: string; url: string }
 
@@ -33,7 +35,7 @@ function takeSsoError(): string {
 }
 
 export default function Login({ mode, onAuthenticated, title, note }: LoginProps) {
-  useDocumentTitle('Anmelden', { skip: Boolean(title) });
+  useDocumentTitle(t('Anmelden'), { skip: Boolean(title) });
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [ssoError] = useState(takeSsoError);
@@ -88,12 +90,12 @@ export default function Login({ mode, onAuthenticated, title, note }: LoginProps
       });
       if (!response.ok) {
         const body = await response.json().catch(() => null) as { error?: string } | null;
-        setError(body?.error || 'Die Anmeldung ist gerade nicht möglich. Bitte später erneut versuchen.');
+        setError(body?.error || t('Die Anmeldung ist gerade nicht möglich. Bitte später erneut versuchen.'));
         return;
       }
       await onAuthenticated();
     } catch {
-      setError('Der Server ist nicht erreichbar. Bitte die Verbindung prüfen.');
+      setError(t('Der Server ist nicht erreichbar. Bitte die Verbindung prüfen.'));
     } finally {
       setBusy(false);
     }
@@ -103,21 +105,22 @@ export default function Login({ mode, onAuthenticated, title, note }: LoginProps
     <main style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: 'var(--bg-body)' }}>
       <form className="card" style={{ width: 'min(420px, calc(100vw - 2rem))', padding: '2rem', boxSizing: 'border-box' }} onSubmit={submit}>
         <img src="/onehr-logo.png" alt="OnEHR" style={{ display: 'block', width: '100%', maxWidth: 260, height: 'auto', margin: '0 auto 1.75rem' }} />
-        <h1 style={{ marginTop: 0 }}>{title || 'Anmelden'}</h1>
+        <h1 style={{ marginTop: 0 }}>{title || t('Anmelden')}</h1>
         {note && <p>{note}</p>}
         {demo && <DemoLogin initial={demo} onAuthenticated={onAuthenticated} onTop={onTop} />}
-        <p style={{ color: 'var(--text-muted)' }}>{mode === 'platform' ? 'Bitte mit dem Konto der Plattform anmelden. Die Zugangsdaten prüft deren Anmeldedienst.' : 'Bitte mit dem onEHR-Konto anmelden.'}</p>
+        <p style={{ color: 'var(--text-muted)' }}>{mode === 'platform' ? t('Bitte mit dem Konto der Plattform anmelden. Die Zugangsdaten prüft deren Anmeldedienst.') : t('Bitte mit dem onEHR-Konto anmelden.')}</p>
         {error && <p role="alert" style={{ color: 'var(--danger-hover)' }}>{error}</p>}
-        <label className="form-label" htmlFor="login-username">Benutzername</label>
+        <label className="form-label" htmlFor="login-username">{t('Benutzername')}</label>
         <input id="login-username" className="form-input" value={username} onChange={(event) => setUsername(event.target.value)} autoComplete="username" required />
-        <label className="form-label" htmlFor="login-password" style={{ marginTop: '1rem' }}>Passwort</label>
+        <label className="form-label" htmlFor="login-password" style={{ marginTop: '1rem' }}>{t('Passwort')}</label>
         <input id="login-password" className="form-input" type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" required />
-        <button className="btn" type="submit" disabled={busy} style={{ width: '100%', justifyContent: 'center', marginTop: '1.5rem' }}>{busy ? 'Anmeldung läuft …' : 'Anmelden'}</button>
-        {providers.length > 0 && <p style={{ textAlign: 'center', color: 'var(--text-muted)', margin: '1rem 0' }}>oder</p>}
+        <button className="btn" type="submit" disabled={busy} style={{ width: '100%', justifyContent: 'center', marginTop: '1.5rem' }}>{busy ? t('Anmeldung läuft …') : t('Anmelden')}</button>
+        {providers.length > 0 && <p style={{ textAlign: 'center', color: 'var(--text-muted)', margin: '1rem 0' }}>{t('oder')}</p>}
         {providers.map((provider) => (
           <a key={provider.id} className="btn btn-secondary" href={`${provider.url}?returnTo=${returnTo}`} {...(onTop ? { target: '_blank', rel: 'noopener', onClick: () => setElsewhere(true) } : {})} style={{ width: '100%', boxSizing: 'border-box', justifyContent: 'center', marginTop: '0.5rem' }}>{provider.label}</a>
         ))}
-        {onTop && providers.length > 0 && <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginBottom: 0 }}>Öffnet sich in einem neuen Tab. Danach hierher zurückkehren, es geht dann von selbst weiter.</p>}
+        {onTop && providers.length > 0 && <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginBottom: 0 }}>{t('Öffnet sich in einem neuen Tab. Danach hierher zurückkehren, es geht dann von selbst weiter.')}</p>}
+        {!onTop && <LanguageSwitch />}
       </form>
     </main>
   );

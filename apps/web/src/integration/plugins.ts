@@ -1,3 +1,4 @@
+import { t } from 'core';
 import { API_BASE_URL } from './apiBaseUrl';
 import { download, readCatalogue, verifyChecksum, type HubConfig, type HubSource } from './hub';
 
@@ -42,7 +43,7 @@ async function call(path: string, body?: unknown, method = body ? 'POST' : 'GET'
   const response = await fetch(API_BASE_URL + path, { credentials: 'include', method,
     ...(body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}) });
   const result = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(result.error || 'Das hat nicht geklappt.');
+  if (!response.ok) throw new Error(result.error || t('Das hat nicht geklappt.'));
   return result;
 }
 
@@ -50,8 +51,8 @@ async function call(path: string, body?: unknown, method = body ? 'POST' : 'GET'
 export const pluginHubConfig = (): Promise<HubConfig> => call('/config/plugin-hub');
 export async function localPluginHub(): Promise<LocalPluginHub> {
   const { items, canReview } = await call('/plugin-hub');
-  if (!Array.isArray(items)) throw new Error('Ungültige Einreichungsliste.');
-  return { canReview, items: items.map((item: LocalPlugin) => ({ ...item, source: 'Lokaler Hub' })) };
+  if (!Array.isArray(items)) throw new Error(t('Ungültige Einreichungsliste.'));
+  return { canReview, items: items.map((item: LocalPlugin) => ({ ...item, source: t('Lokaler Hub') })) };
 }
 export const submitPlugin = (body: { metadata: unknown; packageName: string; screenshots?: string[] } | { metadata: unknown; plugin: unknown }) => call('/plugin-hub', body);
 export const decidePlugin = (id: string, status: 'approved' | 'rejected', reason: string) => call(`/plugin-hub/${id}/decision`, { status, reason });
@@ -60,14 +61,14 @@ export const removePlugin = (packageName: string): Promise<PluginResponse> => ca
 export const pluginSource = (packageName: string) => call(`/plugins/packages/${encodeURIComponent(packageName)}/source`);
 
 export const PERMISSIONS: Record<string, string> = {
-  'form:read': 'Formulare lesen',
-  'form:write': 'Formulare ändern',
-  'patient:read': 'Patientendaten lesen',
-  'patient:write': 'Patienten anlegen und Stammdaten ändern',
-  'records:read': 'Alle abgesendeten Formulare lesen, über alle Patienten hinweg',
-  'ehrbase:read': 'Daten aus EHRbase lesen',
-  'ehrbase:write': 'Daten in EHRbase schreiben',
-  'network:request': 'Andere Server im Netzwerk oder Internet aufrufen',
+  'form:read': t('Formulare lesen'),
+  'form:write': t('Formulare ändern'),
+  'patient:read': t('Patientendaten lesen'),
+  'patient:write': t('Patienten anlegen und Stammdaten ändern'),
+  'records:read': t('Alle abgesendeten Formulare lesen, über alle Patienten hinweg'),
+  'ehrbase:read': t('Daten aus EHRbase lesen'),
+  'ehrbase:write': t('Daten in EHRbase schreiben'),
+  'network:request': t('Andere Server im Netzwerk oder Internet aufrufen'),
 };
 
 export const newer = (a: string, b: string) => a.localeCompare(b, 'en', { numeric: true }) > 0;
@@ -81,7 +82,7 @@ export function isMet(requirement: PluginRequirement, { packages, contributions 
 
 export function requirementName({ type, capability }: PluginRequirement): string {
   if (type !== 'terminologyProvider') return type;
-  return capability === 'import' ? 'Terminologie-Anbieter mit Import' : 'Terminologie-Anbieter';
+  return capability === 'import' ? t('Terminologie-Anbieter mit Import') : t('Terminologie-Anbieter');
 }
 
 /** The plugin and everything it still needs, in the order to take them: what is needed comes first. */
@@ -130,14 +131,14 @@ export async function pluginCatalogue(source: HubSource): Promise<HubPlugin[]> {
   const { url, data } = await readCatalogue(source);
   const plugins = data.plugins ?? [];
   const names = new Set<string>();
-  if (!Array.isArray(plugins)) throw new Error('Unbekannter Katalog');
+  if (!Array.isArray(plugins)) throw new Error(t('Unbekannter Katalog'));
   return plugins.map((entry) => {
     if (!['packageName', 'name', 'version', 'description', 'category', 'author', 'license', 'language', 'sha256', 'file'].every((key) => typeof entry?.[key] === 'string' && entry[key])
       || !/^formbuilder-[a-z0-9-]+$/.test(entry.packageName) || names.has(entry.packageName) || !/^\d+\.\d+\.\d+$/.test(entry.version)
       || !/^[a-f0-9]{64}$/.test(entry.sha256) || entry.file !== entry.sha256 + '.json'
       || !texts(entry.permissions) || !Array.isArray(entry.services) || !entry.services.every(isService)
       || ![entry.provides, entry.steps].every((list) => list === undefined || texts(list)) || !Array.isArray(entry.requires)
-      || !entry.requires.every((item: PluginRequirement) => typeof item?.type === 'string')) throw new Error('Ungültiger Katalogeintrag');
+      || !entry.requires.every((item: PluginRequirement) => typeof item?.type === 'string')) throw new Error(t('Ungültiger Katalogeintrag'));
     names.add(entry.packageName);
     return { ...entry, source: source.name, file: new URL(entry.file, url).href };
   });

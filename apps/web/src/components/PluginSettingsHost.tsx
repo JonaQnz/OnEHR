@@ -1,3 +1,4 @@
+import { t } from 'core';
 import { useDraftGuard } from '../hooks/useDraftGuard';
 import { useEffect, useState, type ReactNode } from 'react';
 import { API_BASE_URL } from '../integration/apiBaseUrl';
@@ -81,12 +82,12 @@ function renderFields(properties: Record<string, Record<string, unknown>>, draft
     const options = Array.isArray(descriptor.enum) ? descriptor.enum.map(String) : undefined;
     const optionLabels = Array.isArray(descriptor.enumLabels) ? descriptor.enumLabels.map(String) : [];
     const value = asText(readPath(draft, path));
-    const hint = secret && value === STORED ? 'Hinterlegt. Zum Ändern einfach überschreiben, zum Entfernen leeren.' : '';
+    const hint = secret && value === STORED ? t('Hinterlegt. Zum Ändern einfach überschreiben, zum Entfernen leeren.') : '';
     const input = options
       ? <select className="form-input" value={value} onChange={(event) => update(path, event.target.value)}>{options.map((option, index) => <option key={option} value={option}>{optionLabels[index] || option}</option>)}</select>
       : format === 'textarea' && !secret
         ? <textarea className="form-input" rows={3} value={value} onChange={(event) => update(path, event.target.value)} />
-        : <input className="form-input" type={secret ? 'password' : format === 'uri' ? 'url' : format === 'email' ? 'email' : 'text'} value={value} onChange={(event) => update(path, event.target.value)} autoComplete={secret ? 'new-password' : undefined} placeholder={secret ? 'Nicht hinterlegt' : undefined}
+        : <input className="form-input" type={secret ? 'password' : format === 'uri' ? 'url' : format === 'email' ? 'email' : 'text'} value={value} onChange={(event) => update(path, event.target.value)} autoComplete={secret ? 'new-password' : undefined} placeholder={secret ? t('Nicht hinterlegt') : undefined}
           onFocus={secret && value === STORED ? (event) => event.target.select() : undefined} />;
     return <label key={path} className="form-label"><span>{title}</span>{input}
       {hint && <small style={{ display: 'block', marginTop: '.4rem', color: 'var(--text-muted)' }}>{hint}</small>}
@@ -95,7 +96,7 @@ function renderFields(properties: Record<string, Record<string, unknown>>, draft
   });
 }
 /** All global plugin settings, or with `pluginId` those of one plugin on its own page (nothing if it has none). */
-export default function PluginSettingsHost({ title = 'Plugin-Einstellungen', section, pluginId, onSaved }: { title?: string; section?: 'terminology' | 'plugins'; pluginId?: string; onSaved?: () => void }) {
+export default function PluginSettingsHost({ title = t('Plugin-Einstellungen'), section, pluginId, onSaved }: { title?: string; section?: 'terminology' | 'plugins'; pluginId?: string; onSaved?: () => void }) {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -105,18 +106,18 @@ export default function PluginSettingsHost({ title = 'Plugin-Einstellungen', sec
       try {
         const snapshotResponse = await fetch(API, { credentials: 'include' });
         const snapshot = await snapshotResponse.json() as PluginSnapshot;
-        if (!snapshotResponse.ok) throw new Error((snapshot as { error?: string }).error || 'Plugins konnten nicht geladen werden.');
+        if (!snapshotResponse.ok) throw new Error((snapshot as { error?: string }).error || t('Plugins konnten nicht geladen werden.'));
         const contributions = (snapshot.contributions || []).filter((item) => item.extensionPoint === 'settings' && item.scope === 'global' && (!pluginId || item.pluginId === pluginId));
         const loaded = await Promise.all(contributions.map(async (contribution) => {
           const response = await fetch(`${API}/settings/${encodeURIComponent(contribution.pluginId)}`, { credentials: 'include' });
           const body = await response.json() as { settings?: Record<string, unknown>; error?: string };
-          if (!response.ok) throw new Error(body.error || `${contribution.label || contribution.pluginId} konnte nicht geladen werden.`);
+          if (!response.ok) throw new Error(body.error || t('{label} konnte nicht geladen werden.', { label: contribution.label || contribution.pluginId }));
           const stored = body.settings || {};
           const draft = hydrate(fields(contribution), stored);
           return { pluginId: contribution.pluginId, contribution, draft, baseline: JSON.stringify(draft), saving: false };
         }));
         if (active) setEntries(loaded);
-      } catch (reason) { if (active) setError(reason instanceof Error ? reason.message : 'Plugin-Einstellungen konnten nicht geladen werden.'); }
+      } catch (reason) { if (active) setError(reason instanceof Error ? reason.message : t('Plugin-Einstellungen konnten nicht geladen werden.')); }
       finally { if (active) setLoading(false); }
     }
     void load();
@@ -128,13 +129,13 @@ export default function PluginSettingsHost({ title = 'Plugin-Einstellungen', sec
     try {
       const response = await fetch(`${API}/settings/${encodeURIComponent(entry.pluginId)}`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(entry.draft) });
       const body = await response.json() as { settings?: Record<string, unknown>; error?: string };
-      if (!response.ok) throw new Error(body.error || 'Plugin-Einstellungen konnten nicht gespeichert werden.');
+      if (!response.ok) throw new Error(body.error || t('Plugin-Einstellungen konnten nicht gespeichert werden.'));
       const stored = body.settings || {};
       const draft = hydrate(fields(entry.contribution), stored);
-      setEntries((current) => current.map((item) => item.pluginId === entry.pluginId ? { ...item, draft, baseline: JSON.stringify(draft), saving: false, message: 'Gespeichert.' } : item));
+      setEntries((current) => current.map((item) => item.pluginId === entry.pluginId ? { ...item, draft, baseline: JSON.stringify(draft), saving: false, message: t('Gespeichert.') } : item));
       onSaved?.();
     } catch (reason) {
-      setEntries((current) => current.map((item) => item.pluginId === entry.pluginId ? { ...item, saving: false, error: reason instanceof Error ? reason.message : 'Speichern fehlgeschlagen.' } : item));
+      setEntries((current) => current.map((item) => item.pluginId === entry.pluginId ? { ...item, saving: false, error: reason instanceof Error ? reason.message : t('Speichern fehlgeschlagen.') } : item));
       throw reason;
     }
   };
@@ -144,10 +145,10 @@ export default function PluginSettingsHost({ title = 'Plugin-Einstellungen', sec
     try {
       const response = await fetch(`${API}/actions/${encodeURIComponent(entry.pluginId)}/${encodeURIComponent(actionId)}`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: '{}' });
       const body = await response.json().catch(() => ({})) as { message?: string; error?: string; errors?: Array<{ message: string }> };
-      if (!response.ok) throw new Error(body.error || body.errors?.map((item) => item.message).join(' ') || 'Die Prüfung ist fehlgeschlagen.');
-      setEntries((current) => current.map((item) => item.pluginId === entry.pluginId ? { ...item, saving: false, message: body.message || 'Erledigt.' } : item));
+      if (!response.ok) throw new Error(body.error || body.errors?.map((item) => item.message).join(' ') || t('Die Prüfung ist fehlgeschlagen.'));
+      setEntries((current) => current.map((item) => item.pluginId === entry.pluginId ? { ...item, saving: false, message: body.message || t('Erledigt.') } : item));
     } catch (reason) {
-      setEntries((current) => current.map((item) => item.pluginId === entry.pluginId ? { ...item, saving: false, error: reason instanceof Error ? reason.message : 'Die Prüfung ist fehlgeschlagen.' } : item));
+      setEntries((current) => current.map((item) => item.pluginId === entry.pluginId ? { ...item, saving: false, error: reason instanceof Error ? reason.message : t('Die Prüfung ist fehlgeschlagen.') } : item));
     }
   };
   const changed = entries.filter(entry => JSON.stringify(entry.draft) !== entry.baseline);
@@ -155,14 +156,14 @@ export default function PluginSettingsHost({ title = 'Plugin-Einstellungen', sec
     for (const entry of changed) await save(entry);
   });
   const visible = entries.filter(entry => !section || (entry.pluginId === 'hapi-terminology') === (section === 'terminology'));
-  if (loading) return <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>Plugin-Einstellungen werden geladen…</div>;
+  if (loading) return <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>{t('Plugin-Einstellungen werden geladen…')}</div>;
   if (error) return <div style={{ color: '#b91c1c', fontSize: '0.85rem' }}>{error}</div>;
   if (visible.length === 0 && pluginId) return null;
-  if (visible.length === 0) return <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>{section === 'terminology' ? 'Das HAPI-Plugin ist nicht aktiv.' : 'Keine weiteren globalen Plugin-Einstellungen vorhanden.'}</div>;
+  if (visible.length === 0) return <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>{section === 'terminology' ? t('Das HAPI-Plugin ist nicht aktiv.') : t('Keine weiteren globalen Plugin-Einstellungen vorhanden.')}</div>;
   return <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-    {pluginId ? <h3>{title}</h3> : <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>{title} werden separat pro Plugin gespeichert. Status und weitere Bereiche stehen unter <a href="/plugins">Plugins</a> in den Details.</div>}
+    {pluginId ? <h3>{title}</h3> : <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>{title} {t('werden separat pro Plugin gespeichert. Status und weitere Bereiche stehen unter')} <a href="/plugins">Plugins</a> {t('in den Details.')}</div>}
     {visible.map((entry) => <fieldset disabled={entry.saving} key={`${entry.pluginId}:${entry.contribution.key}`} style={{ border: '1px solid var(--border)', borderRadius: 8, padding: '1rem' }}>
-      <h4 style={{ margin: '0 0 0.25rem' }}>{entry.contribution.label || entry.pluginId}{changed.includes(entry) && ' · Ungespeichert'}</h4>
+      <h4 style={{ margin: '0 0 0.25rem' }}>{entry.contribution.label || entry.pluginId}{changed.includes(entry) && t(' · Ungespeichert')}</h4>
       <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', marginBottom: '0.75rem' }}>{entry.pluginId}</div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 230px), 1fr))', gap: '1rem' }}>
         {grouped(fields(entry.contribution)).map(([group, properties]) => {
@@ -171,7 +172,7 @@ export default function PluginSettingsHost({ title = 'Plugin-Einstellungen', sec
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 230px), 1fr))', gap: '0.75rem 1.25rem', alignItems: 'start' }}>{inputs}</div></fieldset> : inputs;
         })}
       </div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginTop: '1rem' }}><button className="btn btn-secondary" type="button" disabled={entry.saving || !changed.includes(entry)} onClick={() => void save(entry).catch(() => undefined)}>{entry.saving ? 'Speichert…' : 'Plugin-Einstellungen speichern'}</button>{entry.contribution.actionId && <button className="btn btn-secondary" type="button" disabled={entry.saving || changed.includes(entry)} title={changed.includes(entry) ? 'Erst speichern' : undefined} onClick={() => void runAction(entry)}>{entry.contribution.actionLabel || 'Prüfen'}</button>}{entry.message && <span style={{ color: '#15803d', fontSize: '0.8rem' }}>{entry.message}</span>}{entry.error && <span style={{ color: '#b91c1c', fontSize: '0.8rem' }}>{entry.error}</span>}</div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginTop: '1rem' }}><button className="btn btn-secondary" type="button" disabled={entry.saving || !changed.includes(entry)} onClick={() => void save(entry).catch(() => undefined)}>{entry.saving ? t('Speichert…') : t('Plugin-Einstellungen speichern')}</button>{entry.contribution.actionId && <button className="btn btn-secondary" type="button" disabled={entry.saving || changed.includes(entry)} title={changed.includes(entry) ? t('Erst speichern') : undefined} onClick={() => void runAction(entry)}>{entry.contribution.actionLabel || t('Prüfen')}</button>}{entry.message && <span style={{ color: '#15803d', fontSize: '0.8rem' }}>{entry.message}</span>}{entry.error && <span style={{ color: '#b91c1c', fontSize: '0.8rem' }}>{entry.error}</span>}</div>
     </fieldset>)}
   </div>;
 }

@@ -1,3 +1,4 @@
+import { currentLanguage, currentLocale, fieldsInLanguage, t } from 'core';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { CloudDownload, FileStack, LayoutPanelTop, Layers, RefreshCw, Search, UploadCloud } from 'lucide-react';
@@ -15,7 +16,7 @@ type Selection = { kind: Tab; templateId: string } | null;
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const response = await fetch(`${API_BASE_URL}${path}`, { ...options, credentials: 'include', headers: { ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...(options.headers || {}) } });
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body.error || body.message || `Anfrage fehlgeschlagen (${response.status})`);
+  if (!response.ok) throw new Error(body.error || body.message || t('Anfrage fehlgeschlagen ({status})', { status: response.status }));
   return body as T;
 }
 const fieldCount = (template: LocalTemplate) => {
@@ -27,12 +28,12 @@ const pathTail = (path?: string) => {
   const parts = (path || '').split('/').filter(Boolean);
   return parts.length > 3 ? `…/${parts.slice(-3).join('/')}` : path || '';
 };
-const dateText = (iso?: string) => (iso ? new Date(iso).toLocaleDateString('de-DE') : '–');
+const dateText = (iso?: string) => (iso ? new Date(iso).toLocaleDateString(currentLocale()) : '–');
 const statusClass = (status: string) => (status === 'published' ? 'is-live' : status === 'draft' ? 'is-draft' : 'is-muted');
-const statusText: Record<string, string> = { published: 'Live', draft: 'Entwurf', archived: 'Archiviert', active: 'Aktiv' };
+const statusText: Record<string, string> = { published: 'Live', draft: t('Entwurf'), archived: t('Archiviert'), active: t('Aktiv') };
 
 export default function Templates() {
-  useDocumentTitle('openEHR-Templates');
+  useDocumentTitle(t('openEHR-Templates'));
   const [searchParams] = useSearchParams();
   const [local, setLocal] = useState<LocalTemplate[]>([]);
   const [remote, setRemote] = useState<RemoteTemplate[] | null>(null);
@@ -54,7 +55,7 @@ export default function Templates() {
     return list;
   };
   const loadRemote = async () => {
-    try { setRemote(await request<RemoteTemplate[]>('/templates/remote')); setRemoteError(''); } catch (reason) { setRemote([]); setRemoteError(reason instanceof Error ? reason.message : 'EHRbase nicht erreichbar.'); }
+    try { setRemote(await request<RemoteTemplate[]>('/templates/remote')); setRemoteError(''); } catch (reason) { setRemote([]); setRemoteError(reason instanceof Error ? reason.message : t('EHRbase nicht erreichbar.')); }
   };
   useEffect(() => {
     void (async () => {
@@ -63,7 +64,7 @@ export default function Templates() {
         const requested = searchParams.get('id');
         const first = (requested && list.find((template) => template.template_id === requested)) || list[0];
         if (first) setSelection({ kind: 'local', templateId: first.template_id });
-      } catch (reason) { setError(reason instanceof Error ? reason.message : 'Templates konnten nicht geladen werden.'); }
+      } catch (reason) { setError(reason instanceof Error ? reason.message : t('Templates konnten nicht geladen werden.')); }
     })();
   // Initial load only; ?id= picks the first selection.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -76,7 +77,7 @@ export default function Templates() {
     setFields(null); setFieldQuery('');
     if (!selectedLocal) return;
     let cancelled = false;
-    request<Field[]>(`/templates/${encodeURIComponent(selectedLocal.id)}/fields`).then((list) => { if (!cancelled) setFields(list); }).catch(() => { if (!cancelled) setFields([]); });
+    request<Field[]>(`/templates/${encodeURIComponent(selectedLocal.id)}/fields`).then((list) => { if (!cancelled) setFields(fieldsInLanguage(list, currentLanguage())); }).catch(() => { if (!cancelled) setFields([]); });
     return () => { cancelled = true; };
   }, [selectedLocal?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -107,8 +108,8 @@ export default function Templates() {
       await request(`/templates/remote/${encodeURIComponent(templateId)}/import`, { method: 'POST' });
       await loadLocal();
       setSelection({ kind: 'local', templateId }); setTab('local');
-      setNotice(`${templateId} von EHRbase ${localIds.has(templateId) ? 'aktualisiert' : 'importiert'}.`);
-    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Import fehlgeschlagen.'); } finally { setBusy(''); }
+      setNotice(t('{templateId} von EHRbase {value}.', { templateId, value: localIds.has(templateId) ? t('aktualisiert') : t('importiert') }));
+    } catch (reason) { setError(reason instanceof Error ? reason.message : t('Import fehlgeschlagen.')); } finally { setBusy(''); }
   };
   const importFile = async (file: File) => {
     setBusy('file'); setError(''); setNotice('');
@@ -117,8 +118,8 @@ export default function Templates() {
       const result = await request<{ template: LocalTemplate }>('/templates/import', { method: 'POST', body: JSON.stringify(webTemplate) });
       await loadLocal();
       setSelection({ kind: 'local', templateId: result.template.template_id }); setTab('local');
-      setNotice(`${result.template.template_id} aus ${file.name} importiert.`);
-    } catch (reason) { setError(reason instanceof SyntaxError ? 'Die Datei ist kein gültiges JSON.' : reason instanceof Error ? reason.message : 'Import fehlgeschlagen.'); } finally { setBusy(''); if (fileInput.current) fileInput.current.value = ''; }
+      setNotice(t('{template_id} aus {name} importiert.', { template_id: result.template.template_id, name: file.name }));
+    } catch (reason) { setError(reason instanceof SyntaxError ? t('Die Datei ist kein gültiges JSON.') : reason instanceof Error ? reason.message : t('Import fehlgeschlagen.')); } finally { setBusy(''); if (fileInput.current) fileInput.current.value = ''; }
   };
 
   const groupedFields = useMemo(() => {
@@ -126,7 +127,7 @@ export default function Templates() {
     const groups = new Map<string, Field[]>();
     for (const field of fields || []) {
       if (term && !`${field.label} ${field.rmType} ${field.openehrPath || ''}`.toLowerCase().includes(term)) continue;
-      const group = field.parentName || 'Weitere';
+      const group = field.parentName || t('Weitere');
       groups.set(group, [...(groups.get(group) || []), field]);
     }
     return [...groups.entries()];
@@ -136,11 +137,11 @@ export default function Templates() {
 
   return <div className="studio-page">
     <div className="studio-head">
-      <div><h1>openEHR-Templates</h1><p>WebTemplates von EHRbase importieren, aktualisieren und ihre Felder ansehen.</p></div>
+      <div><h1>{t('openEHR-Templates')}</h1><p>{t('WebTemplates von EHRbase importieren, aktualisieren und ihre Felder ansehen.')}</p></div>
       <div className="studio-actions">
         <input ref={fileInput} type="file" accept=".json,application/json" style={{ display: 'none' }} onChange={(event) => { const file = event.target.files?.[0]; if (file) void importFile(file); }} />
-        <button className="btn btn-secondary" disabled={Boolean(busy)} onClick={() => fileInput.current?.click()}><UploadCloud size={15} /> WebTemplate-JSON importieren</button>
-        <button className="btn" onClick={() => { setTab('remote'); if (!remote?.length) void loadRemote(); }}><CloudDownload size={15} /> Von EHRbase importieren</button>
+        <button className="btn btn-secondary" disabled={Boolean(busy)} onClick={() => fileInput.current?.click()}><UploadCloud size={15} /> {t('WebTemplate-JSON importieren')}</button>
+        <button className="btn" onClick={() => { setTab('remote'); if (!remote?.length) void loadRemote(); }}><CloudDownload size={15} /> {t('Von EHRbase importieren')}</button>
       </div>
     </div>
 
@@ -150,59 +151,59 @@ export default function Templates() {
     <div className="tpl-layout">
       <section className="studio-panel">
         <div className="tpl-tabs" role="tablist">
-          <button role="tab" aria-selected={tab === 'local'} className={`tpl-tab${tab === 'local' ? ' is-active' : ''}`} onClick={() => setTab('local')}>Importiert<span>{local.length}</span></button>
-          <button role="tab" aria-selected={tab === 'remote'} className={`tpl-tab${tab === 'remote' ? ' is-active' : ''}`} onClick={() => setTab('remote')}>Auf EHRbase<span>{remote ? remote.length : '…'}</span></button>
+          <button role="tab" aria-selected={tab === 'local'} className={`tpl-tab${tab === 'local' ? ' is-active' : ''}`} onClick={() => setTab('local')}>{t('Importiert')}<span>{local.length}</span></button>
+          <button role="tab" aria-selected={tab === 'remote'} className={`tpl-tab${tab === 'remote' ? ' is-active' : ''}`} onClick={() => setTab('remote')}>{t('Auf EHRbase')}<span>{remote ? remote.length : '…'}</span></button>
         </div>
-        <div style={{ padding: '.7rem .75rem .2rem' }}><label className="studio-search"><Search size={14} /><input aria-label="Templates durchsuchen" placeholder="Template suchen …" value={query} onChange={(event) => setQuery(event.target.value)} /></label></div>
+        <div style={{ padding: '.7rem .75rem .2rem' }}><label className="studio-search"><Search size={14} /><input aria-label={t('Templates durchsuchen')} placeholder={t('Template suchen …')} value={query} onChange={(event) => setQuery(event.target.value)} /></label></div>
         <div className="tpl-list">
           {tab === 'local' && (localList.length ? localList.map((template) => {
             const count = (usage.get(template.template_id) || []).length;
             return <button key={template.id} className={`tpl-item${selection?.templateId === template.template_id ? ' is-active' : ''}`} onClick={() => setSelection({ kind: 'local', templateId: template.template_id })}>
               <span className="tpl-item-icon"><FileStack size={16} /></span>
-              <span className="tpl-item-text"><strong>{template.template_id}</strong><small>v{template.version} · {fieldCount(template)} Felder · {count ? `in ${count} ${count === 1 ? 'Formular' : 'Formularen'}` : 'nicht verwendet'}</small></span>
+              <span className="tpl-item-text"><strong>{template.template_id}</strong><small>v{template.version} · {t('{count} Felder', { count: fieldCount(template) })} · {count ? (count === 1 ? t('in 1 Formular') : t('in {count} Formularen', { count })) : t('nicht verwendet')}</small></span>
             </button>;
-          }) : <div className="studio-empty">{needle ? 'Kein Treffer.' : 'Noch keine Templates importiert.'}</div>)}
-          {tab === 'remote' && (remote === null ? <div className="studio-empty">Lädt …</div> : remoteError ? <div className="studio-error" style={{ margin: '.5rem' }}>{remoteError}</div> : remoteList.length ? remoteList.map((template) => {
+          }) : <div className="studio-empty">{needle ? t('Kein Treffer.') : t('Noch keine Templates importiert.')}</div>)}
+          {tab === 'remote' && (remote === null ? <div className="studio-empty">{t('Lädt …')}</div> : remoteError ? <div className="studio-error" style={{ margin: '.5rem' }}>{remoteError}</div> : remoteList.length ? remoteList.map((template) => {
             const imported = localIds.has(template.template_id);
             return <div key={template.template_id} className={`tpl-item${selection?.templateId === template.template_id ? ' is-active' : ''}`} role="button" tabIndex={0} onClick={() => setSelection({ kind: imported ? 'local' : 'remote', templateId: template.template_id })} onKeyDown={(event) => { if (event.key === 'Enter') setSelection({ kind: imported ? 'local' : 'remote', templateId: template.template_id }); }}>
               <span className="tpl-item-icon"><FileStack size={16} /></span>
               <span className="tpl-item-text"><strong>{template.template_id}</strong><small>{template.archetype_id || '–'} · {dateText(template.created_timestamp)}</small></span>
-              {imported ? <span className="studio-status is-live">importiert</span> : <button className="btn btn-secondary" disabled={busy === template.template_id} onClick={(event) => { event.stopPropagation(); void importRemote(template.template_id); }}>{busy === template.template_id ? '…' : 'Importieren'}</button>}
+              {imported ? <span className="studio-status is-live">{t('importiert')}</span> : <button className="btn btn-secondary" disabled={busy === template.template_id} onClick={(event) => { event.stopPropagation(); void importRemote(template.template_id); }}>{busy === template.template_id ? '…' : t('Importieren')}</button>}
             </div>;
-          }) : <div className="studio-empty">Kein Treffer.</div>)}
+          }) : <div className="studio-empty">{t('Kein Treffer.')}</div>)}
         </div>
       </section>
 
       <section className="studio-panel studio-panel-body">
-        {!selection ? <div className="studio-empty"><FileStack size={36} /><div>Template links auswählen.</div></div> : <>
+        {!selection ? <div className="studio-empty"><FileStack size={36} /><div>{t('Template links auswählen.')}</div></div> : <>
           <div className="tpl-detail-head">
             <div><h2>{selection.templateId}</h2><div className="studio-muted" style={{ fontSize: '.8rem', marginTop: '.2rem' }}>{selectedRemote?.archetype_id || selectedLocal?.alias}</div></div>
             <div className="studio-actions">
               {selectedLocal
-                ? selectedRemote && <button className="btn btn-secondary" disabled={busy === selection.templateId} onClick={() => void importRemote(selection.templateId)}><RefreshCw size={14} /> {busy === selection.templateId ? 'Aktualisiert …' : 'Von EHRbase aktualisieren'}</button>
-                : <button className="btn" disabled={busy === selection.templateId} onClick={() => void importRemote(selection.templateId)}><CloudDownload size={14} /> {busy === selection.templateId ? 'Importiert …' : 'Importieren'}</button>}
+                ? selectedRemote && <button className="btn btn-secondary" disabled={busy === selection.templateId} onClick={() => void importRemote(selection.templateId)}><RefreshCw size={14} /> {busy === selection.templateId ? t('Aktualisiert …') : t('Von EHRbase aktualisieren')}</button>
+                : <button className="btn" disabled={busy === selection.templateId} onClick={() => void importRemote(selection.templateId)}><CloudDownload size={14} /> {busy === selection.templateId ? t('Importiert …') : t('Importieren')}</button>}
             </div>
           </div>
           <dl className="tpl-meta">
             <div><dt>Version</dt><dd>{selectedLocal ? `v${selectedLocal.version}` : '–'}</dd></div>
-            <div><dt>Felder</dt><dd>{selectedLocal ? fieldCount(selectedLocal) : '–'}</dd></div>
-            <div><dt>Importiert</dt><dd>{selectedLocal ? dateText(selectedLocal.createdAt) : 'noch nicht'}</dd></div>
-            <div><dt>Auf EHRbase</dt><dd>{selectedRemote ? dateText(selectedRemote.created_timestamp) : remote === null ? '…' : 'nicht gefunden'}</dd></div>
+            <div><dt>{t('Felder')}</dt><dd>{selectedLocal ? fieldCount(selectedLocal) : '–'}</dd></div>
+            <div><dt>{t('Importiert')}</dt><dd>{selectedLocal ? dateText(selectedLocal.createdAt) : t('noch nicht')}</dd></div>
+            <div><dt>{t('Auf EHRbase')}</dt><dd>{selectedRemote ? dateText(selectedRemote.created_timestamp) : remote === null ? '…' : t('nicht gefunden')}</dd></div>
           </dl>
 
-          <div className="tpl-section-title"><h3>Verwendet in</h3></div>
+          <div className="tpl-section-title"><h3>{t('Verwendet in')}</h3></div>
           {usedBy.length ? <div style={{ display: 'flex', flexWrap: 'wrap', gap: '.35rem' }}>{usedBy.map((form) => {
             const composition = Boolean(form.canonical_json?.extensions?.['watehr.composition']);
-            return <Link key={form.id} className="studio-chip" to="/forms" title={composition ? 'Formular' : 'Baustein'}>{composition ? <LayoutPanelTop size={12} /> : <Layers size={12} />}{form.name}<small>v{form.version}</small><span className={`studio-status ${statusClass(form.status)}`}>{statusText[form.status] || form.status}</span></Link>;
-          })}</div> : <div className="studio-muted" style={{ fontSize: '.82rem' }}>{selectedLocal ? 'Noch in keinem Formular verwendet.' : 'Erst nach dem Import verwendbar.'}</div>}
+            return <Link key={form.id} className="studio-chip" to="/forms" title={composition ? t('Formular') : t('Baustein')}>{composition ? <LayoutPanelTop size={12} /> : <Layers size={12} />}{form.name}<small>v{form.version}</small><span className={`studio-status ${statusClass(form.status)}`}>{statusText[form.status] || form.status}</span></Link>;
+          })}</div> : <div className="studio-muted" style={{ fontSize: '.82rem' }}>{selectedLocal ? t('Noch in keinem Formular verwendet.') : t('Erst nach dem Import verwendbar.')}</div>}
 
           {selectedLocal && <>
-            <div className="tpl-section-title"><h3>Felder {fields ? <span className="studio-muted" style={{ fontWeight: 500 }}>({fields.length})</span> : null}</h3><label className="studio-search"><Search size={14} /><input aria-label="Felder durchsuchen" placeholder="Feld, Typ oder Pfad …" value={fieldQuery} onChange={(event) => setFieldQuery(event.target.value)} /></label></div>
-            {fields === null ? <div className="studio-empty">Lädt …</div> : groupedFields.length === 0 ? <div className="studio-empty">{fieldQuery ? 'Kein Feld passt.' : 'Keine Felder.'}</div> : <div className="tpl-fields">
+            <div className="tpl-section-title"><h3>{t('Felder')} {fields ? <span className="studio-muted" style={{ fontWeight: 500 }}>({fields.length})</span> : null}</h3><label className="studio-search"><Search size={14} /><input aria-label={t('Felder durchsuchen')} placeholder={t('Feld, Typ oder Pfad …')} value={fieldQuery} onChange={(event) => setFieldQuery(event.target.value)} /></label></div>
+            {fields === null ? <div className="studio-empty">{t('Lädt …')}</div> : groupedFields.length === 0 ? <div className="studio-empty">{fieldQuery ? t('Kein Feld passt.') : t('Keine Felder.')}</div> : <div className="tpl-fields">
               {groupedFields.map(([group, list]) => <div key={group}>
                 <div className="tpl-field-group">{group}</div>
                 {list.map((field) => <div key={field.fieldName} className="tpl-field" title={field.openehrPath}>
-                  <strong>{field.label}{field.required ? <span className="tpl-required" title="Pflichtfeld">*</span> : field.requiredWithin && <span className="tpl-required" title="Pflichtfeld, wenn dieser Teil des Dokuments ausgefüllt wird">(*)</span>}</strong>
+                  <strong>{field.label}{field.required ? <span className="tpl-required" title={t('Pflichtfeld')}>*</span> : field.requiredWithin && <span className="tpl-required" title={t('Pflichtfeld, wenn dieser Teil des Dokuments ausgefüllt wird')}>(*)</span>}</strong>
                   <span className="tpl-rm">{field.rmType}</span>
                   <code>{pathTail(field.openehrPath)}</code>
                 </div>)}

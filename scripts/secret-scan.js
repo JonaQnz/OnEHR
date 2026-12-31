@@ -78,6 +78,10 @@ const RULES = RULE_DEFS.map(({ id, description }) => ({ id, description }));
 
 const GLOBAL_PATTERNS = new Map();
 
+// The label of the password field in the translation files (German text: English text).
+// Only this pair: any other value next to the same key is still a finding.
+const TRANSLATED_LABEL = /^"Passwort"\s*:\s*"Password"$/;
+
 function isPlaceholder(value) {
   if (!value) return true;
   if (value === '***') return true;
@@ -111,7 +115,7 @@ function scanLineValues(line) {
         continue;
       }
       const value = def.valueGroup ? match[def.valueGroup] : match[0];
-      if (def.checkPlaceholder && isPlaceholder(value)) continue;
+      if (def.checkPlaceholder && (isPlaceholder(value) || TRANSLATED_LABEL.test(match[0]))) continue;
       results.push({ rule: def.id, value });
     }
   }

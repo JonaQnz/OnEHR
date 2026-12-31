@@ -1,4 +1,4 @@
-import type { FormDataProvider } from 'core';
+import { t, type FormDataProvider } from 'core';
 import { ehrbaseDataProvider } from './ehrbaseDataProvider';
 import { pluginRegistry } from '../plugins/pluginRegistry';
 
@@ -32,7 +32,7 @@ class DataProviderRegistry {
   public list(): DataProviderSummary[] {
     const builtIn = Array.from(this.providers.values());
     const fromPlugins = pluginRegistry.listDataProviders();
-    return [...builtIn, ...fromPlugins].map((provider) => ({ id: provider.id, displayName: provider.displayName, capabilities: [...provider.capabilities] }));
+    return [...builtIn, ...fromPlugins].map((provider) => ({ id: provider.id, displayName: t(provider.displayName), capabilities: [...provider.capabilities] }));
   }
 }
 

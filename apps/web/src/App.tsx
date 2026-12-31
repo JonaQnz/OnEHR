@@ -1,3 +1,4 @@
+import { t } from 'core';
 import { DraftNavigation, useGuardedExit } from './hooks/useDraftGuard';
 import { createBrowserRouter, RouterProvider, Routes, Route, Link, Navigate, useLocation } from 'react-router-dom';
 import { useDocumentTitle } from './hooks/useDocumentTitle';
@@ -5,6 +6,7 @@ import { Menu, X, Activity, Store, FileStack, LayoutPanelTop, Settings, Puzzle, 
 import { useDebugMode } from './hooks/useDebugMode';
 import React from 'react';
 import AuthGate from './components/AuthGate';
+import LanguageSwitch from './components/LanguageSwitch';
 import { AuthStateContext, useAuth, type AuthState } from './components/authState';
 import ErrorPage from './pages/ErrorPage';
 // Every other page is route-level code-split: each pulls its own bundle in on
@@ -59,45 +61,45 @@ type NavItem = { to: string; label: string; icon: LucideIcon; permission?: strin
 type NavGroup = { label: string; items: NavItem[] };
 const exact = (to: string) => (path: string) => path === to;
 const NAV_GROUPS: NavGroup[] = [
-  { label: 'Arbeitsplatz', items: [
-    { to: '/', label: 'Live-Formulare', icon: Activity, match: exact('/') },
-    { to: '/patients', label: 'Patienten', permission: 'patient.search', icon: UserRound, match: (path) => path.startsWith('/patients') },
+  { label: t('Arbeitsplatz'), items: [
+    { to: '/', label: t('Live-Formulare'), icon: Activity, match: exact('/') },
+    { to: '/patients', label: t('Patienten'), permission: 'patient.search', icon: UserRound, match: (path) => path.startsWith('/patients') },
   ] },
   { label: 'Studio', items: [
-    { to: '/forms', label: 'Formulare', permission: 'form.execute', icon: LayoutPanelTop, match: (path) => path === '/forms' || /^\/forms\/[^/]+\/export/.test(path) },
+    { to: '/forms', label: t('Formulare'), permission: 'form.execute', icon: LayoutPanelTop, match: (path) => path === '/forms' || /^\/forms\/[^/]+\/export/.test(path) },
     { to: '/hub', label: 'OnEHR Hub', icon: Store, permission: 'form.design', match: exact('/hub') },
     { to: '/widgets', label: 'Widgets', icon: BarChart3, permission: 'form.design', match: exact('/widgets') },
   ] },
-  { label: 'Ressourcen', items: [
-    { to: '/templates', label: 'openEHR-Templates', icon: FileStack, permission: 'form.design', match: exact('/templates') },
-    { to: '/mappings', label: 'FHIR-Mappings', icon: Waypoints, permission: 'form.design', match: (path) => path.startsWith('/mappings') },
-    { to: '/functions', label: 'Funktionen & AQL', icon: Beaker, permission: 'form.design', match: exact('/functions') },
-    { to: '/terminology', label: 'Terminologien', icon: Tags, permission: 'terminology.manage', match: exact('/terminology') },
+  { label: t('Ressourcen'), items: [
+    { to: '/templates', label: t('openEHR-Templates'), icon: FileStack, permission: 'form.design', match: exact('/templates') },
+    { to: '/mappings', label: t('FHIR-Mappings'), icon: Waypoints, permission: 'form.design', match: (path) => path.startsWith('/mappings') },
+    { to: '/functions', label: t('Funktionen & AQL'), icon: Beaker, permission: 'form.design', match: exact('/functions') },
+    { to: '/terminology', label: t('Terminologien'), icon: Tags, permission: 'terminology.manage', match: exact('/terminology') },
   ] },
 ];
 const ADMIN_GROUP: NavGroup = { label: 'Administration', items: [
-  { to: '/config', label: 'Einstellungen', icon: Settings, permission: 'system.configure', match: exact('/config') },
+  { to: '/config', label: t('Einstellungen'), icon: Settings, permission: 'system.configure', match: exact('/config') },
   { to: '/plugins', label: 'Plugins', icon: Puzzle, permission: 'plugin.configure', match: exact('/plugins') },
-  { to: '/admin/users', label: 'Benutzer', icon: UsersRound, permission: 'user.manage', match: exact('/admin/users') },
+  { to: '/admin/users', label: t('Benutzer'), icon: UsersRound, permission: 'user.manage', match: exact('/admin/users') },
 ] };
 /** Introduction to the isolated demo, nowhere else. */
-const DEMO_GROUP: NavGroup = { label: 'Demo', items: [{ to: '/demo', label: 'Erste Schritte', icon: Compass, match: exact('/demo') }] };
+const DEMO_GROUP: NavGroup = { label: 'Demo', items: [{ to: '/demo', label: t('Erste Schritte'), icon: Compass, match: exact('/demo') }] };
 /** "Group / Page" for the top bar; routes without a nav entry of their own name their area. */
 function breadcrumb(path: string): { group: string; label: string } {
   for (const group of [DEMO_GROUP, ...NAV_GROUPS, ADMIN_GROUP]) {
     const item = group.items.find((entry) => entry.match(path));
     if (item) return { group: group.label, label: item.label };
   }
-  if (/^\/forms\/[^/]+\/export/.test(path)) return { group: 'Studio', label: 'Formulare · Export' };
-  if (/^\/forms\/[^/]+\/runtime/.test(path) || path.startsWith('/compositions/')) return { group: 'Arbeitsplatz', label: 'Ausführung' };
-  return { group: 'onEHR', label: 'Seite nicht gefunden' };
+  if (/^\/forms\/[^/]+\/export/.test(path)) return { group: 'Studio', label: t('Formulare · Export') };
+  if (/^\/forms\/[^/]+\/runtime/.test(path) || path.startsWith('/compositions/')) return { group: t('Arbeitsplatz'), label: t('Ausführung') };
+  return { group: 'onEHR', label: t('Seite nicht gefunden') };
 }
 export function NotFound() {
-  useDocumentTitle('Seite nicht gefunden');
+  useDocumentTitle(t('Seite nicht gefunden'));
   return <div className="card" style={{ maxWidth: 560 }}>
-    <h1 style={{ marginTop: 0 }}>Diese Seite gibt es nicht</h1>
-    <p>Der Link ist unvollständig oder veraltet.</p>
-    <Link to="/">Zu den Live-Formularen</Link>
+    <h1 style={{ marginTop: 0 }}>{t('Diese Seite gibt es nicht')}</h1>
+    <p>{t('Der Link ist unvollständig oder veraltet.')}</p>
+    <Link to="/">{t('Zu den Live-Formularen')}</Link>
   </div>;
 }
 
@@ -129,7 +131,7 @@ function AppContent() {
   // profile used by more than one clinician must never surface one user's
   // cached clinical data to the next person who logs in on it.
   const logout = async () => { try { await fetch(`${API_BASE_URL}/auth/logout`, { method: 'POST', credentials: 'include' }); } finally { clearCompositionDataCache(); await auth.reload(); } };
-  if (isBuilder || location.pathname.includes('/composition-builder')) return <main style={{ width: '100vw', height: '100vh', overflow: 'auto', padding: 0, margin: 0 }}><React.Suspense fallback={<div style={{ padding: '2rem' }}>Wird geladen …</div>}><Routes><Route path="/forms/:id/builder" element={<Protected permission="form.design"><FormBuilder /></Protected>} /><Route path="/compositions/:id/builder" element={<Protected permission="form.design"><CompositionBuilder /></Protected>} /></Routes></React.Suspense></main>;
+  if (isBuilder || location.pathname.includes('/composition-builder')) return <main style={{ width: '100vw', height: '100vh', overflow: 'auto', padding: 0, margin: 0 }}><React.Suspense fallback={<div style={{ padding: '2rem' }}>{t('Wird geladen …')}</div>}><Routes><Route path="/forms/:id/builder" element={<Protected permission="form.design"><FormBuilder /></Protected>} /><Route path="/compositions/:id/builder" element={<Protected permission="form.design"><CompositionBuilder /></Protected>} /></Routes></React.Suspense></main>;
   const visible = (item: NavItem) => !item.permission || auth.permissions.includes(item.permission);
   const renderGroup = (group: NavGroup) => {
     const items = group.items.filter(visible);
@@ -142,29 +144,30 @@ function AppContent() {
   const initials = (auth.user?.displayName || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('');
   return <div className="app-container">{drawer && <div className="nav-shade" onClick={() => setDrawer(false)} />}
   <nav id="main-nav" hidden={!navVisible} onKeyDown={e => { if (e.key === 'Escape') setDrawer(false); }}
-    onClick={e => { if ((e.target as Element).closest('a')) setDrawer(false); }} className="sidebar" aria-label="Hauptnavigation">{compact && <button className="nav-switch" ref={close} aria-label="Navigation schließen" onClick={() => setDrawer(false)}><X size={20}/></button>}<div className="sidebar-header"><img src="/onehr-logo.png" alt="OnEHR" style={{ width: '100%', maxWidth: 176, height: 'auto' }} /></div>
+    onClick={e => { if ((e.target as Element).closest('a')) setDrawer(false); }} className="sidebar" aria-label={t('Hauptnavigation')}>{compact && <button className="nav-switch" ref={close} aria-label={t('Navigation schließen')} onClick={() => setDrawer(false)}><X size={20}/></button>}<div className="sidebar-header"><img src="/onehr-logo.png" alt="OnEHR" style={{ width: '100%', maxWidth: 176, height: 'auto' }} /></div>
     {auth.demo && renderGroup(DEMO_GROUP)}
     {NAV_GROUPS.map(renderGroup)}
     <div className="sidebar-bottom">
       {renderGroup(ADMIN_GROUP)}
       <Can permission="system.configure">
-        <label className={`sidebar-item${debugMode ? ' is-on' : ''}`} title="Zeigt rohe FHIR/openEHR-Aufrufprotokolle pro Patient (Tab „Debug“) zum Download, z.B. für Bruno.">
+        <label className={`sidebar-item${debugMode ? ' is-on' : ''}`} title={t('Zeigt rohe FHIR/openEHR-Aufrufprotokolle pro Patient (Tab „Debug“) zum Download, z.B. für Bruno.')}>
           <Bug size={17} />
-          <span style={{ flex: 1 }}>Debug-Modus</span>
+          <span style={{ flex: 1 }}>{t('Debug-Modus')}</span>
           <input type="checkbox" checked={debugMode} onChange={(event) => setDebugMode(event.target.checked)} />
         </label>
       </Can>
+      <LanguageSwitch className="sidebar-item" />
       <div className="sidebar-profile">
         <span className="sidebar-avatar" aria-hidden="true">{initials}</span>
-        <span className="sidebar-profile-text"><strong>{auth.user?.displayName}</strong><small>{auth.roles[0] ? auth.roles[0].charAt(0).toUpperCase() + auth.roles[0].slice(1).toLowerCase() : (auth.mode === 'platform' ? 'Plattform' : 'Lokal')}</small></span>
-        <button className="sidebar-logout" title="Abmelden" aria-label="Abmelden" onClick={() => guardedExit ? guardedExit(logout) : void logout()}><LogOut size={16} /></button>
+        <span className="sidebar-profile-text"><strong>{auth.user?.displayName}</strong><small>{auth.roles[0] ? auth.roles[0].charAt(0).toUpperCase() + auth.roles[0].slice(1).toLowerCase() : (auth.mode === 'platform' ? t('Plattform') : t('Lokal'))}</small></span>
+        <button className="sidebar-logout" title={t('Abmelden')} aria-label={t('Abmelden')} onClick={() => guardedExit ? guardedExit(logout) : void logout()}><LogOut size={16} /></button>
       </div>
     </div></nav>
   <div className="app-main" {...(drawer ? { inert: '' } : {})}>
-  <header className="app-topbar"><button type="button" ref={toggle} className="nav-switch" aria-label={navVisible ? 'Navigation ausblenden' : 'Navigation öffnen'} aria-expanded={navVisible} aria-controls="main-nav" onClick={() => compact ? setDrawer(true) : setCollapsed(!collapsed)}><Menu size={19}/></button><div className="app-crumb">{crumb.group} / <b>{crumb.label}</b></div><div className="app-topbar-actions">{debugMode && <span className="app-env is-debug">Debug aktiv</span>}<span className="app-env">{auth.demo ? 'Demo' : auth.mode === 'platform' ? 'Plattform' : 'Lokal'}</span></div></header>
-  <main className="main-content"><React.Suspense fallback={<div style={{ padding: '2rem' }}>Wird geladen …</div>}><Routes>{auth.demo && <Route path="/demo" element={<DemoWelcome />} />}<Route path="/" element={<LiveForms />} /><Route path="/forms" element={<Dashboard />} /><Route path="/hub" element={<Protected permission="form.design"><Hub /></Protected>} /><Route path="/templates" element={<Protected permission="form.design"><Templates /></Protected>} /><Route path="/patients" element={<Protected permission="patient.search"><PatientList /></Protected>} /><Route path="/patients/:id" element={<Protected permission="patient.read"><PatientDetail /></Protected>} /><Route path="/config" element={<Protected permission="system.configure"><Config /></Protected>} /><Route path="/plugins" element={<Protected permission="plugin.configure"><Plugins /></Protected>} /><Route path="/functions" element={<Protected permission="form.design"><FunctionsAdmin /></Protected>} /><Route path="/widgets" element={<Protected permission="form.design"><WidgetsAdmin /></Protected>} /><Route path="/terminology" element={<Protected permission="terminology.manage"><TerminologyAdmin /></Protected>} /><Route path="/mappings" element={<Protected permission="form.design"><MappingMap /></Protected>} /><Route path="/mappings/:templateId" element={<Protected permission="form.design"><MappingTemplate /></Protected>} /><Route path="/admin/users" element={<Protected permission="user.manage"><UsersAdmin /></Protected>} /><Route path="/forms/:id/export" element={<Protected permission="form.design"><FormExport /></Protected>} /><Route path="/forms/:id/runtime" element={<SessionRuntime />} /><Route path="/compositions/:id" element={<Protected permission="form.execute"><CompositionRuntimeRoute /></Protected>} /><Route path="*" element={<NotFound />} /></Routes></React.Suspense></main></div></div>;
+  <header className="app-topbar"><button type="button" ref={toggle} className="nav-switch" aria-label={navVisible ? t('Navigation ausblenden') : t('Navigation öffnen')} aria-expanded={navVisible} aria-controls="main-nav" onClick={() => compact ? setDrawer(true) : setCollapsed(!collapsed)}><Menu size={19}/></button><div className="app-crumb">{crumb.group} / <b>{crumb.label}</b></div><div className="app-topbar-actions">{debugMode && <span className="app-env is-debug">{t('Debug aktiv')}</span>}<span className="app-env">{auth.demo ? 'Demo' : auth.mode === 'platform' ? t('Plattform') : t('Lokal')}</span></div></header>
+  <main className="main-content"><React.Suspense fallback={<div style={{ padding: '2rem' }}>{t('Wird geladen …')}</div>}><Routes>{auth.demo && <Route path="/demo" element={<DemoWelcome />} />}<Route path="/" element={<LiveForms />} /><Route path="/forms" element={<Dashboard />} /><Route path="/hub" element={<Protected permission="form.design"><Hub /></Protected>} /><Route path="/templates" element={<Protected permission="form.design"><Templates /></Protected>} /><Route path="/patients" element={<Protected permission="patient.search"><PatientList /></Protected>} /><Route path="/patients/:id" element={<Protected permission="patient.read"><PatientDetail /></Protected>} /><Route path="/config" element={<Protected permission="system.configure"><Config /></Protected>} /><Route path="/plugins" element={<Protected permission="plugin.configure"><Plugins /></Protected>} /><Route path="/functions" element={<Protected permission="form.design"><FunctionsAdmin /></Protected>} /><Route path="/widgets" element={<Protected permission="form.design"><WidgetsAdmin /></Protected>} /><Route path="/terminology" element={<Protected permission="terminology.manage"><TerminologyAdmin /></Protected>} /><Route path="/mappings" element={<Protected permission="form.design"><MappingMap /></Protected>} /><Route path="/mappings/:templateId" element={<Protected permission="form.design"><MappingTemplate /></Protected>} /><Route path="/admin/users" element={<Protected permission="user.manage"><UsersAdmin /></Protected>} /><Route path="/forms/:id/export" element={<Protected permission="form.design"><FormExport /></Protected>} /><Route path="/forms/:id/runtime" element={<SessionRuntime />} /><Route path="/compositions/:id" element={<Protected permission="form.execute"><CompositionRuntimeRoute /></Protected>} /><Route path="*" element={<NotFound />} /></Routes></React.Suspense></main></div></div>;
 }
-function AppRoutes() { const [frontendPlugins, setFrontendPlugins] = React.useState<FrontendPluginRegistration[]>([]); React.useEffect(() => { purgeLegacyCompositionDataCache(); }, []); React.useEffect(() => { void loadFrontendPluginRegistrations().then(setFrontendPlugins).catch((error: unknown) => console.error('[PLUGIN] Failed to load frontend plugins', error)); }, []); return <DraftNavigation><FrontendPluginProvider plugins={frontendPlugins}><Routes><Route path="/p/:token" element={<React.Suspense fallback={<div style={{ padding: '2rem' }}>Wird geladen …</div>}><PatientLink /></React.Suspense>} /><Route path="*" element={<AuthGate><React.Suspense fallback={<div style={{ padding: '2rem' }}>Wird geladen …</div>}><Routes><Route path="/live/:parentId" element={<LiveForm />} /><Route path="/embed/forms/:parentId" element={<LiveForm />} /><Route path="*" element={<AppContent />} /></Routes></React.Suspense></AuthGate>} /></Routes></FrontendPluginProvider></DraftNavigation>; }
+function AppRoutes() { const [frontendPlugins, setFrontendPlugins] = React.useState<FrontendPluginRegistration[]>([]); React.useEffect(() => { purgeLegacyCompositionDataCache(); }, []); React.useEffect(() => { void loadFrontendPluginRegistrations().then(setFrontendPlugins).catch((error: unknown) => console.error('[PLUGIN] Failed to load frontend plugins', error)); }, []); return <DraftNavigation><FrontendPluginProvider plugins={frontendPlugins}><Routes><Route path="/p/:token" element={<React.Suspense fallback={<div style={{ padding: '2rem' }}>{t('Wird geladen …')}</div>}><PatientLink /></React.Suspense>} /><Route path="*" element={<AuthGate><React.Suspense fallback={<div style={{ padding: '2rem' }}>{t('Wird geladen …')}</div>}><Routes><Route path="/live/:parentId" element={<LiveForm />} /><Route path="/embed/forms/:parentId" element={<LiveForm />} /><Route path="*" element={<AppContent />} /></Routes></React.Suspense></AuthGate>} /></Routes></FrontendPluginProvider></DraftNavigation>; }
 let router: ReturnType<typeof createBrowserRouter> | undefined;
 export default function App() {
   router ??= createBrowserRouter([{ path: '*', element: <AppRoutes />, errorElement: <ErrorPage /> }]);

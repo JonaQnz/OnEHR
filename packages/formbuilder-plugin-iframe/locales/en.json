@@ -1,0 +1,22 @@
+{
+  "Adresse": "Address",
+  "Adresse, Höhe und Rahmen pro Feld einstellbar.": "Address, height and border can be set for each field.",
+  "Die Webseite läuft abgeschottet: Sie kann das Formular nicht durch eine andere Seite ersetzen und bekommt keine Patientendaten.": "The website runs isolated: it cannot replace the form with another page and receives no patient data.",
+  "Die Webseite, die im Formular erscheint, z. B. https://example.org/merkblatt.": "The website that appears in the form, e.g. https://example.org/leaflet.",
+  "Die Zielseite muss das Einbetten erlauben (kein X-Frame-Options: DENY).": "The target page must allow embedding (no X-Frame-Options: DENY).",
+  "Diese Adresse lässt sich nicht einbetten. Sie muss mit https:// beginnen.": "This address cannot be embedded. It has to start with https://.",
+  "Eingebettete Webseite": "Embedded website",
+  "Feld „Iframe“ in der Werkzeugleiste des Formular-Designers.": "Field “Iframe” in the toolbar of the form designer.",
+  "Formularfeld": "Form field",
+  "Für dieses Feld ist keine gültige Webadresse eingetragen.": "No valid web address is entered for this field.",
+  "Höhe": "Height",
+  "Iframe-Feld": "Iframe field",
+  "Im Formular-Designer das Feld „Iframe“ einfügen und die Adresse eintragen.": "Insert the field “Iframe” in the form designer and enter the address.",
+  "In eigenem Fenster öffnen": "Open in a separate window",
+  "Neues Formularfeld „Iframe“: zeigt eine Webseite direkt im Formular.": "New form field “Iframe”: shows a website directly in the form.",
+  "Neues Formularfeld „Iframe“: zeigt eine Webseite, z. B. ein Merkblatt oder ein externes Werkzeug, direkt im Formular.": "New form field “Iframe”: shows a website, e.g. a leaflet or an external tool, directly in the form.",
+  "Plugin einschalten.": "Switch on the plugin.",
+  "Rahmen anzeigen": "Show frame",
+  "Webseite: {address}": "Website: {address}",
+  "Webseite: noch keine Adresse eingetragen": "Website: no address entered yet"
+}

@@ -1,3 +1,4 @@
+import { msg, t } from 'plugin-api';
 import type { FormBuilderPlugin, PluginActivationContext, PluginView } from 'plugin-api';
 import type { TerminologyProvider } from 'core';
 import { FhirClient, type FhirResource } from './fhirClient';
@@ -61,16 +62,16 @@ export async function statusView(client: Pick<FhirClient, 'baseUrl' | 'get'>): P
   try {
     const { status, body } = await client.get<FhirResource & { software?: { name?: string; version?: string }; fhirVersion?: string }>('/metadata');
     if (status >= 400 || body?.resourceType !== 'CapabilityStatement') {
-      return { blocks: [{ type: 'text', tone: 'bad', text: `Unter ${client.baseUrl} antwortet etwas, aber kein FHIR-Server (HTTP ${status}). Bitte die Basis-URL prüfen.` }] };
+      return { blocks: [{ type: 'text', tone: 'bad', text: t('Unter {baseUrl} antwortet etwas, aber kein FHIR-Server (HTTP {status}). Bitte die Basis-URL prüfen.', { baseUrl: client.baseUrl, status }) }] };
     }
     const [codeSystems, valueSets] = await Promise.all([total('CodeSystem'), total('ValueSet')]);
     return { blocks: [
-      { type: 'text', tone: 'good', text: `Der Server antwortet: ${body.software?.name || 'FHIR-Server'} ${body.software?.version || ''} (FHIR ${body.fhirVersion || 'unbekannt'}), ${client.baseUrl}` },
-      { type: 'stats', items: [{ label: 'Kataloge (CodeSystem)', value: codeSystems }, { label: 'Auswahllisten (ValueSet)', value: valueSets }] },
-      ...(codeSystems === 0 ? [{ type: 'text' as const, tone: 'warning' as const, text: 'Es ist noch kein Katalog eingespielt. Das geht unter „Einstellungen“ → „Terminologien“, z. B. mit dem Plugin „ICD-10-GM-Import“.' }] : []),
+      { type: 'text', tone: 'good', text: t('Der Server antwortet: {name} {version} (FHIR {fhirVersion}), {baseUrl}', { name: body.software?.name || t('FHIR-Server'), version: body.software?.version || '', fhirVersion: body.fhirVersion || t('unbekannt'), baseUrl: client.baseUrl }) },
+      { type: 'stats', items: [{ label: t('Kataloge (CodeSystem)'), value: codeSystems }, { label: t('Auswahllisten (ValueSet)'), value: valueSets }] },
+      ...(codeSystems === 0 ? [{ type: 'text' as const, tone: 'warning' as const, text: t('Es ist noch kein Katalog eingespielt. Das geht unter „Einstellungen“ → „Terminologien“, z. B. mit dem Plugin „ICD-10-GM-Import“.') }] : []),
     ] };
   } catch {
-    return { blocks: [{ type: 'text', tone: 'bad', text: `Unter ${client.baseUrl} antwortet kein Terminologieserver. Läuft er, und stimmt die Basis-URL?` }] };
+    return { blocks: [{ type: 'text', tone: 'bad', text: t('Unter {baseUrl} antwortet kein Terminologieserver. Läuft er, und stimmt die Basis-URL?', { baseUrl: client.baseUrl }) }] };
   }
 }
 
@@ -94,18 +95,18 @@ const plugin: FormBuilderPlugin = {
     context.registerSettingsPanel({
       key: 'hapi-terminology-connection',
       panelId: 'formbuilder.hapi-terminology.connection',
-      label: 'HAPI Terminologie-Server',
+      label: msg('HAPI Terminologie-Server'),
       scope: 'global',
       propertySchema: {
         type: 'object',
         properties: {
-          baseUrl: { type: 'string', title: 'HAPI FHIR Basis-URL', format: 'uri', description: 'Leer lassen, um die Servervorgabe zu verwenden. Ohne Vorgabe gilt http://terminology:8080/fhir.' },
-          customTerminologyCanonicalBase: { type: 'string', title: 'Canonical-Base für eigene Terminologien', format: 'uri', description: 'z. B. https://forms.ihre-organisation.de/terminology - erzeugt stabile <base>/CodeSystem/<id>-Canonicals. Leer lassen für einen lokalen urn:formbuilder:custom:-Fallback (nur für Entwicklung geeignet).' },
+          baseUrl: { type: 'string', title: msg('HAPI FHIR Basis-URL'), format: 'uri', description: msg('Leer lassen, um die Servervorgabe zu verwenden. Ohne Vorgabe gilt http://terminology:8080/fhir.') },
+          customTerminologyCanonicalBase: { type: 'string', title: msg('Canonical-Base für eigene Terminologien'), format: 'uri', description: msg('z. B. https://forms.ihre-organisation.de/terminology - erzeugt stabile <base>/CodeSystem/<id>-Canonicals. Leer lassen für einen lokalen urn:formbuilder:custom:-Fallback (nur für Entwicklung geeignet).') },
         },
       },
     });
     context.registerView({
-      key: 'hapi-terminology-status', viewId: 'hapi-terminology.status', label: 'Verbindung', slot: 'plugin',
+      key: 'hapi-terminology-status', viewId: 'hapi-terminology.status', label: msg('Verbindung'), slot: 'plugin',
       render: () => statusView(new FhirClient(baseUrl(context.getSettings()), context.logger)),
     });
     context.registerTerminologyProvider(createHapiTerminologyProvider(context));

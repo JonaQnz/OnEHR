@@ -1,3 +1,4 @@
+import { msg, t } from '../i18n';
 import { codeSystemName } from './resource';
 
 /** What an element holds, reduced to what matters when picking a target for a form field. */
@@ -22,7 +23,8 @@ export interface FhirElement {
  * The elements of FHIR R4 that form data can sensibly go to, by resource type.
  * One line per element: `path|kind|label|words`. `!` marks a required element,
  * `*` one that takes several entries. Purely administrative elements (id,
- * meta, subject) are left out: nobody maps a form field to them.
+ * meta, subject) are left out: nobody maps a form field to them. The label is
+ * German here and translated when read.
  */
 const CASE = 'encounter.identifier.value|identifier|Fallnummer|case fall encounter aufenthalt';
 const CONTEXT_CASE = 'context.identifier.value|identifier|Fallnummer|case fall encounter aufenthalt';
@@ -327,25 +329,25 @@ const ELEMENTS: Record<string, string[]> = {
 };
 
 const RESOURCE_LABELS: Record<string, string> = {
-  AllergyIntolerance: 'Allergie',
-  Composition: 'Dokument',
-  Condition: 'Diagnose',
-  DiagnosticReport: 'Befundbericht',
-  Immunization: 'Impfung',
-  MedicationAdministration: 'Medikamentengabe',
-  MedicationRequest: 'Verordnung',
-  MedicationStatement: 'Medikationsangabe',
-  Observation: 'Messwert oder Beobachtung',
+  AllergyIntolerance: msg('Allergie'),
+  Composition: msg('Dokument'),
+  Condition: msg('Diagnose'),
+  DiagnosticReport: msg('Befundbericht'),
+  Immunization: msg('Impfung'),
+  MedicationAdministration: msg('Medikamentengabe'),
+  MedicationRequest: msg('Verordnung'),
+  MedicationStatement: msg('Medikationsangabe'),
+  Observation: msg('Messwert oder Beobachtung'),
   Patient: 'Patient',
-  Procedure: 'Maßnahme',
-  ServiceRequest: 'Anforderung',
-  Specimen: 'Probe',
+  Procedure: msg('Maßnahme'),
+  ServiceRequest: msg('Anforderung'),
+  Specimen: msg('Probe'),
 };
 
 function parse(line: string): FhirElement {
   const [head = '', kind = 'text', label = '', words = ''] = line.split('|');
   return {
-    path: head.replace(/[!*]+$/, ''), kind: kind as FhirElementKind, label,
+    path: head.replace(/[!*]+$/, ''), kind: kind as FhirElementKind, get label() { return t(label); },
     required: /!/.test(head), list: /\*/.test(head), words: words.split(' ').filter(Boolean),
   };
 }
@@ -363,29 +365,29 @@ export function fhirElements(resourceType: string): FhirElement[] {
 }
 
 export const FHIR_RESOURCE_TYPES: ReadonlyArray<{ type: string; label: string }> =
-  Object.keys(ELEMENTS).map((type) => ({ type, label: RESOURCE_LABELS[type] ?? type }));
+  Object.keys(ELEMENTS).map((type) => ({ type, get label() { return fhirResourceLabel(type); } }));
 
 export function fhirResourceLabel(resourceType: string): string {
-  return RESOURCE_LABELS[resourceType] ?? resourceType;
+  return t(RESOURCE_LABELS[resourceType] ?? resourceType);
 }
 
 const COMPONENTS: Record<string, string> = {
-  '8480-6': 'systolisch', '8462-4': 'diastolisch', '8478-0': 'Mitteldruck',
-  '9267-6': 'Augen öffnen', '9268-4': 'Motorik', '9270-0': 'Verbale Antwort',
+  '8480-6': msg('systolisch'), '8462-4': msg('diastolisch'), '8478-0': msg('Mitteldruck'),
+  '9267-6': msg('Augen öffnen'), '9268-4': msg('Motorik'), '9270-0': msg('Verbale Antwort'),
 };
 const EXTENSIONS: Record<string, string> = {
-  'icd-10-gm-diagnosesicherheit': 'Diagnosesicherheit', seitenlokalisation: 'Seite',
-  'diagnosis-priority': 'Rang der Diagnose', 'condition-assertedDate': 'Festgestellt am',
-  'data-absent-reason': 'Grund für fehlenden Wert', KBV_EX_MIO_Vaccination_Follow_Up: 'Folgeimpfung',
+  'icd-10-gm-diagnosesicherheit': msg('Diagnosesicherheit'), seitenlokalisation: msg('Körperseite'),
+  'diagnosis-priority': msg('Rang der Diagnose'), 'condition-assertedDate': msg('Festgestellt am'),
+  'data-absent-reason': msg('Grund für fehlenden Wert'), KBV_EX_MIO_Vaccination_Follow_Up: msg('Folgeimpfung'),
 };
 const PARTS: Record<string, string> = {
-  code: 'Code', display: 'Bezeichnung', text: 'Text', system: 'Codesystem', version: 'Version',
-  value: 'Wert', unit: 'Einheit', div: 'Inhalt', reference: 'Verweis', profile: 'Profil',
+  code: 'Code', display: msg('Bezeichnung'), text: 'Text', system: msg('Codesystem'), version: 'Version',
+  value: msg('Wert'), unit: msg('Einheit'), div: msg('Inhalt'), reference: msg('Verweis'), profile: msg('Profil'),
 };
 /** Not among the elements above, because no form field goes there. Resources and conditions name them all the same. */
 const OTHERS: Record<string, string> = {
-  subject: 'Patient', patient: 'Patient', encounter: 'Aufenthalt', context: 'Aufenthalt',
-  component: 'Teilwert', extension: 'Erweiterung', meta: 'Metadaten',
+  subject: 'Patient', patient: 'Patient', encounter: msg('Aufenthalt'), context: msg('Aufenthalt'),
+  component: msg('Teilwert'), extension: msg('Erweiterung'), meta: msg('Metadaten'),
 };
 
 /** Without the marks in brackets: `code.coding(icd-10-gm).code` becomes `code.coding.code`. */
@@ -418,15 +420,15 @@ export function fhirPathWords(resourceType: string, path: string): { label: stri
   const element = fhirElementOf(resourceType, path);
   const rest = element ? plain.slice(element.path.length + 1).split('.').filter(Boolean) : plain.split('.');
   const first = element ? element.label : rest.shift() ?? path;
-  const words = [element ? first : OTHERS[first] ?? first];
+  const words = [element ? first : t(OTHERS[first] ?? first)];
   const component = marks.find(({ on }) => on === 'component');
-  if (component) words.push(COMPONENTS[component.mark] ?? component.mark);
-  for (const { on, mark } of marks) if (on === 'extension' || on === 'meta') words.push(EXTENSIONS[mark] ?? mark);
+  if (component) words.push(t(COMPONENTS[component.mark] ?? component.mark));
+  for (const { on, mark } of marks) if (on === 'extension' || on === 'meta') words.push(t(EXTENSIONS[mark] ?? mark));
   const last = rest[rest.length - 1];
   const system = marks.filter(({ on }) => on === 'coding').pop();
   if (last && PARTS[last]) {
     // The value itself needs no mention when the element already says what it is.
-    if (last !== 'value' && !(last === 'text' && rest.length === 1 && element?.kind === 'text')) words.push(PARTS[last]);
+    if (last !== 'value' && !(last === 'text' && rest.length === 1 && element?.kind === 'text')) words.push(t(PARTS[last]));
   } else if (last && last !== 'coding' && !/^value[A-Z]/.test(last)) {
     words.push(last);
   }

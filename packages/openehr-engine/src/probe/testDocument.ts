@@ -1,3 +1,4 @@
+import { t } from 'core';
 import type { MappingTestValue, MappingTestValues } from 'core';
 import { wtInputs, wtUnitInput, wtUnitOptions } from '../webTemplate/normalize';
 import { buildProbe, codedOptions, DOCUMENT_AUTHOR, DOCUMENT_TIME, DURATION_PARTS, leavesByPath, numberLeaf, type Leaf, type ProbeRequest } from './buildProbe';
@@ -28,8 +29,8 @@ export function testUnits(tree: unknown, fields: Iterable<string>): Record<strin
 
 function numberOf({ flatPath }: Leaf, value: string, whole = false): number {
   const number = Number(value.trim().replace(',', '.'));
-  if (!value.trim() || !Number.isFinite(number)) throw new TestValueError(flatPath, `„${value}“ ist keine Zahl.`);
-  if (whole && !Number.isInteger(number)) throw new TestValueError(flatPath, 'Hier ist nur eine ganze Zahl möglich.');
+  if (!value.trim() || !Number.isFinite(number)) throw new TestValueError(flatPath, t('„{value}“ ist keine Zahl.', { value }));
+  if (whole && !Number.isInteger(number)) throw new TestValueError(flatPath, t('Hier ist nur eine ganze Zahl möglich.'));
   return number;
 }
 
@@ -38,7 +39,7 @@ function write(out: Record<string, unknown>, leaf: Leaf, { value, unit, code, te
   const { flatPath, rmType, node } = leaf;
   const set = (suffix: string, content: unknown): void => { out[`${flatPath}${suffix}`] = content; };
   const moment = (pattern: RegExp, name: string): void => {
-    if (!pattern.test(value) || (rmType !== 'DV_TIME' && Number.isNaN(Date.parse(value)))) throw new TestValueError(flatPath, `„${value}“ ist ${name}.`);
+    if (!pattern.test(value) || (rmType !== 'DV_TIME' && Number.isNaN(Date.parse(value)))) throw new TestValueError(flatPath, t('„{value}“ ist {name}.', { value, name }));
     set('', value);
   };
   switch (rmType) {
@@ -46,13 +47,13 @@ function write(out: Record<string, unknown>, leaf: Leaf, { value, unit, code, te
       const permitted = wtUnitOptions(wtUnitInput(node)?.list).map((option) => option.unit);
       set('|magnitude', numberOf(leaf, value));
       set('|unit', unit || permitted[0] || 'mm');
-      if (unit && permitted.length && !permitted.includes(unit)) throw new TestValueError(flatPath, `Die Einheit „${unit}“ sieht das Template nicht vor.`);
+      if (unit && permitted.length && !permitted.includes(unit)) throw new TestValueError(flatPath, t('Die Einheit „{unit}“ sieht das Template nicht vor.', { unit }));
       return;
     }
     case 'DV_COUNT': return set('', numberOf(leaf, value, true));
     case 'DV_PROPORTION': {
       const number = numberOf(leaf, value);
-      try { numberLeaf(leaf)?.write(out, number); } catch (error) { throw new TestValueError(flatPath, error instanceof Error ? error.message : 'Dieser Wert ist hier nicht möglich.'); }
+      try { numberLeaf(leaf)?.write(out, number); } catch (error) { throw new TestValueError(flatPath, error instanceof Error ? error.message : t('Dieser Wert ist hier nicht möglich.')); }
       return;
     }
     case 'DV_DURATION': {
@@ -60,9 +61,9 @@ function write(out: Record<string, unknown>, leaf: Leaf, { value, unit, code, te
       return set('', `${before}${numberOf(leaf, value, true)}${after}`);
     }
     case 'DV_BOOLEAN': return set('', value === 'true');
-    case 'DV_DATE_TIME': return moment(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/, 'kein Zeitpunkt');
-    case 'DV_DATE': return moment(/^\d{4}-\d{2}-\d{2}$/, 'kein Datum');
-    case 'DV_TIME': return moment(/^\d{2}:\d{2}(?::\d{2})?/, 'keine Uhrzeit');
+    case 'DV_DATE_TIME': return moment(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/, t('kein Zeitpunkt'));
+    case 'DV_DATE': return moment(/^\d{4}-\d{2}-\d{2}$/, t('kein Datum'));
+    case 'DV_TIME': return moment(/^\d{2}:\d{2}(?::\d{2})?/, t('keine Uhrzeit'));
     case 'DV_IDENTIFIER': return set('|id', value);
     case 'DV_ORDINAL':
     case 'DV_CODED_TEXT':
@@ -70,7 +71,7 @@ function write(out: Record<string, unknown>, leaf: Leaf, { value, unit, code, te
       const selection = codedOptions(leaf);
       if (selection) {
         const option = selection.options.findIndex((entry) => entry.code === value);
-        if (option < 0) throw new TestValueError(flatPath, `„${value}“ steht nicht in der Auswahl.`);
+        if (option < 0) throw new TestValueError(flatPath, t('„{value}“ steht nicht in der Auswahl.', { value }));
         return selection.write(out, option);
       }
       set('|code', code || value); set('|value', value); set('|terminology', terminology || 'local');
@@ -100,9 +101,9 @@ export function buildTestDocument({ tree, fields, values, prefer, coded, languag
   const holds = (path: string): string[] => Object.keys(document).filter((key) => key === path || key.startsWith(`${path}|`) || key.startsWith(`${path}/_mapping`));
   for (const path of filled ?? []) {
     const [leaf, entry] = [leaves.get(path), values?.[path]];
-    if (!leaf || !entry) throw new TestValueError(path, 'Dieses Feld gibt es im Template nicht.');
+    if (!leaf || !entry) throw new TestValueError(path, t('Dieses Feld gibt es im Template nicht.'));
     const keys = holds(path);
-    if (!keys.length) throw new TestValueError(path, 'Dieses Feld kann onEHR nicht füllen, oder ein anderes Feld belegt schon seinen Platz.');
+    if (!keys.length) throw new TestValueError(path, t('Dieses Feld kann onEHR nicht füllen, oder ein anderes Feld belegt schon seinen Platz.'));
     keys.forEach((key) => { delete document[key]; });
     write(document, leaf, entry);
   }

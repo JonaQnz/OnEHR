@@ -2,7 +2,7 @@ import { withTransactionLock } from '../db/transactionLock';
 import { hasPinnedSections } from './formIdentity';
 import prisma from '../db/prisma';
 import type { CompositionSession, Prisma } from '@prisma/client';
-import { getCompositionDefinition, isFormRuntimeMode, isReadOnlySection, sectionBehavior, summarizeCompositionSession, type CompositionFormBlock, type FormRuntimeMode } from 'core';
+import { getCompositionDefinition, isFormRuntimeMode, isReadOnlySection, sectionBehavior, summarizeCompositionSession, type CompositionFormBlock, type FormRuntimeMode, t } from 'core';
 import { getOpenEhrFormOptions } from 'openehr-engine';
 import { HttpError } from '../middleware/errorHandler';
 import { formsShareLineage, getFormSession, validateFormSession, type SessionActor } from './formSessionService';
@@ -356,7 +356,7 @@ export async function removeCompositionInstance(id: string, blockId: string, chi
   const sessionId = text(childSessionId, 'childSessionId');
   assertWritableMode(record.mode);
   const child = await getFormSession(sessionId, actor);
-  if (child && (child.status === 'submitted')) throw new HttpError(409, 'Bereits abgesendete Einträge können nicht entfernt werden.');
+  if (child && (child.status === 'submitted')) throw new HttpError(409, t('Bereits abgesendete Einträge können nicht entfernt werden.'));
   const removeFrom = (groups: unknown): ChildGroupMap => {
     const map = isGroupMap(groups) ? groups : {};
     const existing = map[expectedChild.blockId] || [];
@@ -370,7 +370,7 @@ export async function validateCompositionSession(id: string, actor: CompositionS
   if (!record) throw new HttpError(404, 'Composition session not found'); owner(record, actor);
   assertWritableMode(record.mode);
   const baseline = await publicSession(record, actor);
-  const conflict = () => new HttpError(409, 'Ein Formularteil wurde inzwischen geändert. Bitte neu laden.', { code: 'SESSION_REVISION_CONFLICT' });
+  const conflict = () => new HttpError(409, t('Ein Formularteil wurde inzwischen geändert. Bitte neu laden.'), { code: 'SESSION_REVISION_CONFLICT' });
   const expected = new Map(Object.entries(expectedRevisions ?? {}));
   for (const [key, revision] of expected) {
     if (!baseline.children.some(child => child.sessionId === key && child.revision === revision)) throw conflict();

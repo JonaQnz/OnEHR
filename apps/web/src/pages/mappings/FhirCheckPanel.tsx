@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { CircleAlert, CircleCheck, CircleHelp, Search } from 'lucide-react';
-import { fhirResourceLabel, isConvertedFrom, type FhirArrival } from 'core';
+import { currentLocale, fhirResourceLabel, isConvertedFrom, type FhirArrival, t } from 'core';
 import { checkInFhir, loadArrivals, messageOf, type FhirCheck } from './mappingApi';
 import { Fold } from './parts';
 import { SampleView } from './SampleView';
@@ -19,22 +19,22 @@ function verdict(check: Extract<FhirCheck, { status: 'ok' }>): { good: boolean; 
   const found = (check.bundle?.entry ?? []).flatMap(({ resource }) => (resource ? [resource] : []));
   const last = check.composition?.reference;
   if (!last) return found.length
-    ? { good: true, text: `In FHIR gibt es für diese Person ${found.length === 1 ? 'einen Eintrag' : `${found.length} Einträge`} vom Typ ${label}.`, resource: found[0] }
-    : { good: false, text: 'onEHR findet für diese Person kein Dokument aus diesem Formular.' };
+    ? { good: true, text: t('In FHIR gibt es für diese Person {value} vom Typ {label}.', { value: found.length === 1 ? t('einen Eintrag') : t('{count} Einträge', { count: found.length }), label: label }), resource: found[0] }
+    : { good: false, text: t('onEHR findet für diese Person kein Dokument aus diesem Formular.') };
   const own = found.find((resource) => isConvertedFrom(resource, last));
-  if (own) return { good: true, text: `Das zuletzt gespeicherte Dokument ist als ${label} angekommen.`, resource: own };
+  if (own) return { good: true, text: t('Das zuletzt gespeicherte Dokument ist als {label} angekommen.', { label }), resource: own };
   const older = found.find(({ id }) => id === last.split('::')[0]);
-  if (older) return { good: false, text: 'Vom zuletzt gespeicherten Dokument liegt in FHIR noch eine ältere Fassung. Die letzte Änderung ist nicht angekommen.', resource: older };
-  return found.length ? { good: false, text: `Das zuletzt gespeicherte Dokument ist nicht unter den neuesten Einträgen vom Typ ${label}.`, resource: found[0] }
-    : { good: false, text: `Das zuletzt gespeicherte Dokument ist nicht angekommen: In FHIR gibt es für diese Person keinen Eintrag vom Typ ${label}.` };
+  if (older) return { good: false, text: t('Vom zuletzt gespeicherten Dokument liegt in FHIR noch eine ältere Fassung. Die letzte Änderung ist nicht angekommen.'), resource: older };
+  return found.length ? { good: false, text: t('Das zuletzt gespeicherte Dokument ist nicht unter den neuesten Einträgen vom Typ {label}.', { label }), resource: found[0] }
+    : { good: false, text: t('Das zuletzt gespeicherte Dokument ist nicht angekommen: In FHIR gibt es für diese Person keinen Eintrag vom Typ {label}.', { label }) };
 }
 
 const STATES = {
-  arrived: { tone: 'is-ok', Icon: CircleCheck, short: 'angekommen', long: 'Das Dokument ist in FHIR angekommen.' },
-  missing: { tone: 'is-warn', Icon: CircleAlert, short: 'nicht angekommen', long: 'Das Dokument war nach 30 Sekunden noch nicht in FHIR.' },
-  failed: { tone: 'is-warn', Icon: CircleHelp, short: 'unklar', long: 'Ob das Dokument in FHIR angekommen ist, ließ sich nicht prüfen.' },
+  arrived: { tone: 'is-ok', Icon: CircleCheck, short: t('angekommen'), long: t('Das Dokument ist in FHIR angekommen.') },
+  missing: { tone: 'is-warn', Icon: CircleAlert, short: t('nicht angekommen'), long: t('Das Dokument war nach 30 Sekunden noch nicht in FHIR.') },
+  failed: { tone: 'is-warn', Icon: CircleHelp, short: t('unklar'), long: t('Ob das Dokument in FHIR angekommen ist, ließ sich nicht prüfen.') },
 };
-const moment = (iso: string): string => new Date(iso).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' });
+const moment = (iso: string): string => new Date(iso).toLocaleString(currentLocale(), { dateStyle: 'short', timeStyle: 'short' });
 
 /** What became of the documents that were sent last. Whoever comes back from sending one sees it without reloading. */
 function Arrivals({ formId, patients }: { formId: string; patients: CheckPatient[] }) {
@@ -51,8 +51,8 @@ function Arrivals({ formId, patients }: { formId: string; patients: CheckPatient
   if (!last) return null;
   const { tone, Icon, long } = STATES[last.state];
   return <>
-    <p className={tone}><Icon size={15} /><span>Zuletzt abgesendet, geprüft am {moment(last.at)}: {long}</span></p>
-    {arrivals.length > 1 && <Fold title={`Die letzten ${arrivals.length} Prüfungen`}><ul className="fhir-arrivals">{arrivals.map(({ id, at, ehrId, state }) => {
+    <p className={tone}><Icon size={15} /><span>{t('Zuletzt abgesendet, geprüft am')} {moment(last.at)}: {long}</span></p>
+    {arrivals.length > 1 && <Fold title={t('Die letzten {count} Prüfungen', { count: arrivals.length })}><ul className="fhir-arrivals">{arrivals.map(({ id, at, ehrId, state }) => {
       const { tone: rowTone, Icon: RowIcon, short } = STATES[state];
       const patient = patients.find((entry) => entry.ehrId === ehrId);
       return <li key={id}><time dateTime={at}>{moment(at)}</time><span>{patient ? personLabel(patient) : ''}</span><strong className={rowTone}><RowIcon size={13} />{short}</strong></li>;
@@ -78,16 +78,16 @@ export function FhirCheckPanel({ formId, resourceType, patients, ehrId, onPatien
     <Arrivals formId={formId} patients={patients} />
     <form className="form-fhir-row" onSubmit={(event) => { event.preventDefault(); void run(); }}>
       <select aria-label="Person" value={known.find((patient) => patient.ehrId === ehrId)?.id ?? ''} onChange={(event) => onPatient(known.find(({ id }) => id === event.target.value))}>
-        <option value="">{ehrId && !known.some((patient) => patient.ehrId === ehrId) ? `EHR ${ehrId}` : 'Person auswählen'}</option>
+        <option value="">{ehrId && !known.some((patient) => patient.ehrId === ehrId) ? `EHR ${ehrId}` : t('Person auswählen')}</option>
         {known.map((patient) => <option key={patient.id} value={patient.id}>{personLabel(patient)}</option>)}
       </select>
-      <button className="btn btn-secondary" disabled={busy || !ehrId || !resourceType}><Search size={14} /> {busy ? 'Prüft …' : 'Jetzt prüfen'}</button>
+      <button className="btn btn-secondary" disabled={busy || !ehrId || !resourceType}><Search size={14} /> {busy ? t('Prüft …') : t('Jetzt prüfen')}</button>
     </form>
     {error && <p className="is-bad" role="alert">{error}</p>}
-    {check?.status === 'no-fhir-patient' && <p className="is-warn" role="status"><CircleAlert size={15} />Zu dieser Person kennt onEHR keine FHIR-ID. Die haben nur Personen, die über die FHIR-Schnittstelle angelegt wurden.</p>}
-    {check?.status === 'unmapped' && <p className="is-warn" role="status"><CircleAlert size={15} />Es fehlt noch die FHIR-Ressource, nach der gesucht werden soll.</p>}
+    {check?.status === 'no-fhir-patient' && <p className="is-warn" role="status"><CircleAlert size={15} />{t('Zu dieser Person kennt onEHR keine FHIR-ID. Die haben nur Personen, die über die FHIR-Schnittstelle angelegt wurden.')}</p>}
+    {check?.status === 'unmapped' && <p className="is-warn" role="status"><CircleAlert size={15} />{t('Es fehlt noch die FHIR-Ressource, nach der gesucht werden soll.')}</p>}
     {result && <p className={result.good ? 'is-ok' : 'is-warn'} role="status">{result.good ? <CircleCheck size={15} /> : <CircleAlert size={15} />}{result.text}</p>}
-    {result?.resource !== undefined && <Fold title={result.good ? 'So steht es in FHIR' : 'Der neueste Eintrag in FHIR'}><SampleView resource={result.resource} label="FHIR-Ressource" /></Fold>}
-    {check?.status === 'ok' && check.composition && <Fold title="So steht es in openEHR"><SampleView resource={check.composition.flat} label="openEHR-Dokument" /></Fold>}
+    {result?.resource !== undefined && <Fold title={result.good ? t('So steht es in FHIR') : t('Der neueste Eintrag in FHIR')}><SampleView resource={result.resource} label={t('FHIR-Ressource')} /></Fold>}
+    {check?.status === 'ok' && check.composition && <Fold title={t('So steht es in openEHR')}><SampleView resource={check.composition.flat} label={t('openEHR-Dokument')} /></Fold>}
   </div>;
 }

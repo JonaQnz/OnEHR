@@ -1,4 +1,4 @@
-import { CanonicalForm, FormElementLayout } from 'core';
+import { CanonicalForm, FormElementLayout, formLanguage, t } from 'core';
 
 // Check if a layout node (or its children) has any non-empty values
 export function hasValues(
@@ -46,7 +46,7 @@ function validateValue(
   const isEmpty = val === undefined || val === null || val === '';
 
   if (node.required && isEmpty) {
-    errors[errorKey] = `${node.label} ist ein Pflichtfeld.`;
+    errors[errorKey] = t('{label} ist ein Pflichtfeld.', { label: node.label });
     return;
   }
 
@@ -57,7 +57,7 @@ function validateValue(
       const magEmpty = magnitude === undefined || magnitude === null || magnitude === '';
       const unitEmpty = unit === undefined || unit === null || unit === '';
       if (magEmpty || unitEmpty) {
-        errors[errorKey] = `${node.label}: Bitte Wert und Einheit angeben.`;
+        errors[errorKey] = t('{label}: Bitte Wert und Einheit angeben.', { label: node.label });
       }
     }
   }
@@ -72,7 +72,7 @@ function validateValue(
   if (node.type === 'input-proportion' && node.required && !isEmpty) {
     const numerator = val?.numerator;
     if (numerator === undefined || numerator === null || numerator === '') {
-      errors[errorKey] = `${node.label} ist ein Pflichtfeld.`;
+      errors[errorKey] = t('{label} ist ein Pflichtfeld.', { label: node.label });
     }
   }
 
@@ -81,10 +81,10 @@ function validateValue(
     const magnitude = node.type === 'input-quantity' ? Number(val.magnitude) : Number(val?.numerator);
     if (!isNaN(magnitude)) {
       if (node.validation?.min !== undefined && magnitude < node.validation.min) {
-        errors[errorKey] = `${node.label} muss mindestens ${node.validation.min} sein.`;
+        errors[errorKey] = t('{label} muss mindestens {min} sein.', { label: node.label, min: node.validation.min });
       }
       if (node.validation?.max !== undefined && magnitude > node.validation.max) {
-        errors[errorKey] = `${node.label} darf höchstens ${node.validation.max} sein.`;
+        errors[errorKey] = t('{label} darf höchstens {max} sein.', { label: node.label, max: node.validation.max });
       }
     }
   }
@@ -212,7 +212,7 @@ export function exportToOpenEhrFlatJson(
   const flatJson: Record<string, any> = {};
 
   // Add default context values
-  flatJson['ctx/language'] = 'de';
+  flatJson['ctx/language'] = formLanguage(canonicalForm);
   flatJson['ctx/territory'] = 'DE';
   flatJson['ctx/time'] = new Date().toISOString();
   flatJson['ctx/composer_name'] = 'Antigravity Formbuilder';

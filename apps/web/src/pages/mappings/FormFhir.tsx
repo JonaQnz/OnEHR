@@ -1,3 +1,4 @@
+import { t } from 'core';
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { CircleAlert, ExternalLink, FolderTree, Lock, Play, Radar } from 'lucide-react';
 import {
@@ -46,17 +47,17 @@ function FollowUp({ form, locked, mapped, unmapped, expected, onExtension, child
     setBusy(true);
     try { await onExtension(FORM_FHIR_MAPPING_EXTENSION_KEY, type ? { resourceType: type } : undefined); } finally { setBusy(false); }
   };
-  return <Card icon={<Radar size={15} />} title="Nach dem Absenden nachsehen">
-    {!mapped && <label className="form-fhir-type">FHIR-Ressource, die entstehen soll
+  return <Card icon={<Radar size={15} />} title={t('Nach dem Absenden nachsehen')}>
+    {!mapped && <label className="form-fhir-type">{t('FHIR-Ressource, die entstehen soll')}
       <input list="form-fhir-types" value={typed} placeholder="Observation" onChange={(event) => setTyped(event.target.value)} onBlur={() => { if (!locked && saved && resourceType && saved !== resourceType) void save(resourceType); }} />
       <datalist id="form-fhir-types">{FHIR_RESOURCE_TYPES.map(({ type, label }) => <option key={type} value={type}>{label}</option>)}</datalist>
     </label>}
-    {resourceType === 'Patient' ? <p>Eine Person hat in FHIR eine eigene Kennung. Ob ein Dokument mit ihren Stammdaten dort angekommen ist, kann onEHR deshalb nicht nachsehen.</p> : <>
+    {resourceType === 'Patient' ? <p>{t('Eine Person hat in FHIR eine eigene Kennung. Ob ein Dokument mit ihren Stammdaten dort angekommen ist, kann onEHR deshalb nicht nachsehen.')}</p> : <>
       <label className="form-fhir-switch"><input type="checkbox" checked={Boolean(saved)} disabled={locked || busy || (!saved && !resourceType)} onChange={(event) => void save(event.target.checked ? resourceType : undefined)} />
-        <span>Nach jedem Absenden prüfen, ob das Dokument in FHIR angekommen ist{resourceType && <>, als <strong>{fhirResourceLabel(resourceType)}</strong> ({resourceType})</>}</span></label>
-      {unmapped && <small>Solange es für dieses Template kein Mapping gibt, findet die Prüfung nichts.</small>}
-      {mapped && saved && saved !== mapped && <p className="is-warn"><CircleAlert size={15} /><span>Gesucht wird bisher nach {saved}. Laut Mapping entsteht aber {mapped}.
-        {!locked && <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => void save(mapped)}>Auf {mapped} umstellen</button>}</span></p>}
+        <span>{t('Nach jedem Absenden prüfen, ob das Dokument in FHIR angekommen ist')}{resourceType && <>{t(', als')} <strong>{fhirResourceLabel(resourceType)}</strong> ({resourceType})</>}</span></label>
+      {unmapped && <small>{t('Solange es für dieses Template kein Mapping gibt, findet die Prüfung nichts.')}</small>}
+      {mapped && saved && saved !== mapped && <p className="is-warn"><CircleAlert size={15} /><span>{t('Gesucht wird bisher nach')} {saved}{t('. Laut Mapping entsteht aber')} {mapped}.
+        {!locked && <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => void save(mapped)}>{t('Auf')} {mapped} {t('umstellen')}</button>}</span></p>}
       {children(resourceType)}
     </>}
   </Card>;
@@ -71,13 +72,13 @@ function FolderPath({ form, locked, onExtension }: SettingProps) {
     setBusy(true);
     try { await onExtension(FORM_FOLDER_PATH_EXTENSION_KEY, next ? { path: next } : undefined); } finally { setBusy(false); }
   };
-  return <Card icon={<FolderTree size={15} />} title="Ordner in der Patientenakte">
-    <p>In welchen Ordner der Akte sollen abgesendete Dokumente? Leer lassen, wenn keine Ablage gewünscht ist. <code>{'{year}'}</code> steht für das laufende Jahr.</p>
+  return <Card icon={<FolderTree size={15} />} title={t('Ordner in der Patientenakte')}>
+    <p>{t('In welchen Ordner der Akte sollen abgesendete Dokumente? Leer lassen, wenn keine Ablage gewünscht ist.')} <code>{'{year}'}</code> {t('steht für das laufende Jahr.')}</p>
     <form className="form-fhir-row" onSubmit={(event) => { event.preventDefault(); void save(); }}>
-      <input aria-label="Ordner-Pfad" value={path} placeholder={locked ? 'Keine Ablage' : 'Tumorboard/{year}'} disabled={locked} onChange={(event) => setPath(event.target.value)} />
-      {!locked && <button className="btn btn-secondary" disabled={busy || next === saved}>{busy ? 'Speichert …' : 'Speichern'}</button>}
+      <input aria-label={t('Ordner-Pfad')} value={path} placeholder={locked ? t('Keine Ablage') : t('Tumorboard/{year}')} disabled={locked} onChange={(event) => setPath(event.target.value)} />
+      {!locked && <button className="btn btn-secondary" disabled={busy || next === saved}>{busy ? t('Speichert …') : t('Speichern')}</button>}
     </form>
-    {next.includes('{year}') && <small>Zum Beispiel: <code>{resolveFolderPath(next)}</code></small>}
+    {next.includes('{year}') && <small>{t('Zum Beispiel:')} <code>{resolveFolderPath(next)}</code></small>}
   </Card>;
 }
 
@@ -102,24 +103,24 @@ export default function FormFhir({ form, templateId, patients, ehrId, onPatient,
 
   return <DesignedForm.Provider value={form.id}><div className="studio-page mapping-page form-fhir">
     {error && <div className="studio-error" role="alert">{error}</div>}
-    {!detail || !shown ? !error && <div className="studio-empty">Lädt …</div> : <>
+    {!detail || !shown ? !error && <div className="studio-empty">{t('Lädt …')}</div> : <>
       <div className="studio-head">
         <div>
-          <h2>{shown.run ? `${arrives} von ${inForm.length} Feldern kommen in FHIR an` : mappingState(detail) === 'missing' ? 'Aus diesem Formular wird in FHIR noch nichts' : 'Was aus diesem Formular in FHIR wird'}</h2>
+          <h2>{shown.run ? t('{arrives} von {count} Feldern kommen in FHIR an', { arrives, count: inForm.length }) : mappingState(detail) === 'missing' ? t('Aus diesem Formular wird in FHIR noch nichts') : t('Was aus diesem Formular in FHIR wird')}</h2>
           {known && <TemplateRoute detail={detail} resourceType={resourceType} onWant={mapping.setWantedType} />}
         </div>
         <div className="studio-actions">
           <SystemBadge system={detail.system} />
-          {known && <a className="btn btn-secondary" href={`/mappings/${encodeURIComponent(templateId)}`} target="_blank" rel="noreferrer" title="In neuem Tab: das ganze Template mit allen Formularen"><ExternalLink size={14} /> Ganzes Template</a>}
+          {known && <a className="btn btn-secondary" href={`/mappings/${encodeURIComponent(templateId)}`} target="_blank" rel="noreferrer" title={t('In neuem Tab: das ganze Template mit allen Formularen')}><ExternalLink size={14} /> {t('Ganzes Template')}</a>}
           {known && <ExportMenu detail={detail} fields={proven} shown={ofForm(proven, own.id)} />}
-          {!detail.blocked && <button type="button" className="btn" disabled={mapping.running || mapping.saving} onClick={() => void mapping.probe()}><Play size={14} /> Probelauf starten</button>}
+          {!detail.blocked && <button type="button" className="btn" disabled={mapping.running || mapping.saving} onClick={() => void mapping.probe()}><Play size={14} /> {t('Probelauf starten')}</button>}
         </div>
       </div>
       <TemplateStatus mapping={mapping} />
       {known && <TemplateFlow detail={shown} test={mapping.test} resourceType={resourceType} fields={fields} forms={[own]} formId={onlyForm ? own.id : undefined} onForm={(id) => setOnlyForm(Boolean(id))}
         selection={selection} onSelect={setSelection} saving={mapping.saving} running={mapping.running} onPlan={mapping.plan} />}
     </>}
-    {(detail || error) && locked && <p className="form-fhir-locked"><Lock size={14} />Die folgenden Einstellungen gehören zu Version {form.version}. Die ist {form.status === 'published' ? 'veröffentlicht' : 'abgelegt'} und lässt sich nicht mehr ändern. Eine neue Version legst du in der Formularliste an.</p>}
+    {(detail || error) && locked && <p className="form-fhir-locked"><Lock size={14} />{t('Die folgenden Einstellungen gehören zu Version')} {form.version}{t('. Die ist')} {form.status === 'published' ? t('veröffentlicht') : 'abgelegt'} {t('und lässt sich nicht mehr ändern. Eine neue Version legst du in der Formularliste an.')}</p>}
     {(detail || error) && <div className="form-fhir-cards">
       <FollowUp form={form} locked={locked} mapped={detail?.resourceType ?? null} unmapped={Boolean(detail && !detail.system.problem && !detail.resourceType)} expected={detail?.plan[0]?.resourceType ?? detail?.suggestion?.resourceType ?? ''} onExtension={onExtension}>{(type) => <FhirCheckPanel formId={form.id} resourceType={type} patients={patients} ehrId={ehrId} onPatient={onPatient} />}</FollowUp>
       <FolderPath form={form} locked={locked} onExtension={onExtension} />

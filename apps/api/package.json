@@ -5,8 +5,8 @@
   "main": "index.js",
   "scripts": {
     "build": "prisma generate --schema=prisma/schema.prisma && tsc",
-    "test": "npm run build && node --test --test-concurrency=1 tests/*.test.js tests/http/*.test.js",
-    "test:integration:ehrbase": "node --test tests/integration/*.test.js",
+    "test": "npm run build && node --require ./tests/support/german.js --test --test-concurrency=1 tests/*.test.js tests/http/*.test.js",
+    "test:integration:ehrbase": "node --require ./tests/support/german.js --test tests/integration/*.test.js",
     "bundle:basis": "node scripts/basis/index.js",
     "check:stored-documents": "node scripts/check-stored-documents.js"
   },

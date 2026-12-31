@@ -1,3 +1,4 @@
+import { t } from 'core';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { API_BASE_URL } from '../integration/apiBaseUrl';
 import { offerDownload, shareLink, type OfferedFile, type SharedLink } from '../integration/pluginResults';
@@ -81,9 +82,9 @@ function FormSettingsEditor({ context, contribution, onResult, disabled, visible
   const apply = () => {
     const form = { ...(context.form || {}) };
     const updated = writePath(form, path, draft);
-    onResult?.({ data: updated, message: 'Form-Webhook-Einstellungen übernommen.' });
+    onResult?.({ data: updated, message: t('Form-Webhook-Einstellungen übernommen.') });
   };
-  return <div style={{ margin: '0.5rem 0', padding: '0.65rem', border: '1px solid #dbeafe', borderRadius: 6, background: '#fff' }}><div style={{ fontSize: '0.72rem', color: '#475569', marginBottom: '0.35rem' }}>Webhook-Einstellungen für dieses Formular</div><div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '0.25rem' }}>{visibleKeys && visibleKeys.size === 0 ? <div style={{ color: '#64748b', fontSize: '0.78rem' }}>Keine global aktivierten Webhooks.</div> : formSettingsFields(schemaProperties(contribution.propertySchema), draft, (key, value) => setDraft((current) => ({ ...current, [key]: value })), visibleKeys)}</div><button className="btn btn-secondary" type="button" disabled={disabled} onClick={apply} style={{ marginTop: '0.5rem' }}>Form-Einstellungen übernehmen</button></div>;
+  return <div style={{ margin: '0.5rem 0', padding: '0.65rem', border: '1px solid #dbeafe', borderRadius: 6, background: '#fff' }}><div style={{ fontSize: '0.72rem', color: '#475569', marginBottom: '0.35rem' }}>{t('Webhook-Einstellungen für dieses Formular')}</div><div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '0.25rem' }}>{visibleKeys && visibleKeys.size === 0 ? <div style={{ color: '#64748b', fontSize: '0.78rem' }}>{t('Keine global aktivierten Webhooks.')}</div> : formSettingsFields(schemaProperties(contribution.propertySchema), draft, (key, value) => setDraft((current) => ({ ...current, [key]: value })), visibleKeys)}</div><button className="btn btn-secondary" type="button" disabled={disabled} onClick={apply} style={{ marginTop: '0.5rem' }}>{t('Form-Einstellungen übernehmen')}</button></div>;
 }
 
 const API = `${API_BASE_URL}/plugins`;
@@ -91,11 +92,11 @@ const API = `${API_BASE_URL}/plugins`;
 const actionBody = (context: PluginActionContext) => JSON.stringify(context.sessionId ? { ...context, form: undefined } : context);
 
 function slotLabel(slot: PluginSlotName): string {
-  if (slot === 'designer') return 'Plugin Designer';
-  if (slot === 'runtime') return 'Plugin-Aktionen';
-  if (slot === 'form') return 'Formular-Aktionen';
-  if (slot === 'dataProvider') return 'Datenanbieter';
-  return 'Plugin Settings';
+  if (slot === 'designer') return t('Plugin Designer');
+  if (slot === 'runtime') return t('Plugin-Aktionen');
+  if (slot === 'form') return t('Formular-Aktionen');
+  if (slot === 'dataProvider') return t('Datenanbieter');
+  return t('Plugin Settings');
 }
 
 export default function PluginHost({ slot, context = {}, title, scope, onResult, disabled = false, locked = false }: PluginSlotProps) {
@@ -114,7 +115,7 @@ export default function PluginHost({ slot, context = {}, title, scope, onResult,
     fetch(API, { credentials: 'include' })
       .then(async (response) => {
         const body = await response.json();
-        if (!response.ok) throw new Error(body.error || 'Plugins konnten nicht geladen werden.');
+        if (!response.ok) throw new Error(body.error || t('Plugins konnten nicht geladen werden.'));
         return body as PluginSnapshot;
       })
       .then((body) => { if (active) setSnapshot(body); })
@@ -194,13 +195,13 @@ export default function PluginHost({ slot, context = {}, title, scope, onResult,
         body: actionBody(context),
       });
       const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.error || result.errors?.map((item: { message: string }) => item.message).join(', ') || 'Plugin-Aktion fehlgeschlagen.');
+      if (!response.ok) throw new Error(result.error || result.errors?.map((item: { message: string }) => item.message).join(', ') || t('Plugin-Aktion fehlgeschlagen.'));
       const messages = [...(Array.isArray(result.notices) ? result.notices : []), ...(Array.isArray(result.warnings) ? result.warnings : []), ...(Array.isArray(result.errors) ? result.errors.map((item: { message: string; path?: string }) => ({ ...item, severity: 'error' as const })) : [])];
-      if (result.stop === true && !messages.some((item: { severity: string }) => item.severity === 'error')) messages.push({ severity: 'error', message: result.stopMessage || 'Plugin hat den Vorgang angehalten.' });
+      if (result.stop === true && !messages.some((item: { severity: string }) => item.severity === 'error')) messages.push({ severity: 'error', message: result.stopMessage || t('Plugin hat den Vorgang angehalten.') });
       if (result.data || messages.length > 0 || result.message) onResult?.({ data: result.data, message: result.message, messages, stop: result.stop === true });
       if (result.download && typeof result.download.base64 === 'string') setFile(offerDownload(result.download));
       setShare(shareLink(result.share));
-      setMessage(result.message || 'Plugin-Aktion ausgeführt.');
+      setMessage(result.message || t('Plugin-Aktion ausgeführt.'));
       // A successful actionId run just (re-)provisioned the resource -
       // reflect that immediately rather than waiting for a second
       // statusActionId round-trip against `context`, which may still hold
@@ -209,7 +210,7 @@ export default function PluginHost({ slot, context = {}, title, scope, onResult,
       // component's `context` prop yet).
       if (contribution.statusActionId) setActionStatus((current) => ({ ...current, [contribution.key]: { active: true } }));
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Plugin-Aktion fehlgeschlagen.');
+      setError(reason instanceof Error ? reason.message : t('Plugin-Aktion fehlgeschlagen.'));
     } finally {
       setBusy('');
     }
@@ -264,10 +265,10 @@ export default function PluginHost({ slot, context = {}, title, scope, onResult,
                     </span>
                   </span>
                   <span style={{ fontSize: '0.8rem', color: '#1e293b' }}>
-                    {running ? 'Wird ausgeführt…' : contribution.label || contribution.key}
+                    {running ? t('Wird ausgeführt…') : contribution.label || contribution.key}
                     {!running && status !== undefined && (
                       <span style={{ marginLeft: '0.4rem', color: status.active ? '#15803d' : '#64748b' }}>
-                        {status.active ? '(aktiv)' : '(nicht konfiguriert)'}
+                        {status.active ? t('(aktiv)') : t('(nicht konfiguriert)')}
                       </span>
                     )}
                   </span>
@@ -275,14 +276,14 @@ export default function PluginHost({ slot, context = {}, title, scope, onResult,
                 </label>
               );
             })() : action ? <button className="btn btn-secondary" type="button" disabled={Boolean(busy) || disabled || (locked && !contribution.readsOnly)} onClick={() => void execute(contribution)}>
-              {busy === contribution.key ? 'Wird ausgeführt…' : contribution.label || contribution.key}
+              {busy === contribution.key ? t('Wird ausgeführt…') : contribution.label || contribution.key}
             </button> : <span className="badge badge-draft" title={contribution.propertySchema ? JSON.stringify(contribution.propertySchema) : contribution.key}>
               {contribution.label || contribution.panelId || contribution.providerId || contribution.key}
             </span>}
           </div>;
         })}
       </div>
-      {message && <div style={{ color: '#15803d', fontSize: '0.75rem', marginTop: '0.5rem' }}>{message}{file?.viewable && <> <a href={file.url} target="_blank" rel="noreferrer">{file.fileName} öffnen</a></>}</div>}
+      {message && <div style={{ color: '#15803d', fontSize: '0.75rem', marginTop: '0.5rem' }}>{message}{file?.viewable && <> <a href={file.url} target="_blank" rel="noreferrer">{file.fileName} {t('öffnen')}</a></>}</div>}
       {share && <SharedLinkField key={share.url} link={share} />}
       {error && <div style={{ color: '#b91c1c', fontSize: '0.75rem', marginTop: '0.5rem' }}>{error}</div>}
     </section>

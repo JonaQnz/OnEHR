@@ -5,6 +5,7 @@
  * routes, or FormRuntime.tsx. See this package's `index.ts` for how the
  * base URL is resolved from plugin settings.
  */
+import { t } from 'plugin-api';
 import axios, { type AxiosInstance, isAxiosError } from 'axios';
 import type { PluginLogger } from 'plugin-api';
 
@@ -108,7 +109,7 @@ export class FhirClient {
   private handleTransportError(error: unknown, method: 'GET' | 'POST' | 'PUT'): never {
     if (isAxiosError(error) && !error.response) {
       this.logger.warn('[hapi-terminology] Server unreachable', { method });
-      throw new HapiUnreachableError('Der Terminologieserver ist gerade nicht erreichbar.');
+      throw new HapiUnreachableError(t('Der Terminologieserver ist gerade nicht erreichbar.'));
     }
     throw error;
   }

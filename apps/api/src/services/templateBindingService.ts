@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { getCompositionDefinition, type CanonicalForm, type FormDefinitionV1 } from 'core';
+import { getCompositionDefinition, type CanonicalForm, type FormDefinitionV1, t } from 'core';
 import { auditFormBindings, hasFixedNames, withNameCodes } from 'openehr-engine';
 import { HttpError } from '../middleware/errorHandler';
 import { PINNED_SECTIONS } from './formIdentity';
@@ -24,7 +24,7 @@ export function checkedTree(form: CanonicalForm, template: Awaited<ReturnType<ty
     throw new HttpError(422, 'Expected one matching openEHR template', { code: 'TEMPLATE_INVALID' });
   }
   if (source.treeFingerprint && (source.treeFingerprint !== fingerprint(template.tree) || source.version !== clinicalTemplateVersion(template))) {
-    throw new HttpError(409, 'Das openEHR-Template wurde geändert. Bitte die Formularversion prüfen und erneut freigeben.', { code: 'TEMPLATE_DRIFT' });
+    throw new HttpError(409, t('Das openEHR-Template wurde geändert. Bitte die Formularversion prüfen und erneut freigeben.'), { code: 'TEMPLATE_DRIFT' });
   }
   return template.tree;
 }

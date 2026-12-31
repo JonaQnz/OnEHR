@@ -1,3 +1,4 @@
+import { t } from 'core';
 import type { FhirArrival, MappingFindings, MappingOverview, MappingPlanEntry, MappingRun, MappingTemplateDetail, MappingTest, MappingTestValues } from 'core';
 import { API_BASE_URL } from '../../integration/apiBaseUrl';
 
@@ -17,7 +18,7 @@ async function request<T>(path: string, method = 'GET', body?: unknown, base = '
     method, credentials: 'include', ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
   });
   const answer = await response.json().catch(() => ({})) as T & { error?: string; code?: string; messages?: Array<{ path?: string }> };
-  if (!response.ok) throw new RequestError(answer.error || `Anfrage fehlgeschlagen (${response.status})`, answer);
+  if (!response.ok) throw new RequestError(answer.error || t('Anfrage fehlgeschlagen ({status})', { status: response.status }), answer);
   return answer;
 }
 
@@ -55,8 +56,8 @@ export const checkInFhir = (formId: string, ehrId: string, resourceType: string)
 export const loadArrivals = (formId: string): Promise<FhirArrival[]> => request(`/${encodeURIComponent(formId)}/fhir-arrivals`, 'GET', undefined, '/forms');
 
 /** What went wrong, in words for the page. */
-export const messageOf = (reason: unknown): string => (reason instanceof TypeError ? 'Der onEHR-Server ist gerade nicht erreichbar.'
-  : reason instanceof Error ? reason.message : 'Unerwarteter Fehler.');
+export const messageOf = (reason: unknown): string => (reason instanceof TypeError ? t('Der onEHR-Server ist gerade nicht erreichbar.')
+  : reason instanceof Error ? reason.message : t('Unerwarteter Fehler.'));
 
 /** Follows a run until its documents are deleted again. A single failed look does not end it. */
 export async function followProbe(run: MappingRun, onChange: (run: MappingRun) => void, signal?: AbortSignal, every = 1000): Promise<MappingRun> {

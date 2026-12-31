@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import type { CanonicalForm } from '../canonical';
 import { collectRuntimeFields, requiredInStartedParts, type RuntimeFieldDescriptor, type RuntimeJsonValue, type RuntimeValues } from '../form-runtime';
 
@@ -96,21 +97,21 @@ export function widgetTakeProblems(source: Form, target: Form, take: Pick<Widget
   const problems: string[] = [];
   for (const entry of take.fields) {
     const field = to.get(entry.to);
-    if (!field) { problems.push(`Das Zielfeld „${entry.to}“ gibt es nicht mehr.`); continue; }
+    if (!field) { problems.push(t('Das Zielfeld „{to}“ gibt es nicht mehr.', { to: entry.to })); continue; }
     if (entry.from) {
       const origin = from.get(entry.from);
-      if (!origin) problems.push(`Das Quellfeld „${entry.from}“ für „${field.label}“ gibt es nicht mehr.`);
-      else if (!canTakeField(origin, field)) problems.push(`„${origin.label}“ passt nicht zu „${field.label}“ (anderer Feldtyp oder andere Auswahl).`);
+      if (!origin) problems.push(t('Das Quellfeld „{from}“ für „{label}“ gibt es nicht mehr.', { from: entry.from, label: field.label }));
+      else if (!canTakeField(origin, field)) problems.push(t('„{label}“ passt nicht zu „{label2}“ (anderer Feldtyp oder andere Auswahl).', { label: origin.label, label2: field.label }));
     } else if (entry.fromCase ? !isText(field) || field.options.length > 0 || field.repeatable : !canHoldFixed(field, entry.value!)) {
-      problems.push(entry.fromCase ? `„${field.label}“ kann keine Fallnummer aufnehmen.` : `Der feste Wert passt nicht zu „${field.label}“.`);
+      problems.push(entry.fromCase ? t('„{label}“ kann keine Fallnummer aufnehmen.', { label: field.label }) : t('Der feste Wert passt nicht zu „{label}“.', { label: field.label }));
     }
   }
-  if (!take.fields.some((entry) => entry.from)) problems.push('Es ist noch kein Feld des Dokuments zugeordnet.');
+  if (!take.fields.some((entry) => entry.from)) problems.push(t('Es ist noch kein Feld des Dokuments zugeordnet.'));
   const filled = new Set(take.fields.map((entry) => entry.to));
   const required = widgetTakeRequired(target, take);
   for (const field of targets) {
     // Shown only under a condition, or filled by the form itself: not the mapping's task.
-    if (required.has(field.id) && !field.visibility && !field.readOnly && field.defaultValue === undefined && !filled.has(field.id)) problems.push(`Das Pflichtfeld „${field.label}“ ist nicht zugeordnet.`);
+    if (required.has(field.id) && !field.visibility && !field.readOnly && field.defaultValue === undefined && !filled.has(field.id)) problems.push(t('Das Pflichtfeld „{label}“ ist nicht zugeordnet.', { label: field.label }));
   }
   return problems;
 }

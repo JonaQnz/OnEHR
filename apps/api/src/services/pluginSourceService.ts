@@ -1,3 +1,4 @@
+import { t } from 'core';
 import fs from 'node:fs';
 import path from 'node:path';
 import { HttpError } from '../middleware/errorHandler';
@@ -25,7 +26,7 @@ const kit = require(path.resolve(__dirname, '../../../../registry-kit/plugin.cjs
 };
 
 function checked<T>(check: () => T): T {
-  try { return check(); } catch (error) { throw new HttpError(422, error instanceof Error ? error.message : 'Ungültiges Plugin.'); }
+  try { return check(); } catch (error) { throw new HttpError(422, error instanceof Error ? error.message : t('Ungültiges Plugin.')); }
 }
 
 /** Checks a submission without running it and drops whatever does not belong into the file. */
@@ -53,14 +54,14 @@ export function exportPluginSource(folder: string): PluginSource {
       const raw = fs.readFileSync(file);
       const picture = /^screenshots\/[^/]+\.png$/.test(name);
       const content = raw.toString(picture ? 'base64' : 'utf8');
-      if (!picture && (!Buffer.from(content).equals(raw) || content.includes('\0'))) throw new HttpError(422, `${name} ist keine Textdatei. Der Hub nimmt nur lesbaren Quelltext.`);
+      if (!picture && (!Buffer.from(content).equals(raw) || content.includes('\0'))) throw new HttpError(422, t('{name} ist keine Textdatei. Der Hub nimmt nur lesbaren Quelltext.', { name }));
       bytes += raw.length;
       files.push({ path: name, content, ...(picture ? { encoding: 'base64' as const } : {}) });
-      if (files.length > MAX_FILES || bytes > MAX_BYTES) throw new HttpError(422, 'Das Plugin ist für den Hub zu groß (höchstens 200 Dateien und 7 MB).');
+      if (files.length > MAX_FILES || bytes > MAX_BYTES) throw new HttpError(422, t('Das Plugin ist für den Hub zu groß (höchstens 200 Dateien und 7 MB).'));
     }
   };
   collect(folder);
-  if (!files.some((file) => file.path.startsWith('src/'))) throw new HttpError(422, 'Zu diesem Plugin liegt hier kein Quelltext.');
+  if (!files.some((file) => file.path.startsWith('src/'))) throw new HttpError(422, t('Zu diesem Plugin liegt hier kein Quelltext.'));
   const source: PluginSource = { format: 'onehr.plugin', formatVersion: 1, files };
   // Before it leaves this server: a public pull request is visible before anybody reviews it.
   checked(() => kit.validatePluginSource(source));
@@ -70,7 +71,7 @@ export function exportPluginSource(folder: string): PluginSource {
 /** Puts uploaded pictures in place of the ones the package brings along. */
 export function withScreenshots(source: PluginSource, pictures: unknown): PluginSource {
   if (pictures === undefined) return source;
-  if (!Array.isArray(pictures) || pictures.length > 4) throw new HttpError(400, 'Höchstens vier Screenshots.');
+  if (!Array.isArray(pictures) || pictures.length > 4) throw new HttpError(400, t('Höchstens vier Screenshots.'));
   return { ...source, files: [...source.files.filter((file) => !file.path.startsWith('screenshots/')),
     ...pictures.map((content, index) => ({ path: `screenshots/${index + 1}.png`, content, encoding: 'base64' as const }))] };
 }

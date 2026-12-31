@@ -1,3 +1,4 @@
+import { t } from 'core';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import Login from '../pages/Login';
 import { activateCompositionDataCacheScope, clearCompositionDataCache, compositionSessionScope } from '../integration/compositionDataCache';
@@ -6,7 +7,7 @@ import { onSessionEnd } from '../integration/sessionFetch';
 import { AuthStateContext, type AuthState } from './authState';
 
 type Known = Omit<AuthState, 'reload' | 'loading'>;
-const UNREACHABLE = 'Der Server ist nicht erreichbar. Bitte die Verbindung prüfen.';
+const UNREACHABLE = t('Der Server ist nicht erreichbar. Bitte die Verbindung prüfen.');
 
 async function whoIsSignedIn(): Promise<Known> {
   const response = await fetch(`${API_BASE_URL}/auth/me`, { credentials: 'include' });
@@ -30,13 +31,13 @@ function SignInAgain({ mode, name, onAuthenticated }: { mode: 'local' | 'platfor
   // The browser tab may name a patient.
   useEffect(() => {
     const before = document.title;
-    document.title = 'Anmelden · OnEHR';
+    document.title = t('Anmelden · OnEHR');
     return () => { document.title = before; };
   }, []);
-  return <dialog ref={dialog} aria-label="Erneut anmelden" onCancel={(event) => event.preventDefault()} onClose={show}
+  return <dialog ref={dialog} aria-label={t('Erneut anmelden')} onCancel={(event) => event.preventDefault()} onClose={show}
     style={{ width: '100vw', height: '100vh', maxWidth: 'none', maxHeight: 'none', margin: 0, padding: 0, border: 0, background: 'var(--bg-body)' }}>
-    <Login mode={mode} onAuthenticated={onAuthenticated} title="Bitte erneut anmelden"
-      note={<>Ihre Anmeldung ist abgelaufen. {name ? <>Melden Sie sich als <strong>{name}</strong> an, dann</> : 'Danach'} geht es an derselben Stelle weiter, Ihre Eingaben bleiben erhalten. Meldet sich jemand anderes an, gehen nicht gespeicherte Eingaben verloren.</>} />
+    <Login mode={mode} onAuthenticated={onAuthenticated} title={t('Bitte erneut anmelden')}
+      note={<>{t('Ihre Anmeldung ist abgelaufen.')} {name ? <>{t('Melden Sie sich als')} <strong>{name}</strong> {t('an, dann')}</> : t('Danach')} {t('geht es an derselben Stelle weiter, Ihre Eingaben bleiben erhalten. Meldet sich jemand anderes an, gehen nicht gespeicherte Eingaben verloren.')}</>} />
   </dialog>;
 }
 
@@ -78,11 +79,11 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   // Not the sign-in page: the person may well be signed in, there is just nobody to ask.
   // After a failed sign-out this also takes the patient off the screen.
   if (unreachable) return <div role="alert" className="card" style={{ maxWidth: 560, margin: '3rem auto' }}>
-    <h1 style={{ marginTop: 0, fontSize: '1.35rem' }}>onEHR antwortet nicht</h1>
+    <h1 style={{ marginTop: 0, fontSize: '1.35rem' }}>{t('onEHR antwortet nicht')}</h1>
     <p>{UNREACHABLE}</p>
-    <button type="button" className="btn btn-primary" onClick={() => void reload()}>Erneut versuchen</button>
+    <button type="button" className="btn btn-primary" onClick={() => void reload()}>{t('Erneut versuchen')}</button>
   </div>;
-  if (!state) return <div style={{ padding: '2rem' }}>Wird geladen …</div>;
+  if (!state) return <div style={{ padding: '2rem' }}>{t('Wird geladen …')}</div>;
   const mode = state.mode === 'platform' ? 'platform' : 'local';
   if (!state.authenticated) return <Login mode={mode} onAuthenticated={reload} />;
   return <AuthStateContext.Provider value={{ ...state, loading: false, reload }}>

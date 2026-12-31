@@ -1,3 +1,4 @@
+import { currentLocale, t } from 'plugin-api';
 import { formatRuntimeValue, NON_FIELD_LAYOUT_TYPES, type FormElementLayout } from 'core';
 import type { JsonObject, PluginRecord } from 'plugin-api';
 
@@ -37,19 +38,19 @@ export function cellsOf(node: FormElementLayout, raw: unknown): { suffix: string
   if (node.type === 'input-quantity') {
     const quantity = isRecord(raw) ? raw : { magnitude: raw };
     const magnitude = numeric(quantity.magnitude);
-    return [{ suffix: '', kind: 'number', value: magnitude ?? null }, { suffix: '.unit', title: 'Einheit', kind: 'choice', value: magnitude === undefined || empty(quantity.unit) ? null : String(quantity.unit) }];
+    return [{ suffix: '', kind: 'number', value: magnitude ?? null }, { suffix: '.unit', title: t('Einheit'), kind: 'choice', value: magnitude === undefined || empty(quantity.unit) ? null : String(quantity.unit) }];
   }
   if (node.type === 'input-proportion') {
     const share = isRecord(raw) ? raw : {};
-    return [{ suffix: '', kind: 'number', value: numeric(share.numerator) ?? null }, { suffix: '.of', title: 'von', kind: 'number', value: numeric(share.denominator) ?? null }];
+    return [{ suffix: '', kind: 'number', value: numeric(share.numerator) ?? null }, { suffix: '.of', title: t('von'), kind: 'number', value: numeric(share.denominator) ?? null }];
   }
   if (node.type === 'input-interval') {
     const side = (value: unknown) => { const inner = isRecord(value) ? value.magnitude : value; return empty(inner) ? null : numeric(inner) ?? dateOf(inner) ?? String(inner); };
     const range = isRecord(raw) ? raw : {};
-    return [{ suffix: '.lower', title: 'von', kind: 'number', value: side(range.lower) }, { suffix: '.upper', title: 'bis', kind: 'number', value: side(range.upper) }];
+    return [{ suffix: '.lower', title: t('von'), kind: 'number', value: side(range.lower) }, { suffix: '.upper', title: t('bis'), kind: 'number', value: side(range.upper) }];
   }
   if (empty(raw)) return [{ suffix: '', kind: kindOf(node), value: null }];
-  if (typeof raw === 'boolean') return [{ suffix: '', kind: 'choice', value: raw ? 'ja' : 'nein' }];
+  if (typeof raw === 'boolean') return [{ suffix: '', kind: 'choice', value: raw ? t('ja') : t('nein') }];
   if (isRecord(raw) && !node.codeMappings?.enabled) {
     if (typeof raw.code === 'string' || typeof raw.display === 'string') return [{ suffix: '', kind: 'choice', value: String(raw.display || raw.code) }, { suffix: '.code', title: 'Code', kind: 'choice', value: empty(raw.code) ? null : String(raw.code) }];
     return [{ suffix: '', kind: 'text', value: Object.values(raw).filter((part) => !empty(part) && !isRecord(part)).map(String).join(' ') || null }];
@@ -87,9 +88,9 @@ export function buildTables(definitions: readonly JsonObject[], records: readonl
     if (!found) tables.set(key, found = { title, columns, rows: [] });
     return found;
   };
-  const main = table('', 'Dokumente', [
-    { key: '#document', title: 'Dokument', kind: 'text' }, ...(patient ? [{ key: '#patient', title: 'Patient', kind: 'text' as const }] : []),
-    { key: '#created', title: 'Dokumentiert am', kind: 'date' }, { key: '#sent', title: 'Zuletzt geändert am', kind: 'date' }, { key: '#version', title: 'Formularversion', kind: 'text' },
+  const main = table('', t('Dokumente'), [
+    { key: '#document', title: t('Dokument'), kind: 'text' }, ...(patient ? [{ key: '#patient', title: 'Patient', kind: 'text' as const }] : []),
+    { key: '#created', title: t('Dokumentiert am'), kind: 'date' }, { key: '#sent', title: t('Zuletzt geändert am'), kind: 'date' }, { key: '#version', title: t('Formularversion'), kind: 'text' },
   ]);
 
   function walk(node: FormElementLayout, form: Definition, scope: Record<string, unknown> | undefined, target: Table, row: Map<string, Cell> | undefined, path: { key: string; document: string; position: string }): void {
@@ -97,7 +98,7 @@ export function buildTables(definitions: readonly JsonObject[], records: readonl
     const id = idOf(node);
     if (node.type === 'container' && node.repeatable && id) {
       const key = `${path.key}/${id}`;
-      const group = table(key, labelOf(node, form), [{ key: '#document', title: 'Dokument', kind: 'text' }, { key: '#position', title: 'Nr.', kind: 'text' }]);
+      const group = table(key, labelOf(node, form), [{ key: '#document', title: t('Dokument'), kind: 'text' }, { key: '#position', title: t('Nr.'), kind: 'text' }]);
       const entries = scope && Array.isArray(scope[id]) ? (scope[id] as unknown[]).filter(isRecord) : [];
       // Once without values, so that a group nobody used still has its columns.
       for (const [index, entry] of [undefined, ...entries].entries()) {
@@ -143,7 +144,7 @@ export function localTime(iso: string, timeZone = 'Europe/Berlin'): Date {
   return new Date(Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute, +parts.second));
 }
 
-const german = (value: number) => value.toLocaleString('de-DE', { maximumFractionDigits: 2 });
+const german = (value: number) => value.toLocaleString(currentLocale(), { maximumFractionDigits: 2 });
 
 /** One line per field: how often it is filled in, and what was entered. */
 export function summary(table: Table): { title: string; filled: number; text: string }[] {
@@ -155,21 +156,21 @@ export function summary(table: Table): { title: string; filled: number; text: st
     if (numbers.length === values.length) {
       const units = new Set(table.rows.map((row) => row.get(`${column.key}.unit`)).filter(Boolean));
       // Kilograms and pounds have no common mean.
-      if (units.size > 1) return { ...line, text: `Verschiedene Einheiten (${[...units].join(', ')}), daher kein Mittelwert` };
+      if (units.size > 1) return { ...line, text: t('Verschiedene Einheiten ({value}), daher kein Mittelwert', { value: [...units].join(', ') }) };
       const unit = units.size ? ` ${[...units][0]}` : '';
       const middle = numbers.length >> 1;
       const median = numbers.length % 2 ? numbers[middle] : (numbers[middle - 1] + numbers[middle]) / 2;
-      return { ...line, text: `Mittel ${german(numbers.reduce((sum, value) => sum + value, 0) / numbers.length)}${unit}, Median ${german(median)}, von ${german(numbers[0])} bis ${german(numbers[numbers.length - 1])}` };
+      return { ...line, text: t('Mittel {german}{unit}, Median {german2}, von {german3} bis {german4}', { german: german(numbers.reduce((sum, value) => sum + value, 0) / numbers.length), unit, german2: german(median), german3: german(numbers[0]), german4: german(numbers[numbers.length - 1]) }) };
     }
     const dates = values.filter((value): value is Date => value instanceof Date).sort((a, b) => a.getTime() - b.getTime());
     if (dates.length === values.length) {
-      const day = (value: Date) => value.toLocaleDateString('de-DE', { timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric' });
-      return { ...line, text: `von ${day(dates[0])} bis ${day(dates[dates.length - 1])}` };
+      const day = (value: Date) => value.toLocaleDateString(currentLocale(), { timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric' });
+      return { ...line, text: t('von {day} bis {day2}', { day: day(dates[0]), day2: day(dates[dates.length - 1]) }) };
     }
-    if (column.freeText) return { ...line, text: 'Freitext' };
+    if (column.freeText) return { ...line, text: t('Freitext') };
     const counts = new Map<string, number>();
     for (const value of values) counts.set(String(value), (counts.get(String(value)) || 0) + 1);
     const sorted = [...counts].sort((a, b) => b[1] - a[1]);
-    return { ...line, text: sorted.slice(0, 6).map(([name, count]) => `${name}: ${count}`).join(' · ') + (sorted.length > 6 ? ` · ${sorted.length - 6} weitere` : '') };
+    return { ...line, text: sorted.slice(0, 6).map(([name, count]) => `${name}: ${count}`).join(' · ') + (sorted.length > 6 ? t(' · {count} weitere', { count: sorted.length - 6 }) : '') };
   });
 }

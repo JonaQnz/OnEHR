@@ -19,7 +19,7 @@ import type {
   PartyReference,
   RuntimeValues,
 } from 'core';
-import { mapChangeType, mapLifecycleState, parseVersionNumber, summarizeRuntimeValues } from 'core';
+import { mapChangeType, mapLifecycleState, parseVersionNumber, summarizeRuntimeValues, t } from 'core';
 import {
   applyFormChanges,
   buildCanonicalComposition,
@@ -166,7 +166,7 @@ function baseUrl(config: ProviderConfig): string {
 
 function templateId(form: FormDataProviderForm): string {
   const id = form.definition.sourceTemplates?.[0]?.id;
-  if (!id) throw new EhrbaseProviderError('Das Formular ist mit keinem openEHR-Template verbunden und lässt sich deshalb nicht als Dokument speichern.', 'FORM_TEMPLATE_REQUIRED', 422);
+  if (!id) throw new EhrbaseProviderError(t('Das Formular ist mit keinem openEHR-Template verbunden und lässt sich deshalb nicht als Dokument speichern.'), 'FORM_TEMPLATE_REQUIRED', 422);
   return id;
 }
 
@@ -304,13 +304,13 @@ function isUnclearWrite(error: unknown): boolean {
 }
 
 function notPreservable(error: Error): never {
-  throw new EhrbaseProviderError(`${error.message} Es wurde nichts gespeichert.`, 'COMPOSITION_NOT_PRESERVABLE', 409);
+  throw new EhrbaseProviderError(t('{message} Es wurde nichts gespeichert.', { message: error.message }), 'COMPOSITION_NOT_PRESERVABLE', 409);
 }
 
 function assertTemplate(document: Record<string, any>, form: FormDataProviderForm): void {
   const found = text(document.archetype_details?.template_id?.value);
   if (found === templateId(form)) return;
-  throw new EhrbaseProviderError(`Dieses Dokument gehört zu einer anderen Vorlage (${found || 'unbekannt'}) als das Formular (${templateId(form)}).`, 'COMPOSITION_TEMPLATE_MISMATCH', 409);
+  throw new EhrbaseProviderError(t('Dieses Dokument gehört zu einer anderen Vorlage ({found}) als das Formular ({templateId}).', { found: found || t('unbekannt'), templateId: templateId(form) }), 'COMPOSITION_TEMPLATE_MISMATCH', 409);
 }
 
 function correlationFailure(): never {
@@ -442,7 +442,7 @@ export class EhrbaseDataProvider implements FormDataProvider {
     // them cannot be ranked (EHRbase does not support ordering by commit
     // time either), and picking one would read or overwrite an arbitrary one.
     if (rows.length > 1 && (ask || rows.some((row) => !text(row?.[1])))) {
-      throw new EhrbaseProviderError('Es gibt mehrere passende Dokumente. Bitte eines auswählen.', 'COMPOSITION_AMBIGUOUS', 409);
+      throw new EhrbaseProviderError(t('Es gibt mehrere passende Dokumente. Bitte eines auswählen.'), 'COMPOSITION_AMBIGUOUS', 409);
     }
     return text(rows[0]?.[0]);
   }
@@ -473,7 +473,7 @@ export class EhrbaseDataProvider implements FormDataProvider {
     const uid = latest ? reference.split('::')[0]! : reference;
     const { data } = await this.http.get(`${await this.providerBaseUrl()}/ehr/${encodeURIComponent(ehrId)}/composition/${encodeURIComponent(uid)}`, await this.requestOptions()) as ProviderResponse;
     const document = latestComposition(data);
-    if (!document) throw new EhrbaseProviderError('Dieses Dokument wurde zurückgezogen.', 'COMPOSITION_WITHDRAWN', 409);
+    if (!document) throw new EhrbaseProviderError(t('Dieses Dokument wurde zurückgezogen.'), 'COMPOSITION_WITHDRAWN', 409);
     assertTemplate(document, form);
     return { versionUid: text(document.uid?.value) || reference, author: text(document.composer?.name) };
   }
@@ -488,11 +488,11 @@ export class EhrbaseDataProvider implements FormDataProvider {
       if (composition) return composition;
     } catch (error) {
       if ((error as any)?.response?.status === 404) {
-        throw new EhrbaseProviderError('Das zu ändernde Dokument wurde im CDR nicht gefunden.', 'COMPOSITION_NOT_FOUND_FOR_EDIT', 404);
+        throw new EhrbaseProviderError(t('Das zu ändernde Dokument wurde im CDR nicht gefunden.'), 'COMPOSITION_NOT_FOUND_FOR_EDIT', 404);
       }
       return this.handleError(error);
     }
-    throw new EhrbaseProviderError('Das zu ändernde Dokument konnte nicht gelesen werden. Es wurde nichts gespeichert.', 'COMPOSITION_UNREADABLE', 502);
+    throw new EhrbaseProviderError(t('Das zu ändernde Dokument konnte nicht gelesen werden. Es wurde nichts gespeichert.'), 'COMPOSITION_UNREADABLE', 502);
   }
 
   /**
@@ -684,7 +684,7 @@ export class EhrbaseDataProvider implements FormDataProvider {
       }
     } catch (error) {
       if ((error as any)?.response?.status === 404) {
-        throw new EhrbaseProviderError('Das angeforderte Dokument wurde im CDR nicht gefunden.', 'COMPOSITION_NOT_FOUND', 404);
+        throw new EhrbaseProviderError(t('Das angeforderte Dokument wurde im CDR nicht gefunden.'), 'COMPOSITION_NOT_FOUND', 404);
       }
       return this.handleError(error);
     }
@@ -1114,7 +1114,7 @@ export class EhrbaseDataProvider implements FormDataProvider {
       return this.handleError(error);
     }
     throw new EhrbaseProviderError(
-      `EHRbase hat nicht geantwortet${typeof status === 'number' ? ` (${status})` : ''}. Es ist unklar, ob gespeichert wurde. Bitte erneut speichern: Zuerst wird geprüft, was angekommen ist, doppelte Dokumente entstehen nicht.`,
+      t('EHRbase hat nicht geantwortet{value}. Es ist unklar, ob gespeichert wurde. Bitte erneut speichern: Zuerst wird geprüft, was angekommen ist, doppelte Dokumente entstehen nicht.', { value: typeof status === 'number' ? ` (${status})` : '' }),
       'CONTRIBUTION_OUTCOME_UNKNOWN',
       typeof status === 'number' ? status : 502,
     );

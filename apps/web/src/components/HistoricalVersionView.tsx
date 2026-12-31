@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CHANGE_TYPE_LABELS, LIFECYCLE_STATE_LABELS, type CompositionVersion, type FormDefinitionV1, type RuntimeValues } from 'core';
+import { currentLocale, CHANGE_TYPE_LABELS, LIFECYCLE_STATE_LABELS, type CompositionVersion, type FormDefinitionV1, type RuntimeValues, t } from 'core';
 import FormRuntime from './FormRuntime';
 import { API_BASE_URL } from '../integration/apiBaseUrl';
 
@@ -19,7 +19,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 function formatTimestamp(value?: string): string {
   if (!value) return '—';
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString('de-DE');
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString(currentLocale());
 }
 
 export interface HistoricalVersionViewProps {
@@ -50,7 +50,7 @@ export default function HistoricalVersionView({ sessionId, versionUid, definitio
     setError('');
     request<{ version: CompositionVersion; values: RuntimeValues }>(`/form-sessions/${encodeURIComponent(sessionId)}/provider/history/${encodeURIComponent(versionUid)}`)
       .then((result) => { if (!cancelled) setDetail(result); })
-      .catch((e: any) => { if (!cancelled) setError(e.message || 'Version konnte nicht geladen werden.'); })
+      .catch((e: any) => { if (!cancelled) setError(e.message || t('Version konnte nicht geladen werden.')); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [sessionId, versionUid]);
@@ -60,13 +60,13 @@ export default function HistoricalVersionView({ sessionId, versionUid, definitio
       <div className="card" style={{ margin: 0, padding: 0, maxWidth: '820px', width: '100%', maxHeight: '90vh', overflow: 'auto', boxShadow: 'var(--shadow-lg, 0 10px 25px -5px rgba(0,0,0,0.2))' }}>
         <div style={{ padding: '1rem 1.5rem', borderBottom: '1px solid var(--border, #e2e8f0)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', position: 'sticky', top: 0, background: 'var(--bg-card, #fff)' }}>
           <div>
-            <strong>Historische Version</strong>
-            <div style={{ fontSize: '0.8rem', color: 'var(--warning, #b45309)' }}>Diese Version ist schreibgeschützt.</div>
+            <strong>{t('Historische Version')}</strong>
+            <div style={{ fontSize: '0.8rem', color: 'var(--warning, #b45309)' }}>{t('Diese Version ist schreibgeschützt.')}</div>
           </div>
-          <button className="btn btn-secondary" onClick={onClose}>Schließen</button>
+          <button className="btn btn-secondary" onClick={onClose}>{t('Schließen')}</button>
         </div>
         <div style={{ padding: '1.5rem' }}>
-          {loading && <div style={{ color: 'var(--text-muted, #64748b)' }}>Lade Version…</div>}
+          {loading && <div style={{ color: 'var(--text-muted, #64748b)' }}>{t('Lade Version…')}</div>}
           {error && <div style={{ color: 'var(--danger, #ef4444)' }}>{error}</div>}
           {detail && (
             <>
@@ -77,8 +77,8 @@ export default function HistoricalVersionView({ sessionId, versionUid, definitio
                 <span>Committed</span><span>{formatTimestamp(detail.version.committedAt)}</span>
                 <span>Committer</span><span>{detail.version.committer?.name || '—'}</span>
                 <span>Composer</span><span>{detail.version.composer?.name || '—'}</span>
-                <span>Change Type</span><span>{CHANGE_TYPE_LABELS[detail.version.changeType]}</span>
-                <span>Lifecycle</span><span>{LIFECYCLE_STATE_LABELS[detail.version.lifecycleState]}{!detail.version.lifecycleConfirmed ? ' (nicht bestätigt)' : ''}</span>
+                <span>Change Type</span><span>{t(CHANGE_TYPE_LABELS[detail.version.changeType])}</span>
+                <span>Lifecycle</span><span>{t(LIFECYCLE_STATE_LABELS[detail.version.lifecycleState])}{!detail.version.lifecycleConfirmed ? t(' (nicht bestätigt)') : ''}</span>
                 {detail.version.changeDescription && <><span>Description</span><span>{detail.version.changeDescription}</span></>}
                 {detail.version.contributionUid && <><span>Contribution</span><span style={{ overflowWrap: 'anywhere' }}>{detail.version.contributionUid}</span></>}
                 {detail.version.precedingVersionUid && <><span>Preceding Version</span><span style={{ overflowWrap: 'anywhere' }}>{detail.version.precedingVersionUid}</span></>}

@@ -32,15 +32,15 @@ VS Code offers the same container as Codespaces: **Dev Containers: Reopen in Con
 
 ## What to try
 
-The page **Erste Schritte** (`/demo`) links to all of this. It is available in German and English; the rest of the interface is in German.
+The page **First steps** (`/demo`) links to all of this. The interface starts in English and can be switched to German; the forms and documents of the demo are in German.
 
 | Goal | Where |
 | --- | --- |
-| Look at a patient | **Patienten → Anna Beispiel**, tab **Klinisches Cockpit** |
-| Submit clinical data | **Erste Schritte → Klinische Aufnahme öffnen**, fill in one or more sections, then **Alle finalisieren** |
-| Inspect stored Compositions | Patient record, tabs **Klinische Compositions** and **Versionen** |
-| Run your own AQL | **Funktionen & AQL** |
-| Design a form | **Formulare**: new section, or a new version of an existing one |
+| Look at a patient | **Patients → Anna Beispiel**, tab **Clinical cockpit** |
+| Submit clinical data | **First steps → Open the admission form**, fill in one or more sections, then **Finalise all** |
+| Inspect stored Compositions | Patient record, tabs **Clinical compositions** and **Versions** |
+| Run your own AQL | **Functions & AQL** |
+| Design a form | **Forms**: new section, or a new version of an existing one |
 | Explore packages and widgets | **OnEHR Hub** and **Widgets** |
 
 An AQL query to start with, for the last systolic pressures of all patients:
@@ -173,7 +173,7 @@ See [GitHub's billing page](https://docs.github.com/en/billing/concepts/product-
 ## Known limitations
 
 - There is no terminology server. Fields with a catalogue search therefore do not work, and the Hub packages for admission, allergies, medication, procedures, family history, fluid intake and sleep need [additional setup](../examples/bundles/README.md).
-- The interface is in German, except for the introduction.
+- The forms, documents and patients of the demo are in German, whatever the language of the interface.
 - The demo is for one person at a time and must not be used with real patient data. It has no backups, and its accounts are open to everyone who can reach it.
 - `demo:seed` restores deleted documents, not changed ones. For the exact original state use `demo:reset`.
 - After an update of the repository, `demo:start` upgrades the application and keeps your data. New demo documents are added; documents from an older version stay.

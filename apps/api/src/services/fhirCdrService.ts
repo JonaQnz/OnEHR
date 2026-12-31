@@ -1,3 +1,4 @@
+import { t } from 'core';
 import axios from 'axios';
 import { errorOrigin } from '../middleware/diagnostics';
 import { HttpError } from '../middleware/errorHandler';
@@ -41,7 +42,7 @@ export function fhirAddressOf(connection: EhrbaseConnection): string | undefined
 async function fhirRequestConfig(connection = getActiveEhrbaseConnection()) {
   // Checked before anything is sent, so that no token is asked for in vain.
   const root = fhirAddressOf(connection);
-  if (!root) throw new HttpError(409, `Für „${connection.name}“ ist keine FHIR-Adresse hinterlegt. Sie steht unter Einstellungen, Verbindungen.`, { code: 'FHIR_NOT_CONFIGURED' });
+  if (!root) throw new HttpError(409, t('Für „{name}“ ist keine FHIR-Adresse hinterlegt. Sie steht unter Einstellungen, Verbindungen.', { name: connection.name }), { code: 'FHIR_NOT_CONFIGURED' });
   const { headers, auth } = await getEhrbaseRequestConfig(connection);
   return {
     baseUrl: `${root}/fhir/${FHIR_VERSION}`,

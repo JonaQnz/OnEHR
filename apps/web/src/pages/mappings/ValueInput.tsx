@@ -1,3 +1,4 @@
+import { t } from 'core';
 import { useState, type KeyboardEvent } from 'react';
 import { CircleSlash, FlaskConical } from 'lucide-react';
 import type { MappingField, MappingTestValue } from 'core';
@@ -20,13 +21,13 @@ export function ValueInput({ field, test, label, id }: ValueInputProps) {
   };
   const change = (value: string, atOnce?: boolean) => test.change(field.flatPath, { ...entry, value }, atOnce);
   if (kind === 'choice') return <select {...common} className={entry.value ? undefined : 'is-empty'} value={entry.value} onChange={(event) => change(event.target.value, true)}>
-    <option value="">leer</option>{choicesOf(field).map(({ code, text }) => <option key={code} value={code}>{text}</option>)}
+    <option value="">{t('leer')}</option>{choicesOf(field).map(({ code, text }) => <option key={code} value={code}>{text}</option>)}
   </select>;
   if (kind === 'moment') return <input {...common} type="datetime-local" value={toLocalMoment(entry.value)} onChange={(event) => change(fromLocalMoment(event.target.value))} />;
   if (kind === 'date' || kind === 'time') return <input {...common} type={kind} {...(kind === 'time' ? { step: 1 } : {})} value={entry.value} onChange={(event) => change(event.target.value)} />;
   // Units come from the template. Without a choice the first one is meant.
   const [unit = ''] = test.units[field.flatPath] ?? [];
-  return <input {...common} type="text" inputMode={kind === 'number' ? 'decimal' : undefined} value={kind === 'number' ? entry.value.replace('.', ',') : entry.value} placeholder="leer" autoComplete="off" spellCheck={false}
+  return <input {...common} type="text" inputMode={kind === 'number' ? 'decimal' : undefined} value={kind === 'number' ? entry.value.replace('.', ',') : entry.value} placeholder={t('leer')} autoComplete="off" spellCheck={false}
     onChange={(event) => test.change(field.flatPath, { ...entry, value: kind === 'number' ? event.target.value.replace(',', '.') : event.target.value, ...(kind === 'number' && !entry.unit && unit ? { unit } : {}) })} />;
 }
 
@@ -36,7 +37,7 @@ export function InlineValue({ field, test }: { field: MappingField; test: ValueT
   const { unit, code, terminology } = test.values[field.flatPath] ?? EMPTY;
   const wrong = test.problem?.fields.includes(field.flatPath);
   return <span className={`flow-value${wrong ? ' is-wrong' : ''}`}>
-    <ValueInput field={field} test={test} label={`Testwert für „${field.label}${field.variant ? ` (${field.variant})` : ''}“`} />
+    <ValueInput field={field} test={test} label={t('Testwert für „{label}{value}“', { label: field.label, value: field.variant ? ` (${field.variant})` : '' })} />
     {unit && <small title={unit}>{unitTitle(unit)}</small>}
     {code && <small className="is-code" title={`${codeSystemLabel(terminology ?? '')} ${code}`}>{code}</small>}
   </span>;
@@ -60,14 +61,14 @@ function CodeFields({ field, test }: { field: MappingField; test: ValueTest }) {
   };
   const typed = { disabled: test.locked, autoComplete: 'off', spellCheck: false, onBlur: test.send, onKeyDown: (event: KeyboardEvent) => { if (event.key === 'Enter') test.send(); } };
   return <div className="value-code">
-    <label>Code dazu<select value={chosen} disabled={test.locked} onChange={(event) => choose(event.target.value)}>
-      <option value="">ohne Code</option>{CODE_SYSTEMS.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}<option value={OTHER}>anderes Codesystem …</option>
+    <label>{t('Code dazu')}<select value={chosen} disabled={test.locked} onChange={(event) => choose(event.target.value)}>
+      <option value="">{t('ohne Code')}</option>{CODE_SYSTEMS.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}<option value={OTHER}>{t('anderes Codesystem …')}</option>
     </select></label>
     {(chosen || entry.code) && <label>Code<input {...typed} type="text" value={entry.code ?? ''} onChange={(event) => change({ code: event.target.value })} /></label>}
-    {typing && <label className="is-wide">Name des Codesystems<input {...typed} type="text" value={entry.terminology ?? ''} placeholder="http://…" onChange={(event) => change({ terminology: event.target.value })} /></label>}
-    {entry.code && field.rmType === 'DV_TEXT' && <fieldset><legend>So steht er im Dokument</legend>
-      <label><input type="radio" name={`coded-${field.flatPath}`} checked={!entry.coded} disabled={test.locked} onChange={() => change({ coded: undefined }, true)} />an den Text angehängt, wie Formulare es speichern</label>
-      <label><input type="radio" name={`coded-${field.flatPath}`} checked={Boolean(entry.coded)} disabled={test.locked} onChange={() => change({ coded: true }, true)} />als kodierter Text</label>
+    {typing && <label className="is-wide">{t('Name des Codesystems')}<input {...typed} type="text" value={entry.terminology ?? ''} placeholder="http://…" onChange={(event) => change({ terminology: event.target.value })} /></label>}
+    {entry.code && field.rmType === 'DV_TEXT' && <fieldset><legend>{t('So steht er im Dokument')}</legend>
+      <label><input type="radio" name={`coded-${field.flatPath}`} checked={!entry.coded} disabled={test.locked} onChange={() => change({ coded: undefined }, true)} />{t('an den Text angehängt, wie Formulare es speichern')}</label>
+      <label><input type="radio" name={`coded-${field.flatPath}`} checked={Boolean(entry.coded)} disabled={test.locked} onChange={() => change({ coded: true }, true)} />{t('als kodierter Text')}</label>
     </fieldset>}
   </div>;
 }
@@ -79,14 +80,14 @@ export function ValueEditor({ field, test, lost }: { field: MappingField; test: 
   const units = test.units[field.flatPath] ?? [];
   const id = `value-${field.flatPath}`;
   return <section className="side-section side-value-editor">
-    <h3><FlaskConical size={14} /> <label htmlFor={id}>Testwert</label>
-      {entry.value && <button type="button" disabled={test.locked} onClick={() => test.change(field.flatPath, EMPTY, true)}><CircleSlash size={12} /> leer lassen</button>}</h3>
+    <h3><FlaskConical size={14} /> <label htmlFor={id}>{t('Testwert')}</label>
+      {entry.value && <button type="button" disabled={test.locked} onClick={() => test.change(field.flatPath, EMPTY, true)}><CircleSlash size={12} /> {t('leer lassen')}</button>}</h3>
     <div className="value-row">
-      <ValueInput field={field} test={test} id={id} label="Testwert" />
-      {units.length > 1 ? <select aria-label="Einheit" value={entry.unit ?? units[0]} disabled={test.locked} onChange={(event) => test.change(field.flatPath, { ...entry, unit: event.target.value }, true)}>
+      <ValueInput field={field} test={test} id={id} label={t('Testwert')} />
+      {units.length > 1 ? <select aria-label={t('Einheit')} value={entry.unit ?? units[0]} disabled={test.locked} onChange={(event) => test.change(field.flatPath, { ...entry, unit: event.target.value }, true)}>
         {units.map((unit) => <option key={unit} value={unit}>{unitTitle(unit)}</option>)}</select>
         : (entry.unit ?? units[0]) && <span>{unitTitle(entry.unit ?? units[0])}</span>}
     </div>
-    {takesCode(field) && <>{lost && entry.value && !entry.code && <p>Manche Mappings übernehmen einen Text nur, wenn ein Code dabei ist. Hier lässt sich das ausprobieren.</p>}<CodeFields key={field.flatPath} field={field} test={test} /></>}
+    {takesCode(field) && <>{lost && entry.value && !entry.code && <p>{t('Manche Mappings übernehmen einen Text nur, wenn ein Code dabei ist. Hier lässt sich das ausprobieren.')}</p>}<CodeFields key={field.flatPath} field={field} test={test} /></>}
   </section>;
 }

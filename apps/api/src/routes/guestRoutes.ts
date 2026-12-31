@@ -5,7 +5,7 @@
  * No patient name or other record leaves here.
  */
 import { Router, type Request, type Response } from 'express';
-import { collectRuntimeFields, collectRuntimeGroups, computedFieldIds, type CanonicalForm } from 'core';
+import { collectRuntimeFields, collectRuntimeGroups, computedFieldIds, currentLanguage, formName, type CanonicalForm, msg, t } from 'core';
 import type { GuestAccessGrant, GuestAccessProvider } from 'plugin-api';
 import prisma from '../db/prisma';
 import { AttemptLimiter } from '../middleware/attemptLimiter';
@@ -17,7 +17,7 @@ import { persistedAuthMode } from '../services/formSessionLifecycle';
 import { searchConcepts, validateCode } from './terminologyRoutes';
 
 const router = Router();
-const INVALID = 'Dieser Link ist ungültig, abgelaufen oder wurde schon benutzt. Bitte wenden Sie sich an Ihre Praxis.';
+const INVALID = msg('Dieser Link ist ungültig, abgelaufen oder wurde schon benutzt. Bitte wenden Sie sich an Ihre Praxis.');
 
 // Guessing a code is hopeless (256 bit). The brake only slows whoever keeps sending wrong codes: a
 // valid link is checked first and always opens, since many patients may share one address (proxy, clinic Wi-Fi).
@@ -32,18 +32,18 @@ async function grantFor(req: Request, res: Response): Promise<{ provider: GuestA
   const address = req.ip || 'unknown';
   if (attempts.blocked(address)) {
     res.set('Retry-After', String(attempts.retryAfter(address)));
-    throw new HttpError(429, 'Zu viele ungültige Versuche. Bitte später erneut versuchen.');
+    throw new HttpError(429, t('Zu viele ungültige Versuche. Bitte später erneut versuchen.'));
   }
   attempts.fail(address);
-  throw new HttpError(404, INVALID, { code: 'guest-link-invalid' });
+  throw new HttpError(404, t(INVALID), { code: 'guest-link-invalid' });
 }
 
 async function openSession(req: Request, res: Response) {
   const access = await grantFor(req, res);
   const record = await prisma.formSession.findUnique({ where: { id: access.grant.sessionId } });
-  if (!record) throw new HttpError(404, INVALID, { code: 'guest-link-invalid' });
+  if (!record) throw new HttpError(404, t(INVALID), { code: 'guest-link-invalid' });
   if (record.mode === 'view' || record.status === 'submitted' || record.status === 'cancelled' || record.lifecycleState === 'deleted') {
-    throw new HttpError(410, 'Dieses Formular kann nicht mehr ausgefüllt werden. Bitte wenden Sie sich an Ihre Praxis.', { code: 'guest-form-closed' });
+    throw new HttpError(410, t('Dieses Formular kann nicht mehr ausgefüllt werden. Bitte wenden Sie sich an Ihre Praxis.'), { code: 'guest-form-closed' });
   }
   // The guest acts on behalf of whoever made the link and owns the session.
   const actor = { userId: record.userId, authMode: persistedAuthMode(record.authMode) };
@@ -52,7 +52,7 @@ async function openSession(req: Request, res: Response) {
 
 const valuesOf = (body: unknown) => {
   const values = (body as { values?: unknown })?.values;
-  if (!values || typeof values !== 'object' || Array.isArray(values)) throw new HttpError(400, 'Die Angaben fehlen.');
+  if (!values || typeof values !== 'object' || Array.isArray(values)) throw new HttpError(400, t('Die Angaben fehlen.'));
   return values as Record<string, unknown>;
 };
 
@@ -97,14 +97,14 @@ router.get('/:token', asyncHandler(async (req, res) => {
   const { grant, record } = await openSession(req, res);
   const form = await formOf(record.formId);
   res.json({
-    title: form.name, organisation: grant.organisation, intro: grant.intro, expiresAt: grant.expiresAt,
+    title: formName(form, currentLanguage()), organisation: grant.organisation, intro: grant.intro, expiresAt: grant.expiresAt,
     form: form.canonical_json, values: visibleValues(form.canonical_json as unknown as CanonicalForm, record.values), revision: record.revision, status: record.status,
   });
 }));
 
 async function formOf(formId: string) {
   const form = await prisma.form.findUnique({ where: { id: formId } });
-  if (!form) throw new HttpError(404, INVALID, { code: 'guest-link-invalid' });
+  if (!form) throw new HttpError(404, t(INVALID), { code: 'guest-link-invalid' });
   return form;
 }
 
@@ -119,7 +119,7 @@ for (const [path, answer] of [['search', (req: Request) => searchConcepts(req, 5
   router.get(`/:token/terminology/${path}`, asyncHandler(async (req, res) => {
     const { record } = await openSession(req, res);
     const form = await formOf(record.formId);
-    if (!offersCodeList(form.canonical_json as unknown as CanonicalForm, req.query)) throw new HttpError(403, 'Diese Codeliste gehört nicht zum Formular.');
+    if (!offersCodeList(form.canonical_json as unknown as CanonicalForm, req.query)) throw new HttpError(403, t('Diese Codeliste gehört nicht zum Formular.'));
     res.json(await answer(req));
   }));
 }
@@ -139,7 +139,7 @@ router.post('/:token/submit', asyncHandler(async (req, res) => {
   const saved = await patchFormSession(record.id, { values, expectedRevision: revisionOf(req.body) }, actor);
   const checked = await validateFormSession(record.id, actor, saved.revision);
   if (!checked.valid) {
-    return res.status(422).json({ error: 'Bitte die markierten Angaben prüfen.', revision: checked.session.revision, issues: checked.issues });
+    return res.status(422).json({ error: t('Bitte die markierten Angaben prüfen.'), revision: checked.session.revision, issues: checked.issues });
   }
   await provider.complete(token);
   await writeAuditEvent({ action: 'guest.submitted', resourceType: 'form-session', resourceId: record.id, metadata: { provider: provider.id, formId: record.formId } });

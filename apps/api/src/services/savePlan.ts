@@ -1,4 +1,4 @@
-import { comparableRuntimeValues, createInitialRuntimeValues, migrateCanonicalFormToV1, type FormDataProviderContext, type FormDefinitionV1, type RuntimeValues } from 'core';
+import { comparableRuntimeValues, createInitialRuntimeValues, migrateCanonicalFormToV1, type FormDataProviderContext, type FormDefinitionV1, type RuntimeValues, t } from 'core';
 import type { FormSession as SessionRow } from '@prisma/client';
 import prisma from '../db/prisma';
 import { getCompositionRepository } from './compositionRepository';
@@ -52,7 +52,7 @@ function planSection(section: PlannedSection, session: SessionRow | undefined, d
   if (!session) {
     return section.optional || section.whenMissing === 'none'
       ? { state: 'empty', operation: 'skip' }
-      : { state: 'empty', operation: 'blocked', message: 'Dieser Formularteil wurde noch nicht geöffnet.' };
+      : { state: 'empty', operation: 'blocked', message: t('Dieser Formularteil wurde noch nicht geöffnet.') };
   }
   const empty = isEmpty(session.values);
   const target = writeReference(session);
@@ -68,14 +68,14 @@ function planSection(section: PlannedSection, session: SessionRow | undefined, d
       if (empty) {
         return {
           state: 'empty', operation: 'blocked',
-          message: 'Alle Angaben eines bestehenden Dokuments wurden entfernt. Bitte die Angaben wiederherstellen oder das Dokument zurückziehen.',
+          message: t('Alle Angaben eines bestehenden Dokuments wurden entfernt. Bitte die Angaben wiederherstellen oder das Dokument zurückziehen.'),
         };
       }
     } else if (section.optional && (empty || (untouched && !section.saveDefaults && !session.sourceReference))) {
       return { state: 'empty', operation: 'skip' };
     }
   }
-  if (checked && session.status !== 'ready') return { state: 'invalid', operation: 'blocked', message: 'Bitte die Angaben prüfen.' };
+  if (checked && session.status !== 'ready') return { state: 'invalid', operation: 'blocked', message: t('Bitte die Angaben prüfen.') };
   return { state: empty ? 'empty' : 'dirty', operation: sectionOperation(session) };
 }
 
@@ -131,7 +131,7 @@ export async function planSections(
   const uids = targets.map((target) => compositionUidFromReference(target));
   uids.forEach((uid, index) => {
     if (uid && uids.indexOf(uid) !== uids.lastIndexOf(uid)) {
-      plans[index] = { state: 'dirty', operation: 'blocked', message: 'Dasselbe Dokument wurde in mehreren Formularteilen geändert. Bitte die Änderung nur in einem davon vornehmen.' };
+      plans[index] = { state: 'dirty', operation: 'blocked', message: t('Dasselbe Dokument wurde in mehreren Formularteilen geändert. Bitte die Änderung nur in einem davon vornehmen.') };
     }
   });
 
@@ -145,7 +145,7 @@ export async function planSections(
       if (latest && latest.versionUid !== target) {
         plans[index] = {
           state: 'conflict', operation: 'blocked',
-          message: 'Dieses Dokument wurde inzwischen an anderer Stelle geändert. Die eigenen Eingaben wurden nicht gespeichert.',
+          message: t('Dieses Dokument wurde inzwischen an anderer Stelle geändert. Die eigenen Eingaben wurden nicht gespeichert.'),
         };
       }
     }));

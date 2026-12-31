@@ -5,8 +5,8 @@ import '@fortawesome/fontawesome-free/css/fontawesome.min.css';
 import '@fortawesome/fontawesome-free/css/solid.min.css';
 import '@fortawesome/fontawesome-free/css/regular.min.css';
 import './index.css';
-import App from './App.tsx';
 import { API_ORIGIN } from './integration/apiBaseUrl.ts';
+import { loadLanguage } from './integration/language.ts';
 import { createSessionFetch } from './integration/sessionFetch.ts';
 
 // The API runs on a different local origin in development (port 3001). Native
@@ -15,8 +15,12 @@ import { createSessionFetch } from './integration/sessionFetch.ts';
 // is kept in one place for all Forms API calls.
 window.fetch = createSessionFetch(window.fetch.bind(window), new URL(API_ORIGIN, window.location.origin).origin, window.location.origin);
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+// The app comes after the language: its files read their texts while they are loaded.
+void loadLanguage().then(async () => {
+  const { default: App } = await import('./App.tsx');
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  );
+});

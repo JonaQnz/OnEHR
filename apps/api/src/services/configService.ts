@@ -1,3 +1,4 @@
+import { DEFAULT_LANGUAGE, languageCode, t } from 'core';
 import { randomUUID } from 'crypto';
 import fs from 'fs';
 import os from 'os';
@@ -122,6 +123,8 @@ export interface AppConfig {
      * existed: edit/prefill-mode sessions resume this user's own still-open
      * session for the same form+patient instead of starting a second one. */
     sessionReuseDefault?: 'reuse' | 'always-new';
+    /** Language of the interface for everybody who has not chosen one, e.g. 'de' or 'en'. */
+    language?: string;
 }
 
 /**
@@ -196,6 +199,9 @@ export function dataDirectory(): string {
 
 let persistedConfig: AppConfig = {};
 
+/** Asked for each text, so it does without the rest of the configuration. */
+export const configuredLanguage = (): string => languageCode(persistedConfig.language) ?? languageCode(process.env.APP_LANGUAGE) ?? DEFAULT_LANGUAGE;
+
 function stringValue(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() ? value.trim() : undefined;
 }
@@ -263,7 +269,7 @@ function legacyConnection(): EhrbaseConnection {
     : (persistedConfig.ehrbasePass || process.env.EHRBASE_PASS ? 'basic' : 'none');
   return {
     id: 'legacy-current',
-    name: 'Aktuelles System',
+    name: t('Aktuelles System'),
     url,
     authPlugin,
     username: persistedConfig.ehrbaseUser || process.env.EHRBASE_USER,
@@ -302,7 +308,7 @@ export function getEhrbaseConnections(): EhrbaseConnection[] {
   // active. It is never written into the operator-managed config file.
   const debugUrl = process.env.DEBUG_EHRBASE_URL?.trim().replace(/\/$/, '');
   if (debugUrl && !configured.some((connection) => connection.id === 'debug-ehrbase')) {
-    configured.push({ id: 'debug-ehrbase', name: 'Lokale Debug-EHRbase', url: `${debugUrl}/ehrbase/rest/openehr/v1`, authPlugin: 'none', subjectNamespace: 'debug' });
+    configured.push({ id: 'debug-ehrbase', name: t('Lokale Debug-EHRbase'), url: `${debugUrl}/ehrbase/rest/openehr/v1`, authPlugin: 'none', subjectNamespace: 'debug' });
   }
   const testConnection = bundledTestConnection();
   if (testConnection && !configured.some((connection) => connection.id === 'test-ehrbase')) {
@@ -435,6 +441,7 @@ export function getConfig(): AppConfig {
         patientCockpitFormParentId: (persistedConfig.patientCockpitFormParentId || '').trim(),
         pushDraftsToProviderByDefault: persistedConfig.pushDraftsToProviderByDefault ?? true,
         sessionReuseDefault: persistedConfig.sessionReuseDefault ?? 'reuse',
+        language: configuredLanguage(),
     };
 }
 
@@ -549,5 +556,6 @@ export function getSafeConfig(): Partial<AppConfig> {
         patientCockpitFormParentId: full.patientCockpitFormParentId || '',
         pushDraftsToProviderByDefault: full.pushDraftsToProviderByDefault ?? true,
         sessionReuseDefault: full.sessionReuseDefault ?? 'reuse',
+        language: configuredLanguage(),
     };
 }

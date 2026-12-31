@@ -37,7 +37,8 @@ conformance is in the [openEHR to-do list](openehr-todo.md).
 - One API process per database. Running several at once is not tested.
 - No measured figures for load or large patient numbers are available.
 - Form scripts and filling in a form need a connection to the server. There is no offline mode.
-- The web interface is in German, parts of the designer are in English. Forms can be written in any language.
+- The web interface is in English and German; a few technical parts of the designer are in English only. Forms can be written
+  in any language and [translated](languages.md). The forms of the example packages are in German.
 - The browser tests run in Chromium. Firefox and Safari are not part of the automated tests.
 - Terminologies such as ICD-10-GM, SNOMED CT or LOINC are not included. They need a FHIR terminology server (tested with HAPI
   FHIR 8.8.0) and, depending on the terminology, a licence.

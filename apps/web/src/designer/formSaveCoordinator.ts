@@ -1,3 +1,4 @@
+import { t } from 'core';
 /**
  * One save coordinator per form id.
  *
@@ -61,11 +62,11 @@ function formRevision(form: any): number | undefined {
 }
 
 function errorMessage(body: any, status: number): string {
-  return body?.error || body?.message || `Speichern fehlgeschlagen (HTTP ${status})`;
+  return body?.error || body?.message || t('Speichern fehlgeschlagen (HTTP {status})', { status });
 }
 
 function thrownMessage(error: unknown): string {
-  return error instanceof Error ? error.message : 'Speichern fehlgeschlagen.';
+  return error instanceof Error ? error.message : t('Speichern fehlgeschlagen.');
 }
 
 export class FormSaveCoordinator {
@@ -181,7 +182,7 @@ export class FormSaveCoordinator {
       return Promise.resolve({
         status: 'blocked',
         reason: 'exclusive',
-        error: 'Das Formular wird gerade durch eine andere Aktion geändert.',
+        error: t('Das Formular wird gerade durch eine andere Aktion geändert.'),
         localDraft: draft,
       });
     }
@@ -202,7 +203,7 @@ export class FormSaveCoordinator {
       return Promise.resolve({
         status: 'conflict',
         reason: 'conflict',
-        error: 'Das Formular wurde in einem anderen Tab geändert.',
+        error: t('Das Formular wurde in einem anderen Tab geändert.'),
         localDraft: this.latestDraft,
         draftSequence: sequence,
       });
@@ -228,12 +229,12 @@ export class FormSaveCoordinator {
       return Promise.resolve({
         status: 'conflict',
         reason: 'conflict',
-        error: 'Bitte den Konflikt zuerst auflösen.',
+        error: t('Bitte den Konflikt zuerst auflösen.'),
         localDraft: this.latestDraft,
       });
     }
     if (this.latestDraft === null) {
-      return Promise.resolve({ status: 'blocked', reason: 'error', error: 'Kein lokaler Entwurf vorhanden.' });
+      return Promise.resolve({ status: 'blocked', reason: 'error', error: t('Kein lokaler Entwurf vorhanden.') });
     }
     this.lastError = null;
     return this.save(this.latestDraft);
@@ -258,7 +259,7 @@ export class FormSaveCoordinator {
     }
 
     if (this.latestDraft === null) {
-      return Promise.resolve({ status: 'blocked', reason: 'error', error: 'Kein lokaler Entwurf zum erneuten Senden.' });
+      return Promise.resolve({ status: 'blocked', reason: 'error', error: t('Kein lokaler Entwurf zum erneuten Senden.') });
     }
     return this.save(this.latestDraft);
   }
@@ -272,13 +273,13 @@ export class FormSaveCoordinator {
   async runExclusive<T>(action: () => Promise<T>): Promise<ExclusiveActionResult<T>> {
     if (this.closed) return { status: 'ignored' };
     if (this.conflict) {
-      return { status: 'blocked', reason: 'conflict', error: 'Bitte zuerst den Konflikt auflösen.' };
+      return { status: 'blocked', reason: 'conflict', error: t('Bitte zuerst den Konflikt auflösen.') };
     }
     if (this.lastError) {
-      return { status: 'blocked', reason: 'error', error: 'Bitte zuerst den Speicherfehler beheben.' };
+      return { status: 'blocked', reason: 'error', error: t('Bitte zuerst den Speicherfehler beheben.') };
     }
     if (this.exclusive) {
-      return { status: 'blocked', reason: 'exclusive', error: 'Eine andere Aktion läuft bereits.' };
+      return { status: 'blocked', reason: 'exclusive', error: t('Eine andere Aktion läuft bereits.') };
     }
 
     if (this.drainPromise || this.pending || this.inFlight) {
@@ -286,15 +287,15 @@ export class FormSaveCoordinator {
     }
     if (this.closed) return { status: 'ignored' };
     if (this.conflict) {
-      return { status: 'blocked', reason: 'conflict', error: 'Bitte zuerst den Konflikt auflösen.' };
+      return { status: 'blocked', reason: 'conflict', error: t('Bitte zuerst den Konflikt auflösen.') };
     }
     if (this.lastError) {
-      return { status: 'blocked', reason: 'error', error: 'Bitte zuerst den Speicherfehler beheben.' };
+      return { status: 'blocked', reason: 'error', error: t('Bitte zuerst den Speicherfehler beheben.') };
     }
 
     // Multiple callers can wake up from the same autosave.
     if (this.exclusive) {
-      return { status: 'blocked', reason: 'exclusive', error: 'Eine andere Aktion läuft bereits.' };
+      return { status: 'blocked', reason: 'exclusive', error: t('Eine andere Aktion läuft bereits.') };
     }
     this.exclusive = true;
     this.status = 'exclusive';
@@ -405,7 +406,7 @@ export class FormSaveCoordinator {
         return {
           status: 'conflict',
           reason: 'conflict',
-          error: 'Das Formular wurde in einem anderen Tab geändert. Deine Änderungen bleiben erhalten.',
+          error: t('Das Formular wurde in einem anderen Tab geändert. Deine Änderungen bleiben erhalten.'),
           localDraft: this.latestDraft,
           draftSequence,
         };

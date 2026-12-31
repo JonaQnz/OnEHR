@@ -1,4 +1,4 @@
-import { PROBE_CODE_SYSTEM, type ProportionKind } from 'core';
+import { PROBE_CODE_SYSTEM, type ProportionKind, t as translate } from 'core';
 import { proportionParts } from '../rmNumeric';
 import { wtCodeListInput, wtInputs, wtNumericConstraint, wtProportionKinds, wtRmType, wtUnitInput, wtUnitOptions, type WtNumericConstraint } from '../webTemplate/normalize';
 
@@ -396,7 +396,7 @@ function selection(leaf: Leaf): Selection | undefined {
     const values = list.length ? list : ['true', 'false'];
     return {
       leaf,
-      options: values.map((code) => ({ code, text: code === 'true' ? 'Ja' : 'Nein' })),
+      options: values.map((code) => ({ code, text: code === 'true' ? translate('Ja') : translate('Nein') })),
       write: (out, option) => { out[leaf.flatPath] = values[option] === 'true'; },
     };
   }

@@ -1,4 +1,5 @@
 /** Reads the classes of a ClaML 2.0 file as BfArM publishes it ("ClaML-Kurzdokumentation"). For ICF and ICD-O-3, which need no lists of additional positions. */
+import { t } from 'plugin-api';
 import { SaxesParser } from 'saxes';
 
 export interface ClamlClass {
@@ -27,11 +28,11 @@ export function readClaml(xml: string): Claml {
   let preferred = false; let mark = ''; let text: string | undefined; let bracket = false;
 
   const parser = new SaxesParser();
-  parser.on('error', (error) => { throw new Error(`Das XML ist beschädigt: ${error.message}`); });
+  parser.on('error', (error) => { throw new Error(t('Das XML ist beschädigt: {message}', { message: error.message })); });
   parser.on('opentag', ({ name, attributes }) => {
     const a = attributes as Record<string, string>;
     const parent = path[path.length - 1];
-    if (!parent && name !== 'ClaML') throw new Error('Das ist keine ClaML-Datei.');
+    if (!parent && name !== 'ClaML') throw new Error(t('Das ist keine ClaML-Datei.'));
     path.push(name);
     switch (name) {
       case 'Title': if (parent === 'ClaML') { result.name = a.name || ''; result.version = a.version || ''; } break;
@@ -41,7 +42,7 @@ export function readClaml(xml: string): Claml {
         break;
       case 'UsageKind': marks.set(a.name, a.mark || ''); break;
       case 'Class':
-        if (seen.has(a.code)) throw new Error(`Der Code ${a.code} kommt mehrfach vor.`);
+        if (seen.has(a.code)) throw new Error(t('Der Code {code} kommt mehrfach vor.', { code: a.code }));
         seen.add(a.code);
         entry = { code: a.code, kind: a.kind, hasChildren: false, title: '' };
         result.classes.push(entry);

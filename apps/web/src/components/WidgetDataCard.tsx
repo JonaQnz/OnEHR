@@ -1,3 +1,4 @@
+import { currentLocale, t } from 'core';
 import { useMemo, useState, type ReactNode } from 'react';
 import { AlertTriangle, BarChart3, Plus } from 'lucide-react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Line, LineChart, ReferenceArea, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -24,13 +25,13 @@ const ISO_MOMENT = /^(\d{4})-(\d{2})(?:-(\d{2})(T\d{2}:\d{2}(?::\d{2}(?:[.,]\d+)
 /** A value of a stored query the way people write it: 24.12.2026, 09:30 instead of 2026-12-24T09:30:00. */
 export function shownValue(value: unknown): string {
   if (value === undefined || value === null || value === '') return '—';
-  if (typeof value === 'boolean') return value ? 'Ja' : 'Nein';
-  if (typeof value === 'number') return value.toLocaleString('de-DE', { useGrouping: false, maximumFractionDigits: 10 });
+  if (typeof value === 'boolean') return value ? t('Ja') : t('Nein');
+  if (typeof value === 'number') return value.toLocaleString(currentLocale(), { useGrouping: false, maximumFractionDigits: 10 });
   const [, year, month, day, time] = (typeof value === 'string' && ISO_MOMENT.exec(value)) || [];
   if (!year || Number(month) < 1 || Number(month) > 12) return typeof value === 'object' ? JSON.stringify(value) : String(value);
   if (!time) return [day, month, year].filter(Boolean).join('.');
   const moment = new Date(String(value).replace(',', '.'));
-  return Number.isNaN(moment.getTime()) ? String(value) : moment.toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' });
+  return Number.isNaN(moment.getTime()) ? String(value) : moment.toLocaleString(currentLocale(), { dateStyle: 'medium', timeStyle: 'short' });
 }
 
 function severity(value: number | undefined, block: CompositionDataBlock): 'normal' | 'warning' | 'critical' { if (value === undefined) return 'normal'; const range = block.referenceRange; if (!range) return 'normal'; if ((range.criticalLow !== undefined && value < range.criticalLow) || (range.criticalHigh !== undefined && value > range.criticalHigh)) return 'critical'; if ((range.min !== undefined && value < range.min) || (range.max !== undefined && value > range.max)) return 'warning'; return 'normal'; }
@@ -44,8 +45,8 @@ function Trend({ points, block, onPick }: { points: Array<{ row: Record<string, 
   const categorical = block.chartType === 'bar' && !block.timeColumn;
   const chartData = points.map((point) => ({
     value: point.value,
-    recordedAt: categorical ? (point.label ?? '') : new Date(point.time!).toLocaleDateString('de-DE'),
-    recordedAtFull: categorical ? (point.label ?? '') : new Date(point.time!).toLocaleString('de-DE'),
+    recordedAt: categorical ? (point.label ?? '') : new Date(point.time!).toLocaleDateString(currentLocale()),
+    recordedAtFull: categorical ? (point.label ?? '') : new Date(point.time!).toLocaleString(currentLocale()),
     row: point.row,
   }));
   const Chart = block.chartType === 'area' ? AreaChart : block.chartType === 'bar' ? BarChart : LineChart;
@@ -74,14 +75,14 @@ function Matrix({ rows, block, onPick }: { rows: Record<string, unknown>[]; bloc
       const time = date(row, block.timeColumn);
       if (time === undefined) continue;
       const label = String(first(row, block.labelColumn));
-      const dayKey = new Date(time).toLocaleDateString('de-DE');
+      const dayKey = new Date(time).toLocaleDateString(currentLocale());
       labelSet.add(label);
       if (!columnTimes.has(dayKey)) columnTimes.set(dayKey, time);
       const key = `${label}\u0000${dayKey}`;
       const existing = cellMap.get(key);
       if (!existing || time > existing.time) cellMap.set(key, { value: first(row, block.valueColumn), time, row });
     }
-    const labels = [...labelSet].sort((a, b) => a.localeCompare(b, 'de'));
+    const labels = [...labelSet].sort((a, b) => a.localeCompare(b, currentLocale()));
     const columns = [...columnTimes.entries()].sort((a, b) => a[1] - b[1]).map(([dayKey]) => dayKey);
     return { labels, columns, cells: cellMap };
   }, [rows, block.labelColumn, block.timeColumn, block.valueColumn]);
@@ -89,7 +90,7 @@ function Matrix({ rows, block, onPick }: { rows: Record<string, unknown>[]; bloc
   if (labels.length === 0 || columns.length === 0) return null;
   return <div style={{ overflowX: 'auto' }}><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '.85rem' }}>
     <thead><tr>
-      <th style={{ textAlign: 'left', color: '#64748b', padding: '.45rem', borderBottom: '1px solid #e2e8f0', position: 'sticky', left: 0, background: '#fff' }}>Parameter</th>
+      <th style={{ textAlign: 'left', color: '#64748b', padding: '.45rem', borderBottom: '1px solid #e2e8f0', position: 'sticky', left: 0, background: '#fff' }}>{t('Parameter')}</th>
       {columns.map((col) => <th key={col} style={{ textAlign: 'right', color: '#64748b', padding: '.45rem', borderBottom: '1px solid #e2e8f0', whiteSpace: 'nowrap' }}>{col}</th>)}
     </tr></thead>
     <tbody>{labels.map((label) => <tr key={label}>
@@ -127,7 +128,7 @@ function Timeline({ points, block, onPick, renderActions }: { points: Array<{ ro
         {index < points.length - 1 && <span style={{ flex: 1, width: 2, background: '#e2e8f0', minHeight: '.9rem' }} />}
       </div>
       <div style={{ paddingBottom: '.85rem' }}>
-        <div style={{ fontSize: '.72rem', color: '#64748b' }}>{new Date(point.time).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' })}</div>
+        <div style={{ fontSize: '.72rem', color: '#64748b' }}>{new Date(point.time).toLocaleString(currentLocale(), { dateStyle: 'medium', timeStyle: 'short' })}</div>
         <div style={{ fontSize: '.9rem' }}><strong>{shownValue(point.label)}</strong>{point.value !== undefined && <span style={{ marginLeft: '.4rem', fontWeight: 600, color: level === 'critical' ? '#b91c1c' : level === 'warning' ? '#a16207' : undefined }}>{shownValue(point.value)}</span>}</div>
         {renderActions(point.row)}
       </div>
@@ -160,9 +161,9 @@ export function WidgetDataCard({ block, state, onPick, onAction, isTaken, busy }
     if (typeof reference !== 'string' || !reference || !(actions?.open || actions?.edit || actions?.take)) return null;
     const taken = isTaken?.(reference);
     return <span style={{ display: 'inline-flex', gap: '.35rem' }}>
-      {actions.open && actionButton('open', 'Öffnen', reference)}
-      {actions.edit && actionButton('edit', 'Bearbeiten', reference)}
-      {actions.take && actionButton('take', taken ? 'Übernommen' : 'Übernehmen', reference, taken || actions.takeUnavailable)}
+      {actions.open && actionButton('open', t('Öffnen'), reference)}
+      {actions.edit && actionButton('edit', t('Bearbeiten'), reference)}
+      {actions.take && actionButton('take', taken ? t('Übernommen') : t('Übernehmen'), reference, taken || actions.takeUnavailable)}
     </span>;
   };
   const hasRowActions = Boolean(actions?.referenceColumn && (actions.open || actions.edit || actions.take));
@@ -209,5 +210,5 @@ export function WidgetDataCard({ block, state, onPick, onAction, isTaken, busy }
     const present = rows.map((row) => row[key]).filter((value) => value !== undefined && value !== null && value !== '');
     return present.length > 0 && present.every((value) => typeof value === 'string' && Object.prototype.hasOwnProperty.call(labels, value));
   }) : []), [labels, listColumns, rows]);
-  return <section className="card"><div style={{ display: 'flex', gap: '.5rem', alignItems: 'center', marginBottom: '.8rem' }}><BarChart3 size={18} color="#2563eb" /><strong>{block.title}</strong><label style={{ marginLeft: 'auto', fontSize: '.78rem', color: '#64748b' }}>Zeitraum <select value={period} onChange={(event) => setPeriod(event.target.value as typeof period)} style={{ marginLeft: '.35rem' }}><option value="all">Alle</option><option value="7d">7 Tage</option><option value="30d">30 Tage</option><option value="90d">90 Tage</option></select></label>{actions?.create && actionButton('create', <><Plus size={14} /> Neu</>)}</div>{actions?.unavailable && <p style={{ margin: '0 0 .7rem', fontSize: '.82rem', color: '#92400e' }}>{actions.unavailable}</p>}{!actions?.unavailable && actions?.takeUnavailable && <p style={{ margin: '0 0 .7rem', fontSize: '.82rem', color: '#92400e' }}>{actions.takeUnavailable}</p>}{state?.loading && <span style={{ color: '#64748b' }}>Daten werden abgefragt…</span>}{state?.error && <span style={{ color: '#b91c1c' }}>{state.error}</span>}{!state?.loading && !state?.error && filtered.length === 0 && <span style={{ color: '#64748b' }}>Keine Daten im gewählten Zeitraum.</span>}{block.referenceRange && block.display !== 'matrix' && <div style={{ fontSize: '.78rem', color: '#64748b', marginBottom: '.7rem' }}>Referenz: {block.referenceRange.min ?? '−∞'} bis {block.referenceRange.max ?? '+∞'}{block.referenceRange.criticalLow !== undefined || block.referenceRange.criticalHigh !== undefined ? ` · kritisch außerhalb ${block.referenceRange.criticalLow ?? '−∞'}–${block.referenceRange.criticalHigh ?? '+∞'}` : ''}</div>}{block.display === 'matrix' && filtered.length > 0 && <Matrix rows={filtered} block={block} onPick={(row) => { setSelected(row); onPick?.(row); }} />}{block.display === 'metric' && filtered[0] && <Metric value={number(filtered[0], block.valueColumn)} level={severity(number(filtered[0], block.valueColumn), block)} />}{block.display === 'metric' && filtered[0] && rowActions(filtered[0])}{block.display === 'text' && filtered.map((row, index) => <p key={index} style={{ margin: '.4rem 0', color: severity(number(row, block.valueColumn), block) === 'critical' ? '#b91c1c' : undefined }}>{shownValue(first(row, block.labelColumn))}: <strong>{shownValue(first(row, block.valueColumn))}</strong> {rowActions(row)}</p>)}{block.display === 'trend' && points.length > 0 && <Trend points={points} block={block} onPick={(row) => { setSelected(row); onPick?.(row); }} />}{block.display === 'timeline' && <Timeline points={timelinePoints} block={block} renderActions={rowActions} onPick={(row) => { setSelected(row); onPick?.(row); }} />}{block.display === 'list' && filtered.length > 0 && <div style={{ overflowX: 'auto' }}><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '.85rem' }}><thead><tr>{listColumns.map((key) => <th key={key} style={{ textAlign: 'left', color: '#64748b', padding: '.45rem', borderBottom: '1px solid #e2e8f0' }}>{key}</th>)}{hasRowActions && <th aria-label="Aktionen" style={{ borderBottom: '1px solid #e2e8f0' }} />}</tr></thead><tbody>{filtered.map((row, index) => <tr key={index} onClick={() => { setSelected(row); onPick?.(row); }} style={{ cursor: 'pointer', background: severity(number(row, block.valueColumn), block) === 'critical' ? '#fef2f2' : severity(number(row, block.valueColumn), block) === 'warning' ? '#fffbeb' : undefined }}>{listColumns.map((key) => <td key={key} style={{ padding: '.45rem', borderBottom: '1px solid #f1f5f9' }}>{shownValue(choiceColumns.has(key) && row[key] ? labels![row[key] as string] : row[key])}</td>)}{hasRowActions && <td style={{ padding: '.3rem .45rem', borderBottom: '1px solid #f1f5f9', textAlign: 'right' }}>{rowActions(row)}</td>}</tr>)}</tbody></table></div>}{selected && <details open style={{ marginTop: '.9rem', borderTop: '1px solid #e2e8f0', paddingTop: '.7rem' }}><summary style={{ cursor: 'pointer', fontWeight: 600 }}>Composition-Version / Datendetails</summary>{(block.display === 'trend' || block.display === 'matrix') && <div style={{ margin: '.6rem 0' }}>{rowActions(selected)}</div>}<pre style={{ overflow: 'auto', background: '#f8fafc', padding: '.75rem', fontSize: '.75rem' }}>{JSON.stringify(selected, null, 2)}</pre></details>}</section>;
+  return <section className="card"><div style={{ display: 'flex', gap: '.5rem', alignItems: 'center', marginBottom: '.8rem' }}><BarChart3 size={18} color="#2563eb" /><strong>{block.title}</strong><label style={{ marginLeft: 'auto', fontSize: '.78rem', color: '#64748b' }}>{t('Zeitraum')} <select value={period} onChange={(event) => setPeriod(event.target.value as typeof period)} style={{ marginLeft: '.35rem' }}><option value="all">{t('Alle')}</option><option value="7d">{t('7 Tage')}</option><option value="30d">{t('30 Tage')}</option><option value="90d">{t('90 Tage')}</option></select></label>{actions?.create && actionButton('create', <><Plus size={14} /> {t('Neu')}</>)}</div>{actions?.unavailable && <p style={{ margin: '0 0 .7rem', fontSize: '.82rem', color: '#92400e' }}>{actions.unavailable}</p>}{!actions?.unavailable && actions?.takeUnavailable && <p style={{ margin: '0 0 .7rem', fontSize: '.82rem', color: '#92400e' }}>{actions.takeUnavailable}</p>}{state?.loading && <span style={{ color: '#64748b' }}>{t('Daten werden abgefragt…')}</span>}{state?.error && <span style={{ color: '#b91c1c' }}>{state.error}</span>}{!state?.loading && !state?.error && filtered.length === 0 && <span style={{ color: '#64748b' }}>{t('Keine Daten im gewählten Zeitraum.')}</span>}{block.referenceRange && block.display !== 'matrix' && <div style={{ fontSize: '.78rem', color: '#64748b', marginBottom: '.7rem' }}>{t('Referenz:')} {block.referenceRange.min ?? '−∞'} {t('bis')} {block.referenceRange.max ?? '+∞'}{block.referenceRange.criticalLow !== undefined || block.referenceRange.criticalHigh !== undefined ? t(' · kritisch außerhalb {criticalLow}–{criticalHigh}', { criticalLow: block.referenceRange.criticalLow ?? '−∞', criticalHigh: block.referenceRange.criticalHigh ?? '+∞' }) : ''}</div>}{block.display === 'matrix' && filtered.length > 0 && <Matrix rows={filtered} block={block} onPick={(row) => { setSelected(row); onPick?.(row); }} />}{block.display === 'metric' && filtered[0] && <Metric value={number(filtered[0], block.valueColumn)} level={severity(number(filtered[0], block.valueColumn), block)} />}{block.display === 'metric' && filtered[0] && rowActions(filtered[0])}{block.display === 'text' && filtered.map((row, index) => <p key={index} style={{ margin: '.4rem 0', color: severity(number(row, block.valueColumn), block) === 'critical' ? '#b91c1c' : undefined }}>{shownValue(first(row, block.labelColumn))}: <strong>{shownValue(first(row, block.valueColumn))}</strong> {rowActions(row)}</p>)}{block.display === 'trend' && points.length > 0 && <Trend points={points} block={block} onPick={(row) => { setSelected(row); onPick?.(row); }} />}{block.display === 'timeline' && <Timeline points={timelinePoints} block={block} renderActions={rowActions} onPick={(row) => { setSelected(row); onPick?.(row); }} />}{block.display === 'list' && filtered.length > 0 && <div style={{ overflowX: 'auto' }}><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '.85rem' }}><thead><tr>{listColumns.map((key) => <th key={key} style={{ textAlign: 'left', color: '#64748b', padding: '.45rem', borderBottom: '1px solid #e2e8f0' }}>{key}</th>)}{hasRowActions && <th aria-label={t('Aktionen')} style={{ borderBottom: '1px solid #e2e8f0' }} />}</tr></thead><tbody>{filtered.map((row, index) => <tr key={index} onClick={() => { setSelected(row); onPick?.(row); }} style={{ cursor: 'pointer', background: severity(number(row, block.valueColumn), block) === 'critical' ? '#fef2f2' : severity(number(row, block.valueColumn), block) === 'warning' ? '#fffbeb' : undefined }}>{listColumns.map((key) => <td key={key} style={{ padding: '.45rem', borderBottom: '1px solid #f1f5f9' }}>{shownValue(choiceColumns.has(key) && row[key] ? labels![row[key] as string] : row[key])}</td>)}{hasRowActions && <td style={{ padding: '.3rem .45rem', borderBottom: '1px solid #f1f5f9', textAlign: 'right' }}>{rowActions(row)}</td>}</tr>)}</tbody></table></div>}{selected && <details open style={{ marginTop: '.9rem', borderTop: '1px solid #e2e8f0', paddingTop: '.7rem' }}><summary style={{ cursor: 'pointer', fontWeight: 600 }}>{t('Composition-Version / Datendetails')}</summary>{(block.display === 'trend' || block.display === 'matrix') && <div style={{ margin: '.6rem 0' }}>{rowActions(selected)}</div>}<pre style={{ overflow: 'auto', background: '#f8fafc', padding: '.75rem', fontSize: '.75rem' }}>{JSON.stringify(selected, null, 2)}</pre></details>}</section>;
 }

@@ -1,6 +1,6 @@
 import axios from 'axios';
 import prisma from '../db/prisma';
-import { getFormFunctionImportConfiguration, type FormDataProviderContext, type FormDataProviderForm } from 'core';
+import { getFormFunctionImportConfiguration, type FormDataProviderContext, type FormDataProviderForm, t } from 'core';
 import { HttpError } from '../middleware/errorHandler';
 import { getEhrbaseRequestConfig } from './ehrbaseConnectionPlugins';
 import { EhrbaseDataProvider, type LatestCompositionContext } from './ehrbaseDataProvider';
@@ -250,8 +250,8 @@ export async function executeStoredAqlFunctionRecord(record: { packageName: stri
   if (missing.length > 0) {
     const needsCase = missing.includes('case_id') || missing.includes('encounterId');
     throw new HttpError(422, needsCase
-      ? 'Diese Abfrage gilt nur für einen bestimmten Fall. Das Formular wurde ohne Fall geöffnet.'
-      : `Der Abfrage '${record.name}' fehlen Angaben: ${missing.join(', ')}`, { code: 'AQL_PARAMETER_MISSING' });
+      ? t('Diese Abfrage gilt nur für einen bestimmten Fall. Das Formular wurde ohne Fall geöffnet.')
+      : t('Der Abfrage \'{name}\' fehlen Angaben: {missing}', { name: record.name, missing: missing.join(', ') }), { code: 'AQL_PARAMETER_MISSING' });
   }
   return executeStoredQuery(ehrbaseQueryName(record.packageName, record.name), parameters);
 }

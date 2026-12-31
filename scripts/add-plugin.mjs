@@ -12,7 +12,7 @@ const repository = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 export function addPlugin(file, { sha256, replace = false, root = repository }) {
   const raw = readFileSync(file);
-  if (createHash('sha256').update(raw).digest('hex') !== sha256) throw new Error('Die Datei stimmt nicht mit der Prüfsumme überein.');
+  if (createHash('sha256').update(raw).digest('hex') !== sha256) throw new Error('The file does not match the checksum.');
   const plugin = JSON.parse(raw.toString('utf8'));
   const entry = validatePluginSource(plugin);
   const packages = join(root, 'packages');
@@ -21,8 +21,8 @@ export function addPlugin(file, { sha256, replace = false, root = repository }) 
   });
   const folder = join(packages, existing ?? entry.packageName);
   if (existsSync(folder)) {
-    if (!existing || !lstatSync(folder).isDirectory()) throw new Error(`Der Ordner ${folder} gehört zu etwas anderem.`);
-    if (!replace) throw new Error(`${entry.packageName} gibt es schon in ${folder}. Zum Ersetzen --replace angeben.`);
+    if (!existing || !lstatSync(folder).isDirectory()) throw new Error(`The folder ${folder} belongs to something else.`);
+    if (!replace) throw new Error(`${entry.packageName} already exists in ${folder}. Add --replace to replace it.`);
     rmSync(folder, { recursive: true });
   }
   for (const { path, content, encoding } of plugin.files) {
@@ -36,8 +36,8 @@ export function addPlugin(file, { sha256, replace = false, root = repository }) 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     const { values, positionals } = parseArgs({ allowPositionals: true, options: { sha256: { type: 'string' }, replace: { type: 'boolean' } } });
-    if (positionals.length !== 1 || !values.sha256) throw new Error('Aufruf: node scripts/add-plugin.mjs <datei.json> --sha256 <prüfsumme> [--replace]');
+    if (positionals.length !== 1 || !values.sha256) throw new Error('usage: node scripts/add-plugin.mjs <file.json> --sha256 <checksum> [--replace]');
     const { name, version, folder, packageName } = addPlugin(positionals[0], values);
-    console.log(`${name} ${version} liegt in ${folder}. Es ist weder gebaut noch eingeschaltet.\nWeiter mit docs/plugin-store.md, Abschnitt „Ein Plugin aus dem Hub aufnehmen“ (${packageName}).`);
+    console.log(`${name} ${version} is in ${folder}. It is neither built nor switched on.\nContinue with docs/plugin-store.md, section „Ein Plugin aus dem Hub aufnehmen“ (${packageName}).`);
   } catch (error) { console.error(error.message); process.exitCode = 1; }
 }

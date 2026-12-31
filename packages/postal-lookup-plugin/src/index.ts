@@ -1,3 +1,4 @@
+import { msg, t } from 'plugin-api';
 import type { FormBuilderPlugin, JsonObject } from 'plugin-api';
 
 /**
@@ -10,7 +11,7 @@ import type { FormBuilderPlugin, JsonObject } from 'plugin-api';
  */
 const PUBLIC_SERVICE = 'https://openplzapi.org';
 const COUNTRIES: Record<string, { name: string; digits: number }> = {
-  DE: { name: 'Deutschland', digits: 5 }, AT: { name: 'Österreich', digits: 4 }, CH: { name: 'Schweiz', digits: 4 }, LI: { name: 'Liechtenstein', digits: 4 },
+  DE: { name: msg('Deutschland'), digits: 5 }, AT: { name: msg('Österreich'), digits: 4 }, CH: { name: msg('Schweiz'), digits: 4 }, LI: { name: 'Liechtenstein', digits: 4 },
 };
 const KEEP_MS = 24 * 60 * 60 * 1000;
 const KEEP_MAX = 500;
@@ -35,11 +36,11 @@ export class PostalLookup {
   /** Throws an Error with a sentence for the user. */
   async find(plzInput: unknown, countryInput: unknown): Promise<PostalResult> {
     const plz = typeof plzInput === 'number' ? String(plzInput) : text(plzInput);
-    if (!plz) throw new Error('Postleitzahl fehlt.');
+    if (!plz) throw new Error(t('Postleitzahl fehlt.'));
     const code = text(countryInput)?.toUpperCase() || 'DE';
     const country = Object.hasOwn(COUNTRIES, code) ? COUNTRIES[code] : undefined;
-    if (!country) throw new Error(`Land "${code}" wird nicht unterstützt (DE/AT/CH/LI).`);
-    if (!new RegExp(`^\\d{${country.digits}}$`).test(plz)) throw new Error(`Eine Postleitzahl für ${country.name} hat ${country.digits} Ziffern.`);
+    if (!country) throw new Error(t('Land "{code}" wird nicht unterstützt (DE/AT/CH/LI).', { code }));
+    if (!new RegExp(`^\\d{${country.digits}}$`).test(plz)) throw new Error(t('Eine Postleitzahl für {name} hat {digits} Ziffern.', { name: country.name, digits: country.digits }));
 
     const url = `${this.getBaseUrl()}/${code.toLowerCase()}/Localities?postalCode=${plz}&page=1&pageSize=50`;
     const cached = this.known.get(url);
@@ -50,13 +51,13 @@ export class PostalLookup {
       response = await this.request(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(5000) });
     } catch (error) {
       throw new Error(error instanceof Error && /timeout|abort/i.test(`${error.name} ${error.message}`)
-        ? 'Der PLZ-Dienst hat nicht innerhalb von 5 Sekunden geantwortet.' : 'Der PLZ-Dienst ist nicht erreichbar.');
+        ? t('Der PLZ-Dienst hat nicht innerhalb von 5 Sekunden geantwortet.') : t('Der PLZ-Dienst ist nicht erreichbar.'));
     }
-    if (!response.ok) throw new Error(`Der PLZ-Dienst antwortete mit HTTP ${response.status}.`);
+    if (!response.ok) throw new Error(t('Der PLZ-Dienst antwortete mit HTTP {status}.', { status: response.status }));
     const localities = await response.json().catch(() => undefined) as OpenPlzLocality[] | undefined;
-    if (!Array.isArray(localities)) throw new Error('Der PLZ-Dienst lieferte keine gültige Antwort.');
+    if (!Array.isArray(localities)) throw new Error(t('Der PLZ-Dienst lieferte keine gültige Antwort.'));
     const orte = [...new Set(localities.flatMap((entry) => text(entry?.name) || text(entry?.municipality?.name) || []))];
-    if (!orte.length) throw new Error(`Keine Ortschaft zu Postleitzahl "${plz}" gefunden.`);
+    if (!orte.length) throw new Error(t('Keine Ortschaft zu Postleitzahl "{plz}" gefunden.', { plz }));
     const states = [...new Set(localities.flatMap((entry) => text(entry?.federalState?.name) || text(entry?.canton?.name) || []))];
     const result = { ort: orte[0], bundesland: states[0] || '', land: country.name, orte };
     if (this.known.size >= KEEP_MAX) this.known.delete(this.known.keys().next().value!);
@@ -70,8 +71,8 @@ const plugin: FormBuilderPlugin = {
     id: 'org.openehr.postal-lookup',
     version: '1.1.0',
     apiVersion: '1.0',
-    name: 'Postleitzahl-Nachschlage',
-    description: 'Ermittelt Ort und Bundesland zu einer Postleitzahl (DE/AT/CH/LI) über die quelloffene OpenPLZ API, zum Aufruf aus einem Form Script.',
+    name: msg('Postleitzahl-Nachschlage'),
+    description: msg('Ermittelt Ort und Bundesland zu einer Postleitzahl (DE/AT/CH/LI) über die quelloffene OpenPLZ API, zum Aufruf aus einem Form Script.'),
     extensionPoints: ['scripting', 'settings', 'ui'],
     permissions: ['network:request'],
   },
@@ -80,22 +81,22 @@ const plugin: FormBuilderPlugin = {
     context.registerSettingsPanel({
       key: 'postal-lookup-settings',
       panelId: 'formbuilder.postal-lookup.settings',
-      label: 'Postleitzahlen',
+      label: msg('Postleitzahlen'),
       scope: 'global',
       propertySchema: {
         type: 'object',
         properties: {
-          baseUrl: { type: 'string', format: 'uri', title: 'Adresse des PLZ-Dienstes', description: `Leer: der öffentliche Dienst ${PUBLIC_SERVICE}. OpenPLZ lässt sich auch selbst betreiben; dann hier die eigene Adresse eintragen.` },
+          baseUrl: { type: 'string', format: 'uri', title: msg('Adresse des PLZ-Dienstes'), description: msg('Leer: der öffentliche Dienst https://openplzapi.org. OpenPLZ lässt sich auch selbst betreiben; dann hier die eigene Adresse eintragen.') },
         },
       },
     });
     context.registerView({
-      key: 'postal-lookup-try', viewId: 'postal-lookup.view', label: 'Ausprobieren', slot: 'plugin',
+      key: 'postal-lookup-try', viewId: 'postal-lookup.view', label: msg('Ausprobieren'), slot: 'plugin',
       render: () => ({ blocks: [{
-        type: 'form', submit: { actionId: 'postal-lookup.try', label: 'Nachschlagen' },
+        type: 'form', submit: { actionId: 'postal-lookup.try', label: t('Nachschlagen') },
         fields: [
-          { name: 'plz', label: 'Postleitzahl', required: true },
-          { name: 'country', label: 'Land', type: 'select', value: 'DE', options: Object.entries(COUNTRIES).map(([value, { name }]) => ({ value, label: name })) },
+          { name: 'plz', label: t('Postleitzahl'), required: true },
+          { name: 'country', label: t('Land'), type: 'select', value: 'DE', options: Object.entries(COUNTRIES).map(([value, { name }]) => ({ value, label: t(name) })) },
         ],
       }] }),
       actions: { 'postal-lookup.try': async ({ input }) => {
@@ -109,13 +110,13 @@ const plugin: FormBuilderPlugin = {
       {
         key: 'org.openehr.postal-lookup.lookup',
         operationId: 'lookup',
-        label: 'PLZ-Nachschlage (Ort/Bundesland)',
-        description: 'Liefert Ort und Bundesland zu einer Postleitzahl über die offene OpenPLZ API. Gehören mehrere Orte zu einer Postleitzahl, stehen alle in „orte“ und der erste in „ort“.',
+        label: msg('PLZ-Nachschlage (Ort/Bundesland)'),
+        description: msg('Liefert Ort und Bundesland zu einer Postleitzahl über die offene OpenPLZ API. Gehören mehrere Orte zu einer Postleitzahl, stehen alle in „orte“ und der erste in „ort“.'),
         permissions: ['network:request'],
         inputSchema: {
           type: 'object',
           properties: {
-            plz: { type: 'string', description: 'Postleitzahl' },
+            plz: { type: 'string', description: msg('Postleitzahl') },
             country: { type: 'string', enum: ['DE', 'AT', 'CH', 'LI'], default: 'DE' },
           },
           required: ['plz'],

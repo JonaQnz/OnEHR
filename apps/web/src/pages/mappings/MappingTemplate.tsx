@@ -1,3 +1,4 @@
+import { t } from 'core';
 import { useCallback, useMemo } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Play } from 'lucide-react';
@@ -37,9 +38,9 @@ export default function MappingTemplate() {
   }, { replace: true }), [setParams]);
   const select = useCallback((next: FlowSelection) => setParam({ field: next?.kind === 'field' ? next.id : undefined, place: next?.kind === 'place' ? next.id : undefined }), [setParam]);
 
-  const back = <Link to="/mappings" className="flow-back"><ArrowLeft size={14} /> Alle Mappings</Link>;
+  const back = <Link to="/mappings" className="flow-back"><ArrowLeft size={14} /> {t('Alle Mappings')}</Link>;
   const problem = error && <div className="studio-error" role="alert">{error}</div>;
-  if (!detail || !shown || !resourceType) return <div className="studio-page mapping-page">{back}{problem || <div className="studio-empty">Lädt …</div>}</div>;
+  if (!detail || !shown || !resourceType) return <div className="studio-page mapping-page">{back}{problem || <div className="studio-empty">{t('Lädt …')}</div>}</div>;
 
   return <div className="studio-page mapping-page">
     <div className="studio-head">
@@ -47,7 +48,7 @@ export default function MappingTemplate() {
       <div className="studio-actions">
         <SystemBadge system={detail.system} />
         <ExportMenu detail={detail} fields={proven} shown={ofForm(proven, formId)} />
-        {!detail.blocked && <button type="button" className="btn" disabled={mapping.running || mapping.saving} onClick={() => void mapping.probe()}><Play size={14} /> Probelauf starten</button>}
+        {!detail.blocked && <button type="button" className="btn" disabled={mapping.running || mapping.saving} onClick={() => void mapping.probe()}><Play size={14} /> {t('Probelauf starten')}</button>}
       </div>
     </div>
     {problem}

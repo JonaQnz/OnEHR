@@ -7,6 +7,8 @@ import type { FunctionPackageDefinition } from 'plugin-api';
  * - A yes/no criterion that is not ticked counts as "no".
  */
 type Params = Record<string, unknown>;
+/** Marks a text for translation, see scripts/locales.mjs. Written out here because form scripts load this file in a worker of their own. */
+const msg = (text: string): string => text;
 
 function num(value: unknown): number | undefined {
   if (typeof value === 'number') return Number.isFinite(value) ? value : undefined;
@@ -75,7 +77,7 @@ const pkg: FunctionPackageDefinition = {
   functions: [
     {
       name: 'clinical.calculateBmi',
-      description: 'Body-Mass-Index aus Gewicht (kg) und Größe (cm), auf eine Stelle gerundet.',
+      description: msg('Body-Mass-Index aus Gewicht (kg) und Größe (cm), auf eine Stelle gerundet.'),
       parameters: { weightKg: 'number', heightCm: 'number' },
       returns: 'number | null',
       execute: (params: Params) => {
@@ -86,7 +88,7 @@ const pkg: FunctionPackageDefinition = {
     },
     {
       name: 'clinical.calculateNews2',
-      description: 'National Early Warning Score 2 (Royal College of Physicians, 2017). SpO₂-Skala 2 nur bei hyperkapnischem Atemversagen angeben; sie hat dann Vorrang. airOrOxygen: „Air“ oder „Oxygen“. consciousness: „Alert“, sonst C, V, P oder U.',
+      description: msg('National Early Warning Score 2 (Royal College of Physicians, 2017). SpO₂-Skala 2 nur bei hyperkapnischem Atemversagen angeben; sie hat dann Vorrang. airOrOxygen: „Air“ oder „Oxygen“. consciousness: „Alert“, sonst C, V, P oder U.'),
       parameters: {
         respiratoryRate: 'number', 'spo2Scale1?': 'number', 'spo2Scale2?': 'number', airOrOxygen: 'string',
         systolicBloodPressure: 'number', pulse: 'number', consciousness: 'string', temperature: 'number',
@@ -111,7 +113,7 @@ const pkg: FunctionPackageDefinition = {
     },
     {
       name: 'clinical.calculateQsofa',
-      description: 'quick SOFA (Sepsis-3, 2016): Atemfrequenz ≥ 22, systolischer Blutdruck ≤ 100, verändertes Bewusstsein.',
+      description: msg('quick SOFA (Sepsis-3, 2016): Atemfrequenz ≥ 22, systolischer Blutdruck ≤ 100, verändertes Bewusstsein.'),
       parameters: { respiratoryRate: 'number', systolicBloodPressure: 'number', alteredMentation: 'boolean' },
       returns: 'number | null',
       execute: (params: Params) => {
@@ -122,7 +124,7 @@ const pkg: FunctionPackageDefinition = {
     },
     {
       name: 'clinical.calculateSofa',
-      description: 'SOFA-Score (Vincent 1996), alle sechs Organsysteme. PaO₂/FiO₂ in mmHg, Thrombozyten in 10³/µl, Bilirubin und Kreatinin in mg/dl, MAP in mmHg, Katecholamine in µg/kg/min. 3 und 4 Punkte für die Atmung gibt es nur mit respiratorySupport.',
+      description: msg('SOFA-Score (Vincent 1996), alle sechs Organsysteme. PaO₂/FiO₂ in mmHg, Thrombozyten in 10³/µl, Bilirubin und Kreatinin in mg/dl, MAP in mmHg, Katecholamine in µg/kg/min. 3 und 4 Punkte für die Atmung gibt es nur mit respiratorySupport.'),
       parameters: {
         pao2Fio2: 'number', 'respiratorySupport?': 'boolean', platelets: 'number', bilirubin: 'number', meanArterialPressure: 'number',
         'dopamine?': 'number', 'dobutamine?': 'number', 'epinephrine?': 'number', 'norepinephrine?': 'number',
@@ -146,7 +148,7 @@ const pkg: FunctionPackageDefinition = {
     },
     {
       name: 'clinical.calculateBarthel',
-      description: 'Barthel-Index, 0 bis 100 Punkte. Alle zehn Bereiche müssen angegeben sein.',
+      description: msg('Barthel-Index, 0 bis 100 Punkte. Alle zehn Bereiche müssen angegeben sein.'),
       parameters: {
         feeding: 'number', bathing: 'number', grooming: 'number', dressing: 'number', bowels: 'number',
         bladder: 'number', toiletUse: 'number', transfers: 'number', mobility: 'number', stairs: 'number',
@@ -159,14 +161,14 @@ const pkg: FunctionPackageDefinition = {
     },
     {
       name: 'clinical.calculateGcs',
-      description: 'Glasgow Coma Scale, 3 bis 15 Punkte: Augen 1–4, verbal 1–5, motorisch 1–6.',
+      description: msg('Glasgow Coma Scale, 3 bis 15 Punkte: Augen 1–4, verbal 1–5, motorisch 1–6.'),
       parameters: { eyeResponse: 'number', verbalResponse: 'number', motorResponse: 'number' },
       returns: 'number | null',
       execute: (params: Params) => sum(params, { eyeResponse: [1, 4], verbalResponse: [1, 5], motorResponse: [1, 6] }),
     },
     {
       name: 'clinical.calculateChads2Vasc',
-      description: 'CHA₂DS₂-VASc, Schlaganfallrisiko bei Vorhofflimmern.',
+      description: msg('CHA₂DS₂-VASc, Schlaganfallrisiko bei Vorhofflimmern.'),
       parameters: { sex: 'string', ...CHADS_PARAMETERS },
       returns: 'number | null',
       execute: (params: Params) => {
@@ -176,14 +178,14 @@ const pkg: FunctionPackageDefinition = {
     },
     {
       name: 'clinical.calculateChads2Va',
-      description: 'CHA₂DS₂-VA: wie CHA₂DS₂-VASc, aber ohne Geschlecht (ESC-Leitlinie 2024).',
+      description: msg('CHA₂DS₂-VA: wie CHA₂DS₂-VASc, aber ohne Geschlecht (ESC-Leitlinie 2024).'),
       parameters: CHADS_PARAMETERS,
       returns: 'number | null',
       execute: (params: Params) => { const age = num(params.age); return age === undefined ? null : chadsVa(params, age); },
     },
     {
       name: 'clinical.calculateHasBled',
-      description: 'HAS-BLED, Blutungsrisiko unter Antikoagulation. Neun Ja/Nein-Kriterien.',
+      description: msg('HAS-BLED, Blutungsrisiko unter Antikoagulation. Neun Ja/Nein-Kriterien.'),
       parameters: {
         hypertension: 'boolean', abnormalRenal: 'boolean', abnormalLiver: 'boolean', stroke: 'boolean', bleeding: 'boolean',
         labileInr: 'boolean', elderly: 'boolean', drugs: 'boolean', alcohol: 'boolean',
@@ -193,7 +195,7 @@ const pkg: FunctionPackageDefinition = {
     },
     {
       name: 'clinical.calculateCrb65',
-      description: 'CRB-65, Schwere einer ambulant erworbenen Pneumonie: Verwirrtheit, Atemfrequenz ≥ 30, Blutdruck < 90 systolisch oder ≤ 60 diastolisch, Alter ≥ 65.',
+      description: msg('CRB-65, Schwere einer ambulant erworbenen Pneumonie: Verwirrtheit, Atemfrequenz ≥ 30, Blutdruck < 90 systolisch oder ≤ 60 diastolisch, Alter ≥ 65.'),
       parameters: { confusion: 'boolean', respiratoryRate: 'number', systolicBloodPressure: 'number', diastolicBloodPressure: 'number', age: 'number' },
       returns: 'number | null',
       execute: (params: Params) => {
@@ -205,7 +207,7 @@ const pkg: FunctionPackageDefinition = {
     },
     {
       name: 'clinical.calculateCockcroftGault',
-      description: 'Kreatinin-Clearance nach Cockcroft-Gault in ml/min.',
+      description: msg('Kreatinin-Clearance nach Cockcroft-Gault in ml/min.'),
       parameters: { ageYears: 'number', weightKg: 'number', creatinineMgDl: 'number', sex: 'string' },
       returns: 'number | null',
       execute: (params: Params) => {
@@ -216,7 +218,7 @@ const pkg: FunctionPackageDefinition = {
     },
     {
       name: 'clinical.calculateEgfr',
-      description: 'eGFR nach CKD-EPI 2009 in ml/min/1,73 m². Der Faktor für die Hautfarbe wird nur bei race = „black“ gerechnet; empfohlen ist er nicht mehr.',
+      description: msg('eGFR nach CKD-EPI 2009 in ml/min/1,73 m². Der Faktor für die Hautfarbe wird nur bei race = „black“ gerechnet; empfohlen ist er nicht mehr.'),
       parameters: { creatinineMgDl: 'number', ageYears: 'number', sex: 'string', 'race?': 'string' },
       returns: 'number | null',
       execute: (params: Params) => {
@@ -229,7 +231,7 @@ const pkg: FunctionPackageDefinition = {
     },
     {
       name: 'clinical.calculateEgfr2021',
-      description: 'eGFR nach CKD-EPI 2021 (ohne Hautfarbe) in ml/min/1,73 m².',
+      description: msg('eGFR nach CKD-EPI 2021 (ohne Hautfarbe) in ml/min/1,73 m².'),
       parameters: { creatinineMgDl: 'number', ageYears: 'number', sex: 'string' },
       returns: 'number | null',
       execute: (params: Params) => {

@@ -24,7 +24,7 @@ test('a DV_BOOLEAN field whose WebTemplate list only contains "true" exposes jus
   const parsed = parseWebTemplate(webTemplate);
   const indefinite = parsed.fields.find((f) => f.archetypeNodeId === 'at0147' && f.rmType === 'DV_BOOLEAN');
   assert.ok(indefinite, 'expected to find the "indefinite" field');
-  assert.deepEqual(indefinite.options, [{ value: 'true', text: 'Yes' }]);
+  assert.deepEqual(indefinite.options, [{ value: 'true', text: 'Ja', translations: { text: { en: 'Yes' } } }]);
 });
 
 test('a DV_BOOLEAN field with only "true" in its WebTemplate list carries that restriction through to a generated layout node\'s options too', () => {
@@ -40,5 +40,5 @@ test('a DV_BOOLEAN field with only "true" in its WebTemplate list carries that r
   const indefiniteField = parsed.fields.find((f) => f.archetypeNodeId === 'at0147' && f.rmType === 'DV_BOOLEAN');
   const indefiniteNode = findByPath(parsed.layout, indefiniteField.openehrPath);
   assert.ok(indefiniteNode, 'expected the generated layout to include a node for "indefinite"');
-  assert.deepEqual(indefiniteNode.options, [{ value: 'true', text: 'Yes' }]);
+  assert.deepEqual(indefiniteNode.options, [{ value: 'true', text: 'Ja', translations: { text: { en: 'Yes' } } }]);
 });

@@ -73,6 +73,7 @@ Sie stehen dort und nicht nur im Manifest, damit der Store sie zeigen kann, ohne
 woanders benutzt wird; Einstellungen und eigene Bereiche stehen ohnehin in den Details. Autor und Lizenz kommen aus `author` und `license`.
 `connectionAuth` nennt die Anmeldearten für Systemverbindungen, die das Plugin mitbringt, z. B. `["meine-plattform"]`. Nutzt eine gespeicherte
 Verbindung eine davon, startet onEHR das Plugin von selbst, und es lässt sich nicht ausschalten.
+Übersetzungen dieser Angaben und aller übrigen Texte des Plugins stehen in `locales/<Sprache>.json` neben der `package.json`, siehe [languages.md](languages.md).
 Ein Dienst kann `"check": "terminology"` oder `"check": "ehrbase"` angeben, dann zeigt der Store, ob er erreichbar ist.
 
 **Bilder** liegen als PNG im Ordner `screenshots/` des Plugins, höchstens vier mit je 2 MB, in der Reihenfolge der Dateinamen. Sie sind Teil

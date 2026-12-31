@@ -1,3 +1,4 @@
+import { t } from 'core';
 export function InspectorScopeHeader({
   scope,
   onScopeChange,
@@ -17,7 +18,7 @@ export function InspectorScopeHeader({
         className={`scope-tab ${scope === 'form' ? 'active' : ''}`}
         onClick={() => onScopeChange('form')}
       >
-        Baustein
+        {t('Baustein')}
       </button>
     </div>
   );

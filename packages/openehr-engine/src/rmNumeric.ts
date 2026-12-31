@@ -1,4 +1,4 @@
-import { yesNoValue, type ProportionKind } from 'core';
+import { yesNoValue, type ProportionKind, t } from 'core';
 import { RuntimeValueError } from './opt/runtimeValue';
 
 const proportionCodes: Record<ProportionKind, number> = {
@@ -13,14 +13,14 @@ function numberValue(value: unknown): number {
 /** Refuses what is neither yes nor no, instead of storing it as yes. */
 export function booleanValue(value: unknown, field: string): boolean {
   const answer = yesNoValue(value);
-  if (answer === undefined) throw new RuntimeValueError(`${field}: Bitte Ja oder Nein auswählen.`);
+  if (answer === undefined) throw new RuntimeValueError(t('{field}: Bitte Ja oder Nein auswählen.', { field }));
   return answer;
 }
 
 export function countMagnitude(value: unknown, field: string): number {
   const magnitude = numberValue(value);
   if (!Number.isSafeInteger(magnitude)) {
-    throw new RuntimeValueError(`${field}: DV_COUNT erfordert eine ganze Zahl.`);
+    throw new RuntimeValueError(t('{field}: DV_COUNT erfordert eine ganze Zahl.', { field }));
   }
   return magnitude;
 }
@@ -35,18 +35,18 @@ export function proportionParts(value: unknown, field: string, configuredKind?: 
   const kind = configuredKind ?? (allowedKinds.length === 0 || allowedKinds.includes('ratio')
     ? 'ratio' : allowedKinds.length === 1 ? allowedKinds[0] : undefined);
   if (!kind || (allowedKinds.length > 0 && !allowedKinds.includes(kind))) {
-    throw new RuntimeValueError(`${field}: Der Typ des Verhältnisses muss zum openEHR-Template passen.`);
+    throw new RuntimeValueError(t('{field}: Der Typ des Verhältnisses muss zum openEHR-Template passen.', { field }));
   }
   const fixedDenominator = kind === 'unitary' ? 1 : kind === 'percent' ? 100 : undefined;
   const denominator = explicitDenominator === undefined ? fixedDenominator : denominatorValue;
   if (!Number.isFinite(numerator) || denominator === undefined || !Number.isFinite(denominator) || denominator === 0) {
-    throw new RuntimeValueError(`${field}: Zähler und Nenner müssen Zahlen sein. Der Nenner darf nicht 0 sein.`);
+    throw new RuntimeValueError(t('{field}: Zähler und Nenner müssen Zahlen sein. Der Nenner darf nicht 0 sein.', { field }));
   }
   if (fixedDenominator !== undefined && denominator !== fixedDenominator) {
-    throw new RuntimeValueError(`${field}: Der Nenner muss ${fixedDenominator} sein.`);
+    throw new RuntimeValueError(t('{field}: Der Nenner muss {fixedDenominator} sein.', { field, fixedDenominator }));
   }
   if ((kind === 'fraction' || kind === 'integer_fraction') && (!Number.isInteger(numerator) || !Number.isInteger(denominator))) {
-    throw new RuntimeValueError(`${field}: Zähler und Nenner müssen ganze Zahlen sein.`);
+    throw new RuntimeValueError(t('{field}: Zähler und Nenner müssen ganze Zahlen sein.', { field }));
   }
   return { numerator, denominator, type: proportionCodes[kind] };
 }

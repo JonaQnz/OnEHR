@@ -1,4 +1,4 @@
-import { PROBE_CODE_SYSTEM, type MappingField } from 'core';
+import { currentLocale, PROBE_CODE_SYSTEM, type MappingField, t } from 'core';
 
 /** How the test value of a field is entered. */
 export type ValueKind = 'choice' | 'number' | 'date' | 'moment' | 'time' | 'text';
@@ -14,7 +14,7 @@ export function valueKind({ flatPath, rmType, options }: Pick<MappingField, 'fla
   return options?.length ? 'choice' : KINDS[rmType];
 }
 
-const YES_NO = [{ code: 'true', text: 'Ja' }, { code: 'false', text: 'Nein' }];
+const YES_NO = [{ code: 'true', text: t('Ja') }, { code: 'false', text: t('Nein') }];
 export const choicesOf = ({ rmType, options }: Pick<MappingField, 'rmType' | 'options'>): ReadonlyArray<{ code: string; text: string }> =>
   (rmType === 'DV_BOOLEAN' ? YES_NO.filter(({ code }) => !options?.length || options.some((option) => option.code === code)) : options ?? []);
 
@@ -35,24 +35,24 @@ export function fromLocalMoment(local: string): string {
 export function readableContent(value: string): string {
   if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value.split('-').reverse().join('.');
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}.*(?:Z|[+-]\d{2}:\d{2})$/.test(value)) return value;
-  return new Date(value).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return new Date(value).toLocaleString(currentLocale(), { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
-const LIMITS: Array<[RegExp, string]> = [[/at least/g, 'mindestens'], [/at most/g, 'höchstens'], [/less than/g, 'kleiner als'], [/greater than/g, 'größer als'], [/ and /g, ' und ']];
+const LIMITS: Array<[RegExp, string]> = [[/at least/g, t('mindestens')], [/at most/g, t('höchstens')], [/less than/g, t('kleiner als')], [/greater than/g, t('größer als')], [/ and /g, t(' und ')]];
 
 /** Why EHRbase refused a document. It names the place by its technical path, once for every rule that was broken. */
 export function refusalText(message: string): string {
   const reasons = [...new Set(message.split(/, (?=\/(?:content|context)\b)/).map((part) => part.replace(/^\/(?:content|context)\b.*?: /, '').trim()))].map((reason) => {
     const limit = /^The value \S+ must be (.+?)\.?$/.exec(reason)?.[1];
     if (!limit) return reason;
-    const numbers = limit.replace(/\d[\d,]*(?:\.\d+)?/g, (number) => Number(number.replace(/,/g, '')).toLocaleString('de-DE'));
-    return `Der Wert muss ${LIMITS.reduce((text, [english, german]) => text.replace(english, german), numbers)} sein.`;
+    const numbers = limit.replace(/\d[\d,]*(?:\.\d+)?/g, (number) => Number(number.replace(/,/g, '')).toLocaleString(currentLocale()));
+    return t('Der Wert muss {reduce} sein.', { reduce: LIMITS.reduce((text, [english, german]) => text.replace(english, german), numbers) });
   });
-  return `EHRbase nimmt das Dokument so nicht an. ${reasons.join(' ')}`;
+  return t('EHRbase nimmt das Dokument so nicht an. {reasons}', { reasons: reasons.join(' ') });
 }
 
 const UNITS: Record<string, string> = {
-  year: 'Jahre', month: 'Monate', week: 'Wochen', day: 'Tage', hour: 'Stunden', minute: 'Minuten', second: 'Sekunden',
+  year: t('Jahre'), month: t('Monate'), week: t('Wochen'), day: t('Tage'), hour: t('Stunden'), minute: t('Minuten'), second: t('Sekunden'),
   Cel: '°C', '[degF]': '°F', degF: '°F', 'mm[Hg]': 'mmHg', 'cm[H2O]': 'cmH₂O', 'kg/m2': 'kg/m²', '[lb_av]': 'lb', '[in_i]': 'in',
 };
 export const unitTitle = (unit: string): string => UNITS[unit] ?? unit;
@@ -67,7 +67,7 @@ export const CODE_SYSTEMS: readonly CodeSystem[] = [
   { id: 'http://fhir.de/CodeSystem/bfarm/atc', label: 'ATC', example: 'C07AB02' },
   { id: 'http://loinc.org', label: 'LOINC', example: '8480-6' },
 ];
-export const codeSystemLabel = (id: string): string => CODE_SYSTEMS.find((system) => system.id === id)?.label ?? (id === PROBE_CODE_SYSTEM ? 'Erfundenes Codesystem' : id);
+export const codeSystemLabel = (id: string): string => CODE_SYSTEMS.find((system) => system.id === id)?.label ?? (id === PROBE_CODE_SYSTEM ? t('Erfundenes Codesystem') : id);
 
 /** Which fields can carry a code along with their text. */
 export const takesCode = ({ rmType, options }: Pick<MappingField, 'rmType' | 'options'>): boolean => !options?.length && ['DV_TEXT', 'DV_CODED_TEXT', 'CODE_PHRASE'].includes(rmType);

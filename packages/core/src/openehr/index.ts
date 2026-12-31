@@ -1,3 +1,4 @@
+import type { Translations } from '../canonical';
 import type { Occurrences, ValueConstraint } from '../openehr-constraint';
 
 export interface QuantityUnitOption {
@@ -61,6 +62,9 @@ export interface FieldConstraint {
 export interface FieldRegistryItem {
   fieldName: string;
   label: string;
+  /** What the template calls this field and its folder in other languages. */
+  translations?: Translations;
+  parentTranslations?: Translations;
   templateAlias: string;
   templateId: string;
   rmType: string;
@@ -83,6 +87,7 @@ export interface FieldRegistryItem {
   options?: Array<{
     value: string;
     text: string;
+    translations?: Translations;
   }>;
   flatPath?: string;
   /** This node's own archetype node id, e.g. "at0004" - extracted from
