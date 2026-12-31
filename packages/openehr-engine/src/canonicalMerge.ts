@@ -9,6 +9,7 @@
  * Whenever the place of a change is not certain, or the change would silently
  * drop something the form does not show, this throws instead of guessing.
  */
+import { t } from 'core';
 import type { CanonicalForm, FormSessionValues, RuntimeValues } from 'core';
 import type { Answer } from './answers';
 import { answersIn, buildDocument, builtFrom, nodeIdOf, refusal, type CanonicalCompositionContext, type WebTemplateTreeNode } from './canonicalComposition';
@@ -30,13 +31,13 @@ export class CompositionMergeError extends Error {
 }
 
 const hidden = (label: string): never => {
-  throw new CompositionMergeError('hidden', `„${label}“ enthält Angaben, die dieses Formular nicht zeigt, zum Beispiel einen Code oder eine Zuordnung. Sie gingen mit der Änderung verloren.`);
+  throw new CompositionMergeError('hidden', t('„{label}“ enthält Angaben, die dieses Formular nicht zeigt, zum Beispiel einen Code oder eine Zuordnung. Sie gingen mit der Änderung verloren.', { label }));
 };
 const unclearRows = (label: string): never => {
-  throw new CompositionMergeError('hidden', `Die Einträge unter „${label}“ enthalten Angaben, die dieses Formular nicht zeigt. Gelöschte, ersetzte oder umsortierte Einträge lassen sich ihnen nicht eindeutig zuordnen.`);
+  throw new CompositionMergeError('hidden', t('Die Einträge unter „{label}“ enthalten Angaben, die dieses Formular nicht zeigt. Gelöschte, ersetzte oder umsortierte Einträge lassen sich ihnen nicht eindeutig zuordnen.', { label }));
 };
 const unmatched = (label: string): never => {
-  throw new CompositionMergeError('unmatched', `Die Änderung an „${label}“ lässt sich im bestehenden Dokument nicht eindeutig zuordnen.`);
+  throw new CompositionMergeError('unmatched', t('Die Änderung an „{label}“ lässt sich im bestehenden Dokument nicht eindeutig zuordnen.', { label }));
 };
 
 const isRecord = (value: unknown): value is Canonical => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -46,7 +47,7 @@ const isNodeList = (value: unknown): value is Canonical[] => Array.isArray(value
 const clone = <T>(value: T): T => (value === undefined ? value : JSON.parse(JSON.stringify(value)) as T);
 /** Whether the form says anything with a part it built, or only keeps the place. */
 const says = (built: unknown): boolean => answersIn(built).length > 0;
-const labelOf = (node: Canonical | undefined): string => String((node?.name as Canonical | undefined)?.value ?? node?.archetype_node_id ?? 'Dokument');
+const labelOf = (node: Canonical | undefined): string => String((node?.name as Canonical | undefined)?.value ?? node?.archetype_node_id ?? t('Dokument'));
 
 /** What identifies a node, as opposed to what it says. */
 const IDENTITY = new Set(['_type', 'name', 'archetype_node_id', 'archetype_details', 'uid']);
@@ -382,7 +383,7 @@ export function applyFormChanges(
   // Every other attribute has a default, the start of a document only itself.
   const startOf = ({ composition }: { composition: Canonical }): Answer | undefined => answersIn((composition.context as Canonical).start_time)[0];
   const cleared = !startOf(after) && startOf(before);
-  if (cleared) throw new CompositionMergeError('unsupported', `„${cleared.field.label}“ lässt sich in einem bestehenden Dokument nicht leeren.`);
+  if (cleared) throw new CompositionMergeError('unsupported', t('„{label}“ lässt sich in einem bestehenden Dokument nicht leeren.', { label: cleared.field.label }));
   const next = clone(original);
   mergeNode(next, before.composition, after.composition);
   // Who wrote this version is new with every version, and so is its UID.

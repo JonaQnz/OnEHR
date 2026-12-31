@@ -1,3 +1,4 @@
+import { t } from 'core';
 import type { ReactNode } from 'react';
 import { useDrag } from 'react-dnd';
 import { Check } from 'lucide-react';
@@ -19,10 +20,10 @@ export function PaletteItem({ icon, title, detail, tone = 'neutral', placed = fa
   }), [createItem]);
   return (
     <button type="button" ref={drag} className={`dp-item is-${tone}${compact ? ' is-compact' : ''}${isDragging ? ' is-dragging' : ''}`}
-      title={`${title}${detail ? ` – ${detail}` : ''}\nZiehen oder klicken zum Einfügen`} onClick={onAdd}>
+      title={t('{title}{value}\nZiehen oder klicken zum Einfügen', { title, value: detail ? ` – ${detail}` : '' })} onClick={onAdd}>
       <span className="dp-item-icon" aria-hidden>{icon}</span>
       <span className="dp-item-text"><strong>{title}</strong>{detail && <small>{detail}</small>}</span>
-      {placed && <span className="dp-item-placed"><Check size={12} aria-hidden /> drin</span>}
+      {placed && <span className="dp-item-placed"><Check size={12} aria-hidden /> {t('drin')}</span>}
     </button>
   );
 }

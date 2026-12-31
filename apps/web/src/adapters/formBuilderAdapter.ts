@@ -1,4 +1,4 @@
-import { CanonicalForm, FormElementLayout, isMultilineText, OpenEhrBinding } from 'core';
+import { CanonicalForm, FormElementLayout, formLanguage, isMultilineText, OpenEhrBinding, t, yesNoOptions } from 'core';
 import { parseOpenEhrAqlPath } from 'openehr-engine';
 
 export function numericWidgetType(rmType: string | undefined): 'input-number' | 'input-quantity' | 'input-proportion' {
@@ -260,6 +260,8 @@ export function canonicalToFormBuilder(form: CanonicalForm): any[] {
         ...(node.codeMappings ? { codeMappings: node.codeMappings } : {}),
         ...(node.allowFreeText ? { allowFreeText: true } : {}),
         ...(node.requiredWithin ? { requiredWithin: node.requiredWithin } : {}),
+        ...(node.translations ? { translations: node.translations } : {}),
+        ...(node.validation?.translations ? { validationTranslations: node.validation.translations } : {}),
         // Only set when it differs from the canvas-visible `element` above
         // (i.e. exactly the CodedWithOther/Autocomplete case) - see the
         // comment where `realUiElement` is computed.
@@ -282,7 +284,7 @@ export function canonicalToFormBuilder(form: CanonicalForm): any[] {
     } else if (node.type === 'input-boolean') {
       // The canvas has no single checkbox. It shows the two answers there are,
       // which is also what a list or radio buttons would offer.
-      item.options = [{ value: 'true', text: 'Ja' }, { value: 'false', text: 'Nein' }]
+      item.options = yesNoOptions(formLanguage(form))
         .map((option) => ({ ...option, key: `${node.id || fieldName}_option_${option.value}` }));
     } else if (needsOptions) {
       // Dropdown/Checkboxes/RadioButtons/Tags all iterate element.options
@@ -361,8 +363,8 @@ export function canonicalToFormBuilder(form: CanonicalForm): any[] {
       const containerItem: any = {
         id: containerId,
         element: 'FieldSet',
-        text: getElementText('FieldSet', node.label || 'Gruppe'),
-        label: node.label || 'Gruppe',
+        text: getElementText('FieldSet', node.label || t('Gruppe')),
+        label: node.label || t('Gruppe'),
         isContainer: true,
         field_name: node.id || 'group_container',
         custom_metadata: {
@@ -371,6 +373,7 @@ export function canonicalToFormBuilder(form: CanonicalForm): any[] {
           repeatMax: node.repeatMax,
           repeatable: node.repeatable || false,
           ...(node.requiredWithin ? { requiredWithin: node.requiredWithin } : {}),
+          ...(node.translations ? { translations: node.translations } : {}),
           collapsible: (node as any).collapsible,
           initiallyCollapsed: (node as any).initiallyCollapsed,
           displayMode: node.displayMode
@@ -473,7 +476,8 @@ export function canonicalToFormBuilder(form: CanonicalForm): any[] {
         element: element,
         text: getElementText(element, node.content || ''),
         content: node.content || '',
-        static: true
+        static: true,
+        ...(node.translations ? { custom_metadata: { translations: node.translations } } : {})
       };
       if (parentId) {
         staticItem.parentId = parentId;
@@ -590,6 +594,7 @@ export function formBuilderToCanonical(items: any[], originalForm: CanonicalForm
       uiElement: (item.element === 'Dropdown' && meta.uiElement) || item.element,
       required: item.required ?? false,
       ...(meta.requiredWithin ? { requiredWithin: meta.requiredWithin } : {}),
+      ...(meta.translations ? { translations: meta.translations } : {}),
       readOnly: item.readOnly || false,
       id: item.id,
       label: item.label || item.text || '',
@@ -610,7 +615,7 @@ export function formBuilderToCanonical(items: any[], originalForm: CanonicalForm
         min: min.rule,
         max: max.rule,
         regex: item.regex,
-        ...(item.regex ? { regexSeverity: item.regexSeverity || 'error', ...(item.regexMessage ? { regexMessage: item.regexMessage } : {}) } : {}),
+        ...(item.regex ? { regexSeverity: item.regexSeverity || 'error', ...(item.regexMessage ? { regexMessage: item.regexMessage, ...(meta.validationTranslations ? { translations: meta.validationTranslations } : {}) } : {}) } : {}),
       }
     };
 
@@ -697,6 +702,7 @@ export function formBuilderToCanonical(items: any[], originalForm: CanonicalForm
         type: 'container',
         id: item.id,
         label: item.label || cleanLabel(item.text) || '',
+        ...(meta.translations ? { translations: meta.translations } : {}),
         children: children
       };
       if (meta.repeatable) {
@@ -769,7 +775,7 @@ export function formBuilderToCanonical(items: any[], originalForm: CanonicalForm
           spanLarge: 12,
           spanMedium: 12,
           spanSmall: 12,
-          children: [{ type: 'header', content: item.content || 'Header Text', id: item.id }]
+          children: [{ type: 'header', content: item.content || 'Header Text', id: item.id, ...(item.custom_metadata?.translations ? { translations: item.custom_metadata.translations } : {}) }]
         }]
       };
     }
@@ -782,7 +788,7 @@ export function formBuilderToCanonical(items: any[], originalForm: CanonicalForm
           spanLarge: 12,
           spanMedium: 12,
           spanSmall: 12,
-          children: [{ type: 'paragraph', content: item.content || 'Paragraph text...', id: item.id }]
+          children: [{ type: 'paragraph', content: item.content || 'Paragraph text...', id: item.id, ...(item.custom_metadata?.translations ? { translations: item.custom_metadata.translations } : {}) }]
         }]
       };
     }

@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 /**
  * Reads the codes of a terminology from an uploaded file: a FHIR CodeSystem
  * (JSON), a table with a code and a text column, or the code table BfArM ships
@@ -18,7 +19,7 @@ const TEXT_COLUMN = /^(display|text|titel|title|bezeichnung|beschreibung|anzeige
 const ICD_CODE = /^[A-Z]\d{2}(\.\d{1,2})?$/;
 
 function fromFhir(resource: any): TerminologyFile {
-  if (resource?.resourceType !== 'CodeSystem') throw new Error('Die Datei ist kein FHIR-CodeSystem.');
+  if (resource?.resourceType !== 'CodeSystem') throw new Error(t('Die Datei ist kein FHIR-CodeSystem.'));
   const concepts: TerminologyFileConcept[] = [];
   const visit = (list: any[]) => {
     for (const concept of list) {
@@ -66,20 +67,20 @@ function fromTable(content: string): TerminologyFile {
   if (header.length >= 12 && /^[TN]$/.test(header[1]!) && ICD_CODE.test(header[6]!)) {
     return { concepts: table.filter((row) => row[1] === 'T').map((row) => ({ code: row[6] || '', display: text(row[8]) })) };
   }
-  if (header.length < 2 || header.length > 3) throw new Error('Die Spalten sind nicht erkennbar. Die erste Zeile muss „code“ und „text“ als Überschriften enthalten.');
+  if (header.length < 2 || header.length > 3) throw new Error(t('Die Spalten sind nicht erkennbar. Die erste Zeile muss „code“ und „text“ als Überschriften enthalten.'));
   return { concepts: table.map((row) => ({ code: row[0] || '', display: text(row[1]) })) };
 }
 
 export function parseTerminologyFile(input: string): TerminologyFile {
   const content = input.replace(/^\uFEFF/, '').trim();
-  if (content.startsWith('<')) throw new Error('XML wird nicht gelesen. Bitte das FHIR-CodeSystem als JSON oder die Tabelle (CSV, TXT) verwenden.');
+  if (content.startsWith('<')) throw new Error(t('XML wird nicht gelesen. Bitte das FHIR-CodeSystem als JSON oder die Tabelle (CSV, TXT) verwenden.'));
   let resource: unknown;
   if (content.startsWith('{')) {
-    try { resource = JSON.parse(content); } catch { throw new Error('Die JSON-Datei ist beschädigt.'); }
+    try { resource = JSON.parse(content); } catch { throw new Error(t('Die JSON-Datei ist beschädigt.')); }
   }
   const file = resource ? fromFhir(resource) : fromTable(content);
   const byCode = new Map<string, TerminologyFileConcept>();
   for (const concept of file.concepts) if (concept.code && !byCode.has(concept.code)) byCode.set(concept.code, concept);
-  if (!byCode.size) throw new Error('Die Datei enthält keine Codes.');
+  if (!byCode.size) throw new Error(t('Die Datei enthält keine Codes.'));
   return { ...file, concepts: [...byCode.values()] };
 }

@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 /**
  * Terminology integration contract (Block 2 of the field-rule/terminology
  * initiative - see the "Terminologie-Server-Integration" plan). Deliberately
@@ -105,16 +106,16 @@ export type TerminologyValidationPolicy = 'required' | 'best-effort' | 'none';
 export function terminologyCodeIssue(outcome: TerminologyValidationOutcome, policy: TerminologyValidationPolicy = 'required'): { message: string; severity: 'error' | 'warning' } | undefined {
   if (outcome.status === 'valid' || policy === 'none') return undefined;
   if (outcome.status === 'unreachable' || outcome.status === 'provider-error') {
-    return { message: 'Terminologie-Server aktuell nicht erreichbar - Code konnte nicht geprüft werden.', severity: policy === 'best-effort' ? 'warning' : 'error' };
+    return { message: t('Terminologie-Server aktuell nicht erreichbar - Code konnte nicht geprüft werden.'), severity: policy === 'best-effort' ? 'warning' : 'error' };
   }
   if (outcome.status !== 'invalid-code' && policy === 'best-effort') {
-    return { message: 'Die Terminologie ist hier noch nicht hinterlegt. Der Code wird ungeprüft gespeichert.', severity: 'warning' };
+    return { message: t('Die Terminologie ist hier noch nicht hinterlegt. Der Code wird ungeprüft gespeichert.'), severity: 'warning' };
   }
-  const reason = outcome.status === 'unknown-namespace' ? 'Terminologie unbekannt'
-    : outcome.status === 'unknown-binding' ? 'Auswahlliste unbekannt'
-    : outcome.status === 'unknown-version' ? 'Version unbekannt'
-    : 'Code nicht gefunden';
-  return { message: `Ungültiger Code (${reason}).`, severity: 'error' };
+  const reason = outcome.status === 'unknown-namespace' ? t('Terminologie unbekannt')
+    : outcome.status === 'unknown-binding' ? t('Auswahlliste unbekannt')
+    : outcome.status === 'unknown-version' ? t('Version unbekannt')
+    : t('Code nicht gefunden');
+  return { message: t('Ungültiger Code ({reason}).', { reason }), severity: 'error' };
 }
 
 /** Something a field can be bound to - a named, versioned set of concepts

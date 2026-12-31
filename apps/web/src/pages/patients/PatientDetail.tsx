@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import '../clinicalRuntime.css';
 import { API_BASE_URL } from '../../integration/apiBaseUrl';
+import { inReadersLanguage } from '../../integration/formLanguage';
 import {
   Activity,
   ArrowLeft,
@@ -16,7 +17,7 @@ import {
   History,
   Plus,
 } from 'lucide-react';
-import { getCompositionDefinition, type FormRuntimeMode, type JsonValue } from 'core';
+import { currentLocale, getCompositionDefinition, type FormRuntimeMode, type JsonValue, t } from 'core';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 import { useDebugMode } from '../../hooks/useDebugMode';
 import { FollowUpSteps } from '../../components/FollowUpSteps';
@@ -59,6 +60,7 @@ interface StoredForm {
   id: string;
   parent_id?: string | null;
   name: string;
+  storedName?: string;
   version: string;
   status: string;
   createdAt: string;
@@ -150,7 +152,7 @@ async function downloadFile(url: string, fallbackFilename: string): Promise<void
   const response = await fetch(url, { credentials: 'include' });
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
-    throw new Error(body.error || body.message || `Download fehlgeschlagen (${response.status})`);
+    throw new Error(body.error || body.message || t('Download fehlgeschlagen ({status})', { status: response.status }));
   }
   const blob = await response.blob();
   const disposition = response.headers.get('Content-Disposition') || '';
@@ -178,12 +180,12 @@ type PatientTab = 'cockpit' | 'documents' | 'overview' | 'data' | 'versions' | '
 // here statically, so installs without that Form see the tab bar exactly as
 // before.
 const TABS: Array<{ id: PatientTab; label: string }> = [
-  { id: 'documents', label: 'Formulare und Dokumente' },
-  { id: 'overview', label: 'Übersicht' },
-  { id: 'data', label: 'Daten' },
-  { id: 'versions', label: 'Versionen' },
-  { id: 'clinicalCompositions', label: 'Klinische Compositions' },
-  { id: 'kis', label: 'KIS-Arbeitsplatz' },
+  { id: 'documents', label: t('Formulare und Dokumente') },
+  { id: 'overview', label: t('Übersicht') },
+  { id: 'data', label: t('Daten') },
+  { id: 'versions', label: t('Versionen') },
+  { id: 'clinicalCompositions', label: t('Klinische Compositions') },
+  { id: 'kis', label: t('KIS-Arbeitsplatz') },
 ];
 
 interface KisWorkflow {
@@ -196,24 +198,24 @@ interface KisWorkflow {
 }
 
 const KIS_WORKFLOWS: KisWorkflow[] = [
-  { id: 'service-request', title: 'Laborauftrag', detail: 'Neuen Auftrag für das Labor anlegen.', template: 'ServiceRequest', mode: 'create' },
-  { id: 'specimen', title: 'Probe erfassen', detail: 'Neue Probe im Kontext eines Auftrags dokumentieren.', template: 'Specimen', mode: 'create' },
-  { id: 'observation-lab', title: 'Laborwerte übernehmen', detail: 'Vorhandene Laborwerte laden und ergänzen.', template: 'ObservationLab', mode: 'prefill' },
-  { id: 'diagnostic-report', title: 'Laborbefund', detail: 'Neuen diagnostischen Laborbericht dokumentieren.', template: 'DiagnosticReportLab', mode: 'create' },
-  { id: 'diagnosis', title: 'Diagnose', detail: 'Bestehende Diagnose laden und versioniert bearbeiten.', template: 'Diagnosis', mode: 'edit' },
-  { id: 'procedure', title: 'Prozedur', detail: 'Neue Prozedur dokumentieren.', template: 'Procedure', mode: 'create' },
-  { id: 'medication-administration', title: 'Medikamentengabe', detail: 'Neue Medikamentengabe erfassen.', template: 'MedicationAdministration', mode: 'create' },
-  { id: 'medication-statement', title: 'Medikationsplan', detail: 'Bestehenden Medikationsplan laden und versionieren.', template: 'MedicationStatement', mode: 'edit' },
-  { id: 'person', title: 'Stammdaten', detail: 'Personendaten aus der bestehenden Composition bearbeiten.', template: 'Person', mode: 'edit' },
+  { id: 'service-request', title: t('Laborauftrag'), detail: t('Neuen Auftrag für das Labor anlegen.'), template: 'ServiceRequest', mode: 'create' },
+  { id: 'specimen', title: t('Probe erfassen'), detail: t('Neue Probe im Kontext eines Auftrags dokumentieren.'), template: 'Specimen', mode: 'create' },
+  { id: 'observation-lab', title: t('Laborwerte übernehmen'), detail: t('Vorhandene Laborwerte laden und ergänzen.'), template: 'ObservationLab', mode: 'prefill' },
+  { id: 'diagnostic-report', title: t('Laborbefund'), detail: t('Neuen diagnostischen Laborbericht dokumentieren.'), template: 'DiagnosticReportLab', mode: 'create' },
+  { id: 'diagnosis', title: t('Diagnose'), detail: t('Bestehende Diagnose laden und versioniert bearbeiten.'), template: 'Diagnosis', mode: 'edit' },
+  { id: 'procedure', title: t('Prozedur'), detail: t('Neue Prozedur dokumentieren.'), template: 'Procedure', mode: 'create' },
+  { id: 'medication-administration', title: t('Medikamentengabe'), detail: t('Neue Medikamentengabe erfassen.'), template: 'MedicationAdministration', mode: 'create' },
+  { id: 'medication-statement', title: t('Medikationsplan'), detail: t('Bestehenden Medikationsplan laden und versionieren.'), template: 'MedicationStatement', mode: 'edit' },
+  { id: 'person', title: t('Stammdaten'), detail: t('Personendaten aus der bestehenden Composition bearbeiten.'), template: 'Person', mode: 'edit' },
 ];
 
 const STATUS_LABELS: Record<SessionStatus, string> = {
-  draft: 'Entwurf',
-  in_progress: 'In Bearbeitung',
-  ready: 'Bereit',
-  submitted: 'Abgesendet',
-  failed: 'Fehlgeschlagen',
-  cancelled: 'Abgebrochen',
+  draft: t('Entwurf'),
+  in_progress: t('In Bearbeitung'),
+  ready: t('Bereit'),
+  submitted: t('Abgesendet'),
+  failed: t('Fehlgeschlagen'),
+  cancelled: t('Abgebrochen'),
 };
 
 const STATUS_COLORS: Record<SessionStatus, { background: string; color: string; border: string }> = {
@@ -232,14 +234,14 @@ async function request<T>(path: string, signal?: AbortSignal): Promise<T> {
   });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(body.error || body.message || `Anfrage fehlgeschlagen (${response.status})`);
+    throw new Error(body.error || body.message || t('Anfrage fehlgeschlagen ({status})', { status: response.status }));
   }
   return body as T;
 }
 
 function formatDateTime(value?: string): string {
   if (!value) return '–';
-  return new Intl.DateTimeFormat('de-DE', {
+  return new Intl.DateTimeFormat(currentLocale(), {
     dateStyle: 'medium',
     timeStyle: 'short',
   }).format(new Date(value));
@@ -296,9 +298,9 @@ function collectFieldDescriptors(
 
 function displayValue(value: unknown, descriptor?: FieldDescriptor): string {
   if (value === null || value === undefined || value === '') return '–';
-  if (typeof value === 'boolean') return value ? 'Ja' : 'Nein';
+  if (typeof value === 'boolean') return value ? t('Ja') : t('Nein');
   if (typeof value === 'string') return descriptor?.options.get(value) || value;
-  if (typeof value === 'number') return new Intl.NumberFormat('de-DE').format(value);
+  if (typeof value === 'number') return new Intl.NumberFormat(currentLocale()).format(value);
   if (Array.isArray(value)) {
     return value.map((item) => displayValue(item, descriptor)).join(', ');
   }
@@ -417,7 +419,7 @@ export default function PatientDetail() {
           ).catch((reason: Error) => { if (reason.name === 'AbortError') throw reason; return reason; }),
         ]);
         setPatient({ ...patientData, namespace: patientData.patientNamespace || patientData.namespace });
-        setForms(formData);
+        setForms(formData.map((form) => ({ ...inReadersLanguage(form), storedName: form.name })));
         setSessions(sessionData);
         setCompositionSessions(compSessionData);
         // Without the repository the record still opens: drafts and sessions are stored in onEHR itself.
@@ -427,7 +429,7 @@ export default function PatientDetail() {
         setSelectedDataSessionId(firstWithData?.id || '');
       } catch (reason) {
         if ((reason as Error).name !== 'AbortError') {
-          setError(reason instanceof Error ? reason.message : 'Patientenakte konnte nicht geladen werden.');
+          setError(reason instanceof Error ? reason.message : t('Patientenakte konnte nicht geladen werden.'));
         }
       } finally {
         if (!controller.signal.aborted) setLoading(false);
@@ -453,7 +455,7 @@ export default function PatientDetail() {
       .then((data) => setCallLogs(data.logs))
       .catch((reason) => {
         if ((reason as Error).name !== 'AbortError') {
-          setCallLogsError(reason instanceof Error ? reason.message : 'Aufrufprotokolle konnten nicht geladen werden.');
+          setCallLogsError(reason instanceof Error ? reason.message : t('Aufrufprotokolle konnten nicht geladen werden.'));
         }
       })
       .finally(() => { if (!controller.signal.aborted) setCallLogsLoading(false); });
@@ -479,7 +481,7 @@ export default function PatientDetail() {
       .then(setEhrStatus)
       .catch((reason) => {
         if ((reason as Error).name !== 'AbortError') {
-          setEhrStatusError(reason instanceof Error ? reason.message : 'EHR-Status konnte nicht geladen werden.');
+          setEhrStatusError(reason instanceof Error ? reason.message : t('EHR-Status konnte nicht geladen werden.'));
         }
       })
       .finally(() => { if (!controller.signal.aborted) setEhrStatusLoading(false); });
@@ -489,7 +491,7 @@ export default function PatientDetail() {
   const updateEhrStatusFlag = async (flag: 'isQueryable' | 'isModifiable', value: boolean) => {
     if (!patient) return;
     if (flag === 'isModifiable' && !value) {
-      const confirmed = window.confirm('Akte wirklich sperren? Damit können keine neuen Formulare/Compositions mehr für diesen Patienten abgesendet werden, bis sie wieder entsperrt wird.');
+      const confirmed = window.confirm(t('Akte wirklich sperren? Damit können keine neuen Formulare/Compositions mehr für diesen Patienten abgesendet werden, bis sie wieder entsperrt wird.'));
       if (!confirmed) return;
     }
     setEhrStatusSaving(flag);
@@ -502,10 +504,10 @@ export default function PatientDetail() {
         body: JSON.stringify({ [flag]: value }),
       });
       const body = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(body.error || body.message || `Anfrage fehlgeschlagen (${response.status})`);
+      if (!response.ok) throw new Error(body.error || body.message || t('Anfrage fehlgeschlagen ({status})', { status: response.status }));
       setEhrStatus(body);
     } catch (error) {
-      setEhrStatusError(error instanceof Error ? error.message : 'EHR-Status konnte nicht gespeichert werden.');
+      setEhrStatusError(error instanceof Error ? error.message : t('EHR-Status konnte nicht gespeichert werden.'));
     } finally {
       setEhrStatusSaving(null);
     }
@@ -522,11 +524,11 @@ export default function PatientDetail() {
         params.set('patientId', patient.patientId);
         params.set('folderName', `${patient.firstName} ${patient.lastName}`.trim() || patient.patientId);
       } else {
-        params.set('folderName', 'Alle FHIR-openEHR-Aufrufe');
+        params.set('folderName', t('Alle FHIR-openEHR-Aufrufe'));
       }
       await downloadFile(`${API}/admin/ehrbase/call-logs/export/bruno?${params.toString()}`, 'bruno-export.zip');
     } catch (reason) {
-      setExportError(reason instanceof Error ? reason.message : 'Bruno-Export fehlgeschlagen.');
+      setExportError(reason instanceof Error ? reason.message : t('Bruno-Export fehlgeschlagen.'));
     } finally {
       setExportingBruno(null);
     }
@@ -543,7 +545,7 @@ export default function PatientDetail() {
     setExpandedCallLogLoading(true);
     request<IntegrationCallLogFull>(`/admin/ehrbase/call-logs/${encodeURIComponent(logId)}`)
       .then(setExpandedCallLogDetail)
-      .catch((reason) => setCallLogsError(reason instanceof Error ? reason.message : 'Details konnten nicht geladen werden.'))
+      .catch((reason) => setCallLogsError(reason instanceof Error ? reason.message : t('Details konnten nicht geladen werden.')))
       .finally(() => setExpandedCallLogLoading(false));
   };
 
@@ -567,11 +569,11 @@ export default function PatientDetail() {
         return [{ ...row, blockId: child.blockId, instanceIndex: child.instanceIndex }];
       });
       return { ...parent, type: 'composition' as const, parts, updatedAt,
-        title: formsById.get(parent.compositionFormId)?.name || 'Zusammengesetztes Formular' };
+        title: formsById.get(parent.compositionFormId)?.name || t('Zusammengesetztes Formular') };
     });
     return [
       ...sessions.filter(row => !attached.has(row.id)).map(row => ({
-        ...row, type: 'form' as const, title: formsById.get(row.formId)?.name || 'Unbekanntes Formular',
+        ...row, type: 'form' as const, title: formsById.get(row.formId)?.name || t('Unbekanntes Formular'),
       })),
       ...documents,
     ].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
@@ -587,7 +589,7 @@ export default function PatientDetail() {
         grouped.set(groupId, form);
       }
     }
-    return [...grouped.values()].sort((left, right) => left.name.localeCompare(right.name, 'de'));
+    return [...grouped.values()].sort((left, right) => left.name.localeCompare(right.name, currentLocale()));
   }, [forms]);
 
   // Only Forms (Compositions) can be started directly for a patient - a
@@ -658,7 +660,7 @@ export default function PatientDetail() {
   const distinctFormCount = new Set(allSessions.map(session => session.type === 'form' ? session.formId : session.compositionFormId)).size;
   const latestSession = allSessions[0];
 
-  const formName = (session: FormSessionRecord) => formsById.get(session.formId)?.name || 'Unbekanntes Formular';
+  const formName = (session: FormSessionRecord) => formsById.get(session.formId)?.name || t('Unbekanntes Formular');
 
   // Resolve template links once per catalog update. A section can belong to
   // several published forms, so the operator chooses which host to open.
@@ -711,7 +713,7 @@ export default function PatientDetail() {
       setCompositionSessions(compositions);
       setListError('');
     }).catch(() => {
-      if (!controller.signal.aborted) setListError('Dokumentliste konnte nicht aktualisiert werden.');
+      if (!controller.signal.aborted) setListError(t('Dokumentliste konnte nicht aktualisiert werden.'));
     });
     return () => controller.abort();
   }, [patient, workflowForm, activeTab]);
@@ -725,16 +727,16 @@ export default function PatientDetail() {
     }));
   };
 
-  if (loading) return <div style={{ padding: '2rem' }}>Lade Patientenakte…</div>;
+  if (loading) return <div style={{ padding: '2rem' }}>{t('Lade Patientenakte…')}</div>;
   if (error) {
     return (
       <div style={{ padding: '2rem', maxWidth: '900px', margin: '0 auto' }}>
         <div role="alert" className="card" style={{ color: '#b91c1c' }}>{error}</div>
-        <p><Link to="/patients">Zur Patientenübersicht</Link></p>
+        <p><Link to="/patients">{t('Zur Patientenübersicht')}</Link></p>
       </div>
     );
   }
-  if (!patient) return <div style={{ padding: '2rem' }}>Patient nicht gefunden.</div>;
+  if (!patient) return <div style={{ padding: '2rem' }}>{t('Patient nicht gefunden.')}</div>;
 
   // The Cockpit Composition is mounted directly as a real component here -
   // NOT an iframe of the standalone /compositions/:id page. An iframe would
@@ -747,7 +749,7 @@ export default function PatientDetail() {
   // chrome (its outer padding/max-width and "Zurück zur Patientenakte"
   // link - this tab already has both, one level up).
   const renderCockpit = (form: StoredForm) => (
-    <Suspense fallback={<div className="card" style={{ padding: '2rem', color: 'var(--text-muted)' }}>Klinisches Cockpit wird geladen…</div>}>
+    <Suspense fallback={<div className="card" style={{ padding: '2rem', color: 'var(--text-muted)' }}>{t('Klinisches Cockpit wird geladen…')}</div>}>
       <CompositionRuntime
         key={patient.id + ':' + form.id}
         formId={form.id}
@@ -764,13 +766,13 @@ export default function PatientDetail() {
       {allSessions.length === 0 ? (
         <EmptyState
           icon={<Activity size={48} style={{ margin: '0 auto' }} />}
-          title="Bisher keine Formulardaten erfasst."
-          detail="Über „Neues Formular“ kann die erste Dokumentation gestartet werden."
+          title={t('Bisher keine Formulardaten erfasst.')}
+          detail={t('Über „Neues Formular“ kann die erste Dokumentation gestartet werden.')}
         />
       ) : (
         <div>
           <div style={{ padding: '1rem 1.25rem', borderBottom: '1px solid var(--border)', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
-            {allSessions.length} {allSessions.length === 1 ? 'Dokument' : 'Dokumente'}
+            {allSessions.length === 1 ? t('1 Dokument') : t('{count} Dokumente', { count: allSessions.length })}
           </div>
           {allSessions.map((session) => {
             const expanded = expandedSessionId === session.id;
@@ -807,7 +809,7 @@ export default function PatientDetail() {
                       <strong style={{ display: 'block', overflowWrap: 'anywhere' }}>{session.title}</strong>
                       <span style={{ color: 'var(--text-muted)', fontSize: '0.82rem' }}>
                         Version {session.type === 'form' ? session.formVersion : session.compositionVersion}
-                        {session.type === 'composition' && session.parts.length > 0 && ` · ${session.parts.length} ${session.parts.length === 1 ? 'Formularteil' : 'Formularteile'}`} · geändert {formatDateTime(session.updatedAt)}
+                        {session.type === 'composition' && session.parts.length > 0 && ` · ${session.parts.length === 1 ? t('1 Formularteil') : t('{count} Formularteile', { count: session.parts.length })}`} {t('· geändert')} {formatDateTime(session.updatedAt)}
                       </span>
                     </div>
                   </div>
@@ -820,7 +822,7 @@ export default function PatientDetail() {
                   <div style={{ padding: '0 1.25rem 1.25rem 3.35rem' }}>
                     {session.type === 'form' && (
                       <p style={{ color: 'var(--text-muted)', fontSize: '.82rem' }}>
-                        {entries.length} ausgefüllte Felder
+                        {entries.length} {t('ausgefüllte Felder')}
                         {showDebugTab && <span> · Session {session.id} · Revision {session.revision} · EHR {session.ehrId}</span>}
                       </p>
                     )}
@@ -842,11 +844,11 @@ export default function PatientDetail() {
                       <>
                         {session.status !== 'cancelled' && (
                           <Link to={compositionUrl(session, patient, `/patients/${id}`)}>
-                            {session.status === 'submitted' || session.mode === 'view' ? 'Ansehen' : 'Fortsetzen'}
+                            {session.status === 'submitted' || session.mode === 'view' ? t('Ansehen') : t('Fortsetzen')}
                           </Link>
                         )}
                         {session.parts.length > 0 && (
-                          <ul className="document-parts" aria-label="Formularteile">
+                          <ul className="document-parts" aria-label={t('Formularteile')}>
                             {session.parts.map(part => {
                               const title = formName(part) + (part.instanceIndex ? ` #${part.instanceIndex}` : '');
                               const readOnly = session.mode === 'view' || session.status === 'submitted' || part.status === 'submitted';
@@ -856,7 +858,7 @@ export default function PatientDetail() {
                                   <span>{STATUS_LABELS[part.status]}</span>
                                   {session.status !== 'cancelled' && part.status !== 'cancelled' && (
                                     <Link to={compositionUrl(session, patient, `/patients/${id}`, part)}>
-                                      {readOnly ? 'Ansehen' : 'Weiter bearbeiten'}
+                                      {readOnly ? t('Ansehen') : t('Weiter bearbeiten')}
                                     </Link>
                                   )}
                                   {part.status === 'submitted' && part.providerReference && (
@@ -870,7 +872,7 @@ export default function PatientDetail() {
                                         query.set('exactVersion', 'true');
                                         query.set('forceNew', 'true');
                                         return <Link key={mode} to={`/live/${part.formId}?${query}`}>
-                                          {mode === 'edit' ? 'Bearbeiten' : 'Als Vorlage verwenden'}
+                                          {mode === 'edit' ? t('Bearbeiten') : t('Als Vorlage verwenden')}
                                         </Link>;
                                       })}
                                     </>
@@ -885,7 +887,7 @@ export default function PatientDetail() {
                     {session.type === 'form' && session.status !== 'cancelled' && (
                       <div style={{ display: 'flex', gap: '1rem', marginTop: '.9rem', flexWrap: 'wrap' }}>
                         <Link to={`/live/${session.formId}?${context}&sessionId=${encodeURIComponent(session.id)}`}>
-                          {session.status === 'submitted' ? 'Ansehen' : 'Fortsetzen'}
+                          {session.status === 'submitted' ? t('Ansehen') : t('Fortsetzen')}
                         </Link>
                         {showDebugTab && session.providerReference && (
                         <a
@@ -894,7 +896,7 @@ export default function PatientDetail() {
                           rel="noreferrer"
                           style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', color: 'var(--text-muted)', fontSize: '0.82rem', overflowWrap: 'anywhere' }}
                         >
-                          Rohdaten ansehen <ExternalLink size={13} />
+                          {t('Rohdaten ansehen')} <ExternalLink size={13} />
                         </a>
                         )}
                       </div>
@@ -920,9 +922,9 @@ export default function PatientDetail() {
     const columns = Array.from(new Set(clinicalCompositions.flatMap((comp) => Object.keys(comp || {}))));
     return (
     <div className="card">
-      <h3 style={{ marginTop: 0 }}>Klinische Compositions (aus EHRbase)</h3>
-      {repositoryError ? <span style={{ color: 'var(--danger-hover)' }}>Nicht geladen: {repositoryError}</span> : clinicalCompositions.length === 0 ? (
-        <span style={{ color: 'var(--text-muted)' }}>Keine Compositions vorhanden.</span>
+      <h3 style={{ marginTop: 0 }}>{t('Klinische Compositions (aus EHRbase)')}</h3>
+      {repositoryError ? <span style={{ color: 'var(--danger-hover)' }}>{t('Nicht geladen:')} {repositoryError}</span> : clinicalCompositions.length === 0 ? (
+        <span style={{ color: 'var(--text-muted)' }}>{t('Keine Compositions vorhanden.')}</span>
       ) : (
         <div style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
@@ -953,10 +955,10 @@ export default function PatientDetail() {
     <div style={{ display: 'grid', gap: '1.25rem' }}>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '1rem' }}>
         {[
-          { label: 'Formulare', value: distinctFormCount, icon: <FileText size={19} /> },
-          { label: 'Abgesendet', value: submittedCount, icon: <CheckCircle2 size={19} /> },
-          { label: 'Offen', value: openCount, icon: <Clock3 size={19} /> },
-          { label: 'Dokumente gesamt', value: allSessions.length, icon: <History size={19} /> },
+          { label: t('Formulare'), value: distinctFormCount, icon: <FileText size={19} /> },
+          { label: t('Abgesendet'), value: submittedCount, icon: <CheckCircle2 size={19} /> },
+          { label: t('Offen'), value: openCount, icon: <Clock3 size={19} /> },
+          { label: t('Dokumente gesamt'), value: allSessions.length, icon: <History size={19} /> },
         ].map((metric) => (
           <div key={metric.label} className="card" style={{ padding: '1.1rem 1.25rem' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--text-muted)', fontSize: '0.82rem' }}>
@@ -967,24 +969,24 @@ export default function PatientDetail() {
         ))}
       </div>
       <div className="card">
-        <h3 style={{ marginTop: 0 }}>Patientenakte</h3>
+        <h3 style={{ marginTop: 0 }}>{t('Patientenakte')}</h3>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem' }}>
-          <div><span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>Patienten-ID</span><strong style={{ display: 'block', marginTop: '0.2rem' }}>{patient.patientId}</strong></div>
-          <div><span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>Namensraum</span><strong style={{ display: 'block', marginTop: '0.2rem' }}>{patient.namespace || 'default'}</strong></div>
-          <div><span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>EHR-ID</span><code style={{ display: 'block', marginTop: '0.2rem', overflowWrap: 'anywhere' }}>{patient.ehrId || 'Nicht hinterlegt'}</code></div>
-          <div><span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>Herkunft</span><strong style={{ display: 'block', marginTop: '0.2rem' }}>{patient.origin === 'imported' ? 'Importiert (aus EHRbase)' : 'Nativ (in Forms angelegt)'}</strong></div>
-          <div><span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>Letzte Aktivität</span><strong style={{ display: 'block', marginTop: '0.2rem' }}>{formatDateTime(latestSession?.updatedAt)}</strong></div>
+          <div><span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>{t('Patienten-ID')}</span><strong style={{ display: 'block', marginTop: '0.2rem' }}>{patient.patientId}</strong></div>
+          <div><span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>{t('Namensraum')}</span><strong style={{ display: 'block', marginTop: '0.2rem' }}>{patient.namespace || 'default'}</strong></div>
+          <div><span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>{t('EHR-ID')}</span><code style={{ display: 'block', marginTop: '0.2rem', overflowWrap: 'anywhere' }}>{patient.ehrId || t('Nicht hinterlegt')}</code></div>
+          <div><span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>{t('Herkunft')}</span><strong style={{ display: 'block', marginTop: '0.2rem' }}>{patient.origin === 'imported' ? t('Importiert (aus EHRbase)') : t('Nativ (in Forms angelegt)')}</strong></div>
+          <div><span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>{t('Letzte Aktivität')}</span><strong style={{ display: 'block', marginTop: '0.2rem' }}>{formatDateTime(latestSession?.updatedAt)}</strong></div>
         </div>
       </div>
       {canConfigureSystem && patient.ehrId && (
         <div className="card">
-          <h3 style={{ marginTop: 0 }}>Verwaltung</h3>
+          <h3 style={{ marginTop: 0 }}>{t('Verwaltung')}</h3>
           <p style={{ margin: '0 0 0.85rem', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-            Wirkt auf die gesamte EHR dieses Patienten (nicht auf ein einzelnes Formular) - direkt gegen EHRbase gesetzt.
+            {t('Wirkt auf die gesamte EHR dieses Patienten (nicht auf ein einzelnes Formular) - direkt gegen EHRbase gesetzt.')}
           </p>
           {ehrStatusError && <p style={{ color: 'var(--danger)', fontSize: '0.82rem', marginBottom: '0.6rem' }}>{ehrStatusError}</p>}
           {ehrStatusLoading || !ehrStatus ? (
-            <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>{ehrStatusLoading ? 'Lädt…' : '–'}</span>
+            <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>{ehrStatusLoading ? t('Lädt…') : '–'}</span>
           ) : (
             <div style={{ display: 'grid', gap: '0.6rem' }}>
               <label style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', fontSize: '0.85rem' }}>
@@ -994,7 +996,7 @@ export default function PatientDetail() {
                   disabled={ehrStatusSaving === 'isQueryable'}
                   onChange={(event) => void updateEhrStatusFlag('isQueryable', event.target.checked)}
                 />
-                Für Auswertungen/AQL sichtbar
+                {t('Für Auswertungen/AQL sichtbar')}
               </label>
               <label style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', fontSize: '0.85rem' }}>
                 <input
@@ -1003,16 +1005,16 @@ export default function PatientDetail() {
                   disabled={ehrStatusSaving === 'isModifiable'}
                   onChange={(event) => void updateEhrStatusFlag('isModifiable', event.target.checked)}
                 />
-                Akte bearbeitbar (neue Compositions erlaubt)
+                {t('Akte bearbeitbar (neue Compositions erlaubt)')}
               </label>
             </div>
           )}
         </div>
       )}
       <div className="card">
-        <h3 style={{ marginTop: 0 }}>Letzte Aktivitäten</h3>
+        <h3 style={{ marginTop: 0 }}>{t('Letzte Aktivitäten')}</h3>
         {allSessions.length === 0 ? (
-          <span style={{ color: 'var(--text-muted)' }}>Noch keine Aktivitäten vorhanden.</span>
+          <span style={{ color: 'var(--text-muted)' }}>{t('Noch keine Aktivitäten vorhanden.')}</span>
         ) : allSessions.slice(0, 5).map((session) => (
           <div key={session.id} style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', padding: '0.75rem 0', borderTop: '1px solid var(--border)' }}>
             <div>
@@ -1032,8 +1034,8 @@ export default function PatientDetail() {
         <div className="card">
           <EmptyState
             icon={<Database size={48} style={{ margin: '0 auto' }} />}
-            title="Keine Formulardaten vorhanden."
-            detail="Entwürfe ohne Werte werden hier nicht angezeigt."
+            title={t('Keine Formulardaten vorhanden.')}
+            detail={t('Entwürfe ohne Werte werden hier nicht angezeigt.')}
           />
         </div>
       );
@@ -1043,13 +1045,13 @@ export default function PatientDetail() {
       <div className="card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: '1rem', flexWrap: 'wrap', marginBottom: '1.25rem' }}>
           <div>
-            <h3 style={{ margin: '0 0 0.3rem' }}>Erfasste Daten</h3>
+            <h3 style={{ margin: '0 0 0.3rem' }}>{t('Erfasste Daten')}</h3>
             <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>
-              Werte aus einer konkreten Formular-Session
+              {t('Werte aus einer konkreten Formular-Session')}
             </span>
           </div>
           <div style={{ minWidth: '300px', maxWidth: '100%' }}>
-            <label className="form-label" htmlFor="patient-data-session">Formularstand</label>
+            <label className="form-label" htmlFor="patient-data-session">{t('Formularstand')}</label>
             <select
               id="patient-data-session"
               className="form-input"
@@ -1088,7 +1090,7 @@ export default function PatientDetail() {
   const renderKis = () => {
     if (workflowForm) {
       return (
-        <Suspense fallback={<p>Formular wird geladen…</p>}>
+        <Suspense fallback={<p>{t('Formular wird geladen…')}</p>}>
           <CompositionRuntime
             key={patient.id + ':' + workflowForm.id}
             formId={workflowForm.id}
@@ -1108,11 +1110,11 @@ export default function PatientDetail() {
       <>
         {open.length > 0 && (
           <section className="card">
-            <h3 style={{ marginTop: 0 }}>Offene Dokumente</h3>
+            <h3 style={{ marginTop: 0 }}>{t('Offene Dokumente')}</h3>
             {open.slice(0, 5).map(item => (
               <div key={item.id} style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', padding: '.6rem 0' }}>
                 <span>{formsById.get(item.compositionFormId)?.name} · {formatDateTime(item.updatedAt)}</span>
-                <Link to={compositionUrl(item, patient, `/patients/${id}`)}>Fortsetzen</Link>
+                <Link to={compositionUrl(item, patient, `/patients/${id}`)}>{t('Fortsetzen')}</Link>
               </div>
             ))}
           </section>
@@ -1127,10 +1129,10 @@ export default function PatientDetail() {
                 {matches.map(form => (
                   <button className="btn btn-secondary" key={form.id}
                     onClick={() => setWorkflowForm({ id: form.id, mode: workflow.mode })}>
-                    <FileText size={16} /> {form.name} öffnen
+                    <FileText size={16} /> {form.name} {t('öffnen')}
                   </button>
                 ))}
-                {!matches.length && <span style={{ color: 'var(--text-muted)', fontSize: '.8rem' }}>Kein Formular zugeordnet</span>}
+                {!matches.length && <span style={{ color: 'var(--text-muted)', fontSize: '.8rem' }}>{t('Kein Formular zugeordnet')}</span>}
               </article>
             );
           })}
@@ -1144,26 +1146,26 @@ export default function PatientDetail() {
       {sessions.length === 0 ? (
         <EmptyState
           icon={<History size={48} style={{ margin: '0 auto' }} />}
-          title="Keine Versionen vorhanden."
+          title={t('Keine Versionen vorhanden.')}
         />
       ) : (
         <>
           <div style={{ padding: '1rem 1.25rem', borderBottom: '1px solid var(--border)' }}>
-            <strong>Gespeicherte Formularstände</strong>
+            <strong>{t('Gespeicherte Formularstände')}</strong>
             <div style={{ color: 'var(--text-muted)', fontSize: '0.8rem', marginTop: '0.25rem' }}>
-              Formularversion und aktuelle Session-Revision
+              {t('Formularversion und aktuelle Session-Revision')}
             </div>
           </div>
           <div style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '720px' }}>
               <thead>
                 <tr style={{ background: '#f8fafc', textAlign: 'left', color: 'var(--text-muted)', fontSize: '0.78rem' }}>
-                  <th style={{ padding: '0.7rem 1rem' }}>Formular</th>
+                  <th style={{ padding: '0.7rem 1rem' }}>{t('Formular')}</th>
                   <th style={{ padding: '0.7rem 1rem' }}>Version</th>
                   <th style={{ padding: '0.7rem 1rem' }}>Revision</th>
                   <th style={{ padding: '0.7rem 1rem' }}>Status</th>
-                  <th style={{ padding: '0.7rem 1rem' }}>Erstellt</th>
-                  <th style={{ padding: '0.7rem 1rem' }}>Geändert</th>
+                  <th style={{ padding: '0.7rem 1rem' }}>{t('Erstellt')}</th>
+                  <th style={{ padding: '0.7rem 1rem' }}>{t('Geändert')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -1191,7 +1193,7 @@ export default function PatientDetail() {
         <div style={{ display: 'flex', alignItems: 'center', gap: '.75rem', marginBottom: '.9rem' }}>
           <Bug size={20} color="#a16207" style={{ flexShrink: 0 }} />
           <span style={{ color: '#854d0e', fontSize: '.85rem' }}>
-            Rohe FHIR/openEHR-Aufrufprotokolle (Request/Response) - nur ab dem Zeitpunkt der Einführung dieser Protokollierung erfasst, nicht rückwirkend.
+            {t('Rohe FHIR/openEHR-Aufrufprotokolle (Request/Response) - nur ab dem Zeitpunkt der Einführung dieser Protokollierung erfasst, nicht rückwirkend.')}
           </span>
         </div>
         <div style={{ display: 'flex', gap: '.6rem', flexWrap: 'wrap' }}>
@@ -1201,7 +1203,7 @@ export default function PatientDetail() {
             disabled={exportingBruno !== null || callLogs.length === 0}
             onClick={() => void exportBrunoFolder('patient')}
           >
-            <FolderArchive size={14} /> {exportingBruno === 'patient' ? 'Exportiere…' : 'Diesen Patienten als Bruno-Ordner'}
+            <FolderArchive size={14} /> {exportingBruno === 'patient' ? t('Exportiere…') : t('Diesen Patienten als Bruno-Ordner')}
           </button>
           <button
             type="button"
@@ -1209,7 +1211,7 @@ export default function PatientDetail() {
             disabled={exportingBruno !== null}
             onClick={() => void exportBrunoFolder('all')}
           >
-            <FolderArchive size={14} /> {exportingBruno === 'all' ? 'Exportiere…' : 'Alle Aufrufe als Bruno-Ordner'}
+            <FolderArchive size={14} /> {exportingBruno === 'all' ? t('Exportiere…') : t('Alle Aufrufe als Bruno-Ordner')}
           </button>
         </div>
       </div>
@@ -1217,17 +1219,17 @@ export default function PatientDetail() {
       {(callLogsError || exportError) && <div className="card" style={{ color: '#b91c1c' }}>{callLogsError || exportError}</div>}
       <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
         {callLogsLoading ? (
-          <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-muted)' }}>Lade Aufrufprotokolle…</div>
+          <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-muted)' }}>{t('Lade Aufrufprotokolle…')}</div>
         ) : callLogs.length === 0 ? (
           <EmptyState
             icon={<Bug size={48} style={{ margin: '0 auto' }} />}
-            title="Keine erfassten Aufrufe für diesen Patienten."
-            detail="Erst ab jetzt gemachte FHIR/openEHR-Schreibvorgänge erscheinen hier."
+            title={t('Keine erfassten Aufrufe für diesen Patienten.')}
+            detail={t('Erst ab jetzt gemachte FHIR/openEHR-Schreibvorgänge erscheinen hier.')}
           />
         ) : (
           <div>
             <div style={{ padding: '1rem 1.25rem', borderBottom: '1px solid var(--border)', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
-              {callLogs.length} {callLogs.length === 1 ? 'Aufruf' : 'Aufrufe'}
+              {callLogs.length === 1 ? t('1 Aufruf') : t('{count} Aufrufe', { count: callLogs.length })}
             </div>
             {callLogs.map((log) => {
               const expanded = expandedCallLogId === log.id;
@@ -1259,7 +1261,7 @@ export default function PatientDetail() {
                           color: log.success ? '#15803d' : '#b91c1c', fontSize: '0.75rem', fontWeight: 600, whiteSpace: 'nowrap',
                         }}
                       >
-                        {log.success ? 'Erfolgreich' : 'Fehlgeschlagen'}
+                        {log.success ? t('Erfolgreich') : t('Fehlgeschlagen')}
                       </span>
                       <span style={{ color: 'var(--text-muted)', transform: expanded ? 'rotate(90deg)' : undefined }}>›</span>
                     </div>
@@ -1268,10 +1270,10 @@ export default function PatientDetail() {
                     <div style={{ padding: '0 1.25rem 1.25rem 3.35rem' }}>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem 1.5rem', color: 'var(--text-muted)', fontSize: '0.82rem', marginBottom: '1rem' }}>
                         <span>URL: <code style={{ overflowWrap: 'anywhere' }}>{log.url}</code></span>
-                        {log.errorMessage && <span style={{ color: '#b91c1c' }}>Fehler: {log.errorMessage}</span>}
+                        {log.errorMessage && <span style={{ color: '#b91c1c' }}>{t('Fehler:')} {log.errorMessage}</span>}
                       </div>
                       {expandedCallLogLoading ? (
-                        <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>Lade Details…</span>
+                        <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>{t('Lade Details…')}</span>
                       ) : expandedCallLogDetail ? (
                         <>
                           <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
@@ -1281,7 +1283,7 @@ export default function PatientDetail() {
                               disabled={expandedCallLogDetail.requestBody === null || expandedCallLogDetail.requestBody === undefined}
                               onClick={() => downloadJson(expandedCallLogDetail.requestBody, `${log.protocol}-${log.resourceType}-${log.operation}-request.json`)}
                             >
-                              <Download size={14} /> Request herunterladen
+                              <Download size={14} /> {t('Request herunterladen')}
                             </button>
                             <button
                               type="button"
@@ -1289,14 +1291,14 @@ export default function PatientDetail() {
                               disabled={expandedCallLogDetail.responseBody === null || expandedCallLogDetail.responseBody === undefined}
                               onClick={() => downloadJson(expandedCallLogDetail.responseBody, `${log.protocol}-${log.resourceType}-${log.operation}-response.json`)}
                             >
-                              <Download size={14} /> Response herunterladen
+                              <Download size={14} /> {t('Response herunterladen')}
                             </button>
                             <button
                               type="button"
                               className="btn btn-secondary"
                               onClick={() => downloadJson(expandedCallLogDetail, `${log.protocol}-${log.resourceType}-${log.operation}-full.json`)}
                             >
-                              <Download size={14} /> Alles herunterladen
+                              <Download size={14} /> {t('Alles herunterladen')}
                             </button>
                           </div>
                           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '1rem' }}>
@@ -1332,7 +1334,7 @@ export default function PatientDetail() {
         to="/patients"
         style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', color: 'var(--text-muted)', textDecoration: 'none', marginBottom: '1.5rem' }}
       >
-        <ArrowLeft size={16} /> Zurück zur Übersicht
+        <ArrowLeft size={16} /> {t('Zurück zur Übersicht')}
       </Link>
 
       <div className="card" style={{ marginBottom: '2rem' }}>
@@ -1341,39 +1343,39 @@ export default function PatientDetail() {
             <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '0.5rem' }}>
               <h1 style={{ margin: 0 }}>{patient.firstName} {patient.lastName}</h1>
               {patient.origin === 'imported' ? (
-                <span className="badge" style={{ background: '#fffbeb', color: '#a16207', borderColor: '#fde68a' }} title="Auf EHRbase gefunden, noch kein Formular in OnEHR erfasst">Importiert</span>
+                <span className="badge" style={{ background: '#fffbeb', color: '#a16207', borderColor: '#fde68a' }} title={t('Auf EHRbase gefunden, noch kein Formular in OnEHR erfasst')}>{t('Importiert')}</span>
               ) : (
-                <span className="badge" style={{ background: '#f0fdf4', color: '#15803d', borderColor: '#bbf7d0' }} title="In OnEHR angelegt oder dokumentiert">Lokal erfasst</span>
+                <span className="badge" style={{ background: '#f0fdf4', color: '#15803d', borderColor: '#bbf7d0' }} title={t('In OnEHR angelegt oder dokumentiert')}>{t('Lokal erfasst')}</span>
               )}
               {!patient.hasPersonArchetype && (
-                <span className="badge" style={{ background: '#fef2f2', color: '#b91c1c', borderColor: '#fecaca' }} title="Kein Personen-Dokument auf EHRbase gefunden - Name/Geburtsdatum ggf. nur vorläufig">Kein Person-Archetyp</span>
+                <span className="badge" style={{ background: '#fef2f2', color: '#b91c1c', borderColor: '#fecaca' }} title={t('Kein Personen-Dokument auf EHRbase gefunden - Name/Geburtsdatum ggf. nur vorläufig')}>{t('Kein Person-Archetyp')}</span>
               )}
             </div>
             <div style={{ display: 'flex', gap: '1rem', color: 'var(--text-muted)', flexWrap: 'wrap' }}>
               <span>{patient.patientId}</span>
               <span>•</span>
-              <span>{patient.birthDate ? new Date(patient.birthDate).toLocaleDateString('de-DE') : 'Kein Geburtsdatum'}</span>
+              <span>{patient.birthDate ? new Date(patient.birthDate).toLocaleDateString(currentLocale()) : t('Kein Geburtsdatum')}</span>
             </div>
             <div style={{ marginTop: '0.5rem', fontFamily: 'monospace', color: 'var(--text-muted)', fontSize: '0.85rem', overflowWrap: 'anywhere' }}>
-              EHR: {patient.ehrId || 'Nicht hinterlegt'}
+              EHR: {patient.ehrId || t('Nicht hinterlegt')}
             </div>
           </div>
           {canExecuteForms && <button className="btn" onClick={() => setShowFormModal(true)}>
-            <Plus size={18} /> Neues Formular
+            <Plus size={18} /> {t('Neues Formular')}
           </button>}
         </div>
       </div>
 
       {repositoryError && <p role="alert" className="card" style={{ margin: '0 0 1rem', color: '#b45309' }}>
-        Dokumente aus EHRbase fehlen gerade in dieser Akte: {repositoryError} In onEHR gespeicherte Entwürfe sind da.
+        {t('Dokumente aus EHRbase fehlen gerade in dieser Akte:')} {repositoryError} {t('In onEHR gespeicherte Entwürfe sind da.')}
       </p>}
 
       <div
         role="tablist"
-        aria-label="Bereiche der Patientenakte"
+        aria-label={t('Bereiche der Patientenakte')}
         style={{ display: 'flex', gap: '1.75rem', borderBottom: '1px solid var(--border)', marginBottom: '2rem', overflowX: 'auto' }}
       >
-        {(cockpitForm ? [{ id: 'cockpit' as const, label: 'Klinisches Cockpit' }, ...TABS] : TABS)
+        {(cockpitForm ? [{ id: 'cockpit' as const, label: t('Klinisches Cockpit') }, ...TABS] : TABS)
           .concat(showDebugTab ? [{ id: 'debug' as const, label: 'Debug' }] : [])
           .map((tab) => {
           const active = activeTab === tab.id;
@@ -1416,10 +1418,10 @@ export default function PatientDetail() {
       {showFormModal && (
         <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: '1rem' }}>
           <div className="card" style={{ width: '100%', maxWidth: '500px', padding: '2rem', maxHeight: '80vh', display: 'flex', flexDirection: 'column' }}>
-            <h2 style={{ marginTop: 0, marginBottom: '1.5rem' }}>Formular auswählen</h2>
+            <h2 style={{ marginTop: 0, marginBottom: '1.5rem' }}>{t('Formular auswählen')}</h2>
             <div style={{ overflowY: 'auto', flex: 1, marginBottom: '1.5rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
               {launchableForms.length === 0 ? (
-                <span style={{ color: 'var(--text-muted)' }}>Keine veröffentlichten Formulare verfügbar.</span>
+                <span style={{ color: 'var(--text-muted)' }}>{t('Keine veröffentlichten Formulare verfügbar.')}</span>
               ) : launchableForms.map((form) => (
                 <a
                   key={form.id}
@@ -1436,7 +1438,7 @@ export default function PatientDetail() {
                 </a>
               ))}
             </div>
-            <button className="btn btn-secondary" onClick={() => setShowFormModal(false)}>Schließen</button>
+            <button className="btn btn-secondary" onClick={() => setShowFormModal(false)}>{t('Schließen')}</button>
           </div>
         </div>
       )}

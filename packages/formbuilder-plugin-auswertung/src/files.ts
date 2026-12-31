@@ -1,3 +1,4 @@
+import { t } from 'plugin-api';
 import type { Cell, Table } from './tables';
 import { zip } from './zip';
 
@@ -34,7 +35,7 @@ function xlsxCell(value: Cell | undefined, reference: string, header = false): s
 export function sheetNames(titles: readonly string[]): string[] {
   const used = new Set<string>();
   return titles.map((title) => {
-    const base = title.replace(/[[\]:*?/\\]/g, ' ').replace(/\s+/g, ' ').trim().replace(/^'+|'+$/g, '').slice(0, 31) || 'Tabelle';
+    const base = title.replace(/[[\]:*?/\\]/g, ' ').replace(/\s+/g, ' ').trim().replace(/^'+|'+$/g, '').slice(0, 31) || t('Tabelle');
     let name = base;
     for (let count = 2; used.has(name.toLowerCase()); count += 1) name = `${base.slice(0, 31 - String(count).length - 1)} ${count}`;
     used.add(name.toLowerCase());
@@ -70,7 +71,7 @@ export function xlsx(tables: readonly Table[]): Buffer {
 }
 
 export interface ExportFile { fileName: string; mediaType: string; base64: string }
-const fileBase = (value: string) => value.normalize('NFC').replace(/[^\p{L}\p{N}._-]+/gu, '-').replace(/^[-.]+|[-.]+$/g, '').slice(0, 60) || 'Auswertung';
+const fileBase = (value: string) => value.normalize('NFC').replace(/[^\p{L}\p{N}._-]+/gu, '-').replace(/^[-.]+|[-.]+$/g, '').slice(0, 60) || t('Auswertung');
 
 export function exportFile(format: 'xlsx' | 'csv', formName: string, tables: readonly Table[], day: string): ExportFile {
   const base = `${fileBase(formName)}-${day}`;

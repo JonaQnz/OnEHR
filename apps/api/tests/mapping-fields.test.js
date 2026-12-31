@@ -55,3 +55,15 @@ test('of every form the published version counts, and a draft only when it is ne
   replace(t, prisma.form, { findMany: async ({ where }) => (where.id ? rows.filter(({ id }) => where.id.in.includes(id)) : rows) });
   assert.deepEqual((await formsByTemplate()).get('demo.v1').map(({ id }) => id), ['a3', 'a2', 'b2', 'c1']);
 });
+
+test('fields and headings are named in the language of the reader, codes stay the same', () => {
+  const { inLanguage } = require('../dist/services/languageService');
+  const template = parseWebTemplate(require('../../../packages/openehr-engine/tests/fixtures/test_Diagnosis.v1.1.1.webtemplate.json'));
+  const severity = (language) => inLanguage(language, () => describeTemplateFields(template)).find(({ options }) => options?.some(({ code }) => code === 'at0047'));
+  assert.equal(severity('de').label, 'Schweregrad');
+  assert.equal(severity('en').label, 'Severity');
+  assert.deepEqual(severity('en').options.map(({ code }) => code), severity('de').options.map(({ code }) => code));
+  assert.equal(severity('en').flatPath, severity('de').flatPath);
+  const last = (language) => inLanguage(language, () => describeTemplateFields(template)).at(-1).section;
+  assert.deepEqual([last('de'), last('en')], [['Dokumentkontext'], ['Document context']]);
+});

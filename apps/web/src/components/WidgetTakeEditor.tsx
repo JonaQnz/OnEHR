@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
-import { canTakeField, widgetTakeFields, widgetTakeProblems, widgetTakeRequired, type CanonicalForm, type RuntimeFieldDescriptor, type WidgetTake, type WidgetTakeField } from 'core';
+import { canTakeField, widgetTakeFields, widgetTakeProblems, widgetTakeRequired, type CanonicalForm, type RuntimeFieldDescriptor, type WidgetTake, type WidgetTakeField, t } from 'core';
 
 type FormOption = { id: string; name: string; version: string };
 
@@ -38,7 +38,7 @@ export function WidgetTakeEditor({ sourceId, targetId, forms, take, loadForm, on
       if (!id) continue;
       void loadForm(id)
         .then((form) => { if (current) setDefinitions((known) => ({ ...known, [id]: form.canonical_json })); })
-        .catch(() => { if (current) setError('Die Felder der Formulare konnten nicht geladen werden.'); });
+        .catch(() => { if (current) setError(t('Die Felder der Formulare konnten nicht geladen werden.')); });
     }
     return () => { current = false; };
   }, [sourceId, targetId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -74,7 +74,7 @@ export function WidgetTakeEditor({ sourceId, targetId, forms, take, loadForm, on
   const canFix = (field: RuntimeFieldDescriptor) => !field.repeatable && !field.codeMappings?.enabled && (field.options.length > 0 || isText(field) || ['input-boolean', 'input-number'].includes(field.type));
 
   const fixedInput = (field: RuntimeFieldDescriptor, value: WidgetTakeField['value']) => {
-    const label = `Fester Wert für ${field.label}`;
+    const label = t('Fester Wert für {label}', { label: field.label });
     if (field.options.length > 0) {
       return <select className="form-input" aria-label={label} value={String(value ?? '')} onChange={(event) => setField(field.id, { value: event.target.value })}>
         {!field.options.some((option) => option.value === String(value)) && <option value={String(value ?? '')}>{String(value ?? '')}</option>}
@@ -82,7 +82,7 @@ export function WidgetTakeEditor({ sourceId, targetId, forms, take, loadForm, on
       </select>;
     }
     if (field.type === 'input-boolean') {
-      return <select className="form-input" aria-label={label} value={String(value)} onChange={(event) => setField(field.id, { value: event.target.value === 'true' })}><option value="true">Ja</option><option value="false">Nein</option></select>;
+      return <select className="form-input" aria-label={label} value={String(value)} onChange={(event) => setField(field.id, { value: event.target.value === 'true' })}><option value="true">{t('Ja')}</option><option value="false">{t('Nein')}</option></select>;
     }
     return <input className="form-input" aria-label={label} type={field.type === 'input-number' ? 'number' : 'text'} step="any" value={value === undefined ? '' : String(value)}
       onChange={(event) => {
@@ -91,44 +91,44 @@ export function WidgetTakeEditor({ sourceId, targetId, forms, take, loadForm, on
       }} />;
   };
 
-  return <div className="wa-take" role="group" aria-label="Übernehmen">
-    <label className="wa-field">Übernehmen in
+  return <div className="wa-take" role="group" aria-label={t('Übernehmen')}>
+    <label className="wa-field">{t('Übernehmen in')}
       <select className="form-input" value={targetId || ''} onChange={(event) => { setTyping(null); onChange({ formId: event.target.value, fields: [] }); }}>
-        <option value="">Formularteil wählen…</option>
+        <option value="">{t('Formularteil wählen…')}</option>
         {forms.map((form) => <option key={form.id} value={form.id}>{form.name} · {form.version}</option>)}
       </select>
     </label>
     {error && <div className="wa-empty is-warning"><AlertTriangle size={14} /> {error}</div>}
     {source && target && <>
       <table className="wa-take-fields">
-        <thead><tr><th>Neues Dokument</th><th>Wert aus</th></tr></thead>
+        <thead><tr><th>{t('Neues Dokument')}</th><th>{t('Wert aus')}</th></tr></thead>
         <tbody>
           {visible.map((field) => {
             const entry = entryOf(field.id);
             const choice = typing === field.id ? 'fixed' : choiceOf(entry);
             const fitting = from.filter((item) => canTakeField(item, field));
             return <tr key={field.id}>
-              <td>{field.label}{required.has(field.id) && <span className="wa-take-required"> Pflichtfeld</span>}</td>
+              <td>{field.label}{required.has(field.id) && <span className="wa-take-required"> {t('Pflichtfeld')}</span>}</td>
               <td><div className="wa-take-source">
-                <select className="form-input" aria-label={`Wert für ${field.label}`} value={choice} onChange={(event) => choose(field, event.target.value)}>
-                  <option value="">nicht übernehmen</option>
-                  {entry?.from && !fitting.some((item) => item.id === entry.from) && <option value={choice}>{from.find((item) => item.id === entry.from)?.label ?? entry.from} (passt nicht)</option>}
-                  {fitting.length > 0 && <optgroup label="Feld des Dokuments">{fitting.map((item) => <option key={item.id} value={`from:${item.id}`}>{item.label}</option>)}</optgroup>}
-                  {(canFix(field) || choice === 'fixed') && <option value="fixed">Fester Wert</option>}
-                  {((isText(field) && !field.options.length) || choice === 'case') && <option value="case">Aktueller Fall</option>}
+                <select className="form-input" aria-label={t('Wert für {label}', { label: field.label })} value={choice} onChange={(event) => choose(field, event.target.value)}>
+                  <option value="">{t('nicht übernehmen')}</option>
+                  {entry?.from && !fitting.some((item) => item.id === entry.from) && <option value={choice}>{from.find((item) => item.id === entry.from)?.label ?? entry.from} {t('(passt nicht)')}</option>}
+                  {fitting.length > 0 && <optgroup label={t('Feld des Dokuments')}>{fitting.map((item) => <option key={item.id} value={`from:${item.id}`}>{item.label}</option>)}</optgroup>}
+                  {(canFix(field) || choice === 'fixed') && <option value="fixed">{t('Fester Wert')}</option>}
+                  {((isText(field) && !field.options.length) || choice === 'case') && <option value="case">{t('Aktueller Fall')}</option>}
                 </select>
                 {choice === 'fixed' && fixedInput(field, entry?.value)}
               </div></td>
             </tr>;
           })}
-          {visible.length === 0 && <tr><td colSpan={2} className="wa-take-none">Noch kein Feld zugeordnet.</td></tr>}
+          {visible.length === 0 && <tr><td colSpan={2} className="wa-take-none">{t('Noch kein Feld zugeordnet.')}</td></tr>}
         </tbody>
       </table>
       <div className="wa-take-foot">
-        {open.length > 0 && <button type="button" className="btn btn-secondary" onClick={() => onChange({ ...take, fields: [...take.fields, ...open.map((field) => ({ to: field.id, from: suggestion(field)!.id }))] })}>Gleiche Felder zuordnen ({open.length})</button>}
-        {(showAll || visible.length < to.length) && <button type="button" className="btn btn-secondary" onClick={() => setShowAll((value) => !value)}>{showAll ? 'Nur zugeordnete zeigen' : `Alle ${to.length} Felder zeigen`}</button>}
+        {open.length > 0 && <button type="button" className="btn btn-secondary" onClick={() => onChange({ ...take, fields: [...take.fields, ...open.map((field) => ({ to: field.id, from: suggestion(field)!.id }))] })}>{t('Gleiche Felder zuordnen (')}{open.length})</button>}
+        {(showAll || visible.length < to.length) && <button type="button" className="btn btn-secondary" onClick={() => setShowAll((value) => !value)}>{showAll ? t('Nur zugeordnete zeigen') : t('Alle {count} Felder zeigen', { count: to.length })}</button>}
       </div>
-      {problems.length > 0 && <div className="wa-empty is-warning" role="status"><AlertTriangle size={14} /> <span>Übernehmen bleibt gesperrt, bis die Zuordnung vollständig ist. {problems.join(' ')}</span></div>}
+      {problems.length > 0 && <div className="wa-empty is-warning" role="status"><AlertTriangle size={14} /> <span>{t('Übernehmen bleibt gesperrt, bis die Zuordnung vollständig ist.')} {problems.join(' ')}</span></div>}
     </>}
   </div>;
 }

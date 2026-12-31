@@ -1,5 +1,6 @@
 import { readFileSync } from 'fs';
 import path from 'path';
+import { t } from 'core';
 import { writeAuditEvent } from './auditService';
 import { createSession, getUserAuthMode, UserAuthError, type AuthContext } from './userAuthService';
 import { findLocalUser, toPrincipal } from './userService';
@@ -49,7 +50,7 @@ export async function getDemoInfo(): Promise<DemoInfo | undefined> {
 
 export async function loginDemo(username: string, https: boolean): Promise<{ context: AuthContext; cookie: string }> {
   const user = isDemo() && demoAccountNames().includes(username) ? await findLocalUser(username) : null;
-  if (!user || user.status !== 'active') throw new UserAuthError(404, 'Diese Anmeldung gibt es hier nicht.');
+  if (!user || user.status !== 'active') throw new UserAuthError(404, t('Diese Anmeldung gibt es hier nicht.'));
   const session = await createSession(toPrincipal(user, 'local'), https);
   await writeAuditEvent({ actorUserId: user.id, action: 'auth.login.success', resourceType: 'session', resourceId: session.context.sessionId, metadata: { source: 'demo' } });
   return session;

@@ -26,3 +26,21 @@ for (const [name, template] of templates()) {
     }
   });
 }
+
+test('a document is stored in the language of its form', () => {
+  const [, template] = [...templates()][0];
+  const form = formFor(template, 0);
+  const values = valuesFor(form, 1);
+  const languages = (definition, context) => {
+    const composition = buildCanonicalComposition(definition, values, template.tree, context);
+    const found = new Set();
+    JSON.stringify(composition, (key, value) => { if (key === 'language') found.add(value.code_string); return value; });
+    return [...found, toOpenEhrFlatComposition(definition, values, context, template.tree)['ctx/language']];
+  };
+  const english = { ...form, settings: { ...form.settings, defaultLocale: 'en-GB' } };
+  assert.deepEqual(languages(english), ['en', 'en']);
+  assert.deepEqual(languages({ ...form, settings: { ...form.settings, defaultLocale: 'de-DE' } }), ['de', 'de']);
+  assert.deepEqual(languages(english, { language: 'fr' }), ['fr', 'fr']);
+  // Forms that do not name their language keep what they were stored with.
+  assert.deepEqual(languages({ ...form, settings: {} }), ['de', 'en']);
+});

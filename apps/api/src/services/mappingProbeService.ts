@@ -1,6 +1,6 @@
 import { isAxiosError } from 'axios';
 import { Prisma, type MappingProbeRun } from '@prisma/client';
-import { fhirMappingOf, type ConnectionMapping, type MappingProblem, type MappingRun, type MappingRunResult } from 'core';
+import { fhirMappingOf, type ConnectionMapping, type MappingProblem, type MappingRun, type MappingRunResult, t } from 'core';
 import { runProbe, type ProbeOutcome, type ProbeProgress, type ProbeSystem } from 'openehr-engine';
 import prisma from '../db/prisma';
 import { errorOrigin } from '../middleware/diagnostics';
@@ -36,19 +36,19 @@ function whyNoTestSystem(connection: EhrbaseConnection): MappingProblem | undefi
   return {
     code: 'no-test-system',
     message: connection.systemPurpose === 'production'
-      ? `„${connection.name}“ ist als Echtbetrieb gekennzeichnet. Ein Probelauf schreibt erfundene Dokumente und läuft deshalb nur auf Testsystemen.`
-      : `Ein Probelauf schreibt erfundene Dokumente und läuft deshalb nur auf Testsystemen. Ob „${connection.name}“ eines ist, steht unter Einstellungen, Verbindungen („Art des Systems“).`,
+      ? t('„{name}“ ist als Echtbetrieb gekennzeichnet. Ein Probelauf schreibt erfundene Dokumente und läuft deshalb nur auf Testsystemen.', { name: connection.name })
+      : t('Ein Probelauf schreibt erfundene Dokumente und läuft deshalb nur auf Testsystemen. Ob „{name}“ eines ist, steht unter Einstellungen, Verbindungen („Art des Systems“).', { name: connection.name }),
   };
 }
 
 /** Why this template cannot be tested on this system. The page shows it before anyone tries. */
 export function whyNoProbe(connection: EhrbaseConnection, catalog: MappingCatalog, templateId: string): MappingProblem | undefined {
   const mapping = fhirMappingOf(catalog.mappings, templateId);
-  if (!mapping) return catalog.unavailable ?? { code: 'no-mapping', message: 'Für dieses Template gibt es kein Mapping nach FHIR. Ein Testdokument käme nirgends an.' };
+  if (!mapping) return catalog.unavailable ?? { code: 'no-mapping', message: t('Für dieses Template gibt es kein Mapping nach FHIR. Ein Testdokument käme nirgends an.') };
   if (mapping.target.type.startsWith('persistent')) {
-    return { code: 'one-per-patient', message: 'Von diesem Dokument gibt es nur eines je Patient. Es gehört zu den Stammdaten und wird deshalb nicht mit erfundenen Werten beschrieben.' };
+    return { code: 'one-per-patient', message: t('Von diesem Dokument gibt es nur eines je Patient. Es gehört zu den Stammdaten und wird deshalb nicht mit erfundenen Werten beschrieben.') };
   }
-  if (!fhirAddressOf(connection)) return { code: 'no-fhir-address', message: `Für „${connection.name}“ ist keine FHIR-Adresse hinterlegt. Sie steht unter Einstellungen, Verbindungen.` };
+  if (!fhirAddressOf(connection)) return { code: 'no-fhir-address', message: t('Für „{name}“ ist keine FHIR-Adresse hinterlegt. Sie steht unter Einstellungen, Verbindungen.', { name: connection.name }) };
   return whyNoTestSystem(connection);
 }
 
@@ -77,7 +77,7 @@ export async function closeLostRuns(): Promise<void> {
   const lost = { activeAddress: { not: null }, updatedAt: { lt: new Date(Date.now() - LOST_AFTER_MS) } };
   const closed = { activeAddress: null, finishedAt: new Date() };
   await prisma.mappingProbeRun.updateMany({
-    where: { ...lost, status: 'running' }, data: { ...closed, status: 'failed', message: 'Der Probelauf wurde unterbrochen, vermutlich durch einen Neustart des Servers.' },
+    where: { ...lost, status: 'running' }, data: { ...closed, status: 'failed', message: t('Der Probelauf wurde unterbrochen, vermutlich durch einen Neustart des Servers.') },
   });
   // Those that were already stopped and only had to tidy up.
   await prisma.mappingProbeRun.updateMany({ where: lost, data: closed });
@@ -112,7 +112,7 @@ async function carryOut(run: MappingProbeRun, connection: EhrbaseConnection, req
   /** Tells others that the run is alive, and learns whether someone stopped it. */
   const goOn = async (): Promise<void> => {
     if (!await update({ updatedAt: new Date() })) throw new Stopped();
-    if (!stillAllowed(connection)) throw new HttpError(409, 'Die Verbindung wurde während des Probelaufs geändert.');
+    if (!stillAllowed(connection)) throw new HttpError(409, t('Die Verbindung wurde während des Probelaufs geändert.'));
   };
 
   let ehrId: string | null = null;
@@ -152,7 +152,7 @@ async function carryOut(run: MappingProbeRun, connection: EhrbaseConnection, req
     if (!await update({ ehrId })) throw new Stopped();
     outcome = await runProbe({ ...request, author: authorOf(run.id) }, system, report);
     if (!outcome.sample) {
-      message = outcome.refusal ? `EHRbase hat das Testdokument nicht angenommen: ${outcome.refusal}` : 'Die Testdokumente sind in EHRbase angekommen, aber nicht in FHIR.';
+      message = outcome.refusal ? t('EHRbase hat das Testdokument nicht angenommen: {refusal}', { refusal: outcome.refusal }) : t('Die Testdokumente sind in EHRbase angekommen, aber nicht in FHIR.');
     }
   } catch (error) {
     if (!(error instanceof Stopped)) {
@@ -192,7 +192,7 @@ async function forgetOldRuns({ address, templateId }: MappingProbeRun): Promise<
 export function requireTestable(connection: EhrbaseConnection, catalog: MappingCatalog, templateId: string): ConnectionMapping {
   const problem = whyNoProbe(connection, catalog, templateId);
   const mapping = fhirMappingOf(catalog.mappings, templateId);
-  if (problem || !mapping) throw new HttpError(409, problem?.message ?? 'Kein Mapping', { code: problem?.code ?? 'no-mapping' });
+  if (problem || !mapping) throw new HttpError(409, problem?.message ?? t('Kein Mapping'), { code: problem?.code ?? 'no-mapping' });
   return mapping;
 }
 
@@ -212,7 +212,7 @@ export async function startMappingProbe(templateId: string, startedBy?: string):
     });
   } catch (error) {
     if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2002') throw error;
-    throw new HttpError(409, 'Auf diesem System läuft gerade schon ein Probelauf. Bitte warten, bis er fertig ist.', { code: 'probe-running' });
+    throw new HttpError(409, t('Auf diesem System läuft gerade schon ein Probelauf. Bitte warten, bis er fertig ist.'), { code: 'probe-running' });
   }
   await writeAuditEvent({ ...(startedBy ? { actorUserId: startedBy } : {}), action: 'mapping_probe.started', resourceType: 'mapping', resourceId: templateId, metadata: { runId: run.id, system: address } });
   void carryOut(run, connection, {
@@ -226,7 +226,7 @@ export async function startMappingProbe(templateId: string, startedBy?: string):
 export async function getMappingProbe(id: string): Promise<MappingRun> {
   await closeLostRuns();
   const run = await prisma.mappingProbeRun.findUnique({ where: { id } });
-  if (!run) throw new HttpError(404, 'Diesen Probelauf gibt es nicht mehr.');
+  if (!run) throw new HttpError(404, t('Diesen Probelauf gibt es nicht mehr.'));
   return publicRun(run);
 }
 
@@ -240,11 +240,11 @@ export async function cancelMappingProbe(id: string): Promise<MappingRun> {
 export async function tidyUpMappingProbe(id: string): Promise<MappingRun> {
   await closeLostRuns();
   const run = await prisma.mappingProbeRun.findUnique({ where: { id } });
-  if (!run) throw new HttpError(404, 'Diesen Probelauf gibt es nicht mehr.');
-  if (run.activeAddress) throw new HttpError(409, 'Dieser Probelauf räumt gerade selbst auf.', { code: 'probe-running' });
+  if (!run) throw new HttpError(404, t('Diesen Probelauf gibt es nicht mehr.'));
+  if (run.activeAddress) throw new HttpError(409, t('Dieser Probelauf räumt gerade selbst auf.'), { code: 'probe-running' });
   const connection = getConfig().ehrbaseConnections?.find((candidate) => systemAddressOf(candidate) === run.address);
-  if (!connection) throw new HttpError(409, `Die Testdokumente liegen auf ${run.address}. Dazu gibt es keine Verbindung mehr.`);
+  if (!connection) throw new HttpError(409, t('Die Testdokumente liegen auf {address}. Dazu gibt es keine Verbindung mehr.', { address: run.address }));
   const problem = whyNoTestSystem(connection);
-  if (problem) throw new HttpError(409, `${problem.message} Auch aufgeräumt wird nur dort.`, { code: problem.code });
+  if (problem) throw new HttpError(409, t('{message} Auch aufgeräumt wird nur dort.', { message: problem.message }), { code: problem.code });
   return publicRun(await prisma.mappingProbeRun.update({ where: { id }, data: await tidyUp(connection, run) }));
 }

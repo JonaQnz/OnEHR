@@ -1,3 +1,4 @@
+import { t } from 'core';
 export function FormExportSection({
   onSaveAll,
   onExport,
@@ -7,7 +8,7 @@ export function FormExportSection({
 }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-      <h4>Speichern und Export</h4>
+      <h4>{t('Speichern und Export')}</h4>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
         <button
@@ -15,14 +16,14 @@ export function FormExportSection({
           style={{ width: '100%', padding: '0.6rem' }}
           onClick={onSaveAll}
         >
-          Speichern
+          {t('Speichern')}
         </button>
         <button
           className="btn-workbench secondary"
           style={{ width: '100%', padding: '0.6rem' }}
           onClick={onExport}
         >
-          Exportieren …
+          {t('Exportieren …')}
         </button>
       </div>
     </div>

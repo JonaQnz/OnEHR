@@ -1,3 +1,4 @@
+import { t } from 'core';
 import type { ReactNode } from 'react';
 
 /**
@@ -35,7 +36,7 @@ export interface DesignerExtensionContribution {
 
 export const clinicalFormDesignerAdapter: DesignerAdapter = {
   kind: 'clinical-form',
-  displayName: 'Formular',
+  displayName: t('Formular'),
   supports: () => true,
 };
 

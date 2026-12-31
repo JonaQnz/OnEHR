@@ -14,5 +14,6 @@
   "defaultEhrId": "",
   "sessionCookieSecure": false,
   "scriptAiBaseUrl": "",
-  "scriptAiModel": ""
+  "scriptAiModel": "",
+  "language": "en"
 }

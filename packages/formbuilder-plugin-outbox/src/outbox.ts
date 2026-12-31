@@ -3,6 +3,7 @@
  * it is sent and retried with growing pauses until it is delivered, refused
  * for good, or out of attempts. The last deliveries are kept for the status.
  */
+import { t } from 'plugin-api';
 import { randomUUID } from 'node:crypto';
 import type { JsonObject, JsonValue, PluginStorage } from 'plugin-api';
 
@@ -70,7 +71,7 @@ export class Outbox {
       // Never grow without bound when a target is down for days.
       while (stored.pending.length > KEEP_PENDING) {
         const dropped = stored.pending.shift()!;
-        stored.recent.unshift(finished(dropped, 'failed', at, 'Verworfen: Der Ausgang war voll.'));
+        stored.recent.unshift(finished(dropped, 'failed', at, t('Verworfen: Der Ausgang war voll.')));
       }
       stored.recent.length = Math.min(stored.recent.length, KEEP_RECENT);
     });
@@ -166,7 +167,7 @@ export class Outbox {
       const index = stored.pending.findIndex((message) => message.id === id);
       if (index < 0) return false;
       const [message] = stored.pending.splice(index, 1);
-      stored.recent.unshift(finished(message, 'failed', this.now().toISOString(), 'Von Hand verworfen.'));
+      stored.recent.unshift(finished(message, 'failed', this.now().toISOString(), t('Von Hand verworfen.')));
       stored.recent.length = Math.min(stored.recent.length, KEEP_RECENT);
       return true;
     });

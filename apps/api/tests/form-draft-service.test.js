@@ -4,9 +4,13 @@ const prisma = require('../dist/db/prisma').default;
 const { pluginRegistry } = require('../dist/plugins/pluginRegistry');
 const { COMPOSITION_EXTENSION_KEY } = require('core');
 const {
+  applyTemplateToDraft,
   createEmptyForm,
+  generateFormFromTemplate,
   saveDraft,
 } = require('../dist/services/formDraftService');
+const { inLanguage } = require('../dist/services/languageService');
+const { parseWebTemplate } = require('../dist/parsers/webTemplateParser');
 
 // Draft persistence split out of the HTTP layer: the service owns the
 // revision conflict rules (412 for a stale If-Match before any hook, 409 for
@@ -175,4 +179,36 @@ test('save does not hand a later writer’s revision to the first client', async
   prisma.form.findUnique = async () => formRow(canonical({ revision }));
   prisma.form.updateMany = async () => { revision = 5; return { count: 1 }; };
   await assert.rejects(saveDraft(FORM_ID, savePayload(), 3), { status: 412 });
+});
+
+test('a new form is written in the language of its author, with the other languages of the template next to it', async t => {
+  const parsed = parseWebTemplate(require('../../../packages/openehr-engine/tests/fixtures/test_Diagnosis.v1.1.1.webtemplate.json'));
+  const stub = (model, name, method) => { const before = model[name]; model[name] = method; t.after(() => { model[name] = before; }); };
+  stub(prisma.template, 'findUnique', async () => ({ id: 't', template_id: parsed.templateId, version: '1.1.1', alias: parsed.alias, parsed_registry_json: { fields: parsed.fields, layout: parsed.layout } }));
+  stub(prisma.form, 'create', async ({ data }) => data);
+  const severity = ({ canonical_json: { layout } }) => {
+    const find = (node) => (node.options?.some(({ value }) => value === 'at0047') ? node : (node.children || []).map(find).find(Boolean));
+    return find(layout);
+  };
+  const german = await inLanguage('de', () => generateFormFromTemplate('t', 'Meine Diagnose'));
+  assert.equal(severity(german).label, 'Schweregrad');
+  assert.deepEqual(severity(german).translations.label, { en: 'Severity' });
+  assert.equal(german.canonical_json.settings?.defaultLocale, undefined);
+  const english = await inLanguage('en', () => generateFormFromTemplate('t', 'My diagnosis'));
+  assert.equal(severity(english).label, 'Severity');
+  assert.deepEqual(severity(english).translations.label, { de: 'Schweregrad' });
+  assert.deepEqual(severity(english).options.map(({ value }) => value), severity(german).options.map(({ value }) => value));
+  assert.deepEqual(english.canonical_json.settings, { defaultLocale: 'en-GB' }, 'the entered name is no German text');
+  assert.equal(english.name, 'My diagnosis');
+
+  const empty = await inLanguage('en', () => createEmptyForm({ name: 'Notes', composition: false }));
+  assert.equal(empty.canonical_json.settings.defaultLocale, 'en-GB');
+  // A template dropped into an existing form follows that form, not the person.
+  let row = { ...empty, status: 'draft' };
+  stub(prisma.form, 'findUnique', async () => row);
+  stub(prisma.form, 'findUniqueOrThrow', async () => row);
+  stub(prisma.form, 'updateMany', async ({ data }) => { row = { ...row, ...data }; return { count: 1 }; });
+  const applied = await inLanguage('de', () => applyTemplateToDraft(row.id, 't'));
+  assert.equal(severity(applied).label, 'Severity');
+  assert.equal(applied.canonical_json.settings.defaultLocale, 'en-GB');
 });

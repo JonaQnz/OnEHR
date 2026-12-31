@@ -30,7 +30,8 @@ serialised by accident.
 
 Placeholders the scanner ignores by design: empty values, `***`, `$`/`${` references,
 `process.env` references, and the literal words changeme, placeholder, `<redacted>`,
-example and xxx.
+example and xxx. The translation files name the password field, so the exact pair
+`Passwort` / `Password` is ignored too; any other value next to that key is a finding.
 
 ## Tracked files
 

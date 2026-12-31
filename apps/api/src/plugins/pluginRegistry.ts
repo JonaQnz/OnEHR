@@ -3,6 +3,7 @@ import path from 'path';
 import { FormBuilderPlugin, PLUGIN_PERMISSIONS, PluginLogger, PluginManifest, PluginRegistry, type PluginHostServices, type PluginStorage } from 'plugin-api';
 import { errorOrigin } from '../middleware/diagnostics';
 import { dataDirectory, getConfig, getPluginSettings } from '../services/configService';
+import { loadPluginMessages } from '../services/languageService';
 import { newerVersion } from './pluginVersions';
 
 /**
@@ -169,6 +170,7 @@ export async function loadPluginPackage(packageName: string): Promise<PluginMani
   try {
     const installed = installedPluginPackages().get(normalizedName);
     if (installed?.info.fromHub) linkServerModules();
+    if (installed) loadPluginMessages(normalizedName, installed.folder);
     loaded = require(installed?.info.fromHub ? installed.folder : normalizedName);
   } catch (error) {
     const message = error instanceof Error ? error.message : 'unknown module error';
@@ -305,6 +307,7 @@ export const pluginPackageFolder = (packageName: string): string | undefined => 
 export function getPluginPackageStatuses(): PluginPackageStatus[] {
   const manifests = pluginRegistry.getManifests();
   const installed = installedPluginPackages();
+  for (const [name, { folder }] of installed) loadPluginMessages(name, folder);
   const fromEnvironment = parsePackageNames(process.env.FORM_BUILDER_PLUGINS);
   const required = pluginsRequiredBySettings();
   return Array.from(new Set([...getConfiguredPluginPackages(), ...[...installed.keys()].sort()])).map((packageName) => {

@@ -4,7 +4,7 @@ import { revisionHeaders } from '../designer/formSaveCoordinator';
 import { useEffect, useState, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Search, Plus, FileEdit, Download, Copy, UploadCloud, FolderOpen, ExternalLink, Archive, RotateCcw, ChevronDown, ChevronRight, Trash2, LayoutPanelTop } from 'lucide-react';
-import { collectRuntimeFields } from 'core';
+import { currentLocale, collectRuntimeFields, t as translate } from 'core';
 import { CreateFormModal } from '../components/CreateFormModal';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { API_BASE_URL } from '../integration/apiBaseUrl';
@@ -15,18 +15,18 @@ type LibraryTab = 'forms' | 'sections';
 
 // Widget Segments live on their own page (/widgets) - this page is only about forms.
 const TABS: Array<{ id: LibraryTab; label: string }> = [
-  { id: 'forms', label: 'Formulare' },
-  { id: 'sections', label: 'Bausteine' },
+  { id: 'forms', label: translate('Formulare') },
+  { id: 'sections', label: translate('Bausteine') },
 ];
 
 export default function Dashboard() {
-  useDocumentTitle('Formulare');
+  useDocumentTitle(translate('Formulare'));
   const { permissions } = useAuth();
   const design = permissions.includes('form.design');
   const publish = design && permissions.includes('form.publish');
   const { ask, dialog } = useConfirmation();
   const [message, setMessage] = useState('');
-  const statuses: Record<string, string> = { draft: 'Entwurf', published: 'Veröffentlicht', archived: 'Archiviert', deleted: 'Gelöscht' };
+  const statuses: Record<string, string> = { draft: translate('Entwurf'), published: translate('Veröffentlicht'), archived: translate('Archiviert'), deleted: translate('Gelöscht') };
   const [activeTab, setActiveTab] = useState<LibraryTab>('forms');
   const [forms, setForms] = useState<any[]>([]);
   const [loadError, setLoadError] = useState('');
@@ -61,14 +61,14 @@ export default function Dashboard() {
     try {
       const response = await fetch(`${API_BASE_URL}/forms`);
       const data: unknown = await response.json().catch(() => undefined);
-      if (!response.ok) throw new Error('Formulare konnten nicht geladen werden.');
-      if (!Array.isArray(data)) throw new Error('Die API hat keine Formularliste zurückgegeben.');
+      if (!response.ok) throw new Error(translate('Formulare konnten nicht geladen werden.'));
+      if (!Array.isArray(data)) throw new Error(translate('Die API hat keine Formularliste zurückgegeben.'));
       setForms(data);
       setLoadError('');
     } catch (error) {
       console.error('Failed to load forms:', error);
       setForms([]);
-      setLoadError(error instanceof Error ? error.message : 'Formulare konnten nicht geladen werden.');
+      setLoadError(error instanceof Error ? error.message : translate('Formulare konnten nicht geladen werden.'));
     }
   };
 
@@ -102,18 +102,18 @@ export default function Dashboard() {
 
         if (!res.ok) {
           const errData = await res.json().catch(() => ({}));
-          setMessage(`Import fehlgeschlagen: ${errData.error || errData.message || 'Unbekannter Fehler'}`);
+          setMessage(translate('Import fehlgeschlagen: {error}', { error: errData.error || errData.message || translate('Unbekannter Fehler') }));
           return;
         }
 
         const data = await res.json();
-        setMessage('Formular importiert.');
+        setMessage(translate('Formular importiert.'));
         fetchForms();
         if (data.form) {
           handleFormCreated(data.form);
         }
       } catch (err) {
-        setMessage('Die JSON-Datei konnte nicht importiert werden.');
+        setMessage(translate('Die JSON-Datei konnte nicht importiert werden.'));
       }
     };
     reader.readAsText(file);
@@ -133,7 +133,7 @@ export default function Dashboard() {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      setMessage(`Paket konnte nicht geprüft werden: ${data.error || 'Unbekannter Fehler'}`);
+      setMessage(translate('Paket konnte nicht geprüft werden: {error}', { error: data.error || translate('Unbekannter Fehler') }));
       return;
     }
     setBundleImport({ bundle, plan: data as BundlePlan });
@@ -152,7 +152,7 @@ export default function Dashboard() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         if (data.plan) setBundleImport({ bundle: bundleImport.bundle, plan: data.plan });
-        setBundleImportError(data.error || 'Import fehlgeschlagen.');
+        setBundleImportError(data.error || translate('Import fehlgeschlagen.'));
         return;
       }
       setBundleImport(null);
@@ -161,12 +161,12 @@ export default function Dashboard() {
       const failed = publication?.failed;
       // Ready to use: nothing left to edit, the list shows it as published.
       if (publication && !failed) return;
-      if (failed) return setMessage(`Das Paket ist importiert, aber „${failed.name}“ konnte nicht veröffentlicht werden: ${failed.message}`);
+      if (failed) return setMessage(translate('Das Paket ist importiert, aber „{name}“ konnte nicht veröffentlicht werden: {message}', { name: failed.name, message: failed.message }));
       const root = data.rootFormId as string | undefined;
       const rootEntry = (data.plan as BundlePlan | undefined)?.entries.at(-1);
       if (root) navigate(rootEntry?.type === 'composition' ? `/compositions/${root}/builder` : `/forms/${root}/builder`);
     } catch {
-      setBundleImportError('Import fehlgeschlagen.');
+      setBundleImportError(translate('Import fehlgeschlagen.'));
     } finally {
       setBundleImporting(false);
     }
@@ -182,9 +182,9 @@ export default function Dashboard() {
       const data = await res.json().catch(() => ({}));
       if (res.status === 412 || data.code === 'FORM_REVISION_CONFLICT') {
         await fetchForms();
-        setMessage('Das Formular wurde inzwischen geändert. Bitte prüfe die aktualisierte Liste und wiederhole die Aktion bei Bedarf.');
+        setMessage(translate('Das Formular wurde inzwischen geändert. Bitte prüfe die aktualisierte Liste und wiederhole die Aktion bei Bedarf.'));
       } else if (!res.ok) {
-        setMessage(data.error || data.message || `Aktion fehlgeschlagen (HTTP ${res.status}).`);
+        setMessage(data.error || data.message || translate('Aktion fehlgeschlagen (HTTP {status}).', { status: res.status }));
       } else if (data.form && (action === 'restore' || action === 'create-draft')) {
         navigate(isComposition ? `/compositions/${data.form.id}/builder` : `/forms/${data.form.id}/builder`);
       } else {
@@ -192,7 +192,7 @@ export default function Dashboard() {
         return true;
       }
     } catch {
-      setMessage('Der Server ist nicht erreichbar.');
+      setMessage(translate('Der Server ist nicht erreichbar.'));
     }
     return false;
   };
@@ -204,27 +204,27 @@ export default function Dashboard() {
     const parts: unknown = await fetch(`${API_BASE_URL}/forms/${id}/unpublished-parts`).then(res => (res.ok ? res.json() : [])).catch(() => []);
     const drafts = (Array.isArray(parts) ? parts : []) as Array<{ id: string; name: string }>;
     const names = drafts.map(form => `„${form.name}“`).join(', ');
-    const question = !drafts.length ? `„${row?.name}“ veröffentlichen?`
-      : drafts.length === 1 ? `„${row?.name}“ verwendet einen Baustein, der noch ein Entwurf ist: ${names}. Beide zusammen veröffentlichen?`
-        : `„${row?.name}“ verwendet ${drafts.length} Bausteine, die noch Entwürfe sind: ${names}. Alles zusammen veröffentlichen?`;
-    if (!await ask(question, 'Veröffentlichen')) return;
+    const question = !drafts.length ? translate('„{name}“ veröffentlichen?', { name: row?.name })
+      : drafts.length === 1 ? translate('„{name}“ verwendet einen Baustein, der noch ein Entwurf ist: {names}. Beide zusammen veröffentlichen?', { name: row?.name, names })
+        : translate('„{name}“ verwendet {count} Bausteine, die noch Entwürfe sind: {names}. Alles zusammen veröffentlichen?', { name: row?.name, count: drafts.length, names });
+    if (!await ask(question, translate('Veröffentlichen'))) return;
     setMessage('');
     for (const entry of [...drafts, row]) if (!await runVersionAction(entry.id, 'publish')) return;
-    setMessage(`„${row?.name}“ ist veröffentlicht und steht unter „Live-Formulare“ bereit.`);
+    setMessage(translate('„{name}“ ist veröffentlicht und steht unter „Live-Formulare“ bereit.', { name: row?.name }));
   };
 
   const handleCreateDraft = (id: string, isComposition: boolean) => runVersionAction(id, 'create-draft', isComposition);
 
   const handleArchive = async (id: string) => {
-    if (await ask('Diese Version ist danach nicht mehr aktiv.', 'Archivieren')) return runVersionAction(id, 'archive');
+    if (await ask(translate('Diese Version ist danach nicht mehr aktiv.'), translate('Archivieren'))) return runVersionAction(id, 'archive');
   };
 
   const handleRestore = async (id: string, isComposition: boolean) => {
-    if (await ask('Aus dieser Version einen neuen Entwurf erstellen?', 'Wiederherstellen')) return runVersionAction(id, 'restore', isComposition);
+    if (await ask(translate('Aus dieser Version einen neuen Entwurf erstellen?'), translate('Wiederherstellen'))) return runVersionAction(id, 'restore', isComposition);
   };
 
   const handleDelete = async (id: string) => {
-    if (await ask('Diese Version in den Papierkorb verschieben?', 'Löschen')) return runVersionAction(id, 'delete');
+    if (await ask(translate('Diese Version in den Papierkorb verschieben?'), translate('Löschen'))) return runVersionAction(id, 'delete');
   };
 
   const toggleGroup = (groupId: string) => {
@@ -259,32 +259,32 @@ export default function Dashboard() {
     if (activeTab === 'sections' && isComposition) return false;
     return f.name.toLocaleLowerCase('de').includes(searchQuery.trim().toLocaleLowerCase('de'));
   }).sort((a, b) => sort === 'name'
-    ? a.name.localeCompare(b.name, 'de', { numeric: true })
+    ? a.name.localeCompare(b.name, currentLocale(), { numeric: true })
     : Date.parse(b.updatedAt || b.createdAt) - Date.parse(a.updatedAt || a.createdAt));
 
   function actions(row: any, groupId: string, composition: boolean) {
     const { id, status } = row;
     return <div className="version-actions">
       {status === 'published' && permissions.includes('form.execute') &&
-        <Link to={composition ? `/compositions/${id}` : `/live/${groupId}`} target="_blank" rel="noopener" className="btn btn-secondary"><ExternalLink size={15}/> Live öffnen</Link>}
-      {design && status === 'draft' && <Link to={composition ? `/compositions/${id}/builder` : `/forms/${id}/builder`} className="btn btn-secondary"><FileEdit size={15}/> Bearbeiten</Link>}
-      {publish && status === 'draft' && <button className="btn" title="Veröffentlichen" onClick={() => handlePublish(id)}>Veröffentlichen</button>}
-      {design && status === 'published' && <button className="btn btn-secondary" onClick={() => handleCreateDraft(id, composition)}><Copy size={15}/> Neuer Entwurf</button>}
-      {publish && (status === 'archived' || status === 'deleted') && <button className="btn btn-secondary" onClick={() => handleRestore(id, composition)}><RotateCcw size={15}/> Wiederherstellen</button>}
-      {design && <Link to={`/forms/${id}/export`} className="btn btn-secondary btn-icon" title="Exportieren" aria-label="Exportieren"><Download size={16}/></Link>}
-      {publish && status === 'published' && <button className="btn btn-secondary btn-icon" onClick={() => handleArchive(id)} title="Archivieren" aria-label="Archivieren"><Archive size={16}/></button>}
-      {publish && status !== 'deleted' && <button className="btn btn-secondary btn-icon" onClick={() => handleDelete(id)} title="Löschen" aria-label="Löschen"><Trash2 size={16}/></button>}
+        <Link to={composition ? `/compositions/${id}` : `/live/${groupId}`} target="_blank" rel="noopener" className="btn btn-secondary"><ExternalLink size={15}/> {translate('Live öffnen')}</Link>}
+      {design && status === 'draft' && <Link to={composition ? `/compositions/${id}/builder` : `/forms/${id}/builder`} className="btn btn-secondary"><FileEdit size={15}/> {translate('Bearbeiten')}</Link>}
+      {publish && status === 'draft' && <button className="btn" title={translate('Veröffentlichen')} onClick={() => handlePublish(id)}>{translate('Veröffentlichen')}</button>}
+      {design && status === 'published' && <button className="btn btn-secondary" onClick={() => handleCreateDraft(id, composition)}><Copy size={15}/> {translate('Neuer Entwurf')}</button>}
+      {publish && (status === 'archived' || status === 'deleted') && <button className="btn btn-secondary" onClick={() => handleRestore(id, composition)}><RotateCcw size={15}/> {translate('Wiederherstellen')}</button>}
+      {design && <Link to={`/forms/${id}/export`} className="btn btn-secondary btn-icon" title={translate('Exportieren')} aria-label={translate('Exportieren')}><Download size={16}/></Link>}
+      {publish && status === 'published' && <button className="btn btn-secondary btn-icon" onClick={() => handleArchive(id)} title={translate('Archivieren')} aria-label={translate('Archivieren')}><Archive size={16}/></button>}
+      {publish && status !== 'deleted' && <button className="btn btn-secondary btn-icon" onClick={() => handleDelete(id)} title={translate('Löschen')} aria-label={translate('Löschen')}><Trash2 size={16}/></button>}
     </div>;
   }
 
   return (
     <div className="library-page">
       {dialog}
-      {message && <div role="status" className="studio-note">{message} <button className="btn btn-secondary" onClick={() => setMessage('')}>Schließen</button></div>}
+      {message && <div role="status" className="studio-note">{message} <button className="btn btn-secondary" onClick={() => setMessage('')}>{translate('Schließen')}</button></div>}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
         <div>
-          <h1 style={{ fontSize: '2rem', fontWeight: 700, margin: '0 0 0.5rem 0', letterSpacing: '-0.02em' }}>Formulare</h1>
-          <p style={{ margin: 0, color: 'var(--text-muted)' }}>Formulare und Bausteine bearbeiten, versionieren und veröffentlichen.</p>
+          <h1 style={{ fontSize: '2rem', fontWeight: 700, margin: '0 0 0.5rem 0', letterSpacing: '-0.02em' }}>{translate('Formulare')}</h1>
+          <p style={{ margin: 0, color: 'var(--text-muted)' }}>{translate('Formulare und Bausteine bearbeiten, versionieren und veröffentlichen.')}</p>
         </div>
         {design && <div className="version-actions">
           <>
@@ -295,18 +295,18 @@ export default function Dashboard() {
                 accept=".json"
                 onChange={handleFileChange}
               />
-              <button className="btn btn-secondary" onClick={handleImportClick} title="Formular-Export (1:1) oder Komplett-Paket importieren">
-                <UploadCloud size={18} /> Importieren
+              <button className="btn btn-secondary" onClick={handleImportClick} title={translate('Formular-Export (1:1) oder Komplett-Paket importieren')}>
+                <UploadCloud size={18} /> {translate('Importieren')}
               </button>
             </>
           {activeTab === 'forms' && (
             <button className="btn" onClick={() => setCreateModalKind('composition')}>
-              <LayoutPanelTop size={18} /> Neues Formular
+              <LayoutPanelTop size={18} /> {translate('Neues Formular')}
             </button>
           )}
           {activeTab === 'sections' && (
             <button className="btn" onClick={() => setCreateModalKind('form')}>
-              <Plus size={18} /> Neuer Baustein
+              <Plus size={18} /> {translate('Neuer Baustein')}
             </button>
           )}
         </div>}
@@ -345,15 +345,15 @@ export default function Dashboard() {
           <Search size={18} style={{ position: 'absolute', left: '1rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
           <input
             type="text"
-            aria-label="Namen suchen" placeholder="Namen suchen …"
+            aria-label={translate('Namen suchen')} placeholder={translate('Namen suchen …')}
             className="form-input"
             style={{ paddingLeft: '2.5rem' }}
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
           />
         </div>
-        <select className="form-input" style={{ width: 'auto' }} aria-label="Sortierung" value={sort} onChange={e => setSort(e.target.value)}>
-          <option value="recent">Zuletzt geändert</option>
+        <select className="form-input" style={{ width: 'auto' }} aria-label={translate('Sortierung')} value={sort} onChange={e => setSort(e.target.value)}>
+          <option value="recent">{translate('Zuletzt geändert')}</option>
           <option value="name">Name A–Z</option>
         </select>
         {!viewDeleted && (
@@ -363,24 +363,24 @@ export default function Dashboard() {
             aria-label="Status" value={filter}
             onChange={e => setFilter(e.target.value as typeof filter)}
           >
-            <option value="all">Alle Status</option>
-            <option value="draft">Entwürfe</option>
-            <option value="published">Veröffentlicht</option>
-            <option value="archived">Archiviert</option>
+            <option value="all">{translate('Alle Status')}</option>
+            <option value="draft">{translate('Entwürfe')}</option>
+            <option value="published">{translate('Veröffentlicht')}</option>
+            <option value="archived">{translate('Archiviert')}</option>
           </select>
         )}
         <button
             className={`btn ${viewDeleted ? 'btn-primary' : 'btn-secondary'}`}
             onClick={() => setViewDeleted(!viewDeleted)}
           >
-            <Trash2 size={18} /> {viewDeleted ? 'Zurück zur Übersicht' : 'Papierkorb'}
+            <Trash2 size={18} /> {viewDeleted ? translate('Zurück zur Übersicht') : translate('Papierkorb')}
           </button>
       </div>
 
       <div className="card" style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', padding: 0 }}>
         <div style={{ padding: '1.5rem', borderBottom: '1px solid var(--border)' }}>
           <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 600 }}>
-            {viewDeleted ? 'Papierkorb' : activeTab === 'forms' ? 'Formulare' : 'Bausteine'}
+            {viewDeleted ? translate('Papierkorb') : activeTab === 'forms' ? translate('Formulare') : translate('Bausteine')}
           </h3>
         </div>
 
@@ -388,8 +388,8 @@ export default function Dashboard() {
           {filteredForms.length === 0 ? (
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '4rem 2rem', color: 'var(--text-muted)' }}>
               <FolderOpen size={48} style={{ opacity: 0.5, marginBottom: '1rem' }} />
-              <h4 style={{ margin: '0 0 0.5rem 0', fontSize: '1.1rem', color: 'var(--text-main)' }}>Keine Treffer</h4>
-              <p style={{ margin: 0, textAlign: 'center' }}>Prüfen Sie die gewählten Filter und den Suchbegriff.</p>
+              <h4 style={{ margin: '0 0 0.5rem 0', fontSize: '1.1rem', color: 'var(--text-main)' }}>{translate('Keine Treffer')}</h4>
+              <p style={{ margin: 0, textAlign: 'center' }}>{translate('Prüfen Sie die gewählten Filter und den Suchbegriff.')}</p>
             </div>
           ) : (
             <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
@@ -430,7 +430,7 @@ export default function Dashboard() {
                     >
                       <div style={{ paddingLeft: '0.5rem', display: 'flex', alignItems: 'center', gap: '1rem' }}>
                         {hasDetails ? (
-                          <button aria-expanded={!!isExpanded} onClick={() => toggleGroup(groupId)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)' }} title="Details ein-/ausblenden">
+                          <button aria-expanded={!!isExpanded} onClick={() => toggleGroup(groupId)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)' }} title={translate('Details ein-/ausblenden')}>
                             {isExpanded ? <ChevronDown size={20} /> : <ChevronRight size={20} />}
                           </button>
                         ) : (
@@ -439,7 +439,7 @@ export default function Dashboard() {
                         <div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.25rem' }}>
                             <strong style={{ fontSize: '1.05rem', color: 'var(--text-main)' }}>{f.name}</strong>
-                            {isComposition && <span className="badge badge-published" style={{ background: '#eef2ff', color: '#4338ca' }}>Formular</span>}
+                            {isComposition && <span className="badge badge-published" style={{ background: '#eef2ff', color: '#4338ca' }}>{translate('Formular')}</span>}
                             <span className={`badge ${f.status === 'published' ? 'badge-published' : f.status === 'archived' ? 'badge-archived' : f.status === 'deleted' ? 'badge-archived' : 'badge-draft'}`}>
                               {statuses[f.status] ?? f.status}
                             </span>
@@ -447,11 +447,11 @@ export default function Dashboard() {
                           <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
                             <span>Version: <span style={{ fontWeight: 600 }}>v{f.version}</span></span>
                             <span>•</span>
-                            <span>Geändert am {new Date(f.updatedAt).toLocaleDateString()}</span>
+                            <span>{translate('Geändert am')} {new Date(f.updatedAt).toLocaleDateString()}</span>
                             {fieldSummary && fieldSummary.count > 0 && (
                               <>
                                 <span>•</span>
-                                <span>{fieldSummary.count} {fieldSummary.count === 1 ? 'Feld' : 'Felder'}</span>
+                                <span>{fieldSummary.count === 1 ? translate('1 Feld') : translate('{count} Felder', { count: fieldSummary.count })}</span>
                               </>
                             )}
                             {templateId && (
@@ -461,8 +461,8 @@ export default function Dashboard() {
                                   Template: <span style={{ fontFamily: 'monospace' }}>{templateId}</span>
                                   {remoteTemplates.length > 0 && (
                                     isTemplateOnServer
-                                      ? <span style={{ color: '#16a34a', marginLeft: '0.35rem', fontWeight: 600 }} title="Template auf dem Server verfügbar">✓ Aktiv</span>
-                                      : <span style={{ color: '#dc2626', marginLeft: '0.35rem', fontWeight: 600 }} title="Template fehlt auf dem Server">Fehlt auf dem Server</span>
+                                      ? <span style={{ color: '#16a34a', marginLeft: '0.35rem', fontWeight: 600 }} title={translate('Template auf dem Server verfügbar')}>{translate('✓ Aktiv')}</span>
+                                      : <span style={{ color: '#dc2626', marginLeft: '0.35rem', fontWeight: 600 }} title={translate('Template fehlt auf dem Server')}>{translate('Fehlt auf dem Server')}</span>
                                   )}
                                 </span>
                               </>
@@ -490,7 +490,7 @@ export default function Dashboard() {
                             {fieldSummary && fieldSummary.count > 0 && (
                               <div>
                                 <h4 style={{ margin: '0 0 0.35rem 0', fontSize: '0.9rem', color: 'var(--text-muted)' }}>
-                                  Felder ({fieldSummary.count}{fieldSummary.hiddenCount > 0 ? `, davon ${fieldSummary.hiddenCount} versteckt` : ''})
+                                  {translate('Felder (')}{fieldSummary.count}{fieldSummary.hiddenCount > 0 ? translate(', davon {hiddenCount} versteckt', { hiddenCount: fieldSummary.hiddenCount }) : ''})
                                 </h4>
                                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
                                   {fieldSummary.visibleLabels.map((label, idx) => (
@@ -503,7 +503,7 @@ export default function Dashboard() {
                         )}
                         {history.length > 0 && (
                       <div>
-                        <h4 style={{ margin: '0 0 0.5rem 0', fontSize: '0.9rem', color: 'var(--text-muted)' }}>Versionsverlauf</h4>
+                        <h4 style={{ margin: '0 0 0.5rem 0', fontSize: '0.9rem', color: 'var(--text-muted)' }}>{translate('Versionsverlauf')}</h4>
                         <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
                           {history.map((v: any) => (
                             <li key={v.id} style={{ padding: '0.75rem 0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px dashed var(--border)' }}>

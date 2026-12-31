@@ -3,7 +3,7 @@
 Versions follow [Semantic Versioning](https://semver.org). As long as a version is marked as beta, formats and interfaces can
 change with every release; such changes are listed here.
 
-## 1.0.0-beta.1 (not released yet)
+## 1.0.0-beta.1 (2026-12-31)
 
 The first version meant for people outside the project. It is a beta: for test systems with invented patients, without clinical
 approval. Please read the [known limits](docs/limitations.md) first.
@@ -24,17 +24,24 @@ approval. Please read the [known limits](docs/limitations.md) first.
   `npm run demo:start`
 - Clinical example package [Stationäre Aufnahme](examples/bundles/aufnahme/README.md) with an invented case to play through
 - Tests against EHRbase 2.30.0 and 2.38.0 with a [public result](docs/testing/results.md), also as `npm run test:cdr`
+- Interface in [English and German](docs/languages.md), further languages as files. Forms carry translations, taken from the
+  openEHR template where it has them
 - Measured [table of the supported openEHR data types](docs/rm-data-types.md)
 - [Security model of scripts and plugins](docs/security/scripts-and-plugins.md) and [known limits](docs/limitations.md)
+- [Private way to report a vulnerability](SECURITY.md)
 
 ### Changed
 
+- **The interface starts in English**, also on installations that exist already. German is a setting (`language`) or
+  `APP_LANGUAGE=de`.
 - **Script calls and plugin actions know only the patient of the open form.** The server takes form, patient and EHR from the
   stored session, which has to belong to the person. `patient.get` has no input any more: replace
   `api.call("patient.get", { id })` with `api.call("patient.get", {})`. In a plugin, `patientId` is missing without a session,
   and `metadata` never contains anything the browser sent.
 - Signing in with the accounts of a connected platform is now `USER_AUTH_MODE=platform`, with its administrators in
   `FORMS_PLATFORM_ADMIN_EMAILS`.
+- The Docker Compose files for development publish their ports on `127.0.0.1` only. Until now, the database and its known
+  password could be reached from the whole network.
 - Everything of this project is licensed under the [MIT License](LICENSE), see [NOTICE](NOTICE) for the content of others.
 
 ### Fixed

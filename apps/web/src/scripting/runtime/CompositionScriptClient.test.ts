@@ -28,7 +28,7 @@ afterEach(() => { vi.unstubAllGlobals(); FakeWorker.last = undefined; });
 describe('CompositionScriptClient', () => {
   it('posts the init message with all fields', () => {
     createClient(createOps());
-    expect(lastWorker().posted).toEqual([{ type: 'init', compiled: 'export default () => {}', pageIds: ['page-1'], blockIds: ['block-1'], dataBlockIds: ['block-2'], status }]);
+    expect(lastWorker().posted).toEqual([{ type: 'init', compiled: 'export default () => {}', pageIds: ['page-1'], blockIds: ['block-1'], dataBlockIds: ['block-2'], status, language: { language: 'de', messages: {} } }]);
   });
 
   it.each([
@@ -66,7 +66,7 @@ describe('CompositionScriptClient', () => {
     const client = createClient(ops);
     const worker = lastWorker();
     client.destroy();
-    expect(worker.posted).toEqual([{ type: 'init', compiled: 'export default () => {}', pageIds: ['page-1'], blockIds: ['block-1'], dataBlockIds: ['block-2'], status }, { type: 'destroy' }]);
+    expect(worker.posted).toEqual([{ type: 'init', compiled: 'export default () => {}', pageIds: ['page-1'], blockIds: ['block-1'], dataBlockIds: ['block-2'], status, language: { language: 'de', messages: {} } }, { type: 'destroy' }]);
     expect(worker.terminated).toBe(true);
     client.destroy();
     client.updateStatus(status);

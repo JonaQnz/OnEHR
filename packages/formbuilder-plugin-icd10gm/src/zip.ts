@@ -1,3 +1,4 @@
+import { t } from 'plugin-api';
 import { inflateRawSync } from 'node:zlib';
 
 // The published files unpack to well under 100 MB.
@@ -9,7 +10,7 @@ export const isZip = (file: Buffer): boolean => file.length > 22 && file.readUIn
 
 /** Reads the directory at the end of a ZIP file; entries are unpacked on demand. */
 export function zipEntries(file: Buffer): ZipEntry[] {
-  const broken = () => new Error('Die ZIP-Datei ist beschädigt oder unvollständig.');
+  const broken = () => new Error(t('Die ZIP-Datei ist beschädigt oder unvollständig.'));
   const end = file.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
   if (end < 0 || end + 22 > file.length) throw broken();
   const entries: ZipEntry[] = [];
@@ -25,13 +26,13 @@ export function zipEntries(file: Buffer): ZipEntry[] {
     entries.push({
       name,
       read: () => {
-        if (flags & 1) throw new Error('Die ZIP-Datei ist mit einem Kennwort geschützt.');
+        if (flags & 1) throw new Error(t('Die ZIP-Datei ist mit einem Kennwort geschützt.'));
         if (local + 30 > file.length || file.readUInt32LE(local) !== 0x04034b50) throw broken();
         const start = local + 30 + file.readUInt16LE(local + 26) + file.readUInt16LE(local + 28);
         if (start + packed > file.length) throw broken();
         const data = file.subarray(start, start + packed);
         if (method === 0) return data;
-        if (method !== 8) throw new Error(`„${name}“ ist mit einem unbekannten Verfahren gepackt.`);
+        if (method !== 8) throw new Error(t('„{name}“ ist mit einem unbekannten Verfahren gepackt.', { name }));
         try { return inflateRawSync(data, { maxOutputLength: MAX_ENTRY }); } catch { throw broken(); }
       },
     });

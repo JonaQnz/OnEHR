@@ -1,18 +1,20 @@
+import { t } from 'core';
 import { useEffect, useRef, useState } from 'react';
-import { Activity, Brain, Cable, FileStack, Plug, Save, Shield, Store, Tags, Users } from 'lucide-react';
+import { Activity, Brain, Cable, FileStack, Languages, Plug, Save, Shield, Store, Tags, Users } from 'lucide-react';
 import { FollowUpSteps } from '../components/FollowUpSteps';
 import PluginSettingsHost from '../components/PluginSettingsHost';
 import { useDraftGuard } from '../hooks/useDraftGuard';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { API_BASE_URL } from '../integration/apiBaseUrl';
+import { languageHasChanged, offeredLanguages, reloadPage } from '../integration/language';
 import { fileHubConfig, type HubConfig } from '../integration/hub';
 import { Connections, HubSettings, TerminologySearch, injected, type AuthMethod, type Connection } from './settings/SettingsTools';
 import './settings/settings.css';
 
 const sections = {
-  overview: ['Übersicht', Activity], connections: ['Verbindungen', Cable], patients: ['Patienten', Users],
-  forms: ['Formulare', FileStack], terminology: ['Terminologien', Tags], hub: ['Formular-Hub', Store],
-  security: ['Sicherheit', Shield], ai: ['KI & Scripting', Brain], plugins: ['Plugins', Plug], pluginHub: ['Plugin-Hub', Store],
+  overview: [t('Übersicht'), Activity], language: [t('Sprache'), Languages], connections: [t('Verbindungen'), Cable], patients: [t('Patienten'), Users],
+  forms: [t('Formulare'), FileStack], terminology: [t('Terminologien'), Tags], hub: [t('Formular-Hub'), Store],
+  security: [t('Sicherheit'), Shield], ai: [t('KI & Scripting'), Brain], plugins: ['Plugins', Plug], pluginHub: [t('Plugin-Hub'), Store],
 } as const;
 type Section = keyof typeof sections;
 type Settings = {
@@ -21,16 +23,16 @@ type Settings = {
   patientRegistryAql: string; patientCockpitFormParentId: string; patientSyncIntervalSeconds: number;
   autosaveDebounceMsDefault: number; autosaveEnabledByDefault: boolean; pushDraftsToProviderByDefault: boolean;
   sessionReuseDefault: string; requireAtomicCommitByDefault: boolean; scriptAiBaseUrl: string;
-  scriptAiApiKey: string; scriptAiModel: string; hub: HubConfig | null; pluginHub: HubConfig;
+  scriptAiApiKey: string; scriptAiModel: string; hub: HubConfig | null; pluginHub: HubConfig; language: string;
 };
 type Summary = { id: string; parent_id?: string; name: string; kind: string; version: string };
 type Result = { state: 'ok' | 'warning' | 'error' | 'pending'; message: string };
-const probes = { ehrbase: 'EHRbase', fhir: 'FHIR-Patientenanlage', terminology: 'HAPI-Terminologie', ai: 'KI-Modell', mapping: 'FHIR-Mappings' };
+const probes = { ehrbase: 'EHRbase', fhir: t('FHIR-Patientenanlage'), terminology: t('HAPI-Terminologie'), ai: t('KI-Modell'), mapping: t('FHIR-Mappings') };
 type Service = keyof typeof probes;
 const api = API_BASE_URL + '/config';
 
 export default function Config() {
-  useDocumentTitle('Einstellungen');
+  useDocumentTitle(t('Einstellungen'));
   const [section, select] = useState<Section>('overview');
   const [saved, setSaved] = useState<Settings>();
   const [draft, setDraft] = useState<Settings>();
@@ -52,7 +54,7 @@ export default function Config() {
       const config = await response.json();
       if (!Array.isArray(config.ehrbaseConnections)) throw Error();
       if (!controller.signal.aborted) { setSaved(config); setDraft(config); }
-    }).catch(() => { if (!controller.signal.aborted) setError('Einstellungen konnten nicht geladen werden.'); });
+    }).catch(() => { if (!controller.signal.aborted) setError(t('Einstellungen konnten nicht geladen werden.')); });
     fetch(API_BASE_URL + '/forms?status=published&summary=true', options).then(async response => {
       if (!response.ok) throw Error();
       const data: Summary[] = await response.json();
@@ -71,12 +73,12 @@ export default function Config() {
     const report = (result: Result) => {
       if (current === generation.current) setChecks(previous => ({ ...previous, [service]: result }));
     };
-    report({ state: 'pending', message: 'Prüfung läuft …' });
+    report({ state: 'pending', message: t('Prüfung läuft …') });
     try {
       const response = await fetch(api + '/check/' + service, { method: 'POST', credentials: 'include', signal: AbortSignal.timeout(22000) });
       if (!response.ok) throw Error();
       report(await response.json());
-    } catch { report({ state: 'error', message: 'Prüfung nicht verfügbar' }); }
+    } catch { report({ state: 'error', message: t('Prüfung nicht verfügbar') }); }
   }
   async function save() {
     if (!draft || !dirty || busy) return;
@@ -84,7 +86,7 @@ export default function Config() {
     if (invalid) {
       select(invalid.closest<HTMLElement>('[data-section]')!.dataset.section as Section);
       requestAnimationFrame(() => invalid.reportValidity());
-      throw Error('Bitte die markierte Eingabe prüfen.');
+      throw Error(t('Bitte die markierte Eingabe prüfen.'));
     }
     const patch = Object.fromEntries(changed.map(key => [key, draft[key]]));
     if (patch.ehrbaseConnections) patch.ehrbaseConnections = draft.ehrbaseConnections.filter(c => !injected(c));
@@ -92,12 +94,13 @@ export default function Config() {
     try {
       const response = await fetch(api, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch) });
       const result = await response.json();
-      if (!response.ok || !result.config) throw Error(result.error || 'Einstellungen konnten nicht gespeichert werden.');
-      setSaved(result.config); setDraft(result.config); resetChecks(); setMessage('Systemeinstellungen gespeichert.');
+      if (!response.ok || !result.config) throw Error(result.error || t('Einstellungen konnten nicht gespeichert werden.'));
+      setSaved(result.config); setDraft(result.config); resetChecks(); setMessage(t('Systemeinstellungen gespeichert.'));
+      if (result.config.language !== saved?.language && await languageHasChanged()) reloadPage();
     } finally { setBusy(false); }
   }
   useDraftGuard(dirty, busy, save);
-  if (!draft || !saved) return <p role={error ? 'alert' : 'status'}>{error || 'Einstellungen werden geladen …'}</p>;
+  if (!draft || !saved) return <p role={error ? 'alert' : 'status'}>{error || t('Einstellungen werden geladen …')}</p>;
   const config = draft;
   const change = <K extends keyof Settings>(key: K, value: Settings[K]) => {
     setDraft(old => old && { ...old, [key]: value }); setError(''); setMessage('');
@@ -109,37 +112,44 @@ export default function Config() {
     <label className="cfg-check"><input type="checkbox" checked={config[key] ?? true} onChange={e => change(key, e.target.checked)}/>{label}</label>;
   const active = saved.ehrbaseConnections.find(c => c.id === saved.activeEhrbaseConnectionId);
   const probe = (key: Service) => <div key={key} className="cfg-probe">
-    <div><strong>{probes[key]}</strong><span role="status" data-state={checks[key]?.state}>{checks[key]?.message || 'Noch nicht geprüft'}</span></div>
-    <button type="button" className="btn btn-secondary" disabled={checks[key]?.state === 'pending'} onClick={() => void check(key)}>Prüfen</button>
+    <div><strong>{probes[key]}</strong><span role="status" data-state={checks[key]?.state}>{checks[key]?.message || t('Noch nicht geprüft')}</span></div>
+    <button type="button" className="btn btn-secondary" disabled={checks[key]?.state === 'pending'} onClick={() => void check(key)}>{t('Prüfen')}</button>
   </div>;
   const listsMappings = saved.connectionAuthMethods?.find(m => m.id === active?.authPlugin)?.fields.some(field => field.key === 'mappingBaseUrl');
   const hub = saved.hub ?? defaults;
   return <div className="cfg">
-    <header className="cfg-line"><div><h1>Einstellungen</h1><p>Systemverwaltung · {active?.name || 'Kein aktives System'}</p></div>
+    <header className="cfg-line"><div><h1>{t('Einstellungen')}</h1><p>{t('Systemverwaltung ·')} {active?.name || t('Kein aktives System')}</p></div>
       <div className="cfg-actions">
-        {dirty && <button className="btn btn-secondary" disabled={busy} onClick={() => { setDraft(saved); setMessage(''); setError(''); }}>Verwerfen</button>}
-        <button form="system-settings" type="submit" className="btn btn-primary" disabled={busy || !dirty}><Save size={16}/>{busy ? 'Speichert …' : 'System speichern'}</button>
+        {dirty && <button className="btn btn-secondary" disabled={busy} onClick={() => { setDraft(saved); setMessage(''); setError(''); }}>{t('Verwerfen')}</button>}
+        <button form="system-settings" type="submit" className="btn btn-primary" disabled={busy || !dirty}><Save size={16}/>{busy ? t('Speichert …') : t('System speichern')}</button>
       </div>
     </header>
     <div className="cfg-layout">
-      <nav aria-label="Einstellungsbereiche">{(Object.keys(sections) as Section[]).map(key => {
+      <nav aria-label={t('Einstellungsbereiche')}>{(Object.keys(sections) as Section[]).map(key => {
         const [label, Icon] = sections[key];
         return <button key={key} type="button" aria-current={section === key ? 'page' : undefined} onClick={() => select(key)}><Icon size={17}/>{label}</button>;
       })}</nav>
       <div className="cfg-content">
-        {error ? <p className="cfg-note" role="alert">{error}</p> : (dirty || message) && <p className="cfg-note" role="status">{dirty ? 'Ungespeicherte Systemeinstellungen' : message}</p>}
+        {error ? <p className="cfg-note" role="alert">{error}</p> : (dirty || message) && <p className="cfg-note" role="status">{dirty ? t('Ungespeicherte Systemeinstellungen') : message}</p>}
         <div className="card cfg-card">
           <h2>{sections[section][0]}</h2>
           {section === 'overview' && <>
-            <p>Die Prüfungen verwenden den gespeicherten Stand und übertragen keine Formulardaten.</p>
+            <p>{t('Die Prüfungen verwenden den gespeicherten Stand und übertragen keine Formulardaten.')}</p>
             {(Object.keys(probes) as Service[]).filter(key => key !== 'mapping' || listsMappings).map(probe)}
-            <div className="cfg-probe"><div><strong>Anmeldung</strong><span>{saved.userAuthMode === 'platform' ? 'Anmeldung über die Plattform' : saved.userAuthMode === 'local' ? 'Lokale Konten' : 'Entwicklungsmodus'}</span></div></div>
-            <div className="cfg-probe"><div><strong>Formular-Hub</strong><span>{hub ? `Lokal · ${hub.sources.length} ${hub.sources.length === 1 ? 'externe Quelle' : 'externe Quellen'}` : 'Dateivorgaben nicht verfügbar'}</span></div></div>
+            <div className="cfg-probe"><div><strong>{t('Anmeldung')}</strong><span>{saved.userAuthMode === 'platform' ? t('Anmeldung über die Plattform') : saved.userAuthMode === 'local' ? t('Lokale Konten') : t('Entwicklungsmodus')}</span></div></div>
+            <div className="cfg-probe"><div><strong>{t('Formular-Hub')}</strong><span>{hub ? t('Lokal · {count} {value}', { count: hub.sources.length, value: hub.sources.length === 1 ? t('externe Quelle') : t('externe Quellen') }) : t('Dateivorgaben nicht verfügbar')}</span></div></div>
           </>}
-          <form id="system-settings" hidden={!['connections','patients','forms','security','ai','hub','pluginHub'].includes(section)} noValidate ref={form} onSubmit={event => {
-            event.preventDefault(); void save().catch(reason => setError(reason instanceof TypeError ? 'Server nicht erreichbar.' : reason.message));
+          <form id="system-settings" hidden={!['language','connections','patients','forms','security','ai','hub','pluginHub'].includes(section)} noValidate ref={form} onSubmit={event => {
+            event.preventDefault(); void save().catch(reason => setError(reason instanceof TypeError ? t('Server nicht erreichbar.') : reason.message));
           }}>
             <fieldset disabled={busy} className="cfg-fields">
+              <div data-section="language" hidden={section !== 'language'}>
+                <label>{t('Sprache der Oberfläche')}<select className="form-input" value={config.language} onChange={e => change('language', e.target.value)}>
+                  {offeredLanguages().map(({ code, name }) => <option key={code} value={code} lang={code}>{name}</option>)}
+                </select></label>
+                <p>{t('Gilt für alle, die links unten oder bei der Anmeldung keine andere Sprache gewählt haben, auch für E-Mails und Patientenlinks.')}</p>
+                <p>{t('Eigene Texte und weitere Sprachen: eine Datei je Sprache im Datenverzeichnis, z. B.')} <code>locales/fr.json</code>. {t('Sie enthält zu jedem deutschen Text die Übersetzung und wirkt, sobald die Seite neu geladen wird.')}</p>
+              </div>
               <div data-section="connections" hidden={section !== 'connections'}>
                 <Connections connections={config.ehrbaseConnections} saved={saved.ehrbaseConnections} activeId={config.activeEhrbaseConnectionId} methods={saved.connectionAuthMethods} update={fn => {
                   setDraft(old => {
@@ -151,40 +161,40 @@ export default function Config() {
                 }}/>
               </div>
               <div data-section="patients" hidden={section !== 'patients'}>
-                <label>Patienten-Cockpit<select className="form-input" value={config.patientCockpitFormParentId || ''} onChange={e => change('patientCockpitFormParentId', e.target.value)}>
-                  <option value="">Automatisch nach „Klinisches Cockpit“ suchen</option>
+                <label>{t('Patienten-Cockpit')}<select className="form-input" value={config.patientCockpitFormParentId || ''} onChange={e => change('patientCockpitFormParentId', e.target.value)}>
+                  <option value="">{t('Automatisch nach „Klinisches Cockpit“ suchen')}</option>
                   {config.patientCockpitFormParentId && !cockpits.some(row => (row.parent_id || row.id) === config.patientCockpitFormParentId) &&
-                    <option value={config.patientCockpitFormParentId}>Bisherige Auswahl · {config.patientCockpitFormParentId}</option>}
+                    <option value={config.patientCockpitFormParentId}>{t('Bisherige Auswahl ·')} {config.patientCockpitFormParentId}</option>}
                   {cockpits.map(row => <option key={row.id} value={row.parent_id || row.id}>{row.name} · {row.version}</option>)}
                 </select></label>
-                {formError && <p role="alert">Veröffentlichte Formulare konnten nicht geladen werden.</p>}
-                <h3>KIS-Synchronisierung</h3>
-                {number('patientSyncIntervalSeconds', 'Mindestabstand beim Öffnen der Patientenliste (Sekunden)', 10, 86400)}
-                <label>Person-Template-ID<input className="form-input" value={config.patientRegistryPersonTemplateId || ''} onChange={e => change('patientRegistryPersonTemplateId', e.target.value)}/></label>
-                <label>Patienten-AQL<textarea rows={7} className="form-input" value={config.patientRegistryAql || ''} onChange={e => change('patientRegistryAql', e.target.value)}/></label>
-                <p>Die Abfrage benötigt den Alias <code>ehrId</code>. Der Parameter <code>:personTemplateId</code> verwendet das gewählte Template.</p>
+                {formError && <p role="alert">{t('Veröffentlichte Formulare konnten nicht geladen werden.')}</p>}
+                <h3>{t('KIS-Synchronisierung')}</h3>
+                {number('patientSyncIntervalSeconds', t('Mindestabstand beim Öffnen der Patientenliste (Sekunden)'), 10, 86400)}
+                <label>{t('Person-Template-ID')}<input className="form-input" value={config.patientRegistryPersonTemplateId || ''} onChange={e => change('patientRegistryPersonTemplateId', e.target.value)}/></label>
+                <label>{t('Patienten-AQL')}<textarea rows={7} className="form-input" value={config.patientRegistryAql || ''} onChange={e => change('patientRegistryAql', e.target.value)}/></label>
+                <p>{t('Die Abfrage benötigt den Alias')} <code>ehrId</code>{t('. Der Parameter')} <code>:personTemplateId</code> {t('verwendet das gewählte Template.')}</p>
               </div>
               <div data-section="forms" hidden={section !== 'forms'}>
-                <p>Diese Vorgaben gelten, wenn das jeweilige Formular keine eigene Einstellung hat.</p>
-                <label>Bearbeitung fortsetzen<select className="form-input" value={config.sessionReuseDefault || 'reuse'} onChange={e => change('sessionReuseDefault', e.target.value)}>
-                  <option value="reuse">Offene Sitzung fortsetzen</option><option value="always-new">Immer neu starten</option>
+                <p>{t('Diese Vorgaben gelten, wenn das jeweilige Formular keine eigene Einstellung hat.')}</p>
+                <label>{t('Bearbeitung fortsetzen')}<select className="form-input" value={config.sessionReuseDefault || 'reuse'} onChange={e => change('sessionReuseDefault', e.target.value)}>
+                  <option value="reuse">{t('Offene Sitzung fortsetzen')}</option><option value="always-new">{t('Immer neu starten')}</option>
                 </select></label>
-                {flag('autosaveEnabledByDefault', 'Entwürfe automatisch speichern')}
-                {number('autosaveDebounceMsDefault', 'Verzögerung nach der letzten Eingabe (ms)', 500, 60000)}
-                {flag('pushDraftsToProviderByDefault', 'Entwürfe auch an den Datenanbieter senden')}
-                <p>Wenn deaktiviert, bleiben Entwürfe bis zur finalen Übermittlung lokal.</p>
-                {flag('requireAtomicCommitByDefault', 'Alle Änderungen gemeinsam als eine openEHR Contribution speichern')}
-                <p>Wenn deaktiviert, sind bei fehlender Unterstützung auch aufeinanderfolgende Einzelübermittlungen möglich. Dabei können einzelne Einträge fehlschlagen.</p>
+                {flag('autosaveEnabledByDefault', t('Entwürfe automatisch speichern'))}
+                {number('autosaveDebounceMsDefault', t('Verzögerung nach der letzten Eingabe (ms)'), 500, 60000)}
+                {flag('pushDraftsToProviderByDefault', t('Entwürfe auch an den Datenanbieter senden'))}
+                <p>{t('Wenn deaktiviert, bleiben Entwürfe bis zur finalen Übermittlung lokal.')}</p>
+                {flag('requireAtomicCommitByDefault', t('Alle Änderungen gemeinsam als eine openEHR Contribution speichern'))}
+                <p>{t('Wenn deaktiviert, sind bei fehlender Unterstützung auch aufeinanderfolgende Einzelübermittlungen möglich. Dabei können einzelne Einträge fehlschlagen.')}</p>
               </div>
               <div data-section="security" hidden={section !== 'security'}>
-                <label>Anmeldemethode<select className="form-input" value={config.userAuthMode} onChange={e => change('userAuthMode', e.target.value)}>
-                  <option value="local">Lokale Benutzerkonten</option>
-                  {(saved.userAuthMode === 'platform' || saved.connectionAuthMethods?.some(m => m.login)) && <option value="platform">Anmeldung über die Plattform</option>}
-                  {saved.userAuthMode === 'disabled-development-only' && <option disabled value={saved.userAuthMode}>Entwicklungsmodus</option>}
+                <label>{t('Anmeldemethode')}<select className="form-input" value={config.userAuthMode} onChange={e => change('userAuthMode', e.target.value)}>
+                  <option value="local">{t('Lokale Benutzerkonten')}</option>
+                  {(saved.userAuthMode === 'platform' || saved.connectionAuthMethods?.some(m => m.login)) && <option value="platform">{t('Anmeldung über die Plattform')}</option>}
+                  {saved.userAuthMode === 'disabled-development-only' && <option disabled value={saved.userAuthMode}>{t('Entwicklungsmodus')}</option>}
                 </select></label>
-                {number('sessionLifetimeMinutes', 'Abmelden ohne Aktivität nach (Minuten)', 5, 10080)}
-                <p>5 Minuten bis 7 Tage. Wer arbeitet, bleibt angemeldet, längstens aber 12 Stunden oder so lange wie hier eingestellt. Danach fragt onEHR erneut nach dem Passwort; die Eingaben bleiben dabei erhalten.</p>
-                <div className="cfg-note">Sitzungs-Cookie nur über HTTPS: {config.sessionCookieSecure === undefined ? 'automatisch, sobald onEHR über HTTPS geöffnet wird' : config.sessionCookieSecure ? 'immer' : 'ausgeschaltet'} · über die Umgebung verwaltet</div>
+                {number('sessionLifetimeMinutes', t('Abmelden ohne Aktivität nach (Minuten)'), 5, 10080)}
+                <p>{t('5 Minuten bis 7 Tage. Wer arbeitet, bleibt angemeldet, längstens aber 12 Stunden oder so lange wie hier eingestellt. Danach fragt onEHR erneut nach dem Passwort; die Eingaben bleiben dabei erhalten.')}</p>
+                <div className="cfg-note">{t('Sitzungs-Cookie nur über HTTPS:')} {config.sessionCookieSecure === undefined ? t('automatisch, sobald onEHR über HTTPS geöffnet wird') : config.sessionCookieSecure ? t('immer') : t('ausgeschaltet')} {t('· über die Umgebung verwaltet')}</div>
               </div>
               <div data-section="hub" hidden={section !== 'hub'}>
                 <HubSettings value={config.hub} defaults={defaults} change={value => change('hub', value)}/>
@@ -193,17 +203,17 @@ export default function Config() {
                 {section === 'pluginHub' && <HubSettings plugins value={config.pluginHub} change={value => value && change('pluginHub', value)}/>}
               </div>
               <div data-section="ai" hidden={section !== 'ai'}>
-                <label>KI-Basis-URL<input type="url" className="form-input" value={config.scriptAiBaseUrl || ''} onChange={e => change('scriptAiBaseUrl', e.target.value)}/></label>
-                <label>Modell<input className="form-input" value={config.scriptAiModel || ''} onChange={e => change('scriptAiModel', e.target.value)}/></label>
-                <p>API-Schlüssel {config.scriptAiApiKey ? 'hinterlegt' : 'nicht hinterlegt'} · über die Umgebung verwaltet</p>
-                <p>Die Modellprüfung in der Übersicht ruft die Modellliste ab und erzeugt keinen Text.</p>
+                <label>{t('KI-Basis-URL')}<input type="url" className="form-input" value={config.scriptAiBaseUrl || ''} onChange={e => change('scriptAiBaseUrl', e.target.value)}/></label>
+                <label>{t('Modell')}<input className="form-input" value={config.scriptAiModel || ''} onChange={e => change('scriptAiModel', e.target.value)}/></label>
+                <p>{t('API-Schlüssel')} {config.scriptAiApiKey ? t('hinterlegt') : t('nicht hinterlegt')} {t('· über die Umgebung verwaltet')}</p>
+                <p>{t('Die Modellprüfung in der Übersicht ruft die Modellliste ab und erzeugt keinen Text.')}</p>
               </div>
             </fieldset>
           </form>
           <div hidden={section !== 'terminology' && section !== 'plugins'}>
             <PluginSettingsHost section={section === 'terminology' ? 'terminology' : 'plugins'} onSaved={resetChecks}/>
           </div>
-          {section === 'terminology' && <><TerminologySearch/><a href="/terminology">Terminologien verwalten</a></>}
+          {section === 'terminology' && <><TerminologySearch/><a href="/terminology">{t('Terminologien verwalten')}</a></>}
           {section === 'forms' && <FollowUpSteps open/>}
         </div>
       </div>

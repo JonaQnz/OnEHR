@@ -49,3 +49,35 @@ test('coded options keep the code system of an external list; local lists stay w
   assert.equal(options('extern')[0].terminology, 'http://fhir.de/CodeSystem/identifier-type-de-basis');
   assert.equal('terminology' in options('intern')[0], false);
 });
+
+test('the other languages of the template come along with every field, folder and option', () => {
+  const parsed = parseWebTemplate(webTemplate);
+  const severity = parsed.fields.find((f) => f.archetypeNodeId === 'at0005' && f.openehrPath.includes('primary'));
+  assert.deepEqual(severity.translations, { label: { en: 'Severity' } });
+  assert.deepEqual(severity.options.map((option) => option.translations.text.en), ['Mild', 'Moderate', 'Severe']);
+  // This entry was only named in English, so that is what both languages show.
+  assert.equal(severity.parentName, 'primary diagnosis');
+  assert.deepEqual(severity.parentTranslations, { label: { en: 'primary diagnosis' } });
+  const all = (node) => [node, ...(node.children || []).flatMap(all)];
+  const node = all(parsed.layout).find((entry) => entry.binding?.path === severity.openehrPath);
+  assert.deepEqual(node.translations, { label: { en: 'Severity' } });
+  assert.deepEqual(node.options, severity.options);
+});
+
+test('a template in one language only, regional codes and yes or no', () => {
+  const field = (id, more) => ({ id, rmType: 'DV_TEXT', nodeId: 'at0002', min: 0, max: 1, aqlPath: `/content[openEHR-EHR-ADMIN_ENTRY.x.v0]/data[at0001]/items[at0002 and name/value='${id}']/value`, ...more });
+  const parsed = parseWebTemplate({ templateId: 't.v1', defaultLanguage: 'en', tree: { id: 't.v1', name: 't', rmType: 'COMPOSITION', nodeId: 'openEHR-EHR-COMPOSITION.x.v1', aqlPath: '', children: [
+    { id: 'entry', name: 'Admission', localizedNames: { de: 'Aufnahme' }, rmType: 'ADMIN_ENTRY', nodeId: 'openEHR-EHR-ADMIN_ENTRY.x.v0', aqlPath: '/content[openEHR-EHR-ADMIN_ENTRY.x.v0]', children: [
+      field('plain', { name: 'Reason' }), field('regional', { name: 'Reason', localizedNames: { de: 'Grund', 'pt-br': 'Motivo', xx1: 'no language' } }),
+      field('fall', { name: 'Fall', rmType: 'DV_BOOLEAN' }),
+    ] },
+  ] } });
+  const [plain, regional, fall] = parsed.fields;
+  assert.deepEqual([plain.label, plain.translations], ['Reason', { label: { en: 'Reason' } }]);
+  assert.deepEqual([regional.label, regional.translations], ['Grund', { label: { en: 'Reason', pt: 'Motivo' } }]);
+  assert.deepEqual([plain.parentName, plain.parentTranslations], ['Aufnahme', { label: { en: 'Admission' } }]);
+  assert.deepEqual(fall.options, [
+    { value: 'true', text: 'Ja', translations: { text: { en: 'Yes' } } },
+    { value: 'false', text: 'Nein', translations: { text: { en: 'No' } } },
+  ]);
+});

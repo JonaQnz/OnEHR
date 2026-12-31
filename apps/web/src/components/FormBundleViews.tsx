@@ -1,3 +1,4 @@
+import { t } from 'core';
 import { useState } from 'react';
 import '../pages/studio.css';
 import {
@@ -40,8 +41,8 @@ export function BundleContentsList({ items }: { items: BundleManifestItem[] }) {
                 </div>
               </div>
               {item.embedded
-                ? <span className="studio-status is-live">enthalten</span>
-                : <span className="studio-status is-muted">{item.type === 'terminology-reference' ? 'später ladbar' : 'nur Referenz'}</span>}
+                ? <span className="studio-status is-live">{t('enthalten')}</span>
+                : <span className="studio-status is-muted">{item.type === 'terminology-reference' ? t('später ladbar') : t('nur Referenz')}</span>}
             </div>
           ))}
         </Group>
@@ -57,7 +58,7 @@ export function PlanSummary({ plan }: { plan: BundlePlan }) {
       {parts.map((action) => (
         <span key={action} className={`studio-status ${ACTION_STATUS[action]}`}>{`${plan.summary[action]} ${PLAN_ACTION_LABELS[action]}`}</span>
       ))}
-      {plan.summary.blocking > 0 && <span className="studio-status is-danger">{`${plan.summary.blocking} blockierend`}</span>}
+      {plan.summary.blocking > 0 && <span className="studio-status is-danger">{t('{count} blockierend', { count: plan.summary.blocking })}</span>}
     </div>
   );
 }
@@ -77,7 +78,7 @@ export function BundlePlanList({ entries }: { entries: BundlePlanEntry[] }) {
                 <div className="bundle-row-message">{entry.message}</div>
               </div>
               {entry.blocking
-                ? <span className="studio-status is-danger">Blockiert</span>
+                ? <span className="studio-status is-danger">{t('Blockiert')}</span>
                 : <span className={`studio-status ${ACTION_STATUS[entry.action]}`}>{PLAN_ACTION_LABELS[entry.action]}</span>}
             </div>
           ))}
@@ -104,10 +105,10 @@ export function BundleImportDialog({ plan, importing, error, onConfirm, onClose,
     >
       <div role="dialog" aria-modal="true" aria-labelledby="bundle-import-title" className="bundle-dialog">
         <div className="studio-panel-head">
-          <h2 id="bundle-import-title">Komplett-Paket importieren</h2>
+          <h2 id="bundle-import-title">{t('Komplett-Paket importieren')}</h2>
           <small>
             {plan.bundle.name} <span className="bundle-version">{plan.bundle.version}</span>
-            {plan.bundle.source?.instance ? ` · aus ${plan.bundle.source.instance}` : ''}
+            {plan.bundle.source?.instance ? t(' · aus {instance}', { instance: plan.bundle.source.instance }) : ''}
             {plan.bundle.description ? ` · ${plan.bundle.description}` : ''}
           </small>
           <PlanSummary plan={plan} />
@@ -120,25 +121,25 @@ export function BundleImportDialog({ plan, importing, error, onConfirm, onClose,
           )}
           <BundlePlanList entries={plan.entries} />
           <div className="studio-muted" style={{ fontSize: '.78rem' }}>
-            Formulare werden immer als Entwurf angelegt; veröffentlichte Formulare und vorhandene Inhalte werden nie überschrieben.
+            {t('Formulare werden immer als Entwurf angelegt; veröffentlichte Formulare und vorhandene Inhalte werden nie überschrieben.')}
           </div>
           {!draftOnly && <label style={{ display: 'flex', gap: '.55rem', alignItems: 'flex-start', marginTop: '.8rem' }}>
             <input type="checkbox" checked={publish} disabled={importing} onChange={(event) => setPublish(event.target.checked)} style={{ marginTop: '.2rem' }} />
             <span>
-              Formulare direkt veröffentlichen
+              {t('Formulare direkt veröffentlichen')}
               <span className="studio-muted" style={{ display: 'block', fontSize: '.78rem' }}>
                 {publish
-                  ? 'Die Formulare sind sofort nutzbar. Eine hier bereits veröffentlichte Version wird abgelöst.'
-                  : 'Sonst von Hand, zuerst die Formularteile. Bis dahin sind die Aktionen der Widgets gesperrt.'}
+                  ? t('Die Formulare sind sofort nutzbar. Eine hier bereits veröffentlichte Version wird abgelöst.')
+                  : t('Sonst von Hand, zuerst die Formularteile. Bis dahin sind die Aktionen der Widgets gesperrt.')}
               </span>
             </span>
           </label>}
         </div>
         <div className="bundle-dialog-foot">
           {error && <span role="alert" className="studio-error">{error}</span>}
-          <button className="btn btn-secondary" onClick={onClose} disabled={importing}>Abbrechen</button>
+          <button className="btn btn-secondary" onClick={onClose} disabled={importing}>{t('Abbrechen')}</button>
           <button className="btn" onClick={() => onConfirm(!draftOnly && publish)} disabled={!plan.valid || importing}>
-            {importing ? 'Importiere …' : 'Import bestätigen'}
+            {importing ? t('Importiere …') : t('Import bestätigen')}
           </button>
         </div>
       </div>

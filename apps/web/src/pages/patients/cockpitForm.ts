@@ -1,9 +1,12 @@
+/** The name the form is stored under, whatever the language of the page. */
 export const LEGACY_COCKPIT_FORM_NAME = 'Klinisches Cockpit';
 
 export interface CockpitCandidate {
   id: string;
   parent_id?: string | null;
   name: string;
+  /** The name before it was translated for the reader, if it was. */
+  storedName?: string;
 }
 
 /**
@@ -21,7 +24,7 @@ export function resolveCockpitForm<T extends CockpitCandidate>(
 ): T | undefined {
   const lineId = configuredParentId?.trim();
   if (lineId) return forms.find((form) => (form.parent_id || form.id) === lineId);
-  return forms.find((form) => form.name === LEGACY_COCKPIT_FORM_NAME);
+  return forms.find((form) => (form.storedName ?? form.name) === LEGACY_COCKPIT_FORM_NAME);
 }
 
 /** Cockpit setting from GET /config/runtime-defaults as PatientDetail holds it: undefined while the request runs, null when it failed, '' when unconfigured (legacy name match), otherwise the configured line id. */

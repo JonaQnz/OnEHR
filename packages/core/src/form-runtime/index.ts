@@ -1,3 +1,5 @@
+import { currentLanguage, currentLocale, t } from '../i18n';
+import { formInLanguage } from '../form-language';
 import { NON_FIELD_LAYOUT_TYPES, type CanonicalForm, type CodeMappingConfig, type FormElementLayout, type JsonPrimitive, type JsonValue, type ValidationIssue } from '../canonical';
 import type { ProportionKind } from '../openehr';
 
@@ -95,6 +97,8 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 const nodeId = (node: FormElementLayout): string | undefined => node.id || node.name;
 
 type RuntimeLocales = CanonicalForm['locales'] | undefined;
+/** What the functions here need of a form. `settings` names its language. */
+type RuntimeForm = Pick<CanonicalForm, 'layout' | 'locales'> & Partial<Pick<CanonicalForm, 'settings'>>;
 
 // A form generated without a parsed WebTemplate layout (see
 // formGenerator.ts's fallback path) never writes a `label` onto its layout
@@ -187,11 +191,11 @@ export function formatRuntimeValue(field: Pick<RuntimeFieldDescriptor, 'type' | 
     if (quantity.magnitude === undefined || quantity.magnitude === null || quantity.magnitude === '') return '';
     return quantity.unit ? `${shown(quantity.magnitude)} ${quantity.unit}` : shown(quantity.magnitude);
   }
-  if (field.type === 'input-boolean') return value === true ? 'Ja' : value === false ? 'Nein' : '';
+  if (field.type === 'input-boolean') return value === true ? t('Ja') : value === false ? t('Nein') : '';
   if (['input-number', 'input-range'].includes(field.type)) return shown(value);
   if (field.type.startsWith('input-date') && typeof value === 'string') {
     const date = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}:\d{2}))?/.exec(value);
-    if (date) return `${date[3]}.${date[2]}.${date[1]}${date[4] ? `, ${date[4]}` : ''}`;
+    if (date) return `${shownDay(date)}${date[4] ? `, ${date[4]}` : ''}`;
   }
   return String(value);
 }
@@ -208,12 +212,12 @@ export function formatRuntimeValue(field: Pick<RuntimeFieldDescriptor, 'type' | 
  * cryptic once several fields are shown together. Fields with no value (or
  * not found) are silently skipped, never rendered as an empty slot. */
 export function summarizeRuntimeValues(
-  form: Pick<CanonicalForm, 'layout' | 'locales'>,
+  form: RuntimeForm,
   values: RuntimeValues,
   fieldIds?: string[],
   options?: { separator?: string; maxFields?: number },
 ): string {
-  const fields = collectRuntimeFields(form);
+  const fields = collectRuntimeFields(formInLanguage(form, currentLanguage()));
   const byId = new Map(fields.map((field) => [field.id, field]));
   const curated = Boolean(fieldIds && fieldIds.length > 0);
   const separator = options?.separator ?? ' · ';
@@ -394,9 +398,12 @@ function unanswered(field: RuntimeFieldDescriptor, value: RuntimeValue): boolean
  * explicitly. See ValidationIssue.source's doc comment (canonical) for why
  * this distinction matters: only regex/script issues may be non-blocking. */
 // Wording of the messages: people read them below the field.
-const shown = (value: unknown): string => String(value).replace('.', ',');
-const decimals = (count: number): string => (count === 0 ? 'keine Nachkommastellen' : count === 1 ? 'höchstens eine Nachkommastelle' : `höchstens ${count} Nachkommastellen`);
-const entries = (count: number): string => (count === 1 ? 'ein Eintrag' : `${count} Einträge`);
+const shown = (value: unknown): string => String(value).replace('.', (1.5).toLocaleString(currentLocale()).charAt(1));
+/** From the parts year, month and day, so that no time zone can shift it. */
+const shownDay = ([, year, month, day]: RegExpExecArray): string =>
+  new Date(Date.UTC(Number(year), Number(month) - 1, Number(day))).toLocaleDateString(currentLocale(), { timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric' });
+const decimals = (count: number): string => (count === 0 ? t('keine Nachkommastellen') : count === 1 ? t('höchstens eine Nachkommastelle') : t('höchstens {count} Nachkommastellen', { count }));
+const entries = (count: number): string => (count === 1 ? t('ein Eintrag') : t('{count} Einträge', { count }));
 
 function issue(issues: RuntimeValidationIssue[], path: string, code: RuntimeValidationIssue['code'], message: string, opts?: { severity?: RuntimeValidationIssue['severity']; source?: RuntimeValidationIssue['source'] }): void {
   issues.push({ path, code, message, source: opts?.source ?? 'template', ...(opts?.severity ? { severity: opts.severity } : {}) });
@@ -462,7 +469,7 @@ const DV_DURATION_PATTERN = /^P(?!$)(\d+Y)?(\d+M)?(\d+W)?(\d+D)?(T(?=\d)(\d+H)?(
  * open-ended interval is valid RM, see the 'input-interval' branch below) -
  * callers distinguish "absent" from "present but invalid" by checking
  * whether any issues were pushed. */
-function validateIntervalBound(field: RuntimeFieldDescriptor, bound: unknown, path: string, issues: RuntimeValidationIssue[], boundLabel: 'Von' | 'Bis'): { magnitude: number; unit?: string } | undefined {
+function validateIntervalBound(field: RuntimeFieldDescriptor, bound: unknown, path: string, issues: RuntimeValidationIssue[], boundLabel: string): { magnitude: number; unit?: string } | undefined {
   if (empty(bound as RuntimeValue)) return undefined;
   // A bound that only ever picked up a unit (the shared unit selector - see
   // FormRuntime.tsx's 'input-interval' widget - writes {unit} onto both
@@ -475,28 +482,28 @@ function validateIntervalBound(field: RuntimeFieldDescriptor, bound: unknown, pa
   // completely untouched one here.
   if (isRecord(bound) && empty(bound.magnitude as RuntimeValue)) return undefined;
   if (!isRecord(bound) || typeof asNumber(bound.magnitude) !== 'number' || !Number.isFinite(asNumber(bound.magnitude))) {
-    issue(issues, path, 'type', `${field.label}: Bitte für „${boundLabel}“ eine Zahl eingeben.`);
+    issue(issues, path, 'type', t('{label}: Bitte für „{boundLabel}“ eine Zahl eingeben.', { label: field.label, boundLabel }));
     return undefined;
   }
   const magnitude = asNumber(bound.magnitude) as number;
   const unit = bound.unit;
   if (field.unitOptions.length > 0 && (typeof unit !== 'string' || !unit)) {
-    issue(issues, path, 'unit', `${field.label}: Bitte für „${boundLabel}“ eine Einheit wählen.`);
+    issue(issues, path, 'unit', t('{label}: Bitte für „{boundLabel}“ eine Einheit wählen.', { label: field.label, boundLabel }));
   } else if (field.unitOptions.length > 0 && typeof unit === 'string' && !field.unitOptions.some((option) => option.unit === unit)) {
-    issue(issues, path, 'unit', `${field.label}: Die Einheit für „${boundLabel}“ ist hier nicht vorgesehen.`);
+    issue(issues, path, 'unit', t('{label}: Die Einheit für „{boundLabel}“ ist hier nicht vorgesehen.', { label: field.label, boundLabel }));
   } else if (typeof unit === 'string') {
     const option = field.unitOptions.find((candidate) => candidate.unit === unit);
     if (option) {
       if (option.min !== undefined) {
         const belowMin = option.minexclusive ? magnitude <= option.min : magnitude < option.min;
-        if (belowMin) issue(issues, path, 'quantity-range', `${field.label}: „${boundLabel}“ ist mit ${shown(magnitude)} ${unit} zu klein, erlaubt ist ${option.minexclusive ? 'mehr als' : 'mindestens'} ${shown(option.min)} ${unit}.`, { severity: 'error' });
+        if (belowMin) issue(issues, path, 'quantity-range', t('{label}: „{boundLabel}“ ist mit {shown} {unit} zu klein, erlaubt ist {value} {shown2} {unit2}.', { label: field.label, boundLabel, shown: shown(magnitude), unit, value: option.minexclusive ? t('mehr als') : t('mindestens'), shown2: shown(option.min), unit2: unit }), { severity: 'error' });
       }
       if (option.max !== undefined) {
         const aboveMax = option.maxexclusive ? magnitude >= option.max : magnitude > option.max;
-        if (aboveMax) issue(issues, path, 'quantity-range', `${field.label}: „${boundLabel}“ ist mit ${shown(magnitude)} ${unit} zu groß, erlaubt ist ${option.maxexclusive ? 'weniger als' : 'höchstens'} ${shown(option.max)} ${unit}.`, { severity: 'error' });
+        if (aboveMax) issue(issues, path, 'quantity-range', t('{label}: „{boundLabel}“ ist mit {shown} {unit} zu groß, erlaubt ist {value} {shown2} {unit2}.', { label: field.label, boundLabel, shown: shown(magnitude), unit, value: option.maxexclusive ? t('weniger als') : t('höchstens'), shown2: shown(option.max), unit2: unit }), { severity: 'error' });
       }
       if (option.precision !== undefined && fractionalDigits(magnitude) > option.precision) {
-        issue(issues, path, 'quantity-precision', `${field.label}: „${boundLabel}“ darf in ${unit} ${decimals(option.precision)} haben.`, { severity: 'error' });
+        issue(issues, path, 'quantity-precision', t('{label}: „{boundLabel}“ darf in {unit} {decimals} haben.', { label: field.label, boundLabel: boundLabel, unit, decimals: decimals(option.precision) }), { severity: 'error' });
       }
     }
   }
@@ -516,8 +523,8 @@ export function yesNoValue(value: unknown): boolean | undefined {
 function validateOne(field: RuntimeFieldDescriptor, rawValue: RuntimeValue, path: string, issues: RuntimeValidationIssue[]): void {
   const value = unwrapCodeMappedValue(field, rawValue);
   // openEHR hangs a code onto a text: without one it could not be stored.
-  if (field.codeMappings?.enabled && empty(value) && hasCode(rawValue)) { issue(issues, path, 'required', `${field.label}: Bitte zum Code auch den Text eingeben.`); return; }
-  if (unanswered(field, value)) { if (field.required) issue(issues, path, 'required', `${field.label} ist ein Pflichtfeld.`); return; }
+  if (field.codeMappings?.enabled && empty(value) && hasCode(rawValue)) { issue(issues, path, 'required', t('{label}: Bitte zum Code auch den Text eingeben.', { label: field.label })); return; }
+  if (unanswered(field, value)) { if (field.required) issue(issues, path, 'required', t('{label} ist ein Pflichtfeld.', { label: field.label })); return; }
   if (field.type === 'input-quantity') {
     const magnitude = numericValue(field, value);
     // Was `magnitude === undefined` - numericValue()/asNumber() returns
@@ -527,10 +534,10 @@ function validateOne(field: RuntimeFieldDescriptor, rawValue: RuntimeValue, path
     // non-object value (magnitude missing an object wrapper entirely, e.g.
     // a plain string) was already caught by !isRecord(value) above it -
     // this only ever missed the "wrapped but garbage inside" case.
-    if (!isRecord(value) || typeof magnitude !== 'number' || !Number.isFinite(magnitude)) { issue(issues, path, 'type', `${field.label}: Bitte eine Zahl eingeben.`); return; }
+    if (!isRecord(value) || typeof magnitude !== 'number' || !Number.isFinite(magnitude)) { issue(issues, path, 'type', t('{label}: Bitte eine Zahl eingeben.', { label: field.label })); return; }
     const unit = value.unit;
-    if (field.unitOptions.length > 0 && (typeof unit !== 'string' || !unit)) issue(issues, path, 'unit', `${field.label}: Bitte eine Einheit wählen.`);
-    else if (field.unitOptions.length > 0 && typeof unit === 'string' && !field.unitOptions.some((option) => option.unit === unit)) issue(issues, path, 'unit', `${field.label}: Diese Einheit ist hier nicht vorgesehen.`);
+    if (field.unitOptions.length > 0 && (typeof unit !== 'string' || !unit)) issue(issues, path, 'unit', t('{label}: Bitte eine Einheit wählen.', { label: field.label }));
+    else if (field.unitOptions.length > 0 && typeof unit === 'string' && !field.unitOptions.some((option) => option.unit === unit)) issue(issues, path, 'unit', t('{label}: Diese Einheit ist hier nicht vorgesehen.', { label: field.label }));
     // Per-unit magnitude range/precision, straight from the archetype's own
     // DV_QUANTITY constraint (see webTemplateParser's unitOptions
     // extraction) - a warning, not a hard block: these limits weren't
@@ -544,14 +551,14 @@ function validateOne(field: RuntimeFieldDescriptor, rawValue: RuntimeValue, path
       if (option) {
         if (option.min !== undefined) {
           const belowMin = option.minexclusive ? magnitude <= option.min : magnitude < option.min;
-          if (belowMin) issue(issues, path, 'quantity-range', `${field.label}: ${shown(magnitude)} ${unit} ist zu klein, erlaubt ist ${option.minexclusive ? 'mehr als' : 'mindestens'} ${shown(option.min)} ${unit}.`, { severity: 'error' });
+          if (belowMin) issue(issues, path, 'quantity-range', t('{label}: {shown} {unit} ist zu klein, erlaubt ist {value} {shown2} {unit2}.', { label: field.label, shown: shown(magnitude), unit, value: option.minexclusive ? t('mehr als') : t('mindestens'), shown2: shown(option.min), unit2: unit }), { severity: 'error' });
         }
         if (option.max !== undefined) {
           const aboveMax = option.maxexclusive ? magnitude >= option.max : magnitude > option.max;
-          if (aboveMax) issue(issues, path, 'quantity-range', `${field.label}: ${shown(magnitude)} ${unit} ist zu groß, erlaubt ist ${option.maxexclusive ? 'weniger als' : 'höchstens'} ${shown(option.max)} ${unit}.`, { severity: 'error' });
+          if (aboveMax) issue(issues, path, 'quantity-range', t('{label}: {shown} {unit} ist zu groß, erlaubt ist {value} {shown2} {unit2}.', { label: field.label, shown: shown(magnitude), unit, value: option.maxexclusive ? t('weniger als') : t('höchstens'), shown2: shown(option.max), unit2: unit }), { severity: 'error' });
         }
         if (option.precision !== undefined && fractionalDigits(magnitude) > option.precision) {
-          issue(issues, path, 'quantity-precision', `${field.label}: Der Wert darf in ${unit} ${decimals(option.precision)} haben.`, { severity: 'error' });
+          issue(issues, path, 'quantity-precision', t('{label}: Der Wert darf in {unit} {decimals} haben.', { label: field.label, unit, decimals: decimals(option.precision) }), { severity: 'error' });
         }
       }
     }
@@ -560,14 +567,14 @@ function validateOne(field: RuntimeFieldDescriptor, rawValue: RuntimeValue, path
     const numerator = numericValue(field, value);
     // See the identical fix just above for input-quantity's magnitude
     // check - same NaN-vs-undefined gap, same reason.
-    if (!isRecord(value) || typeof numerator !== 'number' || !Number.isFinite(numerator)) { issue(issues, path, 'type', `${field.label}: Bitte eine Zahl eingeben.`); return; }
+    if (!isRecord(value) || typeof numerator !== 'number' || !Number.isFinite(numerator)) { issue(issues, path, 'type', t('{label}: Bitte eine Zahl eingeben.', { label: field.label })); return; }
     // An explicitly-supplied but non-numeric denominator (e.g. {denominator:
     // 'xyz'}) must be caught here, not left to fall through as if it were
     // absent - proportionDenominator() only treats a denominator as
     // "genuinely absent" when the raw value is undefined; asNumber() still
     // returns NaN, not undefined, for garbage input, exactly the same
     // distinction the magnitude/numerator check above already makes.
-    if (value.denominator !== undefined && !Number.isFinite(asNumber(value.denominator))) { issue(issues, path, 'type', `${field.label}: Der Nenner muss eine Zahl sein.`); return; }
+    if (value.denominator !== undefined && !Number.isFinite(asNumber(value.denominator))) { issue(issues, path, 'type', t('{label}: Der Nenner muss eine Zahl sein.', { label: field.label })); return; }
     const denominator = proportionDenominator(field, value);
     // denominator === 0 is the one universal DV_PROPORTION invariant (RM
     // spec amendment SPECRM-32: "Add invariant to DV_PROPORTION preventing
@@ -575,13 +582,13 @@ function validateOne(field: RuntimeFieldDescriptor, rawValue: RuntimeValue, path
     // archetype-specific nudge, so this is the one 'proportion-*' issue
     // that's NOT a warning. It blocks regardless of proportionType,
     // including when proportionType is unset entirely.
-    if (denominator === 0) { issue(issues, path, 'proportion-denominator', `${field.label}: Der Nenner darf nicht 0 sein.`); return; }
+    if (denominator === 0) { issue(issues, path, 'proportion-denominator', t('{label}: Der Nenner darf nicht 0 sein.', { label: field.label })); return; }
     if (denominator === undefined) {
       // 'ratio'/'fraction'/'integer_fraction' (or an unrecognized/unset
       // type) never gets an implied denominator - the field genuinely
       // needs one supplied, same severity as `required` above (this is
       // "you didn't finish filling in the value", not archetype drift).
-      issue(issues, path, 'type', `${field.label}: Bitte auch den Nenner eingeben.`);
+      issue(issues, path, 'type', t('{label}: Bitte auch den Nenner eingeben.', { label: field.label }));
       return;
     }
     // From here on, proportionType-implied checks - warnings, not hard
@@ -594,11 +601,11 @@ function validateOne(field: RuntimeFieldDescriptor, rawValue: RuntimeValue, path
     // clinician mid-entry may legitimately have an inconsistent
     // intermediate state before finishing the field.
     if (field.proportionType === 'percent' && denominator !== 100) {
-      issue(issues, path, 'proportion-type', `${field.label}: Bei einer Prozentangabe muss der Nenner 100 sein, nicht ${shown(denominator)}.`, { severity: 'error' });
+      issue(issues, path, 'proportion-type', t('{label}: Bei einer Prozentangabe muss der Nenner 100 sein, nicht {shown}.', { label: field.label, shown: shown(denominator) }), { severity: 'error' });
     } else if (field.proportionType === 'unitary' && denominator !== 1) {
-      issue(issues, path, 'proportion-type', `${field.label}: Der Nenner muss hier 1 sein, nicht ${shown(denominator)}.`, { severity: 'error' });
+      issue(issues, path, 'proportion-type', t('{label}: Der Nenner muss hier 1 sein, nicht {shown}.', { label: field.label, shown: shown(denominator) }), { severity: 'error' });
     } else if ((field.proportionType === 'fraction' || field.proportionType === 'integer_fraction') && (!Number.isInteger(numerator) || !Number.isInteger(denominator))) {
-      issue(issues, path, 'proportion-type', `${field.label}: Zähler und Nenner müssen ganze Zahlen sein.`, { severity: 'error' });
+      issue(issues, path, 'proportion-type', t('{label}: Zähler und Nenner müssen ganze Zahlen sein.', { label: field.label }), { severity: 'error' });
     }
   }
   if (field.type === 'input-identifier') {
@@ -618,7 +625,7 @@ function validateOne(field: RuntimeFieldDescriptor, rawValue: RuntimeValue, path
     // must validate cleanly here too, not just a freshly-typed one.
     const id = typeof value === 'string' ? value : (isRecord(value) ? value.id : undefined);
     if (typeof id !== 'string' || !id.trim()) {
-      issue(issues, path, 'type', `${field.label}: Bitte eine Kennung eingeben.`);
+      issue(issues, path, 'type', t('{label}: Bitte eine Kennung eingeben.', { label: field.label }));
     }
     return;
   }
@@ -632,16 +639,16 @@ function validateOne(field: RuntimeFieldDescriptor, rawValue: RuntimeValue, path
     // error; only "neither bound present" trips `required` (via the
     // generic empty() check above, since {} alone isn't caught by it -
     // hence the explicit check here).
-    if (!isRecord(value)) { issue(issues, path, 'type', `${field.label}: Bitte einen Bereich eingeben.`); return; }
-    const lower = validateIntervalBound(field, value.lower, `${path}/lower`, issues, 'Von');
-    const upper = validateIntervalBound(field, value.upper, `${path}/upper`, issues, 'Bis');
+    if (!isRecord(value)) { issue(issues, path, 'type', t('{label}: Bitte einen Bereich eingeben.', { label: field.label })); return; }
+    const lower = validateIntervalBound(field, value.lower, `${path}/lower`, issues, t('Von'));
+    const upper = validateIntervalBound(field, value.upper, `${path}/upper`, issues, t('Bis'));
     if (field.required && lower === undefined && upper === undefined) {
-      issue(issues, path, 'required', `${field.label} ist ein Pflichtfeld.`);
+      issue(issues, path, 'required', t('{label} ist ein Pflichtfeld.', { label: field.label }));
     } else if (lower && upper) {
       if (lower.unit && upper.unit && lower.unit !== upper.unit) {
-        issue(issues, path, 'interval-unit-mismatch', `${field.label}: Von und Bis haben verschiedene Einheiten (${lower.unit} und ${upper.unit}).`, { severity: 'error' });
+        issue(issues, path, 'interval-unit-mismatch', t('{label}: Von und Bis haben verschiedene Einheiten ({unit} und {unit2}).', { label: field.label, unit: lower.unit, unit2: upper.unit }), { severity: 'error' });
       } else if (lower.magnitude > upper.magnitude) {
-        issue(issues, path, 'interval-order', `${field.label}: Von (${shown(lower.magnitude)}) darf nicht größer sein als Bis (${shown(upper.magnitude)}).`);
+        issue(issues, path, 'interval-order', t('{label}: Von ({shown}) darf nicht größer sein als Bis ({shown2}).', { label: field.label, shown: shown(lower.magnitude), shown2: shown(upper.magnitude) }));
       }
     }
     return;
@@ -654,12 +661,12 @@ function validateOne(field: RuntimeFieldDescriptor, rawValue: RuntimeValue, path
   // range, ISO 8601 duration shape is the RM type's own universal wire
   // contract, so a non-match is never legitimate pre-existing data.
   if (field.type === 'input-duration' && typeof value === 'string' && !DV_DURATION_PATTERN.test(value)) {
-    issue(issues, path, 'duration-format', `${field.label}: Bitte eine gültige Dauer angeben, z. B. P3D für drei Tage oder PT4H30M für viereinhalb Stunden.`);
+    issue(issues, path, 'duration-format', t('{label}: Bitte eine gültige Dauer angeben, z. B. P3D für drei Tage oder PT4H30M für viereinhalb Stunden.', { label: field.label }));
     return;
   }
-  if (['input-number', 'input-range'].includes(field.type) && !Number.isFinite(numericValue(field, value))) { issue(issues, path, 'type', `${field.label}: Bitte eine Zahl eingeben.`); return; }
+  if (['input-number', 'input-range'].includes(field.type) && !Number.isFinite(numericValue(field, value))) { issue(issues, path, 'type', t('{label}: Bitte eine Zahl eingeben.', { label: field.label })); return; }
   if (field.semanticType === 'DV_COUNT' && !Number.isSafeInteger(asNumber(value))) {
-    issue(issues, path, 'type', `${field.label}: Bitte eine ganze Zahl eingeben.`);
+    issue(issues, path, 'type', t('{label}: Bitte eine ganze Zahl eingeben.', { label: field.label }));
     return;
   }
   // DV_COUNT/DV_INTEGER/DV_DECIMAL's own archetype range/precision (P0.1
@@ -675,26 +682,26 @@ function validateOne(field: RuntimeFieldDescriptor, rawValue: RuntimeValue, path
       const { min, max, minexclusive, maxexclusive, precision } = field.numberRange;
       if (min !== undefined) {
         const belowMin = minexclusive ? number <= min : number < min;
-        if (belowMin) issue(issues, path, 'number-range', `${field.label}: ${shown(number)} ist zu klein, erlaubt ist ${minexclusive ? 'mehr als' : 'mindestens'} ${shown(min)}.`, { severity: 'error' });
+        if (belowMin) issue(issues, path, 'number-range', t('{label}: {shown} ist zu klein, erlaubt ist {value} {shown2}.', { label: field.label, shown: shown(number), value: minexclusive ? t('mehr als') : t('mindestens'), shown2: shown(min) }), { severity: 'error' });
       }
       if (max !== undefined) {
         const aboveMax = maxexclusive ? number >= max : number > max;
-        if (aboveMax) issue(issues, path, 'number-range', `${field.label}: ${shown(number)} ist zu groß, erlaubt ist ${maxexclusive ? 'weniger als' : 'höchstens'} ${shown(max)}.`, { severity: 'error' });
+        if (aboveMax) issue(issues, path, 'number-range', t('{label}: {shown} ist zu groß, erlaubt ist {value} {shown2}.', { label: field.label, shown: shown(number), value: maxexclusive ? t('weniger als') : t('höchstens'), shown2: shown(max) }), { severity: 'error' });
       }
       if (precision !== undefined && fractionalDigits(number) > precision) {
-        issue(issues, path, 'number-precision', `${field.label}: Der Wert darf ${decimals(precision)} haben.`, { severity: 'error' });
+        issue(issues, path, 'number-precision', t('{label}: Der Wert darf {decimals} haben.', { label: field.label, decimals: decimals(precision) }), { severity: 'error' });
       }
     }
   }
   if (field.semanticType === 'DV_BOOLEAN' && field.type !== 'input-boolean') {
     const answer = yesNoValue(value);
-    if (answer === undefined) issue(issues, path, 'type', `${field.label}: Bitte Ja oder Nein auswählen.`);
+    if (answer === undefined) issue(issues, path, 'type', t('{label}: Bitte Ja oder Nein auswählen.', { label: field.label }));
     // An archetype may allow only one of the two answers.
-    else if (field.options.length > 0 && !field.options.some((option) => option.value === String(answer))) issue(issues, path, 'option', `${field.label}: Diese Auswahl gibt es hier nicht.`);
+    else if (field.options.length > 0 && !field.options.some((option) => option.value === String(answer))) issue(issues, path, 'option', t('{label}: Diese Auswahl gibt es hier nicht.', { label: field.label }));
     return;
   }
-  if (field.type === 'input-boolean' && typeof value !== 'boolean') issue(issues, path, 'type', `${field.label}: Bitte Ja oder Nein auswählen.`);
-  if (['input-select', 'input-ordinal'].includes(field.type) && typeof value !== 'string' && !Array.isArray(value)) issue(issues, path, 'type', `${field.label}: Bitte eine Auswahl treffen.`);
+  if (field.type === 'input-boolean' && typeof value !== 'boolean') issue(issues, path, 'type', t('{label}: Bitte Ja oder Nein auswählen.', { label: field.label }));
+  if (['input-select', 'input-ordinal'].includes(field.type) && typeof value !== 'string' && !Array.isArray(value)) issue(issues, path, 'type', t('{label}: Bitte eine Auswahl treffen.', { label: field.label }));
   // A DV_CODED_TEXT|DV_TEXT union field (field.allowFreeText, from the OPT
   // constraint model) legitimately has values that don't match any
   // `options` entry - that's the free-text alternative, not an invalid
@@ -702,18 +709,18 @@ function validateOne(field: RuntimeFieldDescriptor, rawValue: RuntimeValue, path
   // always had.
   if (field.options.length > 0 && !field.allowFreeText) {
     const selected = Array.isArray(value) ? value : [value];
-    if (selected.some((item) => typeof item !== 'string' || !field.options.some((option) => option.value === item))) issue(issues, path, 'option', `${field.label}: Diese Auswahl gibt es hier nicht.`);
+    if (selected.some((item) => typeof item !== 'string' || !field.options.some((option) => option.value === item))) issue(issues, path, 'option', t('{label}: Diese Auswahl gibt es hier nicht.', { label: field.label }));
   }
   // codeMappings.requireMapping - only reached once the field has a
   // non-empty text value (the empty() early-return above already handles
   // required/blank), so this is purely "you typed text but attached no
   // code", never a substitute for the field's own `required`.
   if (field.codeMappings?.enabled && field.codeMappings.requireMapping) {
-    if (!hasCode(rawValue)) issue(issues, path, 'mapping-required', `${field.label}: Bitte auch einen Code auswählen.`);
+    if (!hasCode(rawValue)) issue(issues, path, 'mapping-required', t('{label}: Bitte auch einen Code auswählen.', { label: field.label }));
   }
   const number = numericValue(field, value);
-  if (number !== undefined && field.validation?.min !== undefined && number < field.validation.min) issue(issues, path, 'min', `${field.label} muss mindestens ${shown(field.validation.min)} sein.`);
-  if (number !== undefined && field.validation?.max !== undefined && number > field.validation.max) issue(issues, path, 'max', `${field.label} darf höchstens ${shown(field.validation.max)} sein.`);
+  if (number !== undefined && field.validation?.min !== undefined && number < field.validation.min) issue(issues, path, 'min', t('{label} muss mindestens {shown} sein.', { label: field.label, shown: shown(field.validation.min) }));
+  if (number !== undefined && field.validation?.max !== undefined && number > field.validation.max) issue(issues, path, 'max', t('{label} darf höchstens {shown} sein.', { label: field.label, shown: shown(field.validation.max) }));
   if (field.validation?.regex && typeof value === 'string') {
     const compiled = compileValidationPattern(field.validation.regex);
     // A broken pattern (designer typo) fails open - the value is simply not
@@ -724,7 +731,7 @@ function validateOne(field: RuntimeFieldDescriptor, rawValue: RuntimeValue, path
     if ('regex' in compiled && !compiled.regex.test(value)) {
       // No severity set defaults to 'error' (blocking) - unchanged behavior
       // for every regex already configured before this field existed.
-      issue(issues, path, 'pattern', field.validation.regexMessage || `${field.label}: Das Format stimmt nicht.`, { severity: field.validation.regexSeverity, source: 'regex' });
+      issue(issues, path, 'pattern', field.validation.regexMessage || t('{label}: Das Format stimmt nicht.', { label: field.label }), { severity: field.validation.regexSeverity, source: 'regex' });
     }
   }
 }
@@ -830,7 +837,9 @@ export function requiredInStartedParts(form: Pick<CanonicalForm, 'layout' | 'loc
 
 const DRAFT_EXEMPT_ISSUE_CODES: ReadonlySet<RuntimeValidationIssue['code']> = new Set(['required', 'repeat-min']);
 
-export function validateRuntimeValues(form: Pick<CanonicalForm, 'layout' | 'locales'>, values: RuntimeValues, options?: RuntimeValidationOptions): RuntimeValidationResult {
+export function validateRuntimeValues(definition: RuntimeForm, values: RuntimeValues, options?: RuntimeValidationOptions): RuntimeValidationResult {
+  // The messages name the fields as the reader sees them.
+  const form = formInLanguage(definition, currentLanguage());
   const issues: RuntimeValidationIssue[] = [];
   const allGroups = collectRuntimeGroups(form);
   const allFields = collectRuntimeFields(form);
@@ -867,17 +876,17 @@ export function validateRuntimeValues(form: Pick<CanonicalForm, 'layout' | 'loca
     const groupPath = pathPrefix ? `${pathPrefix}.${group.id}` : group.id;
     const repeated = scope[group.id] === undefined ? [] : scope[group.id];
     if (!Array.isArray(repeated)) {
-      issue(issues, groupPath, 'type', `${group.label}: Die Einträge sind nicht lesbar.`);
+      issue(issues, groupPath, 'type', t('{label}: Die Einträge sind nicht lesbar.', { label: group.label }));
       return;
     }
-    if (group.requiredWithin ? requiredNow.has(groupPath) : repeated.length < group.repeatMin) issue(issues, groupPath, 'repeat-min', `${group.label}: Mindestens ${entries(group.repeatMin)} nötig.`);
-    if (group.repeatMax !== -1 && repeated.length > group.repeatMax) issue(issues, groupPath, 'repeat-max', `${group.label}: Höchstens ${entries(group.repeatMax)} erlaubt.`);
+    if (group.requiredWithin ? requiredNow.has(groupPath) : repeated.length < group.repeatMin) issue(issues, groupPath, 'repeat-min', t('{label}: Mindestens {entries} nötig.', { label: group.label, entries: entries(group.repeatMin) }));
+    if (group.repeatMax !== -1 && repeated.length > group.repeatMax) issue(issues, groupPath, 'repeat-max', t('{label}: Höchstens {entries} erlaubt.', { label: group.label, entries: entries(group.repeatMax) }));
     const directFields = fieldsByGroup.get(group.id) || [];
     const nestedGroups = groupsByParent.get(group.id) || [];
     repeated.forEach((row, index) => {
       const rowPath = `${groupPath}[${index}]`;
       if (!isRecord(row)) {
-        issue(issues, rowPath, 'type', `${group.label}: Ein Eintrag ist nicht lesbar.`);
+        issue(issues, rowPath, 'type', t('{label}: Ein Eintrag ist nicht lesbar.', { label: group.label }));
         return;
       }
       directFields.forEach((descriptor) => {
@@ -891,11 +900,11 @@ export function validateRuntimeValues(form: Pick<CanonicalForm, 'layout' | 'loca
         }
         const fieldRepeated = value === undefined ? [] : value;
         if (!Array.isArray(fieldRepeated)) {
-          issue(issues, path, 'type', `${field.label}: Die Einträge sind nicht lesbar.`);
+          issue(issues, path, 'type', t('{label}: Die Einträge sind nicht lesbar.', { label: field.label }));
           return;
         }
-        if (fieldRepeated.length < field.repeatMin && (field.required || !field.requiredWithin)) issue(issues, path, 'repeat-min', `${field.label}: Mindestens ${entries(field.repeatMin)} nötig.`);
-        if (field.repeatMax !== -1 && fieldRepeated.length > field.repeatMax) issue(issues, path, 'repeat-max', `${field.label}: Höchstens ${entries(field.repeatMax)} erlaubt.`);
+        if (fieldRepeated.length < field.repeatMin && (field.required || !field.requiredWithin)) issue(issues, path, 'repeat-min', t('{label}: Mindestens {entries} nötig.', { label: field.label, entries: entries(field.repeatMin) }));
+        if (field.repeatMax !== -1 && fieldRepeated.length > field.repeatMax) issue(issues, path, 'repeat-max', t('{label}: Höchstens {entries} erlaubt.', { label: field.label, entries: entries(field.repeatMax) }));
         fieldRepeated.forEach((entry, entryIndex) => validateOne(field, entry, `${path}[${entryIndex}]`, issues));
       });
       nestedGroups.forEach((nested) => validateGroup(nested, row, rowPath));
@@ -909,9 +918,9 @@ export function validateRuntimeValues(form: Pick<CanonicalForm, 'layout' | 'loca
     const value = values[field.id];
     if (!field.repeatable) { validateOne(field, value, field.id, issues); return; }
     const repeated = value === undefined ? [] : value;
-    if (!Array.isArray(repeated)) { issue(issues, field.id, 'type', `${field.label}: Die Einträge sind nicht lesbar.`); return; }
-    if (repeated.length < field.repeatMin && (field.required || !field.requiredWithin)) issue(issues, field.id, 'repeat-min', `${field.label}: Mindestens ${entries(field.repeatMin)} nötig.`);
-    if (field.repeatMax !== -1 && repeated.length > field.repeatMax) issue(issues, field.id, 'repeat-max', `${field.label}: Höchstens ${entries(field.repeatMax)} erlaubt.`);
+    if (!Array.isArray(repeated)) { issue(issues, field.id, 'type', t('{label}: Die Einträge sind nicht lesbar.', { label: field.label })); return; }
+    if (repeated.length < field.repeatMin && (field.required || !field.requiredWithin)) issue(issues, field.id, 'repeat-min', t('{label}: Mindestens {entries} nötig.', { label: field.label, entries: entries(field.repeatMin) }));
+    if (field.repeatMax !== -1 && repeated.length > field.repeatMax) issue(issues, field.id, 'repeat-max', t('{label}: Höchstens {entries} erlaubt.', { label: field.label, entries: entries(field.repeatMax) }));
     repeated.forEach((item, index) => validateOne(field, item, `${field.id}[${index}]`, issues));
   });
   const filtered = options?.mode === 'draft' ? issues.filter((entry) => !DRAFT_EXEMPT_ISSUE_CODES.has(entry.code)) : issues;

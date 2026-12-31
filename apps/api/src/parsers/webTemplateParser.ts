@@ -1,4 +1,4 @@
-import { FieldRegistryItem, FieldConstraint, FormElementLayout, OpenEhrBinding, type ArchetypeInstanceDefinition, deriveDefaultWidget } from 'core';
+import { FieldRegistryItem, FieldConstraint, FormElementLayout, OpenEhrBinding, type ArchetypeInstanceDefinition, type Translations, deriveDefaultWidget, languageCode, yesNoOptions } from 'core';
 import { errorOrigin } from '../middleware/diagnostics';
 import { parseOpenEhrAqlPath, buildConstraintModelFromWebTemplate, wtCardinality, wtCodeListInput, wtUnitInput, wtUnitOptions, wtNumericConstraint, wtProportionKinds } from 'openehr-engine';
 import { v4 as uuidv4 } from 'uuid';
@@ -15,7 +15,10 @@ import { v4 as uuidv4 } from 'uuid';
 // labels/option text are actually read out of a WebTemplate node - no
 // change to how or in what language the template is fetched.
 const PREFERRED_LABEL_LANGUAGE = 'de';
+// Kept in German like every other text of a parsed template; `translations`
+// has the other languages.
 const CONTEXT_GROUP_LABEL = 'Dokumentkontext';
+const CONTEXT_GROUP_TRANSLATIONS: Translations = { label: { en: 'Document context' } };
 
 function preferredLabel(node: any, fallback: string): string {
   return node?.localizedNames?.[PREFERRED_LABEL_LANGUAGE] || node?.name || fallback;
@@ -23,6 +26,18 @@ function preferredLabel(node: any, fallback: string): string {
 
 function preferredOptionText(option: any): string {
   return option?.localizedLabels?.[PREFERRED_LABEL_LANGUAGE] || option?.label || option?.value;
+}
+
+/** The other languages the template knows a text in, next to the one that is
+ * shown. The template's own language counts as well: `name` and `label` are
+ * written in it, and not every template repeats them in the localized ones. */
+function translationsOf(kind: string, localized: Record<string, unknown> | undefined, original: unknown, templateLanguage: string | undefined): { translations?: Translations } {
+  const byLanguage: Record<string, string> = {};
+  for (const [language, text] of Object.entries({ ...(templateLanguage ? { [templateLanguage]: original } : {}), ...localized })) {
+    const code = languageCode(language);
+    if (code && code !== PREFERRED_LABEL_LANGUAGE && typeof text === 'string' && text.trim()) byLanguage[code] = text;
+  }
+  return Object.keys(byLanguage).length ? { translations: { [kind]: byLanguage } } : {};
 }
 
 // EHRbase's FLAT-composition validator checks a submitted DV_CODED_TEXT's
@@ -255,6 +270,8 @@ export function parseWebTemplate(webTemplate: any): {
   const fields: FieldRegistryItem[] = [];
   const idCounts: Record<string, number> = {};
   const demands = demandsOf(webTemplate.tree);
+  const templateLanguage = languageCode(webTemplate.defaultLanguage);
+  const namesOf = (node: any) => translationsOf('label', node.localizedNames, node.name, templateLanguage);
 
   /** The repetition of a container or field, empty for one that occurs once. */
   function repeatOf(node: any): Pick<FormElementLayout, 'repeatMin' | 'repeatMax' | 'repeatable' | 'requiredWithin'> {
@@ -268,7 +285,15 @@ export function parseWebTemplate(webTemplate: any): {
   /** The folder of the palette a field is offered in. It stands for one node
    * of the template, and everything it says is about that node: dropped onto a
    * form it becomes a group, and that group repeats what the node repeats. */
-  interface Folder { name: string; technicalName: string; path?: string; repeat?: ReturnType<typeof repeatOf> }
+  interface Folder { name: string; technicalName: string; path?: string; repeat?: ReturnType<typeof repeatOf>; translations?: Translations }
+  /** A folder inside another one, named after both, in every language. */
+  function nameWithin(around: Pick<Folder, 'name' | 'translations'>, node: any): Pick<Folder, 'name' | 'translations'> {
+    const [outer, inner] = [around.translations?.label || {}, namesOf(node).translations?.label || {}];
+    const name = preferredLabel(node, node.id);
+    const both = Object.fromEntries([...new Set([...Object.keys(outer), ...Object.keys(inner)])]
+      .map((language) => [language, `${outer[language] || around.name} · ${inner[language] || name}`]));
+    return { name: `${around.name} · ${name}`, ...(Object.keys(both).length ? { translations: { label: both } } : {}) };
+  }
   /** The folder `node` opens, or the one around it. Measurements and activities
    * have one of their own where there can be several. Structures that occur
    * once, e.g. ITEM_TREE, do not separate their fields from the node above. */
@@ -279,8 +304,9 @@ export function parseWebTemplate(webTemplate: any): {
     ].includes(node.rmType);
     const isLeaf = /^(DV_|CODE_PHRASE$)/.test(node.rmType || '');
     if (!isContainer && (isLeaf || !isRepeatable(node))) return around;
+    const named = node.name || node.localizedNames?.[PREFERRED_LABEL_LANGUAGE];
     return {
-      name: isContainer ? node.name || around.name : `${around.name} · ${node.name || node.id}`,
+      ...(!isContainer ? nameWithin(around, node) : named ? { name: preferredLabel(node, around.name), ...namesOf(node) } : { name: around.name, ...(around.translations ? { translations: around.translations } : {}) }),
       technicalName: node.id || around.technicalName, path, repeat: repeatOf(node),
     };
   }
@@ -307,6 +333,7 @@ export function parseWebTemplate(webTemplate: any): {
         const field: FieldRegistryItem = {
           fieldName: `${alias}_${uniqueId}`,
           label: preferredLabel(node, node.id),
+          ...namesOf(node),
           templateAlias: alias,
           templateId: templateId,
           rmType: node.rmType,
@@ -316,6 +343,7 @@ export function parseWebTemplate(webTemplate: any): {
           maxOccurrences: typeof node.max === 'number' ? node.max : -1,
           technicalName: node.id || '',
           parentName: folder.name,
+          ...(folder.translations ? { parentTranslations: folder.translations } : {}),
           parentTechnicalName: folder.technicalName,
           ...(folder.path ? { parentPath: folder.path } : {}),
           flatPath: nextFlatPath,
@@ -406,6 +434,7 @@ export function parseWebTemplate(webTemplate: any): {
               return {
                 value: l.value,
                 text,
+                ...translationsOf('text', l.localizedLabels, l.label, templateLanguage),
                 // Only carried when it actually differs from the display
                 // text, so English-default templates (rmValue === text)
                 // don't bloat every option with a redundant duplicate field.
@@ -456,11 +485,8 @@ export function parseWebTemplate(webTemplate: any): {
           // options for a boolean field).
           const booleanList: Array<{ value: string; label?: string }> | undefined = node.inputs?.[0]?.list;
           field.options = booleanList && booleanList.length > 0
-            ? booleanList.map((l) => ({ value: l.value, text: l.value === 'true' ? 'Yes' : l.value === 'false' ? 'No' : (l.label || l.value) }))
-            : [
-              { value: 'true', text: 'Yes' },
-              { value: 'false', text: 'No' }
-            ];
+            ? booleanList.map((l) => yesNoOptions().find(({ value }) => value === l.value) || { value: l.value, text: l.label || l.value })
+            : yesNoOptions();
         }
 
         fields.push(field);
@@ -482,9 +508,13 @@ export function parseWebTemplate(webTemplate: any): {
       for (const child of context.children || []) {
         if (isContextOrIgnoredNode(child)) continue;
         const first = fields.length;
-        traverseFlat(child, { name: CONTEXT_GROUP_LABEL, technicalName: context.id || 'context' }, contextPath);
-        const group = child.children?.length ? `${CONTEXT_GROUP_LABEL} · ${preferredLabel(child, child.id)}` : CONTEXT_GROUP_LABEL;
-        fields.slice(first).forEach((field) => { field.parentName = group; });
+        const outer = { name: CONTEXT_GROUP_LABEL, translations: CONTEXT_GROUP_TRANSLATIONS };
+        traverseFlat(child, { ...outer, technicalName: context.id || 'context' }, contextPath);
+        const group = child.children?.length ? nameWithin(outer, child) : outer;
+        fields.slice(first).forEach((field) => {
+          field.parentName = group.name;
+          if (group.translations) field.parentTranslations = group.translations;
+        });
       }
     }
   }
@@ -532,6 +562,7 @@ export function parseWebTemplate(webTemplate: any): {
           type: 'container',
           id: node.id ? getUniqueContainerId(node.id) : uuidv4(),
           label: preferredLabel(node, node.id || 'Group'),
+          ...namesOf(node),
           children: children,
           ...repeatOf(node),
           binding: containerBinding(node, alias, templateId)
@@ -567,6 +598,7 @@ export function parseWebTemplate(webTemplate: any): {
         type: 'container',
         id: node.id ? getUniqueContainerId(node.id) : uuidv4(),
         label: preferredLabel(node, node.id || 'Section'),
+        ...namesOf(node),
         children: children,
         ...repeatOf(node),
         binding: containerBinding(node, alias, templateId)
@@ -586,6 +618,7 @@ export function parseWebTemplate(webTemplate: any): {
         type: 'container',
         id: node.id ? getUniqueContainerId(node.id) : uuidv4(),
         label: preferredLabel(node, node.id || 'Group'),
+        ...namesOf(node),
         children: children,
         ...repeatOf(node),
         binding: containerBinding(node, alias, templateId)
@@ -623,6 +656,7 @@ export function parseWebTemplate(webTemplate: any): {
         id: uniqueId || node.id || uuidv4(),
         name: matchedField.fieldName,
         label: preferredLabel(node, node.id || ''),
+        ...namesOf(node),
         ...demands.get(node)!,
         ...repeatOf(node),
         // The leaf's binding, straight from its own FieldRegistryItem -
@@ -692,6 +726,7 @@ export function parseWebTemplate(webTemplate: any): {
       type: 'container',
       id: node.id ? getUniqueContainerId(node.id) : uuidv4(),
       label: preferredLabel(node, node.id || ''),
+      ...namesOf(node),
       children: children,
       ...repeatOf(node),
       binding: containerBinding(node, alias, templateId)

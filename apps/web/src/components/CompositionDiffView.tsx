@@ -1,3 +1,4 @@
+import { t } from 'core';
 import { useEffect, useState } from 'react';
 import type { SemanticDiff, SemanticDiffEntry } from 'core';
 import { API_BASE_URL } from '../integration/apiBaseUrl';
@@ -73,7 +74,7 @@ export default function CompositionDiffView({ sessionId, fromVersionUid, toVersi
         setFromVersion(result.from.version.versionNumber);
         setToVersion(result.to.version.versionNumber);
       })
-      .catch((e: any) => { if (!cancelled) setError(e.message || 'Vergleich konnte nicht erzeugt werden.'); })
+      .catch((e: any) => { if (!cancelled) setError(e.message || t('Vergleich konnte nicht erzeugt werden.')); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [sessionId, fromVersionUid, toVersionUid]);
@@ -85,34 +86,34 @@ export default function CompositionDiffView({ sessionId, fromVersionUid, toVersi
       <div className="card" style={{ margin: 0, padding: 0, maxWidth: '640px', width: '100%', maxHeight: '85vh', overflow: 'auto', boxShadow: 'var(--shadow-lg, 0 10px 25px -5px rgba(0,0,0,0.2))' }}>
         <div style={{ padding: '1rem 1.5rem', borderBottom: '1px solid var(--border, #e2e8f0)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', position: 'sticky', top: 0, background: 'var(--bg-card, #fff)' }}>
           <strong>Version {fromVersion ?? '?'} → Version {toVersion ?? '?'}</strong>
-          <button className="btn btn-secondary" onClick={onClose}>Schließen</button>
+          <button className="btn btn-secondary" onClick={onClose}>{t('Schließen')}</button>
         </div>
         <div style={{ padding: '1.5rem' }}>
-          {loading && <div style={{ color: 'var(--text-muted, #64748b)' }}>Erzeuge Vergleich…</div>}
+          {loading && <div style={{ color: 'var(--text-muted, #64748b)' }}>{t('Erzeuge Vergleich…')}</div>}
           {error && <div style={{ color: 'var(--danger, #ef4444)' }}>{error}</div>}
           {diff && (
             total === 0 ? (
-              <div style={{ color: 'var(--text-muted, #64748b)' }}>Keine fachlichen Änderungen zwischen diesen Versionen.</div>
+              <div style={{ color: 'var(--text-muted, #64748b)' }}>{t('Keine fachlichen Änderungen zwischen diesen Versionen.')}</div>
             ) : (
               <>
                 <div style={{ marginBottom: '1rem', color: 'var(--text-muted, #475569)', fontSize: '0.85rem' }}>
-                  {total} Änderung{total === 1 ? '' : 'en'} · {diff.changed.length} geändert · {diff.added.length} hinzugefügt · {diff.removed.length} entfernt
+                  {total === 1 ? t('1 Änderung') : t('{count} Änderungen', { count: total })} · {t('{changed} geändert · {added} hinzugefügt · {removed} entfernt', { changed: diff.changed.length, added: diff.added.length, removed: diff.removed.length })}
                 </div>
                 {diff.changed.length > 0 && (
                   <div style={{ marginBottom: '1rem' }}>
-                    <div style={{ fontWeight: 700, marginBottom: '0.25rem' }}>Geändert</div>
+                    <div style={{ fontWeight: 700, marginBottom: '0.25rem' }}>{t('Geändert')}</div>
                     {diff.changed.map((entry, index) => <EntryRow key={`c-${index}`} entry={entry} />)}
                   </div>
                 )}
                 {diff.added.length > 0 && (
                   <div style={{ marginBottom: '1rem' }}>
-                    <div style={{ fontWeight: 700, marginBottom: '0.25rem' }}>Hinzugefügt</div>
+                    <div style={{ fontWeight: 700, marginBottom: '0.25rem' }}>{t('Hinzugefügt')}</div>
                     {diff.added.map((entry, index) => <EntryRow key={`a-${index}`} entry={entry} />)}
                   </div>
                 )}
                 {diff.removed.length > 0 && (
                   <div>
-                    <div style={{ fontWeight: 700, marginBottom: '0.25rem' }}>Entfernt</div>
+                    <div style={{ fontWeight: 700, marginBottom: '0.25rem' }}>{t('Entfernt')}</div>
                     {diff.removed.map((entry, index) => <EntryRow key={`r-${index}`} entry={entry} />)}
                   </div>
                 )}

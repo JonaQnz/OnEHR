@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Search, Sparkles, Target, TrendingUp } from 'lucide-react';
-import { countMappingOutcomes, fhirElementOf, fhirMappingOf, type MappingForm, type MappingOutcome, type MappingTemplateDetail } from 'core';
+import { currentLocale, countMappingOutcomes, fhirElementOf, fhirMappingOf, type MappingForm, type MappingOutcome, type MappingTemplateDetail, t } from 'core';
 import { namedPlaces } from './conditions';
 import { FieldFlow, type FlowSelection } from './FieldFlow';
 import { FLOW_FILTERS, layoutFlow, mappingState, ofForm, opennessOf, proposeTargets, visibleFields, type FlowField, type FlowFilter, type Openness } from './flowModel';
@@ -10,8 +10,8 @@ import { OutcomeIcon, OutcomeMeter } from './parts';
 import { TestBar } from './TestBar';
 import type { ValueTest } from './useMappingTest';
 
-const OUTCOMES: Array<[MappingOutcome, string]> = [['arrives', 'kommen an'], ['unclear', 'unklar'], ['lost', 'gehen verloren'], ['untested', 'nicht geprüft']];
-const dateText = (iso: string): string => new Date(iso).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const OUTCOMES: Array<[MappingOutcome, string]> = [['arrives', t('kommen an')], ['unclear', t('unklar')], ['lost', t('gehen verloren')], ['untested', t('nicht geprüft')]];
+const dateText = (iso: string): string => new Date(iso).toLocaleString(currentLocale(), { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 export interface TemplateFlowProps {
   detail: MappingTemplateDetail;
@@ -61,42 +61,42 @@ export function TemplateFlow({ detail, resourceType, fields, forms, formId, onFo
     setProposing(false);
   };
   const tallies: Array<[FlowFilter, string, number]> = [
-    ...OUTCOMES.map(([key, text]): [FlowFilter, string, number] => [key, key === 'untested' && state === 'missing' ? 'ohne Mapping' : text, counts[key]]),
-    ['planned', 'geplant', inForm.filter(FLOW_FILTERS.planned).length], ['changed', 'geändert', inForm.filter(FLOW_FILTERS.changed).length],
+    ...OUTCOMES.map(([key, text]): [FlowFilter, string, number] => [key, key === 'untested' && state === 'missing' ? t('ohne Mapping') : text, counts[key]]),
+    ['planned', t('geplant'), inForm.filter(FLOW_FILTERS.planned).length], ['changed', t('geändert'), inForm.filter(FLOW_FILTERS.changed).length],
   ];
 
-  const amount = `${proposals.size} ${proposals.size === 1 ? 'Vorschlag' : 'Vorschläge'}`;
+  const amount = `${proposals.size === 1 ? t('1 Vorschlag') : t('{count} Vorschläge', { count: proposals.size })}`;
 
   return <div className="flow-body">
-    <section className="studio-panel flow-panel" aria-label="Felder und FHIR-Ziele">
+    <section className="studio-panel flow-panel" aria-label={t('Felder und FHIR-Ziele')}>
       <div className="flow-summary">
-        <div className="mapping-filters flow-tallies" role="group" aria-label="Nur diese Felder zeigen">
+        <div className="mapping-filters flow-tallies" role="group" aria-label={t('Nur diese Felder zeigen')}>
           {tallies.map(([key, text, count]) => (count > 0 || show === key) && <button key={key} type="button" className={`is-${key}`} aria-pressed={show === key} onClick={() => setShow(show === key ? undefined : key)}>
             {key === 'planned' ? <Target size={15} /> : key === 'changed' ? <TrendingUp size={15} /> : <OutcomeIcon outcome={key} silent />}<strong>{count}</strong> {text}
           </button>)}
         </div>
-        {detail.run && <small className="studio-muted">{test?.news ? 'Mit deinen Testwerten' : `Geprüft am ${dateText(detail.run.startedAt)}`}</small>}
+        {detail.run && <small className="studio-muted">{test?.news ? t('Mit deinen Testwerten') : t('Geprüft am {dateText}', { dateText: dateText(detail.run.startedAt) })}</small>}
         {detail.run && <OutcomeMeter counts={counts} />}
       </div>
       <div className="flow-tools">
-        <label className="studio-search"><Search size={14} /><input type="search" aria-label="Felder und Ziele durchsuchen" placeholder="Feld, Überschrift oder FHIR-Ziel …" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
-        {forms.length > 0 && <select className="studio-select" aria-label="Felder eines Formulars" value={formId ?? ''} onChange={(event) => onForm(event.target.value || undefined)}>
-          <option value="">Alle Felder des Templates</option>{forms.map(({ id, name, status }) => <option key={id} value={id}>Nur Formular „{name}“{status === 'draft' && forms.length > 1 && ' (Entwurf)'}</option>)}
+        <label className="studio-search"><Search size={14} /><input type="search" aria-label={t('Felder und Ziele durchsuchen')} placeholder={t('Feld, Überschrift oder FHIR-Ziel …')} value={query} onChange={(event) => setQuery(event.target.value)} /></label>
+        {forms.length > 0 && <select className="studio-select" aria-label={t('Felder eines Formulars')} value={formId ?? ''} onChange={(event) => onForm(event.target.value || undefined)}>
+          <option value="">{t('Alle Felder des Templates')}</option>{forms.map(({ id, name, status }) => <option key={id} value={id}>{t('Nur Formular „')}{name}{t('“')}{status === 'draft' && forms.length > 1 && t(' (Entwurf)')}</option>)}
         </select>}
         {(proposals.size > 0 || proposing) && <button type="button" className="btn btn-secondary" aria-pressed={proposing} onClick={() => setProposing(!proposing)}>
-          <Sparkles size={14} /> {proposing ? 'Vorschläge ausblenden' : `${amount} zeigen`}</button>}
+          <Sparkles size={14} /> {proposing ? t('Vorschläge ausblenden') : t('{amount} zeigen', { amount })}</button>}
       </div>
       {test && <TestBar test={test} system={detail.system.name} fields={fields} resourceType={resourceType} />}
-      {visibleFields(fields, view, resourceType).length === 0 ? <div className="studio-empty"><Search size={30} /><div>Kein Feld passt dazu.</div></div>
+      {visibleFields(fields, view, resourceType).length === 0 ? <div className="studio-empty"><Search size={30} /><div>{t('Kein Feld passt dazu.')}</div></div>
         : <FieldFlow key={detail.run?.id || 'untested'} test={test} fields={fields} resourceType={resourceType} named={named} view={view} selection={selection} running={running} onSelect={onSelect}
           onOpen={(group, openness) => setOpen((current) => ({ ...current, [group]: openness }))} onPlan={(flatPath, targetPath) => void onPlan([{ flatPath, targetPath }])} />}
       {proposing && <div className="flow-proposals" role="status">
         <Sparkles size={16} />
-        <p>{!proposals.size ? 'Für diese Felder gibt es keine Vorschläge mehr.'
-          : state === 'tested' ? <><strong>{amount}</strong> für Felder, die noch nirgends ankommen. Sie richten sich nach Name und Datentyp und sind nicht geprüft.</>
-            : <><strong>{amount} von onEHR, {state === 'listed' ? 'nicht das bestehende' : 'kein bestehendes'} Mapping.</strong> Sie richten sich nach Name und Datentyp.{state === 'listed' && ' Was das Mapping wirklich tut, zeigt erst ein Probelauf.'}</>}</p>
+        <p>{!proposals.size ? t('Für diese Felder gibt es keine Vorschläge mehr.')
+          : state === 'tested' ? <><strong>{amount}</strong> {t('für Felder, die noch nirgends ankommen. Sie richten sich nach Name und Datentyp und sind nicht geprüft.')}</>
+            : <><strong>{amount} {t('von onEHR,')} {state === 'listed' ? t('nicht das bestehende') : t('kein bestehendes')} {t('Mapping.')}</strong> {t('Sie richten sich nach Name und Datentyp.')}{state === 'listed' && t(' Was das Mapping wirklich tut, zeigt erst ein Probelauf.')}</>}</p>
         {/* Before a run nobody knows what is missing, so there is nothing to wish for all at once. */}
-        {proposals.size > 0 && state !== 'listed' && <button type="button" className="btn" disabled={saving} onClick={() => void acceptAll()}>{proposals.size === 1 ? 'Als Ziel planen' : 'Alle als Ziel planen'}</button>}
+        {proposals.size > 0 && state !== 'listed' && <button type="button" className="btn" disabled={saving} onClick={() => void acceptAll()}>{proposals.size === 1 ? t('Als Ziel planen') : t('Alle als Ziel planen')}</button>}
       </div>}
     </section>
     <Inspector detail={detail} test={test} resourceType={resourceType} fields={fields} filled={filled} named={named} proposing={proposing && proposals.size > 0} selection={selection} saving={saving} onSelect={onSelect} onPlan={(change) => void onPlan([change])} />

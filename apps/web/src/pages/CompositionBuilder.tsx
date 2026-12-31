@@ -7,11 +7,15 @@ import {
   COMPOSITION_EXTENSION_KEY,
   COMPOSITION_SCHEMA_VERSION,
   collectRuntimeFields,
+  currentLanguage,
+  formInLanguage,
   getCompositionDefinition,
+  t,
   type CompositionBlock,
   type CompositionDefinition,
   type CompositionLayoutElement,
   type FormDefinitionV1,
+  type JsonValue,
 } from 'core';
 import { ExtensionSlot } from '../components/FrontendPluginRegistry';
 import { DesignerShell } from '../designer/DesignerShell';
@@ -27,6 +31,7 @@ import {
   ensureFormSaveCoordinator,
   type FormSaveStatus,
 } from '../designer/formSaveCoordinator';
+import { FormLanguageSetting, FormTranslations } from '../designer/FormTranslations';
 import { SaveStatusBanner } from '../designer/SaveStatusBanner';
 import { useCompositionHistory } from '../designer/useCompositionHistory';
 import { useUnsavedChangesGuard } from '../designer/useUnsavedChangesGuard';
@@ -38,6 +43,8 @@ import '../styles/builder-theme.css';
 const API = API_BASE_URL;
 const id = (prefix: string) => `${prefix}-${crypto.randomUUID()}`;
 type CompositionResponse = { id: string; name: string; canonical_json: FormDefinitionV1 };
+/** What can be changed here besides the pages, to notice unsaved changes. */
+const recordState = (record: CompositionResponse | null) => JSON.stringify([record?.name, record?.canonical_json.settings]);
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const response = await fetch(`${API}${path}`, { ...options, credentials: 'include', headers: { ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...(options.headers || {}) } });
@@ -47,13 +54,13 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 }
 
 function defaultComposition(): CompositionDefinition {
-  return { schemaVersion: COMPOSITION_SCHEMA_VERSION, pages: [{ id: id('page'), title: 'Seite 1', blocks: [], layout: [] }] };
+  return { schemaVersion: COMPOSITION_SCHEMA_VERSION, pages: [{ id: id('page'), title: t('Seite 1'), blocks: [], layout: [] }] };
 }
 
 export default function CompositionBuilder() {
   const { id: compositionId } = useParams();
   const [record, setRecord] = useState<CompositionResponse | null>(null);
-  useDocumentTitle(record?.name ? `${record.name} (Editor)` : 'Form-Editor');
+  useDocumentTitle(record?.name ? `${record.name} (Editor)` : t('Form-Editor'));
   const [composition, setComposition] = useState<CompositionDefinition>(defaultComposition());
   const [forms, setForms] = useState<FormRow[]>([]);
   const [aqlFunctions, setAqlFunctions] = useState<AqlFunction[]>([]);
@@ -70,9 +77,11 @@ export default function CompositionBuilder() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [workspace, setWorkspace] = useState<'designer' | 'script'>('designer');
   const savedSnapshotRef = useRef('');
-  const savedNameRef = useRef('');
+  /** Name and settings of the saved form, see recordState. */
+  const savedRecordRef = useRef('');
+  const [translating, setTranslating] = useState(false);
   const { apply, beginTextEdit, commitTextEdit, undo, redo, canUndo, canRedo, reset } = useCompositionHistory(composition, setComposition);
-  const dirty = Boolean(record) && (JSON.stringify(composition) !== savedSnapshotRef.current || record?.name !== savedNameRef.current);
+  const dirty = Boolean(record) && (JSON.stringify(composition) !== savedSnapshotRef.current || recordState(record) !== savedRecordRef.current);
   const { confirmLeave } = useUnsavedChangesGuard(dirty);
 
   useEffect(() => {
@@ -88,10 +97,10 @@ export default function CompositionBuilder() {
     ]).then(([form, allForms, functions, packages]) => {
       coordinator.adoptServerForm(form);
       const value = getCompositionDefinition(form.canonical_json.extensions) || defaultComposition();
-      setRecord(form); setComposition(value); setOpenPageId(value.pages[0]?.id ?? null); savedSnapshotRef.current = JSON.stringify(value); savedNameRef.current = form.name; reset(); setForms(Array.isArray(allForms) ? allForms : []);
+      setRecord(form); setComposition(value); setOpenPageId(value.pages[0]?.id ?? null); savedSnapshotRef.current = JSON.stringify(value); savedRecordRef.current = recordState(form); reset(); setForms(Array.isArray(allForms) ? allForms : []);
       setAqlFunctions((functions.functions || []).filter((candidate) => candidate.enabled));
       setWidgetPackages((packages.packages || []).filter((candidate) => candidate.available));
-    }).catch((reason: unknown) => setError(reason instanceof Error ? reason.message : 'Form konnte nicht geladen werden.'));
+    }).catch((reason: unknown) => setError(reason instanceof Error ? reason.message : t('Form konnte nicht geladen werden.')));
     return () => {
       closeFormSaveCoordinator(formId);
     };
@@ -111,7 +120,7 @@ export default function CompositionBuilder() {
       const form = await request<CompositionResponse>(`/forms/${encodeURIComponent(formId)}`);
       const optional = optionalGroups(form.canonical_json);
       setGroups(current => ({ ...current, [formId]: optional }));
-      setFields((current) => ({ ...current, [formId]: collectRuntimeFields(form.canonical_json).map((field) => ({ id: field.id, label: field.label, required: field.required })) }));
+      setFields((current) => ({ ...current, [formId]: collectRuntimeFields(formInLanguage(form.canonical_json, currentLanguage())).map((field) => ({ id: field.id, label: field.label, required: field.required })) }));
     } catch { setFields((current) => ({ ...current, [formId]: [] })); }
   };
 
@@ -128,7 +137,7 @@ export default function CompositionBuilder() {
     openPage(neighbour.id);
   };
   const addPage = () => {
-    const next = { id: id('page'), title: `Seite ${composition.pages.length + 1}`, blocks: [] as CompositionBlock[], layout: [] as CompositionLayoutElement[] };
+    const next = { id: id('page'), title: t('Seite {count}', { count: composition.pages.length + 1 }), blocks: [] as CompositionBlock[], layout: [] as CompositionLayoutElement[] };
     apply((current) => ({ ...current, pages: [...current.pages, next] }));
     openPage(next.id);
   };
@@ -155,29 +164,39 @@ export default function CompositionBuilder() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [undo, redo]);
 
+  const currentDefinition = (of: CompositionResponse) => ({ ...of.canonical_json, name: of.name, extensions: { ...of.canonical_json.extensions, [COMPOSITION_EXTENSION_KEY]: composition as unknown as JsonValue } });
+  /** A translated form replaces the one on the canvas; like every other change it is saved with the button. */
+  const adoptTranslations = (next: FormDefinitionV1) => {
+    setTranslating(false);
+    setRecord((current) => current ? { ...current, name: next.name, canonical_json: next } : current);
+    setComposition(getCompositionDefinition(next.extensions) || composition);
+    // The steps so far were written in the language before.
+    reset();
+  };
+
   const save = async () => {
     if (!record || !compositionId) return;
     setSaving(true); setError(''); setNotice(''); setSaveError(null); setSaveStatus('saving');
     try {
-      const canonical = { ...record.canonical_json, name: record.name, extensions: { ...record.canonical_json.extensions, [COMPOSITION_EXTENSION_KEY]: composition } };
+      const canonical = currentDefinition(record);
       const coordinator = ensureFormSaveCoordinator(String(compositionId), { apiBaseUrl: API_BASE_URL });
       // The coordinator owns the If-Match revision for this form; the record
       // is kept as the local draft until the server confirms it.
       const result = await coordinator.save(canonical);
       if (result.status === 'saved' && result.saved) {
-        savedSnapshotRef.current = JSON.stringify(composition); savedNameRef.current = result.saved.name;
-        setRecord(result.saved); setSaveStatus('idle'); setNotice('Gespeichert. Veröffentlichen geht wie gewohnt unter „Formulare“.');
+        savedSnapshotRef.current = JSON.stringify(composition); savedRecordRef.current = recordState(result.saved);
+        setRecord(result.saved); setSaveStatus('idle'); setNotice(t('Gespeichert. Veröffentlichen geht wie gewohnt unter „Formulare“.'));
       } else if (result.status === 'conflict') {
         setSaveStatus('conflict');
-        setSaveError(result.error ?? 'Das Formular wurde in einem anderen Tab geändert.');
+        setSaveError(result.error ?? t('Das Formular wurde in einem anderen Tab geändert.'));
       } else if (result.status === 'error') {
         setSaveStatus('error');
-        setSaveError(result.error ?? 'Speichern fehlgeschlagen.');
-        setError(result.error ?? 'Speichern fehlgeschlagen.');
+        setSaveError(result.error ?? t('Speichern fehlgeschlagen.'));
+        setError(result.error ?? t('Speichern fehlgeschlagen.'));
       } else if (result.status === 'ignored') {
         return;
       }
-    } catch (reason) { setSaveStatus('error'); setError(reason instanceof Error ? reason.message : 'Speichern fehlgeschlagen.'); }
+    } catch (reason) { setSaveStatus('error'); setError(reason instanceof Error ? reason.message : t('Speichern fehlgeschlagen.')); }
     finally { setSaving(false); }
   };
 
@@ -187,22 +206,22 @@ export default function CompositionBuilder() {
     setSaveStatus('saving'); setSaveError(null);
     const result = await resendLocalDraftAfterConflict(coordinator, fetch, API_BASE_URL);
     if (result.status === 'saved' && result.saved) {
-      savedSnapshotRef.current = JSON.stringify(composition); savedNameRef.current = result.saved.name;
+      savedSnapshotRef.current = JSON.stringify(composition); savedRecordRef.current = recordState(result.saved);
       setRecord(result.saved); setSaveStatus('idle'); setSaveError(null);
     } else if (result.status === 'conflict') {
       setSaveStatus('conflict'); setSaveError(result.error ?? null);
     } else if (result.status === 'error') {
-      setSaveStatus('error'); setSaveError(result.error ?? 'Speichern fehlgeschlagen.'); setError(result.error ?? 'Speichern fehlgeschlagen.');
+      setSaveStatus('error'); setSaveError(result.error ?? t('Speichern fehlgeschlagen.')); setError(result.error ?? t('Speichern fehlgeschlagen.'));
     }
   };
 
   if (error && !record) return <div style={{ padding: '2rem', color: '#b91c1c' }}>{error}</div>;
-  if (!record || !page) return <div style={{ padding: '2rem' }}>Form wird geladen…</div>;
+  if (!record || !page) return <div style={{ padding: '2rem' }}>{t('Form wird geladen…')}</div>;
 
   return <DesignerShell kind="composition" dragAndDrop><div className="dp-shell">
     <header style={{ height: 62, flex: 'none', background: '#fff', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 1.25rem', zIndex: 5 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '.8rem' }}><Link to="/forms" aria-label="Zurück zu den Formularen" style={{ color: '#475569' }} onClick={(event) => { if (!confirmLeave()) event.preventDefault(); }}><ArrowLeft size={19} /></Link><div><strong>{record.name}</strong><span style={{ marginLeft: '.6rem', fontSize: '.75rem', color: '#64748b' }}>Formular</span>{dirty && <span data-testid="unsaved-changes" style={{ marginLeft: '.6rem', fontSize: '.75rem', color: '#b45309' }}>Ungespeicherte Änderungen</span>}</div></div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '.8rem' }}><ExtensionSlot name="designer:toolbar" context={{ documentId: record.id, kind: 'composition' }} /><SaveStatusBanner status={saveStatus} error={saveError} onResend={() => void resendComposition()} busy={saving} />{notice && <span style={{ color: '#166534', fontSize: '.82rem' }}>{notice}</span>}{error && <span style={{ color: '#b91c1c', fontSize: '.82rem' }}>{error}</span>}<button className="btn btn-secondary" onClick={() => setWorkspace(workspace === 'designer' ? 'script' : 'designer')}>{workspace === 'designer' ? 'Script' : 'Designer'}</button><button type="button" className="btn btn-secondary" onClick={undo} disabled={!canUndo} title="Rückgängig (Cmd/Ctrl+Z)" aria-label="Rückgängig"><Undo2 size={16} /></button><button type="button" className="btn btn-secondary" onClick={redo} disabled={!canRedo} title="Wiederholen (Cmd/Ctrl+Shift+Z)" aria-label="Wiederholen"><Redo2 size={16} /></button><button className="btn" onClick={() => void save()} disabled={saving}><Save size={16} /> {saving ? 'Speichert…' : 'Speichern'}</button></div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '.8rem' }}><Link to="/forms" aria-label={t('Zurück zu den Formularen')} style={{ color: '#475569' }} onClick={(event) => { if (!confirmLeave()) event.preventDefault(); }}><ArrowLeft size={19} /></Link><div><strong>{record.name}</strong><span style={{ marginLeft: '.6rem', fontSize: '.75rem', color: '#64748b' }}>{t('Formular')}</span>{dirty && <span data-testid="unsaved-changes" style={{ marginLeft: '.6rem', fontSize: '.75rem', color: '#b45309' }}>{t('Ungespeicherte Änderungen')}</span>}</div></div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '.8rem' }}><ExtensionSlot name="designer:toolbar" context={{ documentId: record.id, kind: 'composition' }} /><SaveStatusBanner status={saveStatus} error={saveError} onResend={() => void resendComposition()} busy={saving} />{notice && <span style={{ color: '#166534', fontSize: '.82rem' }}>{notice}</span>}{error && <span style={{ color: '#b91c1c', fontSize: '.82rem' }}>{error}</span>}<button className="btn btn-secondary" onClick={() => setWorkspace(workspace === 'designer' ? 'script' : 'designer')}>{workspace === 'designer' ? 'Script' : 'Designer'}</button><button type="button" className="btn btn-secondary" onClick={undo} disabled={!canUndo} title={t('Rückgängig (Cmd/Ctrl+Z)')} aria-label={t('Rückgängig')}><Undo2 size={16} /></button><button type="button" className="btn btn-secondary" onClick={redo} disabled={!canRedo} title={t('Wiederholen (Cmd/Ctrl+Shift+Z)')} aria-label={t('Wiederholen')}><Redo2 size={16} /></button><button className="btn" onClick={() => void save()} disabled={saving}><Save size={16} /> {saving ? t('Speichert…') : t('Speichern')}</button></div>
     </header>
     {workspace === 'script' ? <CompositionScriptEditor compositionId={record.id} definition={record.canonical_json} onClose={() => setWorkspace('designer')} onSaved={(updated) => setRecord((current) => current ? { ...current, canonical_json: updated.canonical_json } : current)} /> : <div className="workbench-panels">
       <div className="workbench-panel left">
@@ -215,20 +234,21 @@ export default function CompositionBuilder() {
       <div className="workbench-panel center" onClick={(event) => { if (!(event.target as HTMLElement).closest('.SortableItem, .form-input, .dp-pages')) setSelectedBlockId(null); }}>
         <div className="dp-canvas">
           <PageStrip pages={composition.pages} activeId={page.id} onOpen={openPage} onAdd={addPage} />
-          <input value={page.title} aria-label="Titel der Seite" onFocus={beginTextEdit} onBlur={commitTextEdit} onChange={(event) => updatePage(activePage, { title: event.target.value })} style={{ boxSizing: 'border-box', width: '100%', border: 0, borderBottom: '1px solid #cbd5e1', background: 'transparent', fontFamily: 'inherit', fontSize: '1.4rem', fontWeight: 700, padding: '.35rem 0', marginBottom: '.6rem' }} />
-          <textarea value={page.description || ''} aria-label="Beschreibung der Seite" onFocus={beginTextEdit} onBlur={commitTextEdit} onChange={(event) => updatePage(activePage, { description: event.target.value || undefined })} placeholder="Kurze Einordnung für diese Seite (optional)" className="form-input" style={{ minHeight: '52px', marginBottom: '1.25rem' }} />
+          <input value={page.title} aria-label={t('Titel der Seite')} onFocus={beginTextEdit} onBlur={commitTextEdit} onChange={(event) => updatePage(activePage, { title: event.target.value })} style={{ boxSizing: 'border-box', width: '100%', border: 0, borderBottom: '1px solid #cbd5e1', background: 'transparent', fontFamily: 'inherit', fontSize: '1.4rem', fontWeight: 700, padding: '.35rem 0', marginBottom: '.6rem' }} />
+          <textarea value={page.description || ''} aria-label={t('Beschreibung der Seite')} onFocus={beginTextEdit} onBlur={commitTextEdit} onChange={(event) => updatePage(activePage, { description: event.target.value || undefined })} placeholder={t('Kurze Einordnung für diese Seite (optional)')} className="form-input" style={{ minHeight: '52px', marginBottom: '1.25rem' }} />
           <CompositionBuilderCanvas definition={composition} activePageId={page.id} onChange={(next) => apply(() => next)} onSelect={setSelectedBlockId} />
           <ExtensionSlot name="designer:canvas" context={{ documentId: record.id, kind: 'composition', activePageId: page.id, selectedBlockId }} />
         </div>
       </div>
       <div className="workbench-panel right">
         <div className="dp-panel">
-          <CompositionInspector name={record.name} onNameChange={(name) => setRecord((current) => current ? { ...current, name } : current)}
+          <CompositionInspector language={<FormLanguageSetting form={currentDefinition(record)} onOpen={() => setTranslating(true)} />} name={record.name} onNameChange={(name) => setRecord((current) => current ? { ...current, name } : current)}
             composition={composition} page={page} selectedId={selectedBlockId} onSelect={setSelectedBlockId} allForms={forms} ownId={record.id} widgetPackages={widgetPackages}
             fields={fields} groups={groups} onRemovePage={removePage} apply={apply} beginTextEdit={beginTextEdit} commitTextEdit={commitTextEdit} />
           <ExtensionSlot name="designer:inspector" context={{ documentId: record.id, kind: 'composition', activePageId: page.id, selectedBlockId }} />
         </div>
       </div>
     </div>}
+    {translating && <FormTranslations form={currentDefinition(record)} onApply={adoptTranslations} onClose={() => setTranslating(false)} />}
   </div></DesignerShell>;
 }

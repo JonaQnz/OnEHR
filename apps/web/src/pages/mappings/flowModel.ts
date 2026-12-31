@@ -1,3 +1,4 @@
+import { t } from 'core';
 import {
   describeFhirPath, fhirElementOf, fhirElements, fhirPathWords, fhirPlaceOf, suggestFhirPlan, withoutIntervals,
   type FhirElement, type MappingField, type MappingFieldResult, type MappingForm, type MappingOutcome, type MappingPlanEntry, type MappingTemplateDetail,
@@ -75,7 +76,7 @@ export const ofForm = (fields: readonly FlowField[], formId?: string): FlowField
   fields.filter(({ forms }) => !formId || forms.some(({ id }) => id === formId));
 
 /** The heading a field stands under, as one text. */
-export const sectionOf = ({ section }: Pick<MappingField, 'section'>): string => section.join(' › ') || 'Ohne Überschrift';
+export const sectionOf = ({ section }: Pick<MappingField, 'section'>): string => section.join(' › ') || t('Ohne Überschrift');
 
 function matches(field: FlowField, words: readonly string[], resourceType: string | null): boolean {
   const type = field.plan?.resourceType ?? resourceType ?? '';

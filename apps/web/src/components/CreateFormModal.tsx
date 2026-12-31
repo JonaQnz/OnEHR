@@ -1,3 +1,4 @@
+import { t as translate } from 'core';
 import { useEffect, useMemo, useState } from 'react';
 import { FileText, LayoutPanelTop, Search, X } from 'lucide-react';
 import { API_BASE_URL } from '../integration/apiBaseUrl';
@@ -11,7 +12,7 @@ type TemplateOption = { key: string; templateId: string; label: string; version?
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const response = await fetch(`${API}${path}`, { ...options, credentials: 'include', headers: { ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...(options.headers || {}) } });
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body.error || body.message || `Anfrage fehlgeschlagen (${response.status}).`);
+  if (!response.ok) throw new Error(body.error || body.message || translate('Anfrage fehlgeschlagen ({status}).', { status: response.status }));
   return body as T;
 }
 
@@ -52,7 +53,7 @@ export function CreateFormModal({ kind: initialKind, onClose, onCreated }: {
         setLocalTemplates(Array.isArray(local) ? local : []);
         setRemoteTemplates(Array.isArray(remote) ? remote : []);
       } catch (reason) {
-        if (active) setTemplatesError(reason instanceof Error ? reason.message : 'Vorlagen konnten nicht geladen werden.');
+        if (active) setTemplatesError(reason instanceof Error ? reason.message : translate('Vorlagen konnten nicht geladen werden.'));
       } finally {
         if (active) setTemplatesLoading(false);
       }
@@ -94,7 +95,7 @@ export function CreateFormModal({ kind: initialKind, onClose, onCreated }: {
 
   const handleSubmit = async () => {
     const trimmedName = name.trim();
-    if (!trimmedName) { setError('Bitte einen Namen eingeben.'); return; }
+    if (!trimmedName) { setError(translate('Bitte einen Namen eingeben.')); return; }
     setCreating(true);
     setError('');
     try {
@@ -113,7 +114,7 @@ export function CreateFormModal({ kind: initialKind, onClose, onCreated }: {
         : await request<{ form: any }>('/forms', { method: 'POST', body: JSON.stringify({ name: trimmedName, kind: 'form' }) });
       onCreated(data.form);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Formular konnte nicht erstellt werden.');
+      setError(reason instanceof Error ? reason.message : translate('Formular konnte nicht erstellt werden.'));
       setCreating(false);
     }
   };
@@ -127,10 +128,10 @@ export function CreateFormModal({ kind: initialKind, onClose, onCreated }: {
       <div role="dialog" aria-modal="true" aria-labelledby="create-form-modal-title" style={{ background: 'var(--bg-card)', borderRadius: '14px', boxShadow: 'var(--shadow-lg)', width: '100%', maxWidth: '640px', maxHeight: '85vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', padding: '1.5rem 1.5rem 1rem' }}>
           <div>
-            <h2 id="create-form-modal-title" style={{ margin: '0 0 0.35rem 0', fontSize: '1.4rem', fontWeight: 700 }}>Neu erstellen</h2>
-            <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.9rem' }}>Name, Typ und Vorlage in einem Schritt - der Entwurf wird erst beim Klick auf "Erstellen" angelegt.</p>
+            <h2 id="create-form-modal-title" style={{ margin: '0 0 0.35rem 0', fontSize: '1.4rem', fontWeight: 700 }}>{translate('Neu erstellen')}</h2>
+            <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.9rem' }}>{translate('Name, Typ und Vorlage in einem Schritt - der Entwurf wird erst beim Klick auf "Erstellen" angelegt.')}</p>
           </div>
-          <button type="button" aria-label="Schließen" className="btn btn-secondary btn-icon" onClick={onClose} disabled={creating}>
+          <button type="button" aria-label={translate('Schließen')} className="btn btn-secondary btn-icon" onClick={onClose} disabled={creating}>
             <X size={16} />
           </button>
         </div>
@@ -143,7 +144,7 @@ export function CreateFormModal({ kind: initialKind, onClose, onCreated }: {
               className={`btn ${kind === 'form' ? '' : 'btn-secondary'}`}
               style={{ flex: 1 }}
             >
-              <FileText size={16} /> Baustein
+              <FileText size={16} /> {translate('Baustein')}
             </button>
             <button
               type="button"
@@ -151,7 +152,7 @@ export function CreateFormModal({ kind: initialKind, onClose, onCreated }: {
               className={`btn ${kind === 'composition' ? '' : 'btn-secondary'}`}
               style={{ flex: 1 }}
             >
-              <LayoutPanelTop size={16} /> Formular
+              <LayoutPanelTop size={16} /> {translate('Formular')}
             </button>
           </div>
 
@@ -163,13 +164,13 @@ export function CreateFormModal({ kind: initialKind, onClose, onCreated }: {
             value={name}
             onChange={(event) => setName(event.target.value)}
             onKeyDown={(event) => { if (event.key === 'Enter' && canSubmit) void handleSubmit(); }}
-            placeholder={kind === 'composition' ? 'z. B. Klinische Übersicht - Kardiologie' : 'z. B. Anordnung - Physiotherapie'}
+            placeholder={kind === 'composition' ? translate('z. B. Klinische Übersicht - Kardiologie') : translate('z. B. Anordnung - Physiotherapie')}
             autoFocus
           />
 
           {kind === 'form' && (
             <>
-              <label className="form-label">Vorlage (openEHR-Template)</label>
+              <label className="form-label">{translate('Vorlage (openEHR-Template)')}</label>
               <div style={{ position: 'relative', marginBottom: '0.75rem' }}>
                 <Search size={16} style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
                 <input
@@ -177,7 +178,7 @@ export function CreateFormModal({ kind: initialKind, onClose, onCreated }: {
                   style={{ paddingLeft: '2.25rem' }}
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Vorlagen durchsuchen…"
+                  placeholder={translate('Vorlagen durchsuchen…')}
                 />
               </div>
 
@@ -189,17 +190,17 @@ export function CreateFormModal({ kind: initialKind, onClose, onCreated }: {
                 >
                   <div style={{ width: 16, height: 16, borderRadius: '50%', border: `2px solid ${selectedKey === null ? 'var(--primary)' : 'var(--border)'}`, background: selectedKey === null ? 'var(--primary)' : 'transparent', flexShrink: 0 }} />
                   <div>
-                    <strong style={{ fontSize: '0.92rem' }}>Ohne Vorlage - leer starten</strong>
-                    <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Vorlage später im Formular-Editor auswählen.</div>
+                    <strong style={{ fontSize: '0.92rem' }}>{translate('Ohne Vorlage - leer starten')}</strong>
+                    <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>{translate('Vorlage später im Formular-Editor auswählen.')}</div>
                   </div>
                 </button>
 
                 {templatesLoading ? (
-                  <div style={{ padding: '1.5rem', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.9rem' }}>Vorlagen werden geladen…</div>
+                  <div style={{ padding: '1.5rem', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.9rem' }}>{translate('Vorlagen werden geladen…')}</div>
                 ) : templatesError ? (
                   <div style={{ padding: '1.5rem', textAlign: 'center', color: 'var(--danger-hover)', fontSize: '0.9rem' }}>{templatesError}</div>
                 ) : filteredOptions.length === 0 ? (
-                  <div style={{ padding: '1.5rem', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.9rem' }}>Keine Vorlagen gefunden.</div>
+                  <div style={{ padding: '1.5rem', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.9rem' }}>{translate('Keine Vorlagen gefunden.')}</div>
                 ) : (
                   filteredOptions.map((option, index) => {
                     const selected = selectedKey === option.key;
@@ -215,9 +216,9 @@ export function CreateFormModal({ kind: initialKind, onClose, onCreated }: {
                           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                             <strong style={{ fontSize: '0.92rem' }}>{option.label}</strong>
                             {option.source === 'local' ? (
-                              <span className="badge badge-published" style={{ fontSize: '0.65rem' }}>importiert</span>
+                              <span className="badge badge-published" style={{ fontSize: '0.65rem' }}>{translate('importiert')}</span>
                             ) : (
-                              <span className="badge badge-draft" style={{ fontSize: '0.65rem' }}>von EHRbase</span>
+                              <span className="badge badge-draft" style={{ fontSize: '0.65rem' }}>{translate('von EHRbase')}</span>
                             )}
                           </div>
                           <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontFamily: 'monospace' }}>{option.templateId}</div>
@@ -238,9 +239,9 @@ export function CreateFormModal({ kind: initialKind, onClose, onCreated }: {
         </div>
 
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', padding: '1rem 1.5rem 1.5rem' }}>
-          <button type="button" className="btn btn-secondary" onClick={onClose} disabled={creating}>Abbrechen</button>
+          <button type="button" className="btn btn-secondary" onClick={onClose} disabled={creating}>{translate('Abbrechen')}</button>
           <button type="button" className="btn" onClick={() => void handleSubmit()} disabled={!canSubmit} style={!canSubmit ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}>
-            {creating ? 'Wird erstellt…' : kind === 'composition' ? 'Formular erstellen' : 'Baustein erstellen'}
+            {creating ? translate('Wird erstellt…') : kind === 'composition' ? translate('Formular erstellen') : translate('Baustein erstellen')}
           </button>
         </div>
       </div>

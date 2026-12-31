@@ -1,4 +1,4 @@
-import { getCompositionDefinition, type FormDataProviderContext } from 'core';
+import { currentLanguage, formName, getCompositionDefinition, type FormDataProviderContext } from 'core';
 import type { PostCommitStep } from '@prisma/client';
 import prisma from '../db/prisma';
 import { HttpError } from '../middleware/errorHandler';
@@ -57,7 +57,7 @@ export async function getTechnicalDetails(id: string, actor: CompositionSessionA
   const blocks = (form ? getCompositionDefinition((form.canonical_json as any)?.extensions || {}) : undefined)?.pages.flatMap((page) => page.blocks) ?? [];
   const dataBlocks = blocks.flatMap((block) => block.type === 'data' && block.widgetId ? [{ ...block, widgetId: block.widgetId }] : []);
   const [forms, widgets] = await Promise.all([
-    prisma.form.findMany({ where: { id: { in: rows.map((row) => row.formId) } }, select: { id: true, name: true, version: true } }),
+    prisma.form.findMany({ where: { id: { in: rows.map((row) => row.formId) } }, select: { id: true, name: true, version: true, canonical_json: true } }),
     prisma.dataWidget.findMany({ where: { id: { in: dataBlocks.map((block) => block.widgetId) } } }),
   ]);
   const queries = await prisma.aqlFunction.findMany({ where: { id: { in: widgets.map((widget) => widget.aqlFunctionId) } } });
@@ -68,7 +68,7 @@ export async function getTechnicalDetails(id: string, actor: CompositionSessionA
       if (!row) return [];
       const definition = forms.find((item) => item.id === row.formId);
       return [{
-        blockId: child.blockId, formSessionId: row.id, formId: row.formId, formName: definition?.name, formVersion: definition?.version,
+        blockId: child.blockId, formSessionId: row.id, formId: row.formId, formName: definition && formName(definition, currentLanguage()), formVersion: definition?.version,
         mode: row.mode, status: child.status, revision: row.revision, changeType: row.changeType,
         providerReference: row.providerReference, baseVersionUid: row.status === 'submitted' ? null : writeReference(row) ?? null, draftReference: row.draftReference, sourceReference: row.sourceReference,
       }];

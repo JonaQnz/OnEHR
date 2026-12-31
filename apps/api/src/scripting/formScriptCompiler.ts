@@ -1,3 +1,4 @@
+import { t } from 'core';
 import ts from 'typescript';
 import {
   FormDefinitionV1,
@@ -89,7 +90,7 @@ function securityDiagnostics(source: string, allowedModule: string, subject: str
           file,
           node,
           'SCRIPT_IMPORT_NOT_ALLOWED',
-          `Importe aus "${moduleName || 'unbekannt'}" sind im ${subject} nicht erlaubt.`,
+          t('Importe aus "{moduleName}" sind im {subject} nicht erlaubt.', { moduleName: moduleName || t('unbekannt'), subject }),
         ));
       }
     }
@@ -99,7 +100,7 @@ function securityDiagnostics(source: string, allowedModule: string, subject: str
         file,
         node,
         'SCRIPT_DYNAMIC_IMPORT',
-        `Dynamische Imports sind im ${subject} nicht erlaubt.`,
+        t('Dynamische Imports sind im {subject} nicht erlaubt.', { subject }),
       ));
     }
 
@@ -108,7 +109,7 @@ function securityDiagnostics(source: string, allowedModule: string, subject: str
         file,
         node,
         'SCRIPT_FORBIDDEN_GLOBAL',
-        `"${node.text}" ist in der isolierten ${subject}-Runtime nicht verfügbar.`,
+        t('"{text}" ist in der isolierten {subject}-Runtime nicht verfügbar.', { text: node.text, subject }),
       ));
     }
 
@@ -185,7 +186,7 @@ export function compileIsolatedScript(source: string, options: IsolatedScriptCom
     diagnostics.push({
       code: 'SCRIPT_TOO_LARGE',
       severity: 'error',
-      message: `Das ${options.subject} darf höchstens ${MAX_SCRIPT_LENGTH} Zeichen enthalten.`,
+      message: t('Das {subject} darf höchstens {MAX_SCRIPT_LENGTH} Zeichen enthalten.', { subject: options.subject, MAX_SCRIPT_LENGTH }),
     });
   } else {
     diagnostics.push(...securityDiagnostics(source, options.allowedModule, options.subject));
@@ -222,7 +223,7 @@ export function compileFormScript(
   return compileIsolatedScript(source, {
     allowedModule: ALLOWED_MODULE,
     generatedTypes: generateFormScriptTypes(form),
-    subject: 'Form Script',
+    subject: t('Form Script'),
   });
 }
 

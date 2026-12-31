@@ -6,7 +6,7 @@
  * but queries. What cannot be compared is reported as such, never as fine.
  */
 import axios from 'axios';
-import { migrateCanonicalFormToV1, parseVersionNumber, type FormDefinitionV1, type FormSessionValues } from 'core';
+import { migrateCanonicalFormToV1, parseVersionNumber, type FormDefinitionV1, type FormSessionValues, t } from 'core';
 import { findMissingAnswers, type MissingAnswer } from 'openehr-engine';
 import prisma from '../db/prisma';
 import { EhrbaseDataProvider, EhrbaseProviderError, hasCodeMappings } from './ehrbaseDataProvider';
@@ -79,31 +79,31 @@ export async function checkStoredDocuments(report: (document: CheckedDocument) =
     const form = session ? await formOf(session.formId) : undefined;
     const event = versionUid ? await prisma.compositionVersionEvent.findUnique({ where: { versionUid } }) : null;
     const document = {
-      patient: session ? `${session.patientId}${session.patientNamespace ? ` (${session.patientNamespace})` : ''}` : 'unbekannt',
-      form: form?.name ?? 'unbekannt',
+      patient: session ? `${session.patientId}${session.patientNamespace ? ` (${session.patientNamespace})` : ''}` : t('unbekannt'),
+      form: form?.name ?? t('unbekannt'),
       savedAt: event?.createdAt ?? savedAt,
       ...(versionUid ? { versionUid } : {}),
     };
     try {
       const version = parseVersionNumber(versionUid ?? undefined);
-      if (!versionUid || version === undefined) throw new Unchecked('Es ist nicht bekannt, ob und wo das Dokument gespeichert wurde');
-      if (!session) throw new Unchecked('Die Eingaben sind nicht mehr vorhanden');
-      if (session.status !== 'submitted' || session.providerReference !== versionUid) throw new Unchecked('Die Eingaben wurden nach dem Speichern geändert');
+      if (!versionUid || version === undefined) throw new Unchecked(t('Es ist nicht bekannt, ob und wo das Dokument gespeichert wurde'));
+      if (!session) throw new Unchecked(t('Die Eingaben sind nicht mehr vorhanden'));
+      if (session.status !== 'submitted' || session.providerReference !== versionUid) throw new Unchecked(t('Die Eingaben wurden nach dem Speichern geändert'));
       const definition = form?.definition;
       const templateId = definition?.sourceTemplates[0]?.id;
-      if (!definition || !templateId) throw new Unchecked('Das Formular ist nicht mehr vorhanden oder nicht lesbar');
-      const template = await attempt('Das Template ist nicht lesbar', () => templateOf(templateId));
+      if (!definition || !templateId) throw new Unchecked(t('Das Formular ist nicht mehr vorhanden oder nicht lesbar'));
+      const template = await attempt(t('Das Template ist nicht lesbar'), () => templateOf(templateId));
       const context = {
         mode: session.mode, patientId: session.patientId, ehrId: ehrId ?? event?.ehrId,
         ...(session.patientNamespace ? { patientNamespace: session.patientNamespace } : {}),
       };
-      const content = await attempt('Das Dokument ist nicht lesbar', () => provider.getVersionContent(context, versionUid));
-      if (!content || !Object.keys(content.flat).length) throw new Unchecked('EHRbase kennt das Dokument nicht');
-      const missing = await attempt('Die Eingaben lassen sich nicht vergleichen', () => findMissingAnswers(definition, session.values as FormSessionValues, content.flat, template?.tree));
+      const content = await attempt(t('Das Dokument ist nicht lesbar'), () => provider.getVersionContent(context, versionUid));
+      if (!content || !Object.keys(content.flat).length) throw new Unchecked(t('EHRbase kennt das Dokument nicht'));
+      const missing = await attempt(t('Die Eingaben lassen sich nicht vergleichen'), () => findMissingAnswers(definition, session.values as FormSessionValues, content.flat, template?.tree));
       if (!missing.length) return { ...document, missing };
       // An answer that is there is proof enough. One that is not may only have
       // lost its place in the template.
-      await attempt('Es scheinen Angaben zu fehlen, aber das Template wurde seit dem Speichern geändert', () => checkedTree(definition, template));
+      await attempt(t('Es scheinen Angaben zu fehlen, aber das Template wurde seit dem Speichern geändert'), () => checkedTree(definition, template));
       const history = await provider.getVersionHistory(context, compositionUidFromReference(versionUid)!).catch(() => []);
       return { ...document, missing, ...(history.length ? { newerVersion: history.some((item) => (item.versionNumber ?? 0) > version) } : {}) };
     } catch (error) {

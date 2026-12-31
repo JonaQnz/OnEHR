@@ -1,3 +1,4 @@
+import { t } from 'core';
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowRight, Check, Copy, LayoutPanelTop, TrendingDown, TrendingUp, X } from 'lucide-react';
 import {
@@ -17,27 +18,27 @@ import { segmentTitle, typeTitle } from './titles';
 import type { ValueTest } from './useMappingTest';
 import { ValueEditor } from './ValueInput';
 
-const HEADINGS = { arrives: 'Kommt in FHIR an', lost: 'Geht verloren', unclear: 'Nicht eindeutig', untested: 'Nicht geprüft' } as const;
+const HEADINGS = { arrives: t('Kommt in FHIR an'), lost: t('Geht verloren'), unclear: t('Nicht eindeutig'), untested: t('Nicht geprüft') } as const;
 const REASONS: Record<MappingReason, string> = {
-  'one-value': 'Das Template lässt hier nur einen einzigen Wert zu. Deshalb lässt sich nicht beweisen, welche Stelle in FHIR daraus entsteht. Möglich sind die folgenden.',
-  shared: 'Ein anderes Feld hat sich im Probelauf immer gleichzeitig geändert. Möglich sind die folgenden Stellen.',
-  unsupported: 'Für diesen Datentyp kann onEHR keinen Testwert bilden.',
-  'not-converted': 'Das Testdokument mit diesem Feld kam nicht in FHIR an.',
-  blocks: 'Achtung: Ist dieses Feld ausgefüllt, kommt das ganze Dokument nicht in FHIR an, auch alle anderen Felder nicht.',
-  refused: 'EHRbase nimmt ein Dokument mit dem Testwert für dieses Feld nicht an.',
-  'no-room': 'Der Probelauf hatte für dieses Feld keinen Platz mehr. Er schreibt nur eine begrenzte Zahl von Testdokumenten.',
+  'one-value': t('Das Template lässt hier nur einen einzigen Wert zu. Deshalb lässt sich nicht beweisen, welche Stelle in FHIR daraus entsteht. Möglich sind die folgenden.'),
+  shared: t('Ein anderes Feld hat sich im Probelauf immer gleichzeitig geändert. Möglich sind die folgenden Stellen.'),
+  unsupported: t('Für diesen Datentyp kann onEHR keinen Testwert bilden.'),
+  'not-converted': t('Das Testdokument mit diesem Feld kam nicht in FHIR an.'),
+  blocks: t('Achtung: Ist dieses Feld ausgefüllt, kommt das ganze Dokument nicht in FHIR an, auch alle anderen Felder nicht.'),
+  refused: t('EHRbase nimmt ein Dokument mit dem Testwert für dieses Feld nicht an.'),
+  'no-room': t('Der Probelauf hatte für dieses Feld keinen Platz mehr. Er schreibt nur eine begrenzte Zahl von Testdokumenten.'),
 };
 
 function explain({ outcome, result }: FlowField, detail: MappingTemplateDetail): string {
   if (result?.reason) return REASONS[result.reason];
-  if (result?.onlyAlone) return 'Kommt nur an, solange andere Felder leer sind. In einem voll ausgefüllten Dokument steht an derselben Stelle der Wert eines anderen Feldes.';
-  if (outcome === 'lost') return 'Das Feld war ausgefüllt, in der FHIR-Ressource taucht der Wert aber nirgends auf.';
-  if (outcome === 'unclear') return 'Etwas in FHIR ändert sich mit diesem Feld, aber nicht eindeutig. Möglich sind die folgenden Stellen.';
+  if (result?.onlyAlone) return t('Kommt nur an, solange andere Felder leer sind. In einem voll ausgefüllten Dokument steht an derselben Stelle der Wert eines anderen Feldes.');
+  if (outcome === 'lost') return t('Das Feld war ausgefüllt, in der FHIR-Ressource taucht der Wert aber nirgends auf.');
+  if (outcome === 'unclear') return t('Etwas in FHIR ändert sich mit diesem Feld, aber nicht eindeutig. Möglich sind die folgenden Stellen.');
   if (outcome === 'untested') {
-    return mappingState(detail) === 'missing' ? `„${detail.system.name}“ setzt dieses Template nicht in FHIR um. Der Wert bleibt in openEHR.`
-      : 'Ob und wo dieses Feld in FHIR ankommt, zeigt erst ein Probelauf.';
+    return mappingState(detail) === 'missing' ? t('„{name}“ setzt dieses Template nicht in FHIR um. Der Wert bleibt in openEHR.', { name: detail.system.name })
+      : t('Ob und wo dieses Feld in FHIR ankommt, zeigt erst ein Probelauf.');
   }
-  return 'Der Testwert dieses Feldes steht an dieser Stelle der FHIR-Ressource.';
+  return t('Der Testwert dieses Feldes steht an dieser Stelle der FHIR-Ressource.');
 }
 
 function CopyButton({ text, label }: { text: string; label: string }) {
@@ -55,20 +56,20 @@ function PlaceCard({ resourceType, place, targets, sample, labels }: { resourceT
   const condition = targets.find(({ when }) => when)?.when;
   const values = sample ? contentAt(sample, targets.map(({ path }) => path)) : [];
   return <div className="side-place">
-    <div className="side-place-head"><strong>{describeFhirPath(resourceType, place)}</strong><CopyButton text={`${resourceType}.${place}`} label="Pfad kopieren" /></div>
+    <div className="side-place-head"><strong>{describeFhirPath(resourceType, place)}</strong><CopyButton text={`${resourceType}.${place}`} label={t('Pfad kopieren')} /></div>
     <code>{resourceType}.{place}</code>
-    {values.length > 0 && <p className="side-value">In FHIR steht: <q>{values.slice(0, 3).join(' · ')}</q></p>}
-    {condition && <p>Nur, solange „{labels.get(condition.flatPath)?.label ?? condition.flatPath}“ auf {condition.options.map((option) => `„${labels.get(condition.flatPath)?.options?.find(({ code }) => code === option)?.text ?? option}“`).join(' oder ')} steht.</p>}
+    {values.length > 0 && <p className="side-value">{t('In FHIR steht:')} <q>{values.slice(0, 3).join(' · ')}</q></p>}
+    {condition && <p>{t('Nur, solange „')}{labels.get(condition.flatPath)?.label ?? condition.flatPath}{t('“ auf')} {condition.options.map((option) => `„${labels.get(condition.flatPath)?.options?.find(({ code }) => code === option)?.text ?? option}“`).join(t(' oder '))} {t('steht.')}</p>}
     {translations && <>
-      <table><thead><tr><th>Auswahl</th><th>wird in FHIR zu</th></tr></thead><tbody>
-        {translations.map(({ code, text, values: becomes }) => <tr key={code} className={becomes.length ? undefined : 'is-missing'}><td>{text}</td><td>{becomes.length ? becomes.map((value) => <code key={value}>{value}</code>) : 'nichts'}</td></tr>)}
+      <table><thead><tr><th>{t('Auswahl')}</th><th>{t('wird in FHIR zu')}</th></tr></thead><tbody>
+        {translations.map(({ code, text, values: becomes }) => <tr key={code} className={becomes.length ? undefined : 'is-missing'}><td>{text}</td><td>{becomes.length ? becomes.map((value) => <code key={value}>{value}</code>) : t('nichts')}</td></tr>)}
       </tbody></table>
-      {missing > 0 && <p className="is-warn">{missing === 1 ? 'Eine Auswahl kommt' : `${missing} Auswahlen kommen`} nicht an.</p>}
+      {missing > 0 && <p className="is-warn">{missing === 1 ? t('Eine Auswahl kommt') : t('{missing} Auswahlen kommen', { missing })} {t('nicht an.')}</p>}
     </>}
   </div>;
 }
 
-const typeOf = ({ rmType, options }: MappingField): string => (options?.length ? `${typeTitle(rmType)} mit ${options.length} Werten` : typeTitle(rmType));
+const typeOf = ({ rmType, options }: MappingField): string => (options?.length ? t('{typeTitle} mit {count} Werten', { typeTitle: typeTitle(rmType), count: options.length }) : typeTitle(rmType));
 
 function FieldDetails({ field, fields, detail, resourceType, filled, test, saving, onPlan }: { field: FlowField } & InspectorProps) {
   const sample = detail.run?.sample?.resource;
@@ -79,19 +80,19 @@ function FieldDetails({ field, fields, detail, resourceType, filled, test, savin
   const designed = useContext(DesignedForm);
   const forms = field.forms.filter(({ id }) => id !== designed);
   return <>
-    <p className={`side-outcome is-${field.outcome}${blocking ? ' is-blocking' : ''}`}><OutcomeIcon outcome={field.outcome} size={17} silent />{field.outcome === 'untested' && state === 'missing' ? 'Noch kein Mapping' : HEADINGS[field.outcome]}</p>
+    <p className={`side-outcome is-${field.outcome}${blocking ? ' is-blocking' : ''}`}><OutcomeIcon outcome={field.outcome} size={17} silent />{field.outcome === 'untested' && state === 'missing' ? t('Noch kein Mapping') : HEADINGS[field.outcome]}</p>
     <h2 tabIndex={-1}>{field.label}{field.variant && <small>{field.variant}</small>}</h2>
     <p className="side-origin">{sectionOf(field)} · {typeOf(field)}</p>
-    {field.change && <p className={`side-change is-${field.change}`}>{field.change === 'new' ? <TrendingUp size={14} /> : <TrendingDown size={14} />}{field.change === 'new' ? 'Kam beim vorigen Probelauf noch nicht an.' : 'Kam beim vorigen Probelauf noch an.'}</p>}
+    {field.change && <p className={`side-change is-${field.change}`}>{field.change === 'new' ? <TrendingUp size={14} /> : <TrendingDown size={14} />}{field.change === 'new' ? t('Kam beim vorigen Probelauf noch nicht an.') : t('Kam beim vorigen Probelauf noch an.')}</p>}
     <p className={blocking ? 'side-alert' : undefined}>{explain(field, detail)}</p>
     {test && <ValueEditor field={field} test={test} lost={field.outcome === 'lost'} />}
     {detail.resourceType && field.places.map((place) => <PlaceCard key={place} resourceType={detail.resourceType!} place={place} sample={sample} labels={labels}
       targets={field.result?.targets.filter(({ path }) => fhirPlaceOf(path) === place) ?? []} />)}
     {resourceType && <TargetPlanner field={field} resourceType={resourceType} filled={filled} saving={saving} early={state === 'listed'} onPlan={onPlan} />}
-    {forms.length > 0 && <section className="side-section"><h3><LayoutPanelTop size={14} /> {designed ? 'In anderen Formularen' : 'In Formularen'}</h3>
-      <ul className="side-list">{forms.map((form) => <li key={form.id}><PageLink to={`/forms/${form.id}/builder`}>{form.name}</PageLink><small>{form.status === 'published' ? `v${form.version}` : 'Entwurf'}</small></li>)}</ul></section>}
-    {sample !== undefined && paths.length > 0 && <section className="side-section"><h3>So steht es in FHIR</h3><SampleView resource={sample} paths={paths} /></section>}
-    <section className="side-section side-path"><h3>openEHR-Pfad</h3><code>{field.flatPath}</code><CopyButton text={field.flatPath} label="openEHR-Pfad kopieren" /></section>
+    {forms.length > 0 && <section className="side-section"><h3><LayoutPanelTop size={14} /> {designed ? t('In anderen Formularen') : t('In Formularen')}</h3>
+      <ul className="side-list">{forms.map((form) => <li key={form.id}><PageLink to={`/forms/${form.id}/builder`}>{form.name}</PageLink><small>{form.status === 'published' ? `v${form.version}` : t('Entwurf')}</small></li>)}</ul></section>}
+    {sample !== undefined && paths.length > 0 && <section className="side-section"><h3>{t('So steht es in FHIR')}</h3><SampleView resource={sample} paths={paths} /></section>}
+    <section className="side-section side-path"><h3>{t('openEHR-Pfad')}</h3><code>{field.flatPath}</code><CopyButton text={field.flatPath} label={t('openEHR-Pfad kopieren')} /></section>
   </>;
 }
 
@@ -106,15 +107,15 @@ function PlaceDetails({ id, fields, detail, resourceType, named, onSelect }: { i
     <button type="button" onClick={() => onSelect({ kind: 'field', id: field.flatPath })}><OutcomeIcon outcome={field.outcome} /><span>{field.label}{field.variant && ` (${field.variant})`}<small>{sectionOf(field)}</small></span></button>
   </li>)}</ul>;
   return <>
-    <p className="side-outcome is-fhir">Stelle in {type}</p>
+    <p className="side-outcome is-fhir">{t('Stelle in')} {type}</p>
     <h2 tabIndex={-1}>{describeFhirPath(type, path)}</h2>
-    <p className="side-path"><code>{type}.{path}</code><CopyButton text={`${type}.${path}`} label="Pfad kopieren" /></p>
-    {element && <p>{element.required ? 'FHIR verlangt dieses Element.' : 'In FHIR freiwillig.'} {element.list ? 'Es kann mehrere Einträge aufnehmen.' : 'Es nimmt nur einen Eintrag auf.'}</p>}
-    {named.some((place) => place.path === path) && <p>Das Mapping nennt diese Stelle. Aus welchem Feld der Wert kommt, zeigt erst ein Probelauf.</p>}
-    {sources.length > 0 && <section className="side-section"><h3>{sources.length === 1 ? 'Kommt aus diesem Feld' : 'Kommt aus diesen Feldern'}</h3>{list(sources)}
-      {sources.length > 1 && element && !element.list && <p className="is-warn">Mehrere Felder teilen sich eine Stelle. Es kommt nur einer der Werte an.</p>}</section>}
-    {planned.length > 0 && <section className="side-section"><h3>Geplant für</h3>{list(planned)}</section>}
-    {detail.run?.sample && targets.length > 0 && <section className="side-section"><h3>So steht es in FHIR</h3><SampleView resource={detail.run.sample.resource} paths={targets} /></section>}
+    <p className="side-path"><code>{type}.{path}</code><CopyButton text={`${type}.${path}`} label={t('Pfad kopieren')} /></p>
+    {element && <p>{element.required ? t('FHIR verlangt dieses Element.') : t('In FHIR freiwillig.')} {element.list ? t('Es kann mehrere Einträge aufnehmen.') : t('Es nimmt nur einen Eintrag auf.')}</p>}
+    {named.some((place) => place.path === path) && <p>{t('Das Mapping nennt diese Stelle. Aus welchem Feld der Wert kommt, zeigt erst ein Probelauf.')}</p>}
+    {sources.length > 0 && <section className="side-section"><h3>{sources.length === 1 ? t('Kommt aus diesem Feld') : t('Kommt aus diesen Feldern')}</h3>{list(sources)}
+      {sources.length > 1 && element && !element.list && <p className="is-warn">{t('Mehrere Felder teilen sich eine Stelle. Es kommt nur einer der Werte an.')}</p>}</section>}
+    {planned.length > 0 && <section className="side-section"><h3>{t('Geplant für')}</h3>{list(planned)}</section>}
+    {detail.run?.sample && targets.length > 0 && <section className="side-section"><h3>{t('So steht es in FHIR')}</h3><SampleView resource={detail.run.sample.resource} paths={targets} /></section>}
   </>;
 }
 
@@ -123,12 +124,12 @@ function Conditions({ mapping }: { mapping: ConnectionMapping }) {
   const { source, active, version } = mapping;
   const { recognised, others } = readConditions(mapping);
   return <div className="side-conditions">
-    <h4>Aus {source.protocol} {source.type} <small>{source.protocol === 'FHIR' ? fhirResourceLabel(source.type) : segmentTitle(source.type)}</small></h4>
-    <p>{active ? 'Eingeschaltet' : 'Abgeschaltet'}{version && `, Version ${version}`}</p>
+    <h4>{t('Aus')} {source.protocol} {source.type} <small>{source.protocol === 'FHIR' ? fhirResourceLabel(source.type) : segmentTitle(source.type)}</small></h4>
+    <p>{active ? t('Eingeschaltet') : t('Abgeschaltet')}{version && `, Version ${version}`}</p>
     {recognised.length > 0 && <dl>{recognised.map(({ label, values, system }) => <div key={label}>
       <dt>{label}{system && ` (${system})`}</dt><dd>{values.map((value) => <code key={value}>{value}</code>)}</dd></div>)}</dl>}
-    {others.length > 0 && <p>{recognised.length ? 'Geprüft wird außerdem' : 'Geprüft wird'}: {others.join(', ')}</p>}
-    {!recognised.length && !others.length && <p>Keine besonderen Bedingungen.</p>}
+    {others.length > 0 && <p>{recognised.length ? t('Geprüft wird außerdem') : t('Geprüft wird')}: {others.join(', ')}</p>}
+    {!recognised.length && !others.length && <p>{t('Keine besonderen Bedingungen.')}</p>}
   </div>;
 }
 
@@ -141,30 +142,30 @@ function Overview({ detail, fields, proposing, onSelect }: InspectorProps) {
   const Heading = listed ? 'h3' : 'h2';
   return <>
     {listed && <>
-      <h2>{detail.mappings.length === 1 ? 'Das bestehende Mapping' : 'Die bestehenden Mappings'}</h2>
-      <p>Das sagt „{detail.system.name}“ darüber:</p>
+      <h2>{detail.mappings.length === 1 ? t('Das bestehende Mapping') : t('Die bestehenden Mappings')}</h2>
+      <p>{t('Das sagt „')}{detail.system.name}{t('“ darüber:')}</p>
       {detail.mappings.map((mapping) => <Conditions key={mapping.id} mapping={mapping} />)}
     </>}
     <section className={listed ? 'side-section' : undefined}>
-      <Heading>So liest du das Bild</Heading>
+      <Heading>{t('So liest du das Bild')}</Heading>
       {/* Only what the picture shows. A line for "arrives" where nothing was tested would promise too much. */}
       <ul className="side-legend">
-        {fields.some(FLOW_FILTERS.arrives) && <Legend line="arrives">Der Wert kommt in FHIR an.</Legend>}
-        {fields.some(FLOW_FILTERS.lost) && <Legend icon={<OutcomeIcon outcome="lost" silent />}>Der Wert geht auf dem Weg verloren.</Legend>}
-        {fields.some(FLOW_FILTERS.unclear) && <Legend line="unclear">Etwas kommt an, aber nicht eindeutig.</Legend>}
-        {fields.some(({ plan }) => plan && plan.state !== 'done') && <Legend line="planned">Geplant: dorthin soll der Wert.</Legend>}
-        {proposing && <Legend line="proposed">Vorschlag von onEHR: dorthin könnte er passen.</Legend>}
-        {fields.some(({ forms }) => forms.length) && <Legend icon={<LayoutPanelTop size={14} />}>Das Feld steht in einem Formular.</Legend>}
+        {fields.some(FLOW_FILTERS.arrives) && <Legend line="arrives">{t('Der Wert kommt in FHIR an.')}</Legend>}
+        {fields.some(FLOW_FILTERS.lost) && <Legend icon={<OutcomeIcon outcome="lost" silent />}>{t('Der Wert geht auf dem Weg verloren.')}</Legend>}
+        {fields.some(FLOW_FILTERS.unclear) && <Legend line="unclear">{t('Etwas kommt an, aber nicht eindeutig.')}</Legend>}
+        {fields.some(({ plan }) => plan && plan.state !== 'done') && <Legend line="planned">{t('Geplant: dorthin soll der Wert.')}</Legend>}
+        {proposing && <Legend line="proposed">{t('Vorschlag von onEHR: dorthin könnte er passen.')}</Legend>}
+        {fields.some(({ forms }) => forms.length) && <Legend icon={<LayoutPanelTop size={14} />}>{t('Das Feld steht in einem Formular.')}</Legend>}
       </ul>
-      <p>Klick auf ein Feld oder eine Stelle, um Einzelheiten zu sehen. Eine Linie vom Punkt rechts am Feld zu einem FHIR-Element plant ein Ziel.</p>
+      <p>{t('Klick auf ein Feld oder eine Stelle, um Einzelheiten zu sehen. Eine Linie vom Punkt rechts am Feld zu einem FHIR-Element plant ein Ziel.')}</p>
     </section>
-    {changed.length > 0 && <section className="side-section"><h3>Anders als beim Probelauf davor</h3><ul className="side-list">{changed.map((field) => <li key={field.flatPath}>
-      <button type="button" onClick={() => onSelect({ kind: 'field', id: field.flatPath })}>{field.change === 'new' ? <TrendingUp size={14} className="is-ok" /> : <TrendingDown size={14} className="is-bad" />}<span>{field.label}<small>{field.change === 'new' ? 'kommt jetzt an' : 'kommt nicht mehr an'}</small></span></button>
+    {changed.length > 0 && <section className="side-section"><h3>{t('Anders als beim Probelauf davor')}</h3><ul className="side-list">{changed.map((field) => <li key={field.flatPath}>
+      <button type="button" onClick={() => onSelect({ kind: 'field', id: field.flatPath })}>{field.change === 'new' ? <TrendingUp size={14} className="is-ok" /> : <TrendingDown size={14} className="is-bad" />}<span>{field.label}<small>{field.change === 'new' ? t('kommt jetzt an') : t('kommt nicht mehr an')}</small></span></button>
     </li>)}</ul></section>}
-    {unexplained.length > 0 && detail.resourceType && <Fold title={`${unexplained.length === 1 ? 'Eine Stelle füllt' : `${unexplained.length} Stellen füllt`} das System selbst`}>
+    {unexplained.length > 0 && detail.resourceType && <Fold title={t('{value} das System selbst', { value: unexplained.length === 1 ? t('Eine Stelle füllt') : t('{count} Stellen füllt', { count: unexplained.length }) })}>
       <ul className="side-paths">{unexplained.map((path) => <li key={path}>{describeFhirPath(detail.resourceType!, path)}<code>{path}</code></li>)}</ul></Fold>}
-    {!listed && detail.mappings.length > 0 && <Fold title="Woran eingehende Daten erkannt werden">{detail.mappings.map((mapping) => <Conditions key={mapping.id} mapping={mapping} />)}</Fold>}
-    {detail.run?.sample && <Fold title="Ganze FHIR-Ressource"><SampleView resource={detail.run.sample.resource} /></Fold>}
+    {!listed && detail.mappings.length > 0 && <Fold title={t('Woran eingehende Daten erkannt werden')}>{detail.mappings.map((mapping) => <Conditions key={mapping.id} mapping={mapping} />)}</Fold>}
+    {detail.run?.sample && <Fold title={t('Ganze FHIR-Ressource')}><SampleView resource={detail.run.sample.resource} /></Fold>}
   </>;
 }
 
@@ -207,11 +208,11 @@ export function Inspector(props: InspectorProps) {
     window.addEventListener('keydown', close);
     return () => window.removeEventListener('keydown', close);
   }, [open, onSelect]);
-  return <aside ref={side} className={`studio-panel flow-side${open ? ' is-open' : ''}`} aria-label="Einzelheiten">
-    {open && <button type="button" className="side-close" onClick={() => onSelect(null)} aria-label="Einzelheiten schließen"><X size={16} /></button>}
+  return <aside ref={side} className={`studio-panel flow-side${open ? ' is-open' : ''}`} aria-label={t('Einzelheiten')}>
+    {open && <button type="button" className="side-close" onClick={() => onSelect(null)} aria-label={t('Einzelheiten schließen')}><X size={16} /></button>}
     {field ? <FieldDetails key={field.flatPath} field={field} {...props} />
       : selection?.kind === 'place' ? <PlaceDetails id={selection.id} {...props} />
         : <Overview {...props} />}
-    {!open && resourceType && <p className="side-foot"><a href={`https://hl7.org/fhir/R4/${resourceType.toLowerCase()}.html`} target="_blank" rel="noreferrer">{fhirResourceLabel(resourceType)} in der FHIR-Dokumentation <ArrowRight size={12} /></a></p>}
+    {!open && resourceType && <p className="side-foot"><a href={`https://hl7.org/fhir/R4/${resourceType.toLowerCase()}.html`} target="_blank" rel="noreferrer">{fhirResourceLabel(resourceType)} {t('in der FHIR-Dokumentation')} <ArrowRight size={12} /></a></p>}
   </aside>;
 }

@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import React, { useContext, useEffect } from 'react';
 import { useDrag } from 'react-dnd';
 import { getEmptyImage } from 'react-dnd-html5-backend';
@@ -33,7 +34,7 @@ export default function DragHandle({ data, index }) {
 
   return (
     <button type="button" ref={drag} className="btn is-isolated drag-handle" data-drag-id={data.id}
-      title="Ziehen oder mit ↑ und ↓ verschieben" aria-label={`${data.label || data.text || 'Element'} verschieben`}
+      title={t('Ziehen oder mit ↑ und ↓ verschieben')} aria-label={t('{label} verschieben', { label: data.label || data.text || 'Element' })}
       aria-keyshortcuts="ArrowUp ArrowDown" onKeyDown={move} onClick={event => event.stopPropagation()}>
       <i aria-hidden="true" className="is-isolated fas fa-grip-vertical" />
     </button>

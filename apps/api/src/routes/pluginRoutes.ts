@@ -1,3 +1,4 @@
+import { msg, t } from 'core';
 import { validSettingsUrl } from '../services/settingsValidation';
 import { errorOrigin } from '../middleware/diagnostics';
 import { Router } from 'express';
@@ -5,6 +6,7 @@ import type { PluginActionContext } from 'plugin-api';
 import { pluginRegistry } from '../plugins/pluginRegistry';
 import { getConfig, getPluginSettings, getSafePluginSettings, saveConfig, savePluginSettings } from '../services/configService';
 import { canSwitchOnPluginPackage, getPluginPackageStatuses, loadPluginPackage, pluginPackageFolder, pluginsRequiredBySettings, unloadPluginPackage } from '../plugins/pluginRegistry';
+import { translated } from '../services/languageService';
 import { exportPluginSource } from '../services/pluginSourceService';
 import { changedFields, noteAuditEvent, writePluginAuditEvent as audit } from '../services/auditService';
 import { removeHubPlugin } from '../plugins/pluginInstaller';
@@ -29,19 +31,19 @@ export function invalidSettingValue(properties: unknown, values: Record<string, 
   for (const [key, schema] of Object.entries(properties as Record<string, any>)) {
     const value = values?.[key];
     if (value === undefined || value === '' || value === '***') continue;
-    const title = schema?.title || prefix + key;
+    const title = t(schema?.title || prefix + key);
     if (schema?.type === 'object') {
-      if (typeof value !== 'object' || value === null || Array.isArray(value)) return `„${title}“ ist ungültig.`;
+      if (typeof value !== 'object' || value === null || Array.isArray(value)) return t('„{title}“ ist ungültig.', { title });
       const nested = invalidSettingValue(schema.properties, value as Record<string, unknown>, `${prefix}${key}.`);
       if (nested) return nested;
       continue;
     }
-    if (schema?.type === 'boolean' && typeof value !== 'boolean') return `„${title}“ muss ein Ja/Nein-Wert sein.`;
-    if (schema?.type === 'string' && typeof value !== 'string') return `„${title}“ muss ein Text sein.`;
-    if (typeof value === 'string' && value.length > 10_000) return `„${title}“ ist zu lang.`;
-    if (schema?.format === 'uri' && (typeof value !== 'string' || !validSettingsUrl(value))) return `„${title}“: Bitte eine HTTP- oder HTTPS-Adresse ohne Zugangsdaten angeben.`;
-    if (schema?.format === 'email' && (typeof value !== 'string' || !EMAIL.test(value.trim()))) return `„${title}“ ist keine gültige E-Mail-Adresse.`;
-    if (Array.isArray(schema?.enum) && !schema.enum.includes(value)) return `„${title}“ hat einen unbekannten Wert.`;
+    if (schema?.type === 'boolean' && typeof value !== 'boolean') return t('„{title}“ muss ein Ja/Nein-Wert sein.', { title });
+    if (schema?.type === 'string' && typeof value !== 'string') return t('„{title}“ muss ein Text sein.', { title });
+    if (typeof value === 'string' && value.length > 10_000) return t('„{title}“ ist zu lang.', { title });
+    if (schema?.format === 'uri' && (typeof value !== 'string' || !validSettingsUrl(value))) return t('„{title}“: Bitte eine HTTP- oder HTTPS-Adresse ohne Zugangsdaten angeben.', { title });
+    if (schema?.format === 'email' && (typeof value !== 'string' || !EMAIL.test(value.trim()))) return t('„{title}“ ist keine gültige E-Mail-Adresse.', { title });
+    if (Array.isArray(schema?.enum) && !schema.enum.includes(value)) return t('„{title}“ hat einen unbekannten Wert.', { title });
   }
   return undefined;
 }
@@ -61,7 +63,7 @@ function settleBoundSettings(properties: unknown, stored: Record<string, unknown
     if (typeof target !== 'string' || !(target in updates) || address(updates[target]) === address(stored[target])) continue;
     if (schema.type === 'boolean') { if (stored[key] === true && updates[key] === undefined) updates[key] = false; }
     else if (stored[key] && (updates[key] === undefined || updates[key] === '***')) {
-      return `„${schema.title || key}“ gilt nur für die bisherige Angabe bei „${schemas[target]?.title || target}“. Bitte neu eingeben oder leeren.`;
+      return t('„{title}“ gilt nur für die bisherige Angabe bei „{title2}“. Bitte neu eingeben oder leeren.', { title: t(schema.title || key), title2: t(schemas[target]?.title || target) });
     }
   }
   return undefined;
@@ -95,13 +97,13 @@ function declaredSettingsKeys(contribution: any): string[] | undefined {
 // Runtime clients need the catalog to render declared form contributions, but
 // changing plugin packages remains an administrative operation.
 router.get('/', requirePermission('form.execute'), (req, res) => {
-  res.json({ ...pluginRegistry.snapshot(), packages: hasPermission(req.principal!, 'plugin.configure') ? getPluginPackageStatuses() : [] });
+  res.json(translated({ ...pluginRegistry.snapshot(), packages: hasPermission(req.principal!, 'plugin.configure') ? getPluginPackageStatuses() : [] }));
 });
 
 /** What a plugin consists of, as the file the hub on GitHub takes. Reads the package, never runs it. */
 router.get('/packages/:packageName/source', requirePermission('plugin.configure'), (req, res) => {
   const folder = pluginPackageFolder(String(req.params.packageName));
-  if (!folder) throw new HttpError(404, 'Dieses Plugin ist hier nicht installiert.');
+  if (!folder) throw new HttpError(404, t('Dieses Plugin ist hier nicht installiert.'));
   res.set('Cache-Control', 'no-store').json(exportPluginSource(folder));
 });
 
@@ -125,8 +127,8 @@ router.get('/widget-packages', requirePermission('form.design'), asyncHandler(as
       pluginId: contribution.pluginId,
       packageId: contribution.packageId,
       key: contribution.key,
-      label: contribution.label,
-      widgets,
+      label: t(contribution.label),
+      widgets: translated(widgets),
       available: widgets.some((widget: any) => widget.available),
     };
   });
@@ -145,7 +147,7 @@ router.get('/widget-packages', requirePermission('form.design'), asyncHandler(as
       const configuration = widget.configuration && typeof widget.configuration === 'object' && !Array.isArray(widget.configuration)
         ? widget.configuration as Record<string, unknown>
         : {};
-      const pkgName = typeof configuration.packageName === 'string' && configuration.packageName.trim() ? configuration.packageName.trim() : 'Konfigurierte Widgets';
+      const pkgName = typeof configuration.packageName === 'string' && configuration.packageName.trim() ? configuration.packageName.trim() : msg('Konfigurierte Widgets');
       if (!customWidgetsByPackage.has(pkgName)) customWidgetsByPackage.set(pkgName, []);
       customWidgetsByPackage.get(pkgName)!.push(widget);
     }
@@ -165,7 +167,7 @@ router.get('/widget-packages', requirePermission('form.design'), asyncHandler(as
         pluginId: `watehr.custom-widgets.${pkgIdSafe}`,
         packageId: `custom-widgets-${pkgIdSafe}`,
         key: `watehr.custom-widgets.${pkgIdSafe}`,
-        label: pkgName,
+        label: t(pkgName),
         available: true,
         widgets: widgetsInPkg.map((widget) => {
           const configuration = widget.configuration && typeof widget.configuration === 'object' && !Array.isArray(widget.configuration)
@@ -203,7 +205,7 @@ router.get('/settings/:pluginId', requirePermission('plugin.configure'), (req, r
   return res.json({
     pluginId,
     settings: getSafePluginSettings(pluginId, contribution.secretKeys || []),
-    contribution,
+    contribution: translated(contribution),
   });
 });
 
@@ -226,7 +228,7 @@ router.post('/settings/:pluginId', requirePermission('plugin.configure'), asyncH
   return res.json({
     pluginId,
     settings: getSafePluginSettings(pluginId, contribution.secretKeys || []),
-    contribution,
+    contribution: translated(contribution),
   });
 }));
 
@@ -241,8 +243,8 @@ router.post('/actions/:pluginId/:actionId', requirePermission('form.execute'), a
     return res.status(404).json({ error: 'Plugin action is not declared' });
   }
   const { contribution, readsOnly, forAdministrators, needsSession } = declared;
-  if (forAdministrators && !hasPermission(req.principal!, 'plugin.configure')) return res.status(403).json({ error: 'Dafür ist das Recht nötig, Plugins einzurichten.' });
-  if (needsSession && typeof req.body?.sessionId !== 'string') return res.status(400).json({ error: 'Diese Ansicht gehört zu einem geöffneten Formular.' });
+  if (forAdministrators && !hasPermission(req.principal!, 'plugin.configure')) return res.status(403).json({ error: t('Dafür ist das Recht nötig, Plugins einzurichten.') });
+  if (needsSession && typeof req.body?.sessionId !== 'string') return res.status(400).json({ error: t('Diese Ansicht gehört zu einem geöffneten Formular.') });
 
   const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body as Record<string, any> : {};
   // Who the form is about and everything in `metadata` come from the server, never from the caller: without a session
@@ -270,7 +272,7 @@ router.post('/actions/:pluginId/:actionId', requirePermission('form.execute'), a
     }
     // The browser greys these out, but the rule holds here: a sent or view-only form no longer changes.
     if (!readsOnly && (session.mode === 'view' || ['submitted', 'cancelled'].includes(session.status))) {
-      return res.status(409).json({ error: 'Das Formular ist abgeschlossen und lässt sich nicht mehr ändern.' });
+      return res.status(409).json({ error: t('Das Formular ist abgeschlossen und lässt sich nicht mehr ändern.') });
     }
     context.formId = session.formId;
     context.patientId = session.patientId;
@@ -318,7 +320,7 @@ router.post('/actions/:pluginId/:actionId', requirePermission('form.execute'), a
 router.post('/load', requirePermission('plugin.configure'), asyncHandler(async (req, res) => {
   const packageName = typeof req.body?.packageName === 'string' ? req.body.packageName.trim() : '';
   if (!packageName) return res.status(400).json({ error: 'packageName is required' });
-  if (!canSwitchOnPluginPackage(packageName)) return res.status(404).json({ error: 'Dieses Plugin ist auf dem Server nicht installiert.' });
+  if (!canSwitchOnPluginPackage(packageName)) return res.status(404).json({ error: t('Dieses Plugin ist auf dem Server nicht installiert.') });
 
   let manifest;
   try {
@@ -328,7 +330,7 @@ router.post('/load', requirePermission('plugin.configure'), asyncHandler(async (
     try { await audit(req.principal, 'plugin.enabled', packageName, { pluginId: manifest.id, version: manifest.version, permissions: [...(manifest.permissions || [])] }); }
     catch {
       if (!wasOn) unloadPluginPackage(packageName);
-      return res.status(503).json({ error: 'Das Plugin wurde nicht eingeschaltet, weil sich der Vorgang nicht protokollieren ließ.' });
+      return res.status(503).json({ error: t('Das Plugin wurde nicht eingeschaltet, weil sich der Vorgang nicht protokollieren ließ.') });
     }
     const configured = getConfig().pluginPackages || [];
     if (!configured.includes(packageName)) saveConfig({ pluginPackages: [...configured, packageName] });
@@ -336,14 +338,14 @@ router.post('/load', requirePermission('plugin.configure'), asyncHandler(async (
     const message = error instanceof Error ? error.message : 'Unable to load plugin';
     return res.status(400).json({ error: message });
   }
-  return res.status(201).json({ ...pluginRegistry.snapshot(), packageName, manifest, packages: getPluginPackageStatuses() });
+  return res.status(201).json(translated({ ...pluginRegistry.snapshot(), packageName, manifest, packages: getPluginPackageStatuses() }));
 }));
 
 router.post('/unload', requirePermission('plugin.configure'), asyncHandler(async (req, res) => {
   const packageName = typeof req.body?.packageName === 'string' ? req.body.packageName.trim() : '';
   if (!packageName) return res.status(400).json({ error: 'packageName is required' });
   const usedBy = pluginsRequiredBySettings().get(packageName);
-  if (usedBy) return res.status(409).json({ error: `Die Systemverbindung „${usedBy}“ meldet sich über dieses Plugin an. Stelle sie zuerst unter „Einstellungen“ um.` });
+  if (usedBy) return res.status(409).json({ error: t('Die Systemverbindung „{usedBy}“ meldet sich über dieses Plugin an. Stelle sie zuerst unter „Einstellungen“ um.', { usedBy }) });
 
   try {
     const removed = unloadPluginPackage(packageName);
@@ -356,7 +358,7 @@ router.post('/unload', requirePermission('plugin.configure'), asyncHandler(async
   }
   // Switching off has to work even when the log does not.
   await audit(req.principal, 'plugin.disabled', packageName).catch((error) => console.error('[PluginRoutes] Audit event could not be written', JSON.stringify(errorOrigin(error))));
-  return res.json({ ...pluginRegistry.snapshot(), packageName, enabled: false, packages: getPluginPackageStatuses() });
+  return res.json(translated({ ...pluginRegistry.snapshot(), packageName, enabled: false, packages: getPluginPackageStatuses() }));
 }));
 
 /** Undoes an installation from the local hub (pluginHubRoutes.ts). */

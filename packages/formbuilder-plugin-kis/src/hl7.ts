@@ -1,3 +1,4 @@
+import { t } from 'plugin-api';
 import type { PluginPatientInput } from 'plugin-api';
 
 /** A message onEHR cannot use, with a text for the people who run the sending system. */
@@ -15,16 +16,16 @@ export function decode(data: Buffer, fallback = 'latin1'): string {
   const header = data.toString('latin1').split(/[\r\n]/, 1)[0];
   const named = (header.split(header[3] || '|')[17] || '').split(header[4] || '^')[0].split('~')[0].trim().toUpperCase();
   const charset = CHARSETS[named] ?? undefined;
-  if (charset === undefined) throw new MessageError(`Der Zeichensatz „${named}“ (MSH-18) wird nicht unterstützt.`);
+  if (charset === undefined) throw new MessageError(t('Der Zeichensatz „{named}“ (MSH-18) wird nicht unterstützt.', { named }));
   const text = new TextDecoder(charset || fallback).decode(data);
-  if (text.includes('\ufffd')) throw new MessageError('Die Nachricht enthält Zeichen, die nicht zum angegebenen Zeichensatz passen (MSH-18).');
+  if (text.includes('\ufffd')) throw new MessageError(t('Die Nachricht enthält Zeichen, die nicht zum angegebenen Zeichensatz passen (MSH-18).'));
   return text;
 }
 
 export function parse(text: string): Message {
   const lines = text.replace(/^\ufeff/, '').split(/\r\n|\r|\n/).map((line) => line.trimStart()).filter(Boolean);
   const header = lines[0] || '';
-  if (!/^MSH[^\w\s]{4}/.test(header) && !/^MSH[^\w\s]{5}/.test(header)) throw new MessageError('Das ist keine HL7-v2-Nachricht: Sie muss mit MSH beginnen.');
+  if (!/^MSH[^\w\s]{4}/.test(header) && !/^MSH[^\w\s]{5}/.test(header)) throw new MessageError(t('Das ist keine HL7-v2-Nachricht: Sie muss mit MSH beginnen.'));
   const field = header[3];
   const [component = '^', repetition = '~', escape = '\\', subcomponent = '&'] = header.slice(4).split(field, 1)[0];
   const separators = { field, component, repetition, escape, subcomponent };
@@ -49,7 +50,7 @@ function read(message: Message, segment: string[] | undefined, index: number): s
   const { repetition, component, subcomponent } = message.separators;
   return (segment?.[index] || '').split(repetition).filter(Boolean).map((part) => part.split(component).map((item) => {
     const value = unescape(item.split(subcomponent, 1)[0], message.separators).trim();
-    if (CONTROL.test(value)) throw new MessageError(`Unerlaubtes Steuerzeichen in ${segment![0]}-${index}.`);
+    if (CONTROL.test(value)) throw new MessageError(t('Unerlaubtes Steuerzeichen in {segment}-{index}.', { segment: segment![0], index }));
     return value === '""' ? '' : value;
   }));
 }
@@ -57,11 +58,11 @@ function read(message: Message, segment: string[] | undefined, index: number): s
 export interface IdentifierRule { idType?: string; namespace?: string }
 export function identifier(message: Message, segment: string[] | undefined, index: number, { idType = 'PI' }: IdentifierRule, where: string): string {
   const entries = read(message, segment, index).filter((entry) => entry[0]);
-  if (!entries.length) throw new MessageError(`Die Patientennummer fehlt (${where}).`);
+  if (!entries.length) throw new MessageError(t('Die Patientennummer fehlt ({where}).', { where }));
   const wanted = entries.find((entry) => (entry[4] || '').toUpperCase() === idType.toUpperCase());
   // A single number without a type can only be the one.
   const chosen = wanted || (entries.length === 1 && !entries[0][4] ? entries[0] : undefined);
-  if (!chosen) throw new MessageError(`Keine Patientennummer der Art „${idType}“ (${where}). In der Nachricht: ${entries.map((entry) => entry[4] || 'ohne Art').join(', ')}.`);
+  if (!chosen) throw new MessageError(t('Keine Patientennummer der Art „{idType}“ ({where}). In der Nachricht: {entries}.', { idType, where, entries: entries.map((entry) => entry[4] || t('ohne Art')).join(', ') }));
   return chosen[0];
 }
 
@@ -69,12 +70,12 @@ const GENDERS: Record<string, PluginPatientInput['gender']> = { M: 'male', F: 'f
 
 export function patientOf(message: Message, rule: IdentifierRule = {}): PluginPatientInput {
   const pid = message.segments.find((segment) => segment[0] === 'PID');
-  if (!pid) throw new MessageError('Die Nachricht hat kein PID-Segment.');
+  if (!pid) throw new MessageError(t('Die Nachricht hat kein PID-Segment.'));
   const patientId = identifier(message, pid, 3, rule, 'PID-3');
   const names = read(message, pid, 5);
   // The legal name before a maiden or an artist's name.
   const name = names.find((entry) => entry[6] === 'L') || names.find((entry) => !entry[6]) || names[0] || [];
-  if (!name[0]) throw new MessageError('Der Nachname fehlt (PID-5).');
+  if (!name[0]) throw new MessageError(t('Der Nachname fehlt (PID-5).'));
   const birth = (read(message, pid, 7)[0]?.[0] || '').match(/^(\d{4})(\d{2})(\d{2})/);
   const gender = GENDERS[(read(message, pid, 8)[0]?.[0] || '').toUpperCase()];
   return {

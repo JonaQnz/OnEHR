@@ -1,5 +1,6 @@
+import { t } from 'core';
 /** For a field with `requiredWithin`, see FormElementLayout in core. */
-export const REQUIRED_WITHIN_HINT = 'Nur nötig, wenn dieser Teil des Dokuments ausgefüllt wird';
+export const REQUIRED_WITHIN_HINT = t('Nur nötig, wenn dieser Teil des Dokuments ausgefüllt wird');
 
 export function elementIconClass(element?: string): string {
   if (element === 'FieldSet') return 'fas fa-folder';
@@ -20,18 +21,18 @@ export function elementIconClass(element?: string): string {
 
 /** `type` is the type of the field in the form: the canvas draws some fields as a text input for want of a better one. */
 export function elementTypeLabel(element?: string, type?: string): string {
-  if (element === 'FieldSet') return 'Gruppe';
-  if (element === 'TextInput') return ({ 'input-interval': 'Von – bis', 'input-duration': 'Dauer', 'input-identifier': 'Kennung' } as Record<string, string>)[type ?? ''] ?? 'Text';
-  if (element === 'NumberInput') return 'Zahl';
-  if (element === 'Dropdown') return 'Auswahl';
-  if (element === 'DatePicker') return 'Datum';
-  if (element === 'Checkboxes') return 'Kontrollkästchen';
-  if (element === 'RadioButtons') return 'Optionen';
-  if (element === 'TextArea') return 'Mehrzeiliger Text';
-  if (element === 'Paragraph') return 'Absatz';
-  if (element === 'Header') return 'Überschrift';
-  if (element === 'LineBreak') return 'Trennlinie';
-  if (element === 'Button') return 'Aktion';
+  if (element === 'FieldSet') return t('Gruppe');
+  if (element === 'TextInput') return ({ 'input-interval': t('Von – bis'), 'input-duration': t('Dauer'), 'input-identifier': t('Kennung') } as Record<string, string>)[type ?? ''] ?? 'Text';
+  if (element === 'NumberInput') return t('Zahl');
+  if (element === 'Dropdown') return t('Auswahl');
+  if (element === 'DatePicker') return t('Datum');
+  if (element === 'Checkboxes') return t('Kontrollkästchen');
+  if (element === 'RadioButtons') return t('Optionen');
+  if (element === 'TextArea') return t('Mehrzeiliger Text');
+  if (element === 'Paragraph') return t('Absatz');
+  if (element === 'Header') return t('Überschrift');
+  if (element === 'LineBreak') return t('Trennlinie');
+  if (element === 'Button') return t('Aktion');
   if (element?.includes?.('Column')) return 'Layout';
   return element || '';
 }

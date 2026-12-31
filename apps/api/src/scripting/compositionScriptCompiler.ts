@@ -1,3 +1,4 @@
+import { t } from 'core';
 import {
   COMPOSITION_SCRIPT_RUNTIME_MODULE,
   type CompositionDefinition,
@@ -18,6 +19,6 @@ export function compileCompositionScript(
   return compileIsolatedScript(source, {
     allowedModule: COMPOSITION_SCRIPT_RUNTIME_MODULE,
     generatedTypes: generateCompositionScriptTypes(definition),
-    subject: 'Composition Script',
+    subject: t('Composition Script'),
   });
 }

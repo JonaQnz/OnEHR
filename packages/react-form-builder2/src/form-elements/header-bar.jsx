@@ -2,6 +2,7 @@
  * <HeaderBar />
  */
 
+import { t } from '../i18n';
 import React from 'react';
 import DragHandle from './component-drag-handle';
 import store from '../stores/store';
@@ -39,17 +40,17 @@ function getRmTypeEmoji(rmType) {
 }
 
 function getTypeLabel(element) {
-  if (element === 'FieldSet') return 'Gruppe';
+  if (element === 'FieldSet') return t('Gruppe');
   if (element === 'TextInput') return 'Text';
-  if (element === 'NumberInput') return 'Zahl';
-  if (element === 'Dropdown') return 'Auswahl';
-  if (element === 'DatePicker') return 'Datum';
-  if (element === 'Checkboxes') return 'Kontrollkästchen';
-  if (element === 'RadioButtons') return 'Optionen';
-  if (element === 'TextArea') return 'Mehrzeiliger Text';
-  if (element === 'Paragraph') return 'Absatz';
-  if (element === 'Header') return 'Überschrift';
-  if (element === 'LineBreak') return 'Trennlinie';
+  if (element === 'NumberInput') return t('Zahl');
+  if (element === 'Dropdown') return t('Auswahl');
+  if (element === 'DatePicker') return t('Datum');
+  if (element === 'Checkboxes') return t('Kontrollkästchen');
+  if (element === 'RadioButtons') return t('Optionen');
+  if (element === 'TextArea') return t('Mehrzeiliger Text');
+  if (element === 'Paragraph') return t('Absatz');
+  if (element === 'Header') return t('Überschrift');
+  if (element === 'LineBreak') return t('Trennlinie');
   if (element && element.includes('Column')) return 'Layout';
   return element || '';
 }
@@ -64,7 +65,7 @@ export default class HeaderBar extends React.Component {
     const hasRequiredLabel =
       this.props.data.hasOwnProperty('required') &&
       this.props.data.required === true;
-    const labelText = this.props.data.label || 'Ohne Bezeichnung';
+    const labelText = this.props.data.label || t('Ohne Bezeichnung');
 
     const rmType = this.props.data.custom_metadata?.binding?.rmType;
     const emoji = getRmTypeEmoji(rmType);
@@ -79,7 +80,7 @@ export default class HeaderBar extends React.Component {
             <span className="field-title-emoji" style={{ marginRight: '0.2rem' }}>{emoji}</span>
             <span className="field-title-text" dangerouslySetInnerHTML={{ __html: myxss.process(labelText) }} />
             {hasRequiredLabel && (
-              <span className="label-required badge badge-danger">Pflicht</span>
+              <span className="label-required badge badge-danger">{t('Pflicht')}</span>
             )}
           </div>
         ) : (

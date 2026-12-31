@@ -1,3 +1,4 @@
+import { t } from 'core';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -99,7 +100,7 @@ export function compareVersions(form: VersionConflictDialogProps['form'], mine: 
           : same(slot.mine, slot.base) ? 'current' : same(slot.current, slot.base) ? 'mine' : undefined;
         const id = isNew ? `${key}+${added}` : `${key}#${slot.position}`;
         differences.push({
-          key: id, label: `${label} · ${isNew ? 'neuer Eintrag' : `Eintrag ${slot.position! + 1}`}`,
+          key: id, label: `${label} · ${isNew ? t('neuer Eintrag') : t('Eintrag {position}', { position: slot.position! + 1 })}`,
           mine: slot.mine === undefined ? [] : [line(slot.mine)], current: slot.current === undefined ? [] : [line(slot.current)],
           entry: { mine: slot.mine !== undefined, current: slot.current !== undefined, added: isNew },
           ...(isNew ? {} : { original: [line(slot.base)] }), ...(suggested ? { suggested } : {}), ...(slot.similar ? { similar: true } : {}),
@@ -153,7 +154,7 @@ export function VersionConflictDialog({ form, mine, current, base, author, busy,
         onChange={() => setChosen((values) => ({ ...values, [item.key]: side }))} />
       <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
         <small style={{ display: 'block', color: 'var(--text-muted, #475569)' }}>{heading}</small>
-        {item[side].length ? item[side].map((line, index) => <span key={index} style={{ display: 'block' }}>{line}</span>) : <em>{item.entry ? (item.entry.added ? 'nicht vorhanden' : 'entfernt') : 'leer'}</em>}
+        {item[side].length ? item[side].map((line, index) => <span key={index} style={{ display: 'block' }}>{line}</span>) : <em>{item.entry ? (item.entry.added ? t('nicht vorhanden') : t('entfernt')) : t('leer')}</em>}
       </span>
     </label>
   );
@@ -162,34 +163,34 @@ export function VersionConflictDialog({ form, mine, current, base, author, busy,
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, .6)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 9999, padding: '1rem' }}
       onKeyDown={(event) => { if (event.key === 'Escape' && !busy) onCancel(); }}>
       <div role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} className="card" style={{ width: '100%', maxWidth: 720, maxHeight: '90vh', margin: 0, display: 'flex', flexDirection: 'column' }}>
-        <h2 id={`${id}-title`} ref={title} tabIndex={-1} style={{ margin: '0 0 .4rem', fontSize: '1.15rem', outline: 'none' }}>Dieses Dokument wurde inzwischen geändert</h2>
+        <h2 id={`${id}-title`} ref={title} tabIndex={-1} style={{ margin: '0 0 .4rem', fontSize: '1.15rem', outline: 'none' }}>{t('Dieses Dokument wurde inzwischen geändert')}</h2>
         <p style={{ margin: '0 0 1rem', color: 'var(--text-muted, #475569)', fontSize: '.9rem' }}>
-          {author ? `Der aktuelle Stand ist von ${author}. ` : ''}Bitte festlegen, was gelten soll. Gespeichert wird erst beim Finalisieren.
+          {author ? t('Der aktuelle Stand ist von {author}. ', { author }) : ''}{t('Bitte festlegen, was gelten soll. Gespeichert wird erst beim Finalisieren.')}
         </p>
         <div style={{ overflowY: 'auto', display: 'grid', gap: '1rem' }}>
-          {differences.length === 0 && <p style={{ margin: 0 }}>Ihre Eingaben stimmen mit dem aktuellen Stand überein.</p>}
+          {differences.length === 0 && <p style={{ margin: 0 }}>{t('Ihre Eingaben stimmen mit dem aktuellen Stand überein.')}</p>}
           {differences.map((item) => (
             <fieldset key={item.key} style={{ border: 0, margin: 0, padding: 0 }}>
               <legend style={{ fontWeight: 600, fontSize: '.9rem', padding: 0, marginBottom: '.35rem' }}>
-                {item.label}{!item.suggested && base && <span style={{ marginLeft: '.5rem', color: '#92400e', fontWeight: 500 }}>{item.similar ? 'ähnlicher Eintrag auf beiden Seiten' : 'von beiden geändert'}</span>}
+                {item.label}{!item.suggested && base && <span style={{ marginLeft: '.5rem', color: '#92400e', fontWeight: 500 }}>{item.similar ? t('ähnlicher Eintrag auf beiden Seiten') : t('von beiden geändert')}</span>}
               </legend>
               {item.original && (
                 <p style={{ margin: '0 0 .4rem', fontSize: '.84rem', color: 'var(--text-muted, #475569)', overflowWrap: 'anywhere' }}>
-                  Ursprünglich: {item.original.length > 1 ? item.original.map((text, index) => <span key={index} style={{ display: 'block' }}>{text}</span>) : item.original[0] || <em>leer</em>}
+                  {t('Ursprünglich:')} {item.original.length > 1 ? item.original.map((text, index) => <span key={index} style={{ display: 'block' }}>{text}</span>) : item.original[0] || <em>{t('leer')}</em>}
                 </p>
               )}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: '.5rem', fontSize: '.88rem' }}>
-                {option(item, 'mine', 'Meine Eingabe')}
-                {option(item, 'current', 'Aktueller Stand')}
+                {option(item, 'mine', t('Meine Eingabe'))}
+                {option(item, 'current', t('Aktueller Stand'))}
               </div>
             </fieldset>
           ))}
         </div>
         {error && <p role="alert" style={{ color: 'var(--danger, #dc2626)', margin: '.75rem 0 0' }}>{error}</p>}
         <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '.6rem', flexWrap: 'wrap', marginTop: '1.1rem' }}>
-          {open > 0 && <span role="status" style={{ marginRight: 'auto', fontSize: '.85rem', color: 'var(--text-muted, #475569)' }}>{open === 1 ? 'Noch eine Angabe auswählen' : `Noch ${open} Angaben auswählen`}</span>}
-          <button type="button" className="btn btn-secondary" disabled={busy} onClick={onCancel}>Später entscheiden</button>
-          <button type="button" className="btn btn-primary" disabled={busy || open > 0} style={busy || open > 0 ? { opacity: .5, cursor: 'not-allowed' } : undefined} onClick={apply}>Übernehmen und weiter bearbeiten</button>
+          {open > 0 && <span role="status" style={{ marginRight: 'auto', fontSize: '.85rem', color: 'var(--text-muted, #475569)' }}>{open === 1 ? t('Noch eine Angabe auswählen') : t('Noch {open} Angaben auswählen', { open })}</span>}
+          <button type="button" className="btn btn-secondary" disabled={busy} onClick={onCancel}>{t('Später entscheiden')}</button>
+          <button type="button" className="btn btn-primary" disabled={busy || open > 0} style={busy || open > 0 ? { opacity: .5, cursor: 'not-allowed' } : undefined} onClick={apply}>{t('Übernehmen und weiter bearbeiten')}</button>
         </div>
       </div>
     </div>,

@@ -1,3 +1,4 @@
+import { t } from 'core';
 import { Router, type Response } from 'express';
 import { AttemptLimiter } from '../middleware/attemptLimiter';
 import { asyncHandler } from '../middleware/errorHandler';
@@ -21,7 +22,7 @@ router.post('/login', asyncHandler(async (req, res) => {
   const user = `${address} ${username.trim().toLowerCase()}`;
   if (perUser.blocked(user) || perAddress.blocked(address)) {
     res.set('Retry-After', String(Math.max(perUser.blocked(user) ? perUser.retryAfter(user) : 0, perAddress.blocked(address) ? perAddress.retryAfter(address) : 0)));
-    return res.status(429).json({ error: 'Zu viele fehlgeschlagene Anmeldungen. Bitte in einigen Minuten erneut versuchen.' });
+    return res.status(429).json({ error: t('Zu viele fehlgeschlagene Anmeldungen. Bitte in einigen Minuten erneut versuchen.') });
   }
   try {
     const https = usesHttps(req);
@@ -39,7 +40,7 @@ router.post('/login', asyncHandler(async (req, res) => {
     // Someone who is not signed in learns nothing about the inside of the server.
     if (!known) console.error('[AUTH] Sign-in failed unexpectedly:', error instanceof Error ? error.message : error);
     if (status === 401) { perUser.fail(user); perAddress.fail(address); }
-    res.status(status).json({ error: status === 401 ? 'Benutzername oder Passwort ist falsch.' : known?.message ?? 'Die Anmeldung ist gerade nicht möglich. Bitte später erneut versuchen.' });
+    res.status(status).json({ error: status === 401 ? t('Benutzername oder Passwort ist falsch.') : known?.message ?? t('Die Anmeldung ist gerade nicht möglich. Bitte später erneut versuchen.') });
   }
 }));
 // Only in the isolated demo, see demoMode.ts. The JSON body keeps other websites from calling this:
@@ -63,10 +64,10 @@ const redirect = (res: Response, step: SsoStep) => {
 };
 router.get('/sso/:provider/start', asyncHandler(async (req, res) => {
   const from = req.ip || 'unknown';
-  if (ssoStarts.blocked(from)) { res.set('Retry-After', String(ssoStarts.retryAfter(from))); return res.status(429).json({ error: 'Zu viele Anmeldeversuche. Bitte in einigen Minuten erneut versuchen.' }); }
+  if (ssoStarts.blocked(from)) { res.set('Retry-After', String(ssoStarts.retryAfter(from))); return res.status(429).json({ error: t('Zu viele Anmeldeversuche. Bitte in einigen Minuten erneut versuchen.') }); }
   ssoStarts.fail(from);
   const step = await startSso(String(req.params.provider), req.query.returnTo);
-  if (!step) return res.status(404).json({ error: 'Diese Anmeldung gibt es hier nicht.' });
+  if (!step) return res.status(404).json({ error: t('Diese Anmeldung gibt es hier nicht.') });
   redirect(res, step);
 }));
 router.get('/sso/:provider/callback', asyncHandler(async (req, res) => { redirect(res, await finishSso(String(req.params.provider), req.query, req.headers.cookie)); }));

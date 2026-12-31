@@ -1,3 +1,4 @@
+import { t } from 'plugin-api';
 import type { JsonValue, PluginPatientInput, PluginPatients, PluginStorage } from 'plugin-api';
 import { acknowledge, decode, MessageError, parse, patientOf, replacedNumber, type AckCode, type IdentifierRule, type Message } from './hl7';
 
@@ -21,10 +22,10 @@ const isFinal = (error: unknown) => (error as { name?: string })?.name === 'Http
 /** For the people in front of it. Only messages meant for them are passed on, never those of a database or a network. */
 const words = (error: unknown): string => {
   const { name, message, code, isAxiosError, response } = (error || {}) as { name?: string; message?: string; code?: string; isAxiosError?: boolean; response?: { status?: number } };
-  if (error instanceof MessageError || name === 'HttpError') return message || 'Unbekannter Fehler.';
-  if (response?.status) return `EHRbase hat den Patienten nicht angenommen (HTTP ${response.status}).`;
-  if (isAxiosError || /^(ECONN|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH)/.test(code || '')) return 'EHRbase ist gerade nicht erreichbar.';
-  return 'onEHR konnte den Patienten nicht speichern.';
+  if (error instanceof MessageError || name === 'HttpError') return message || t('Unbekannter Fehler.');
+  if (response?.status) return t('EHRbase hat den Patienten nicht angenommen (HTTP {status}).', { status: response.status });
+  if (isAxiosError || /^(ECONN|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH)/.test(code || '')) return t('EHRbase ist gerade nicht erreichbar.');
+  return t('onEHR konnte den Patienten nicht speichern.');
 };
 export const keyOf = (input: PluginPatientInput) => JSON.stringify([input.namespace || '', input.patientId]);
 
@@ -75,38 +76,38 @@ export class Inbox {
       this.recent.unshift({ at: new Date().toISOString(), sender, event: message ? [message.type, message.event].filter(Boolean).join(' ') : '–', ...entry });
       this.recent.length = Math.min(this.recent.length, RECENT);
       // For anything but a faulty message the details stay here: they may name internal systems.
-      return acknowledge(message, code, code === 'AE' ? entry.text : code === 'AR' ? 'Zurzeit nicht möglich, bitte später wiederholen.' : '');
+      return acknowledge(message, code, code === 'AE' ? entry.text : code === 'AR' ? t('Zurzeit nicht möglich, bitte später wiederholen.') : '');
     });
   }
 
   private async process(message: Message): Promise<Omit<Entry, 'at' | 'sender' | 'event'>> {
-    if (message.type !== 'ADT') throw new MessageError(`Nur ADT-Nachrichten werden verarbeitet, nicht „${message.type || 'ohne Typ'}“.`);
+    if (message.type !== 'ADT') throw new MessageError(t('Nur ADT-Nachrichten werden verarbeitet, nicht „{type}“.', { type: message.type || t('ohne Typ') }));
     const rules = this.rules();
     if (MERGING.has(message.event) || message.event === 'A29') {
       const input = message.event === 'A29' ? undefined : patientOf(message, rules);
       const patientId = input ? replacedNumber(message, rules) : patientOf(message, rules).patientId;
-      const text = input ? `Nummer ${patientId} geht in ${input.patientId} auf. Bitte die Akten prüfen und zusammenführen.` : 'Das KIS hat diesen Patienten gelöscht. Bitte prüfen, ob die Akte hier bleiben muss.';
+      const text = input ? t('Nummer {patientId} geht in {patientId2} auf. Bitte die Akten prüfen und zusammenführen.', { patientId, patientId2: input.patientId }) : t('Das KIS hat diesen Patienten gelöscht. Bitte prüfen, ob die Akte hier bleiben muss.');
       await this.change((state) => {
         // The sender repeats a message when it missed the answer; one entry is enough.
         if (state.manual.some((entry) => entry.event === message.event && entry.patientId === patientId && entry.text === text)) return state;
-        if (state.manual.length >= MAX_MANUAL) throw new Error('Die Liste „Von Hand zu prüfen“ ist voll.');
+        if (state.manual.length >= MAX_MANUAL) throw new Error(t('Die Liste „Von Hand zu prüfen“ ist voll.'));
         return { ...state, manual: [{ id: `${Date.now()}-${this.counter += 1}`, at: new Date().toISOString(), event: message.event, patientId, text }, ...state.manual] };
       });
       return { patientId, outcome: 'manual', text };
     }
-    if (!SAVING.has(message.event)) return { outcome: 'ignored', text: 'Dieses Ereignis ändert keine Stammdaten.' };
+    if (!SAVING.has(message.event)) return { outcome: 'ignored', text: t('Dieses Ereignis ändert keine Stammdaten.') };
     const input = patientOf(message, rules);
     const { patientId } = input;
     try {
       const outcome = await this.save(input, rules);
       // What waited for this patient is older than what was just saved.
       if ((await this.load()).waiting.some((entry) => keyOf(entry.input) === keyOf(input))) await this.forget(input);
-      return { patientId, outcome, ...(outcome === 'ignored' ? { text: 'Unbekannter Patient; Anlegen ist ausgeschaltet.' } : {}) };
+      return { patientId, outcome, ...(outcome === 'ignored' ? { text: t('Unbekannter Patient; Anlegen ist ausgeschaltet.') } : {}) };
     } catch (error) {
       if (isFinal(error)) throw error;
       await this.change((state) => {
         const others = state.waiting.filter((entry) => keyOf(entry.input) !== keyOf(input));
-        if (others.length >= MAX_WAITING) throw new Error('Zu viele Nachrichten warten bereits.');
+        if (others.length >= MAX_WAITING) throw new Error(t('Zu viele Nachrichten warten bereits.'));
         return { ...state, waiting: [...others, { input, since: new Date().toISOString(), lastError: words(error) }] };
       });
       return { patientId, outcome: 'waiting', text: words(error) };
@@ -155,7 +156,7 @@ export class Inbox {
       const entry = (await this.load()).waiting.find(({ input }) => keyOf(input) === key);
       if (!entry) return false;
       await this.forget(entry.input);
-      this.note(entry.input, 'ignored', 'Von Hand verworfen.');
+      this.note(entry.input, 'ignored', t('Von Hand verworfen.'));
       return true;
     });
   }

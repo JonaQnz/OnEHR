@@ -1,3 +1,4 @@
+import { t } from 'core';
 /**
  * Client-side view of the "Komplett-Paket" (form bundle, bundleVersion 2.0)
  * the API builds in apps/api/src/services/formBundleService.ts - only the
@@ -94,22 +95,22 @@ export const BUNDLE_TYPE_ORDER: BundleItemType[] = [
 ];
 
 export const BUNDLE_TYPE_LABELS: Record<BundleItemType, string> = {
-  form: 'Formulare',
-  composition: 'Kompositionen',
-  template: 'openEHR-Templates',
-  'stored-query': 'AQL Stored Queries',
+  form: t('Formulare'),
+  composition: t('Kompositionen'),
+  template: t('openEHR-Templates'),
+  'stored-query': t('AQL Stored Queries'),
   widget: 'Widgets',
-  'code-function': 'Code-Funktionen',
-  terminology: 'Eigene Terminologien',
-  'terminology-reference': 'Externe Terminologien',
-  'script-connector': 'Script-Connectoren',
+  'code-function': t('Code-Funktionen'),
+  terminology: t('Eigene Terminologien'),
+  'terminology-reference': t('Externe Terminologien'),
+  'script-connector': t('Script-Connectoren'),
 };
 
 export const PLAN_ACTION_LABELS: Record<PlanAction, string> = {
-  create: 'Neu',
-  reuse: 'Vorhanden',
-  conflict: 'Konflikt',
-  reference: 'Referenz',
+  create: t('Neu'),
+  reuse: t('Vorhanden'),
+  conflict: t('Konflikt'),
+  reference: t('Referenz'),
 };
 
 export function isFormBundle(value: unknown): value is FormBundle {
@@ -125,5 +126,5 @@ export function groupByType<T extends { type: BundleItemType }>(items: T[]): Arr
 
 export function bundleFileName(name: string, version: string): string {
   const safe = (value: string) => value.trim().replace(/[^\p{L}\p{N}._-]+/gu, '_').replace(/^_+|_+$/g, '');
-  return `${safe(name) || 'Formular'}_${safe(version) || 'v'}_Paket.json`;
+  return `${safe(name) || t('Formular')}_${safe(version) || 'v'}_Paket.json`;
 }

@@ -1,7 +1,7 @@
 import prisma from '../db/prisma';
 import { HttpError } from '../middleware/errorHandler';
 import type { CompositionVersion, FormSessionValues, SemanticDiff } from 'core';
-import { isFormSessionChangeType, migrateCanonicalFormToV1 } from 'core';
+import { currentLanguage, formInLanguage, isFormSessionChangeType, migrateCanonicalFormToV1, t } from 'core';
 import { compareRuntimeValues, fromOpenEhrFlatComposition } from 'openehr-engine';
 import { getRemoteWebTemplate } from './ehrbaseService';
 import { getCompositionRepository } from './compositionRepository';
@@ -52,7 +52,7 @@ export async function getCompositionHistory(sessionId: string, actor: SessionAct
     const versions = await repository.getVersionHistory(resolved.context, resolved.compositionUid);
     return sortByVersionNumberDesc(await enrichAll(versions));
   } catch (error) {
-    throw new HttpError(502, 'Composition-Historie konnte nicht geladen werden.', { code: 'HISTORY_LOAD_FAILED' });
+    throw new HttpError(502, t('Composition-Historie konnte nicht geladen werden.'), { code: 'HISTORY_LOAD_FAILED' });
   }
 }
 
@@ -72,7 +72,7 @@ export async function getCompositionVersionDetail(sessionId: string, versionUid:
   try {
     content = await repository.getVersionContent(resolved.context, versionUid);
   } catch (error) {
-    throw new HttpError(502, 'Version konnte nicht geladen werden.', { code: 'HISTORY_VERSION_LOAD_FAILED' });
+    throw new HttpError(502, t('Version konnte nicht geladen werden.'), { code: 'HISTORY_VERSION_LOAD_FAILED' });
   }
   if (!content) throw new HttpError(404, 'Version not found');
   const templateId = (definition as any).sourceTemplates?.[0]?.id as string | undefined;
@@ -104,6 +104,6 @@ export async function getCompositionVersionsForCompare(sessionId: string, fromVe
   const form = await prisma.form.findUnique({ where: { id: resolved.session.formId } });
   if (!form) throw new HttpError(404, 'Form definition not found');
   const definition = migrateCanonicalFormToV1({ ...(form.canonical_json as any), id: form.id }, form.id);
-  const diff = compareRuntimeValues(definition as any, from.values as any, to.values as any);
+  const diff = compareRuntimeValues(formInLanguage(definition, currentLanguage()) as any, from.values as any, to.values as any);
   return { from, to, diff };
 }

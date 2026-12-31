@@ -1,8 +1,10 @@
+import { t } from 'core';
 import type {
   FormScriptChangeSource,
   FormScriptEventName,
   FormScriptLogEntry,
   FormScriptSchemaIds,
+  LanguagePack,
   RuntimeValues,
 } from 'core';
 import type { GroupParents, RowStep } from '../../utils/groupRows';
@@ -106,6 +108,8 @@ export type FormHostToWorkerMessage =
     requiredFields: string[];
     context: Record<string, unknown>;
     runtimeFunctions: Array<{ packageName: string; name: string; source: string }>;
+    /** A worker has its own copy of the texts. */
+    language: LanguagePack;
   }
   | { type: 'lifecycle'; name: FormScriptEventName; requestId: string; values: RuntimeValues }
   // validators
@@ -165,7 +169,7 @@ export function dispatchFormWorkerMessage(message: unknown, ops: FormHostOperati
   if (!isFormWorkerMessage(message)) return false;
   switch (message.type) {
     case 'ready': ops.onReady(); return true;
-    case 'init-error': ops.onInitError(String(message.message || 'Form Script konnte nicht initialisiert werden.')); return true;
+    case 'init-error': ops.onInitError(String(message.message || t('Form Script konnte nicht initialisiert werden.'))); return true;
     case 'response': ops.onResponse(message.requestId, message.result); return true;
     case 'validation:errors': ops.onValidationErrors(message.errors); return true;
     case 'form:set-value': ops.onSetValue(message.id, message.value, message.persist !== false, message.provenance ?? null); return true;

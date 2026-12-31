@@ -1,3 +1,4 @@
+import { t } from 'plugin-api';
 /** What the download pages of the publishers have in common. */
 export const decode = (value: string) => value.replace(/&(amp|quot|lt|gt|nbsp|#(\d+)|#x([\da-f]+));/gi, (_, name, dec, hex) =>
   (dec ? String.fromCodePoint(Number(dec)) : hex ? String.fromCodePoint(parseInt(hex, 16)) : ({ amp: '&', quot: '"', lt: '<', gt: '>', nbsp: ' ' } as Record<string, string>)[name.toLowerCase()]));
@@ -29,7 +30,7 @@ export async function request({ name, origin, files }: Publisher, address: strin
     for (let hop = 0; hop < 6; hop += 1) {
       const target = new URL(url);
       const own = target.origin === origin;
-      if (!own && (data || !files || !target.href.startsWith(files))) throw new Error(`Das ${name} verweist auf eine fremde Adresse.`);
+      if (!own && (data || !files || !target.href.startsWith(files))) throw new Error(t('Das {name} verweist auf eine fremde Adresse.', { name }));
       const response = await fetch(url, {
         method: data ? 'POST' : 'GET', body: data, redirect: 'manual', signal,
         headers: { 'User-Agent': 'formbuilder-plugin-kataloge', ...(own && cookies.size ? { Cookie: [...cookies].map(([key, value]) => `${key}=${value}`).join('; ') } : {}) },
@@ -42,19 +43,19 @@ export async function request({ name, origin, files }: Publisher, address: strin
         if (response.status !== 307 && response.status !== 308) data = undefined;
         continue;
       }
-      if (!response.ok) throw new Error(`Das ${name} antwortet mit Status ${response.status}.`);
+      if (!response.ok) throw new Error(t('Das {name} antwortet mit Status {status}.', { name, status: response.status }));
       const parts: Uint8Array[] = []; let size = 0;
       for await (const part of response.body as unknown as AsyncIterable<Uint8Array>) {
         size += part.length;
-        if (size > MAX_DOWNLOAD) throw new Error(`Die Datei des ${name} ist unerwartet groß.`);
+        if (size > MAX_DOWNLOAD) throw new Error(t('Die Datei des {name} ist unerwartet groß.', { name }));
         parts.push(part);
       }
       return { url, body: Buffer.concat(parts) };
     }
-    throw new Error(`Das ${name} leitet im Kreis weiter.`);
+    throw new Error(t('Das {name} leitet im Kreis weiter.', { name }));
   } catch (error) {
-    if (error instanceof Error && error.name === 'TimeoutError') throw new Error(`Das ${name} hat nicht rechtzeitig geantwortet.`);
-    if (error instanceof TypeError) throw new Error(`Das ${name} ist vom Server aus nicht erreichbar.`);
+    if (error instanceof Error && error.name === 'TimeoutError') throw new Error(t('Das {name} hat nicht rechtzeitig geantwortet.', { name }));
+    if (error instanceof TypeError) throw new Error(t('Das {name} ist vom Server aus nicht erreichbar.', { name }));
     throw error;
   }
 }

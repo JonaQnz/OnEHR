@@ -2,6 +2,7 @@
  * Reads ICD-10-GM from ClaML 2.0, following BfArM's "ClaML-Kurzdokumentation"
  * (12.09.2025, https://www.bfarm.de/DE/Kodiersysteme/Services/Downloads/_node.html).
  */
+import { t } from 'plugin-api';
 import { SaxesParser } from 'saxes';
 import { checkElement, type Schema } from './schema';
 
@@ -40,11 +41,11 @@ export function readClaml(xml: string, schema?: Schema): Claml {
   let rubric = ''; let text: string | undefined;
 
   const parser = new SaxesParser();
-  parser.on('error', (error) => { throw new Error(`Das XML ist beschädigt: ${error.message}`); });
+  parser.on('error', (error) => { throw new Error(t('Das XML ist beschädigt: {message}', { message: error.message })); });
   parser.on('opentag', ({ name, attributes }) => {
     const a = attributes as Record<string, string>;
     const parent = path[path.length - 1];
-    if (!parent && name !== 'ClaML') throw new Error('Das ist keine ClaML-Datei.');
+    if (!parent && name !== 'ClaML') throw new Error(t('Das ist keine ClaML-Datei.'));
     if (schema) checkElement(schema, deviations, name, Object.keys(a).filter((key) => !/^xmlns(:|$)|^xsi:/.test(key)).map((key) => key.replace(/^\w+:/, '')), parent);
     path.push(name);
     switch (name) {
@@ -55,7 +56,7 @@ export function readClaml(xml: string, schema?: Schema): Claml {
         if (digit && a.name === 'excludeOnPrecedingModifier') digit.notAfter.add(a.value.trim().replace(/\s+/g, ' '));
         break;
       case 'Class':
-        if (classes.has(a.code)) throw new Error(`Der Code ${a.code} kommt mehrfach vor.`);
+        if (classes.has(a.code)) throw new Error(t('Der Code {code} kommt mehrfach vor.', { code: a.code }));
         entry = { kind: a.kind, parents: [], hasChildren: false, modifiedBy: new Map(), excluded: new Set() };
         classes.set(a.code, entry);
         break;
@@ -90,8 +91,8 @@ export function readClaml(xml: string, schema?: Schema): Claml {
   parser.write(xml).close();
 
   // The "!" codes exist in the German modification only, not in ICD-10-WHO, OPS or ICD-O-3.
-  if (!usages.has('optional') || !usages.has('dagger')) throw new Error('Das ist nicht die ICD-10-GM, sondern eine andere Klassifikation.');
-  if (!/^\d{4}$/.test(version)) throw new Error('In der Datei fehlt das Versionsjahr.');
+  if (!usages.has('optional') || !usages.has('dagger')) throw new Error(t('Das ist nicht die ICD-10-GM, sondern eine andere Klassifikation.'));
+  if (!/^\d{4}$/.test(version)) throw new Error(t('In der Datei fehlt das Versionsjahr.'));
 
   /** The lists that apply to a code: its own and those of everything above it. The nearest one wins. */
   const listsFor = (code: string): Map<string, Set<string>> => {
@@ -104,7 +105,7 @@ export function readClaml(xml: string, schema?: Schema): Claml {
         if (seen.has(current)) continue;
         seen.add(current);
         const item = classes.get(current);
-        if (!item) throw new Error(`Der übergeordnete Eintrag ${current} von ${code} fehlt in der Datei.`);
+        if (!item) throw new Error(t('Der übergeordnete Eintrag {current} von {code} fehlt in der Datei.', { current, code }));
         item.excluded.forEach((name) => excluded.add(name));
         for (const [name, valid] of item.modifiedBy) if (!excluded.has(name) && !lists.has(name)) lists.set(name, valid);
         next.push(...item.parents);
@@ -120,14 +121,14 @@ export function readClaml(xml: string, schema?: Schema): Claml {
     let extended = false;
     if (pattern) for (const [name, valid] of lists) {
       const digits = modifiers.get(name);
-      if (!digits) throw new Error(`Die Liste ${name} für die Zusatzstellen von ${code} fehlt in der Datei.`);
+      if (!digits) throw new Error(t('Die Liste {name} für die Zusatzstellen von {code} fehlt in der Datei.', { name, code }));
       for (const [suffix, item] of digits) {
         const full = code + suffix;
         if (!pattern.test(full)) continue;
         extended = true;
         // Listed on its own, or not a permitted combination.
         if (classes.has(full) || concepts.has(full) || (valid.size && !valid.has(suffix)) || taken.some((step) => item.notAfter.has(step))) continue;
-        if (!item.title) throw new Error(`Die Zusatzstelle ${suffix} der Liste ${name} hat keinen Text.`);
+        if (!item.title) throw new Error(t('Die Zusatzstelle {suffix} der Liste {name} hat keinen Text.', { suffix, name }));
         collect(full, `${title}: ${item.title}`, lists, [...taken, `${name} ${suffix}`]);
       }
     }
@@ -136,12 +137,12 @@ export function readClaml(xml: string, schema?: Schema): Claml {
   };
   for (const [code, item] of classes) {
     if (item.kind !== 'category' || item.hasChildren) continue;
-    if (!THREE.test(code) && !FOUR.test(code) && !FIVE.test(code)) throw new Error(`„${code}“ ist kein ICD-10-GM-Code.`);
+    if (!THREE.test(code) && !FOUR.test(code) && !FIVE.test(code)) throw new Error(t('„{code}“ ist kein ICD-10-GM-Code.', { code }));
     const title = item.longTitle || item.title;
-    if (!title) throw new Error(`Der Code ${code} hat keinen Text.`);
+    if (!title) throw new Error(t('Der Code {code} hat keinen Text.', { code }));
     collect(code, title, listsFor(code), []);
   }
-  if (!concepts.size) throw new Error('Die Datei enthält keine Codes.');
+  if (!concepts.size) throw new Error(t('Die Datei enthält keine Codes.'));
   return {
     version, preliminary, deviations: [...deviations],
     concepts: [...concepts].map(([code, display]) => ({ code, display })).sort((a, b) => (a.code < b.code ? -1 : 1)),

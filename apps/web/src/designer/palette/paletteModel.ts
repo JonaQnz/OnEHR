@@ -1,4 +1,4 @@
-import { COMPOSITION_EXTENSION_KEY, type CompositionDataBlock, type CompositionDefinition, type FormDefinitionV1 } from 'core';
+import { currentLocale, COMPOSITION_EXTENSION_KEY, type CompositionDataBlock, type CompositionDefinition, type FormDefinitionV1, t } from 'core';
 
 export type FormRow = { id: string; parent_id?: string | null; name: string; status: string; version: string; canonical_json?: FormDefinitionV1 };
 export type AqlFunction = { id: string; packageName: string; name: string; description: string; query?: string; enabled: boolean };
@@ -12,13 +12,13 @@ export type WidgetPackage = { id: string; label: string; available: boolean; wid
 export type WidgetEntry = { widgetPackage: WidgetPackage; widget: WidgetDefinition };
 
 export const CHART_LABELS: Record<WidgetChart, string> = {
-  line: 'Linie', area: 'Fläche', bar: 'Balken', metric: 'Kennzahl', table: 'Tabelle', text: 'Text', matrix: 'Matrix', timeline: 'Zeitleiste',
+  line: t('Linie'), area: t('Fläche'), bar: t('Balken'), metric: t('Kennzahl'), table: t('Tabelle'), text: 'Text', matrix: 'Matrix', timeline: t('Zeitleiste'),
 };
 
 /** The published building blocks: whole forms cannot be placed inside each other. */
 export const buildingBlocks = (forms: FormRow[], ownId?: string): FormRow[] => forms
   .filter((form) => form.status === 'published' && form.id !== ownId && !form.canonical_json?.extensions?.[COMPOSITION_EXTENSION_KEY])
-  .sort((a, b) => a.name.localeCompare(b.name, 'de'));
+  .sort((a, b) => a.name.localeCompare(b.name, currentLocale()));
 
 const lineage = (form: FormRow) => form.parent_id || form.id;
 
@@ -89,8 +89,8 @@ export function chartOf(block: Pick<CompositionDataBlock, 'display' | 'chartType
 /** Why a chart cannot be drawn with the columns of a widget, if so. */
 export function chartProblem(type: WidgetChart, columns: { labelColumn?: string; timeColumn?: string }): string | undefined {
   const needsTime = type === 'line' || type === 'area' || type === 'matrix' || type === 'timeline';
-  if (needsTime && !columns.timeColumn) return 'Das Widget hat keine Zeitspalte.';
-  if (type === 'matrix' && !columns.labelColumn) return 'Das Widget hat keine Beschriftungsspalte.';
+  if (needsTime && !columns.timeColumn) return t('Das Widget hat keine Zeitspalte.');
+  if (type === 'matrix' && !columns.labelColumn) return t('Das Widget hat keine Beschriftungsspalte.');
   return undefined;
 }
 

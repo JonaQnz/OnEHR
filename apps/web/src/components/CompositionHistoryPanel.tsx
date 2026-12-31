@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
-import { CHANGE_TYPE_LABELS, LIFECYCLE_STATE_LABELS, type CompositionVersion } from 'core';
+import { currentLocale, CHANGE_TYPE_LABELS, LIFECYCLE_STATE_LABELS, type CompositionVersion, t } from 'core';
 import { API_BASE_URL } from '../integration/apiBaseUrl';
 
 const API = API_BASE_URL;
@@ -20,7 +20,7 @@ function formatTimestamp(value?: string): string {
   if (!value) return '—';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return date.toLocaleString(currentLocale(), { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
 export interface CompositionHistoryPanelProps {
@@ -46,17 +46,17 @@ export default function CompositionHistoryPanel({ sessionId, refreshKey, onOpenV
     setError('');
     request<CompositionVersion[]>(`/form-sessions/${encodeURIComponent(sessionId)}/provider/history`)
       .then((result) => { if (!cancelled) setVersions(result); })
-      .catch((e: any) => { if (!cancelled) setError(e.message || 'Historie konnte nicht geladen werden.'); })
+      .catch((e: any) => { if (!cancelled) setError(e.message || t('Historie konnte nicht geladen werden.')); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [sessionId, refreshKey]);
 
-  if (loading) return <div style={{ padding: '1rem', color: 'var(--text-muted, #64748b)', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}><Loader2 size={15} className="lf-spin" /> Lade Historie…</div>;
+  if (loading) return <div style={{ padding: '1rem', color: 'var(--text-muted, #64748b)', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}><Loader2 size={15} className="lf-spin" /> {t('Lade Historie…')}</div>;
   // A history load failure must never make the current form unusable (§30) -
   // this panel simply shows its own error state, nothing else on the page
   // is affected.
   if (error) return <div style={{ padding: '1rem', color: 'var(--danger, #ef4444)', fontSize: '0.9rem' }}>{error}</div>;
-  if (!versions || versions.length === 0) return <div style={{ padding: '1rem', color: 'var(--text-muted, #64748b)', fontSize: '0.9rem' }}>Keine Historie vorhanden.</div>;
+  if (!versions || versions.length === 0) return <div style={{ padding: '1rem', color: 'var(--text-muted, #64748b)', fontSize: '0.9rem' }}>{t('Keine Historie vorhanden.')}</div>;
 
   return (
     <div style={{ fontSize: '0.85rem' }}>
@@ -68,20 +68,20 @@ export default function CompositionHistoryPanel({ sessionId, refreshKey, onOpenV
               <strong>v{version.versionNumber ?? '?'}</strong>
               <span style={{ color: 'var(--text-muted, #64748b)', fontSize: '0.8rem' }}>{formatTimestamp(version.committedAt)}</span>
             </div>
-            <div style={{ marginTop: '0.15rem' }}>{version.committer?.name || 'Unbekannt'}</div>
+            <div style={{ marginTop: '0.15rem' }}>{version.committer?.name || t('Unbekannt')}</div>
             <div style={{ marginTop: '0.3rem', display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
-              <span className="badge badge-draft">{CHANGE_TYPE_LABELS[version.changeType]}</span>
+              <span className="badge badge-draft">{t(CHANGE_TYPE_LABELS[version.changeType])}</span>
               <span className="badge badge-draft">
-                {LIFECYCLE_STATE_LABELS[version.lifecycleState]}
-                {!version.lifecycleConfirmed ? ' (nicht bestätigt)' : ''}
+                {t(LIFECYCLE_STATE_LABELS[version.lifecycleState])}
+                {!version.lifecycleConfirmed ? t(' (nicht bestätigt)') : ''}
               </span>
             </div>
-            {version.changeDescription && <div style={{ marginTop: '0.4rem', color: 'var(--text-muted, #475569)' }}>Grund: {version.changeDescription}</div>}
+            {version.changeDescription && <div style={{ marginTop: '0.4rem', color: 'var(--text-muted, #475569)' }}>{t('Grund:')} {version.changeDescription}</div>}
             <div style={{ marginTop: '0.5rem', display: 'flex', gap: '0.5rem' }}>
-              <button className="btn btn-secondary" style={{ padding: '0.3rem 0.7rem', fontSize: '0.78rem' }} onClick={() => onOpenVersion(version.versionUid)}>Öffnen</button>
+              <button className="btn btn-secondary" style={{ padding: '0.3rem 0.7rem', fontSize: '0.78rem' }} onClick={() => onOpenVersion(version.versionUid)}>{t('Öffnen')}</button>
               {previous && (
                 <button className="btn btn-secondary" style={{ padding: '0.3rem 0.7rem', fontSize: '0.78rem' }} onClick={() => onCompare(previous.versionUid, version.versionUid)}>
-                  Mit vorheriger Version vergleichen
+                  {t('Mit vorheriger Version vergleichen')}
                 </button>
               )}
             </div>
@@ -90,15 +90,15 @@ export default function CompositionHistoryPanel({ sessionId, refreshKey, onOpenV
       })}
 
       <div style={{ marginTop: '1rem', paddingTop: '0.9rem', borderTop: '1px solid var(--border, #e2e8f0)' }}>
-        <div style={{ fontWeight: 600, marginBottom: '0.5rem' }}>Versionen vergleichen</div>
+        <div style={{ fontWeight: 600, marginBottom: '0.5rem' }}>{t('Versionen vergleichen')}</div>
         <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
           <select className="form-input" style={{ width: 'auto', padding: '0.4rem 0.6rem' }} value={pickFrom} onChange={(event) => setPickFrom(event.target.value)}>
-            <option value="">Von…</option>
+            <option value="">{t('Von…')}</option>
             {versions.map((version) => <option key={version.versionUid} value={version.versionUid}>v{version.versionNumber ?? '?'}</option>)}
           </select>
           <span style={{ color: 'var(--text-muted, #64748b)' }}>→</span>
           <select className="form-input" style={{ width: 'auto', padding: '0.4rem 0.6rem' }} value={pickTo} onChange={(event) => setPickTo(event.target.value)}>
-            <option value="">Mit…</option>
+            <option value="">{t('Mit…')}</option>
             {versions.map((version) => <option key={version.versionUid} value={version.versionUid}>v{version.versionNumber ?? '?'}</option>)}
           </select>
           <button
@@ -107,7 +107,7 @@ export default function CompositionHistoryPanel({ sessionId, refreshKey, onOpenV
             disabled={!pickFrom || !pickTo}
             style={{ opacity: pickFrom && pickTo ? 1 : 0.5 }}
           >
-            Vergleichen
+            {t('Vergleichen')}
           </button>
         </div>
       </div>

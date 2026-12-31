@@ -6,6 +6,7 @@
  * section F. `manage.ts` (custom-terminology CRUD/lifecycle) is a sibling
  * module, wired together in `index.ts`.
  */
+import { t } from 'plugin-api';
 import type {
   TerminologyBindingSummary,
   TerminologyConcept,
@@ -76,7 +77,7 @@ export async function findStored<T extends FhirResource>(client: FhirClient, typ
 export class TerminologyMissingError extends Error {
   readonly code = 'terminology-missing';
   readonly status = 404;
-  constructor() { super('Diese Terminologie ist auf dem Terminologieserver noch nicht vorhanden.'); this.name = 'TerminologyMissingError'; }
+  constructor() { super(t('Diese Terminologie ist auf dem Terminologieserver noch nicht vorhanden.')); this.name = 'TerminologyMissingError'; }
 }
 
 const loadedCodeSystems = new Map<string, TerminologyConcept[]>();

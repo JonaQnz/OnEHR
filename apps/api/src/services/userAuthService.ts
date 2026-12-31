@@ -1,3 +1,4 @@
+import { t } from 'core';
 import { createHash, randomBytes } from 'crypto';
 import type { Principal } from 'core';
 import type { Request } from 'express';
@@ -117,7 +118,7 @@ export async function loginLocal(username: string, password: string, https = fal
 }
 
 export async function loginThroughConnection(username: string, password: string, https = false): Promise<{ context: AuthContext; cookie: string }> {
-  if (getUserAuthMode() !== 'platform' || !isPlatformSignInConfigured()) throw new UserAuthError(503, 'Die Anmeldung über die Plattform ist für die aktive Verbindung nicht eingerichtet.');
+  if (getUserAuthMode() !== 'platform' || !isPlatformSignInConfigured()) throw new UserAuthError(503, t('Die Anmeldung über die Plattform ist für die aktive Verbindung nicht eingerichtet.'));
   const method = getActiveEhrbaseConnection().authPlugin;
   let identity: Awaited<ReturnType<typeof authenticateThroughConnection>> | undefined;
   try {
@@ -131,10 +132,10 @@ export async function loginThroughConnection(username: string, password: string,
   } catch (error) {
     const unavailable = (error as { code?: string })?.code === 'LOGIN_UNAVAILABLE';
     await writeAuditEvent({ action: 'auth.login.failed', resourceType: 'auth', metadata: { source: method, ...(unavailable ? { reason: 'unavailable' } : {}) } });
-    if (error instanceof UserServiceError) throw new UserAuthError(error.status, 'Dieses Benutzerkonto ist gesperrt. Bitte an die Administration wenden.');
+    if (error instanceof UserServiceError) throw new UserAuthError(error.status, t('Dieses Benutzerkonto ist gesperrt. Bitte an die Administration wenden.'));
     if (unavailable) {
       console.error('[AUTH] The sign-in service could not be asked:', (error as Error).message);
-      throw new UserAuthError(503, 'Der Anmeldedienst der Plattform antwortet nicht. Das liegt nicht an Benutzername oder Passwort. Bitte später erneut versuchen.');
+      throw new UserAuthError(503, t('Der Anmeldedienst der Plattform antwortet nicht. Das liegt nicht an Benutzername oder Passwort. Bitte später erneut versuchen.'));
     }
     if (identity) throw error; // the password was right; something of our own failed
     throw new UserAuthError(401, 'Platform login failed');

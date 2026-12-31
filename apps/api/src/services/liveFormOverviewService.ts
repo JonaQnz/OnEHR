@@ -1,3 +1,4 @@
+import { currentLanguage, formName, t } from 'core';
 import prisma from '../db/prisma';
 import { currentStatuses } from './compositionSessionService';
 
@@ -120,7 +121,7 @@ export function buildLiveFormOverview(input: { forms: FormRow[]; widgets: Widget
     const opened = openedForms(blocks, widgetsById).map((formId): Record<string, any> => ({ type: 'form', formId }));
     const sections = [...blocks, ...opened].filter((block) => block.type === 'form' && typeof block.formId === 'string').map((block) => {
       const section = formsById.get(block.formId);
-      return { id: block.formId as string, name: section?.name || (typeof block.title === 'string' ? block.title : 'Unbekannte Section'), version: section?.version || '?', status: section?.status || 'missing', kind: (section && isComposition(section.canonical_json) ? 'composition' : 'section') as 'composition' | 'section' };
+      return { id: block.formId as string, name: (section && formName(section, currentLanguage())) || (typeof block.title === 'string' ? block.title : t('Unbekannte Section')), version: section?.version || '?', status: section?.status || 'missing', kind: (section && isComposition(section.canonical_json) ? 'composition' : 'section') as 'composition' | 'section' };
     });
     const uniqueSections = [...new Map(sections.map((section) => [section.id, section])).values()];
     // Compositions can embed other compositions: follow form blocks all the way down to the templates.
@@ -138,12 +139,12 @@ export function buildLiveFormOverview(input: { forms: FormRow[]; widgets: Widget
     const widgets = blocks.filter((block) => block.type === 'data' && typeof block.widgetId === 'string').map((block) => {
       const widget = widgetsById.get(block.widgetId);
       const aql = widget ? aqlById.get(widget.aqlFunctionId) : undefined;
-      return { id: block.widgetId as string, name: widget?.name || (typeof block.title === 'string' ? block.title : 'Unbekanntes Widget'), enabled: widget?.enabled ?? false, ...(aql ? { aql: `${aql.packageName}::${aql.name}` } : {}) };
+      return { id: block.widgetId as string, name: widget?.name || (typeof block.title === 'string' ? block.title : t('Unbekanntes Widget')), enabled: widget?.enabled ?? false, ...(aql ? { aql: `${aql.packageName}::${aql.name}` } : {}) };
     });
     return {
       id: form.id,
       parentId: line,
-      name: form.name,
+      name: formName(form, currentLanguage()),
       version: form.version,
       kind: composition ? 'composition' : 'section',
       publishedAt: form.updatedAt.toISOString(),

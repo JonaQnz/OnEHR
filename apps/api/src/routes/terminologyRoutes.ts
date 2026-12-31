@@ -1,5 +1,6 @@
 import express, { Router, type Request, type Response } from 'express';
-import { isTerminologyManageError, type TerminologyConcept, type TerminologySource } from 'core';
+import { isTerminologyManageError, type TerminologyConcept, type TerminologySource, t } from 'core';
+import { translated } from '../services/languageService';
 import { requirePermission } from '../middleware/auth';
 import { asyncHandler, HttpError } from '../middleware/errorHandler';
 import { pluginRegistry } from '../plugins/pluginRegistry';
@@ -146,20 +147,20 @@ router.post('/import', requirePermission('terminology.manage'), requirePermissio
 // Catalogues from plugins (ICD-10-GM, ...). Without such a plugin the list is empty.
 router.get('/sources', requirePermission('terminology.manage'), (_req, res) => {
   res.json({
-    sources: pluginRegistry.listTerminologySources().map(({ id, label, description, terms, manual, uploadOnly }) => ({ id, label, description, terms, manual, ...(uploadOnly ? { uploadOnly } : {}) })),
+    sources: pluginRegistry.listTerminologySources().map(({ id, label, description, terms, manual, uploadOnly }) => translated({ id, label, description, terms, manual, ...(uploadOnly ? { uploadOnly } : {}) })),
     providers: terminologyProviderRegistry.list().filter((provider) => provider.capabilities.includes('import')),
   });
 });
 
 function resolveSource(req: Request): TerminologySource {
   const source = pluginRegistry.getTerminologySource(String(req.params.id));
-  if (!source) throw new HttpError(404, 'Dieser Katalog ist nicht verfügbar. Ist das Plugin eingeschaltet?', { code: 'unknown-source' });
+  if (!source) throw new HttpError(404, t('Dieser Katalog ist nicht verfügbar. Ist das Plugin eingeschaltet?'), { code: 'unknown-source' });
   return source;
 }
 
 /** A source explains itself (publisher unreachable, wrong file, ...); that text is for the person. */
 async function callSource<T>(status: number, promise: Promise<T>): Promise<T> {
-  try { return await promise; } catch (error) { throw new HttpError(status, error instanceof Error ? error.message : 'Der Katalog konnte nicht gelesen werden.', { code: 'source-failed' }); }
+  try { return await promise; } catch (error) { throw new HttpError(status, error instanceof Error ? error.message : t('Der Katalog konnte nicht gelesen werden.'), { code: 'source-failed' }); }
 }
 
 router.get('/sources/:id/versions', requirePermission('terminology.manage'), asyncHandler(async (req, res) => {
@@ -180,8 +181,8 @@ router.post('/sources/:id/import', requirePermission('terminology.manage'), requ
     const provider = resolveProvider(req, 'import');
     const uploaded = Buffer.isBuffer(req.body);
     const version = typeof req.body?.version === 'string' ? req.body.version : '';
-    if (!uploaded && !version) throw new HttpError(400, 'Bitte eine Version auswählen.');
-    if (!uploaded && req.body.acceptTerms !== true) throw new HttpError(400, `Bitte zuerst zustimmen: ${source.terms.label}.`, { code: 'terms-not-accepted' });
+    if (!uploaded && !version) throw new HttpError(400, t('Bitte eine Version auswählen.'));
+    if (!uploaded && req.body.acceptTerms !== true) throw new HttpError(400, t('Bitte zuerst zustimmen: {label}.', { label: t(source.terms.label) }), { code: 'terms-not-accepted' });
     const content = await (uploaded ? callSource(400, source.read(req.body)) : callSource(502, source.download(version)));
     const input = terminologyImportFrom({ ...content, namespace: source.namespace, bindingId: source.bindingId, label: source.label });
     const result = await callManage(provider.import!(input));

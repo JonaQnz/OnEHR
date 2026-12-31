@@ -1,3 +1,4 @@
+import { t } from 'core';
 import type { FormSaveStatus } from './formSaveCoordinator';
 
 export interface SaveStatusBannerProps {
@@ -29,11 +30,11 @@ export function SaveStatusBanner({
   if (status === 'conflict') {
     return (
       <div className="save-status-banner conflict" role="status" aria-live="polite">
-        <strong>Konflikt:</strong>{' '}
-        {conflictMessage || 'Das Formular wurde in einem anderen Tab geändert. Deine lokalen Änderungen bleiben erhalten.'}
+        <strong>{t('Konflikt:')}</strong>{' '}
+        {conflictMessage || t('Das Formular wurde in einem anderen Tab geändert. Deine lokalen Änderungen bleiben erhalten.')}
         {onResend && (
           <button type="button" className="btn-workbench secondary save-status-action" onClick={onResend} disabled={busy}>
-            {busy ? 'Sendet…' : 'Erneut senden'}
+            {busy ? t('Sendet…') : t('Erneut senden')}
           </button>
         )}
       </div>
@@ -43,10 +44,10 @@ export function SaveStatusBanner({
   if (status === 'error') {
     return (
       <div className="save-status-banner error" role="status" aria-live="polite">
-        <strong>Speichern fehlgeschlagen:</strong> {error || 'Unbekannter Fehler.'}
+        <strong>{t('Speichern fehlgeschlagen:')}</strong> {error || t('Unbekannter Fehler.')}
         {onRetry && (
           <button type="button" className="btn-workbench secondary save-status-action" onClick={onRetry} disabled={busy}>
-            {busy ? 'Versucht…' : 'Erneut versuchen'}
+            {busy ? t('Versucht…') : t('Erneut versuchen')}
           </button>
         )}
       </div>
@@ -55,8 +56,8 @@ export function SaveStatusBanner({
 
   if (status === 'saving' || status === 'pending' || status === 'exclusive') {
     const label = status === 'exclusive'
-      ? 'Formular wird durch eine Aktion geändert…'
-      : status === 'pending' ? 'Änderungen warten auf Speicherung…' : 'Speichert…';
+      ? t('Formular wird durch eine Aktion geändert…')
+      : status === 'pending' ? t('Änderungen warten auf Speicherung…') : t('Speichert…');
     return (
       <div className="save-status-banner busy" role="status" aria-live="polite">{label}</div>
     );

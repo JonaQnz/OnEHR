@@ -14,6 +14,8 @@ export default defineConfig({
     alias: {
       core: path.resolve(__dirname, '../../packages/core/src'),
       'openehr-engine': path.resolve(__dirname, '../../packages/openehr-engine/src'),
+      // The frontend part of a plugin reads its texts through plugin-api.
+      'plugin-api': path.resolve(__dirname, '../../packages/plugin-api/src'),
       // Same CJS/ESM interop problem as 'core' above, but hit specifically
       // via formScript.worker.ts's separate module graph: Vite's dep
       // pre-bundling (which converts CJS -> ESM) only covers the main

@@ -1,3 +1,4 @@
+import { t } from 'core';
 import { withTransactionLock } from '../db/transactionLock';
 import { errorOrigin } from '../middleware/diagnostics';
 import { randomUUID } from 'node:crypto';
@@ -131,7 +132,7 @@ function messagesFromHook(result: PluginHookResult): FormSessionMessage[] {
     ...(result.errors || []).map((error) => ({ severity: 'error' as const, path: error.path, message: error.message })),
   ];
   const normalized: FormSessionMessage[] = messages.map((message) => ({ severity: message.severity, message: message.message, ...(('code' in message && message.code) ? { code: message.code } : {}), ...(message.path ? { path: message.path } : {}) }));
-  if (result.stop && !normalized.some((message) => message.severity === 'error')) normalized.push({ severity: 'error', code: 'PLUGIN_STOPPED', message: result.stopMessage || 'Plugin hat den Vorgang angehalten.' });
+  if (result.stop && !normalized.some((message) => message.severity === 'error')) normalized.push({ severity: 'error', code: 'PLUGIN_STOPPED', message: result.stopMessage || t('Plugin hat den Vorgang angehalten.') });
   return normalized;
 }
 
@@ -143,7 +144,7 @@ function messagesFromProvider(result: unknown): FormSessionMessage[] {
   const raw = Array.isArray(response.notices) ? response.notices : [];
   return raw.filter(isObject).map((item) => {
     const severity = item.severity === 'error' || item.severity === 'warning' ? item.severity : 'info';
-    return { severity, message: typeof item.message === 'string' ? item.message : 'n8n Workflow beendet.', ...(typeof item.code === 'string' ? { code: item.code } : {}), ...(typeof item.path === 'string' ? { path: item.path } : {}) };
+    return { severity, message: typeof item.message === 'string' ? item.message : t('n8n Workflow beendet.'), ...(typeof item.code === 'string' ? { code: item.code } : {}), ...(typeof item.path === 'string' ? { path: item.path } : {}) };
   });
 }
 
@@ -158,7 +159,7 @@ function throwHookErrors(name: PluginHookName, result: PluginHookResult): void {
   const errors = messages.filter((message) => message.severity === 'error');
 
   if (result.stop || errors.length > 0) {
-    const reason = result.stopMessage || errors.map((error) => error.message).join('; ') || 'Plugin hat den Vorgang angehalten.';
+    const reason = result.stopMessage || errors.map((error) => error.message).join('; ') || t('Plugin hat den Vorgang angehalten.');
     throw new HttpError(422, `Plugin ${name}: ${reason}`, { messages });
   }
 }
@@ -337,7 +338,7 @@ async function assertFormSectionLaunchAllowed(
 async function takeOver(actions: WidgetActions & { take: WidgetTake }, reference: string, patient: ResolvedSessionPatient, actor: SessionActor, encounterId?: string): Promise<{ values: FormSessionValues; reference: string }> {
   const caseId = typeof encounterId === 'string' ? encounterId.trim() || undefined : undefined;
   const { source, unavailable } = await resolveWidgetTake(actions, caseId);
-  if (!source) throw new HttpError(422, unavailable || 'Übernehmen ist nicht möglich.');
+  if (!source) throw new HttpError(422, unavailable || t('Übernehmen ist nicht möglich.'));
   const definition = formDefinition(source);
   const providerId = definition.settings?.submission?.providerId || 'ehrbase';
   // Read like an edit: that resolves to the document's current version and
@@ -348,13 +349,13 @@ async function takeOver(actions: WidgetActions & { take: WidgetTake }, reference
     provider: getDataProvider(providerId),
     form: { id: source.id, version: source.version, definition },
   }, actor, providerId, { reference });
-  if (!result.reference) throw new HttpError(502, 'Das Dokument konnte nicht gelesen werden.');
+  if (!result.reference) throw new HttpError(502, t('Das Dokument konnte nicht gelesen werden.'));
   // The user decided on what the list showed, not on a newer version.
   if (reference.includes('::') && result.reference !== reference) {
-    throw new HttpError(409, 'Das Dokument wurde inzwischen geändert. Die Liste wird aktualisiert, bitte prüfen und erneut übernehmen.', { code: 'SOURCE_OUTDATED' });
+    throw new HttpError(409, t('Das Dokument wurde inzwischen geändert. Die Liste wird aktualisiert, bitte prüfen und erneut übernehmen.'), { code: 'SOURCE_OUTDATED' });
   }
   const taken = applyWidgetTake(actions.take, values as RuntimeValues, caseId);
-  if (!actions.take.fields.some((field) => field.from && taken[field.to] !== undefined)) throw new HttpError(422, 'Das Dokument enthält keine Angaben, die übernommen werden können.');
+  if (!actions.take.fields.some((field) => field.from && taken[field.to] !== undefined)) throw new HttpError(422, t('Das Dokument enthält keine Angaben, die übernommen werden können.'));
   return { values: taken as FormSessionValues, reference: result.reference };
 }
 
@@ -552,7 +553,7 @@ export async function listFormSessions(actor: SessionActor, patientId?: string, 
 }
 
 function sessionConflict() {
-  return new HttpError(409, 'Der Entwurf wurde inzwischen geändert.', { code: 'SESSION_REVISION_CONFLICT' });
+  return new HttpError(409, t('Der Entwurf wurde inzwischen geändert.'), { code: 'SESSION_REVISION_CONFLICT' });
 }
 
 function handleWriteConflict(error: unknown): never {
@@ -755,10 +756,10 @@ export interface CurrentDocument {
 async function readCurrentDocument(input: Awaited<ReturnType<typeof providerInput>>, providerId: string, actor: SessionActor) {
   assertWritableMode(input.session.mode);
   const target = writeReference(input.session);
-  if (!target) throw new HttpError(409, 'Zu diesem Formular gibt es noch kein gespeichertes Dokument.');
+  if (!target) throw new HttpError(409, t('Zu diesem Formular gibt es noch kein gespeichertes Dokument.'));
   // Always as an edit: that is what resolves to the document's current version.
   const { result, values } = await readFromProvider(input, actor, providerId, { reference: target, mode: 'edit' });
-  if (!result.reference) throw new HttpError(502, 'Der aktuelle Stand des Dokuments konnte nicht geladen werden.');
+  if (!result.reference) throw new HttpError(502, t('Der aktuelle Stand des Dokuments konnte nicht geladen werden.'));
   return { result, values, reference: result.reference };
 }
 
@@ -785,7 +786,7 @@ export async function rebaseFormSession(id: string, providerId: string, actor: S
   if (decision.expectedRevision !== undefined && decision.expectedRevision !== input.session.revision) throw sessionConflict();
   const current = await readCurrentDocument(input, providerId, actor);
   if (current.reference !== reference) {
-    throw new HttpError(409, 'Das Dokument wurde inzwischen erneut geändert. Bitte den neuen Stand prüfen.', { code: 'COMPOSITION_VERSION_CONFLICT' });
+    throw new HttpError(409, t('Das Dokument wurde inzwischen erneut geändert. Bitte den neuen Stand prüfen.'), { code: 'COMPOSITION_VERSION_CONFLICT' });
   }
   const hook = { formId: input.form.id, form: input.form.definition, patientId: input.session.patientId, sessionId: input.session.id, actor };
   const beforeSave = await runRequiredHook({ ...hook, name: 'beforeSave', data: decision.values, metadata: { status: 'in_progress' } });
@@ -850,7 +851,7 @@ export async function autosaveFormSessionDraft(id: string, providerId: string, a
     // precision hint), and the warning must stay a warning on the wire too.
     const messages = draftValidation.issues.map((item) => ({ severity: item.severity || ('error' as const), code: item.code, path: item.path, message: item.message }));
     const blockingIssues = draftValidation.issues.filter(isBlockingIssue);
-    throw new HttpError(422, `${blockingIssues.length} Formular-Validierungsfehler verhindern das Speichern des Entwurfs`, { messages });
+    throw new HttpError(422, t('{count} Formular-Validierungsfehler verhindern das Speichern des Entwurfs', { count: blockingIssues.length }), { messages });
   }
   const status = transitionStatus(persistedStatus(input.session.status), 'in_progress');
   let updated: FormSessionRow = await prisma.formSession.update({ where: { id: input.session.id, revision: input.session.revision }, data: {
@@ -963,7 +964,7 @@ export async function prepareSubmission(
   const checked = validateRuntimeValues(form, result.data as RuntimeValues, { mode: 'final' });
   // The session's own codes were checked before; only a hook can bring in others.
   const issues = [...checked.issues, ...await checkCodes(form, result.data as RuntimeValues, sessionValues(session.values) as unknown as RuntimeValues)];
-  if (issues.some(isBlockingIssue)) throw new HttpError(422, 'Die endgültigen Formularwerte sind ungültig.', {
+  if (issues.some(isBlockingIssue)) throw new HttpError(422, t('Die endgültigen Formularwerte sind ungültig.'), {
     code: 'SUBMISSION_VALIDATION_FAILED',
     messages: issues.map(issue => ({ severity: issue.severity || 'error', path: issue.path, code: issue.code, message: issue.message })),
   });
@@ -984,7 +985,7 @@ export async function notifySuccessfulSubmission(
   } catch (error) {
     // The durable commit already succeeded. Never retry a write for a notification.
     console.warn('[PLUGIN] Could not notify after submission', JSON.stringify(errorOrigin(error)));
-    return [{ severity: 'warning', message: 'Gespeichert. Die Plugin-Benachrichtigung ist fehlgeschlagen.' }];
+    return [{ severity: 'warning', message: t('Gespeichert. Die Plugin-Benachrichtigung ist fehlgeschlagen.') }];
   }
 }
 
@@ -1015,7 +1016,7 @@ export async function submitFormSessionToProvider(
     // autosaveFormSessionDraft above.
     const messages = (validation.issues || []).map((item) => ({ severity: item.severity || ('error' as const), code: item.code, path: item.path, message: item.message }));
     const blockingIssues = (validation.issues || []).filter(isBlockingIssue);
-    throw new HttpError(422, `${blockingIssues.length} Formular-Validierungsfehler verhindern das Absenden`, { messages });
+    throw new HttpError(422, t('{count} Formular-Validierungsfehler verhindern das Absenden', { count: blockingIssues.length }), { messages });
   }
   transitionStatus(validation.session.status, 'submitted');
   const form = input.form.definition as unknown as Record<string, unknown>;

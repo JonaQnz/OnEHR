@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import React from 'react';
 import TextAreaAutosize from 'react-textarea-autosize';
 import DynamicOptionList from './dynamic-option-list';
@@ -69,47 +70,47 @@ export default class FormElementsEdit extends React.Component {
     if (type === 'input-interval') return [{ value: 'TextInput', label: textInputLabel(type) }];
     if (rm === 'DV_DATE_TIME' || rm === 'DV_DATE' || rm === 'DV_TIME') {
       return [
-        { value: 'DatePicker', label: 'Datum / Uhrzeit' }
+        { value: 'DatePicker', label: t('Datum / Uhrzeit') }
       ];
     }
     if (rm === 'DV_BOOLEAN') {
       return [
-        { value: 'Checkboxes', label: 'Kontrollkästchen' },
-        { value: 'RadioButtons', label: 'Optionsfelder' },
-        { value: 'Dropdown', label: 'Auswahlliste' }
+        { value: 'Checkboxes', label: t('Kontrollkästchen') },
+        { value: 'RadioButtons', label: t('Optionsfelder') },
+        { value: 'Dropdown', label: t('Auswahlliste') }
       ];
     }
     if (rm === 'DV_QUANTITY' || rm === 'DV_PROPORTION' || rm === 'DV_COUNT' || rm.includes('INTEGER')) {
       return [
-        { value: 'NumberInput', label: 'Zahlenfeld' },
-        { value: 'Range', label: 'Schieberegler' },
-        { value: 'Rating', label: 'Sterne' },
-        { value: 'Dropdown', label: 'Auswahlliste' }
+        { value: 'NumberInput', label: t('Zahlenfeld') },
+        { value: 'Range', label: t('Schieberegler') },
+        { value: 'Rating', label: t('Sterne') },
+        { value: 'Dropdown', label: t('Auswahlliste') }
       ];
     }
     if (rm === 'DV_ORDINAL' || rm === 'DV_SCALE') {
       return [
-        { value: 'Dropdown', label: 'Auswahlliste' },
-        { value: 'RadioButtons', label: 'Optionsfelder' },
-        { value: 'Range', label: 'Schieberegler' },
-        { value: 'Rating', label: 'Sterne' }
+        { value: 'Dropdown', label: t('Auswahlliste') },
+        { value: 'RadioButtons', label: t('Optionsfelder') },
+        { value: 'Range', label: t('Schieberegler') },
+        { value: 'Rating', label: t('Sterne') }
       ];
     }
     if (rm === 'CODE_PHRASE') {
       return [
-        { value: 'Dropdown', label: 'Auswahlliste' },
-        { value: 'RadioButtons', label: 'Optionsfelder' },
-        { value: 'Checkboxes', label: 'Kontrollkästchen' },
-        { value: 'Tags', label: 'Schlagwörter' }
+        { value: 'Dropdown', label: t('Auswahlliste') },
+        { value: 'RadioButtons', label: t('Optionsfelder') },
+        { value: 'Checkboxes', label: t('Kontrollkästchen') },
+        { value: 'Tags', label: t('Schlagwörter') }
       ];
     }
     return [
       { value: 'TextInput', label: textInputLabel(type) },
-      { value: 'TextArea', label: 'Mehrzeiliger Text' },
-      { value: 'Dropdown', label: 'Auswahlliste' },
-      { value: 'RadioButtons', label: 'Optionsfelder' },
-      { value: 'Checkboxes', label: 'Kontrollkästchen' },
-      { value: 'Tags', label: 'Schlagwörter' }
+      { value: 'TextArea', label: t('Mehrzeiliger Text') },
+      { value: 'Dropdown', label: t('Auswahlliste') },
+      { value: 'RadioButtons', label: t('Optionsfelder') },
+      { value: 'Checkboxes', label: t('Kontrollkästchen') },
+      { value: 'Tags', label: t('Schlagwörter') }
     ];
   }
 
@@ -150,10 +151,10 @@ export default class FormElementsEdit extends React.Component {
         { this.props.element.custom_metadata?.type && !hideDefault && (
           <div className="inspector-section">
             <div className="inspector-section-title">
-              <span className="section-emoji">🎨</span> Darstellung
+              <span className="section-emoji">🎨</span> {t('Darstellung')}
             </div>
             <div className="inspector-field-group">
-              <label>Eingabeart</label>
+              <label>{t('Eingabeart')}</label>
               <select
                 className="inspector-select"
                 value={this.state.element.element}
@@ -207,22 +208,22 @@ export default class FormElementsEdit extends React.Component {
         { ['DV_QUANTITY', 'DV_INTERVAL<DV_QUANTITY>'].includes(this.props.element.custom_metadata?.binding?.rmType) && !hideDefault && (
           <div className="inspector-section">
             <div className="inspector-section-title">
-              <span className="section-emoji">📏</span> Vorgaben aus openEHR
+              <span className="section-emoji">📏</span> {t('Vorgaben aus openEHR')}
             </div>
             <div className="inspector-field-group">
-              <label>Erlaubte Einheiten</label>
+              <label>{t('Erlaubte Einheiten')}</label>
               { (!this.props.element.custom_metadata.unitOptions || this.props.element.custom_metadata.unitOptions.length === 0) ? (
                 <div style={{ fontSize: '0.8rem', color: '#ef4444', marginTop: '0.25rem', padding: '0.5rem', backgroundColor: '#fef2f2', borderRadius: '4px', border: '1px solid #fecaca' }}>
-                  ⚠ Keine erlaubte Einheit gefunden.<br/>Bitte unten eine Einheit manuell hinzufügen.
+                  {t('⚠ Keine erlaubte Einheit gefunden.')}<br/>{t('Bitte unten eine Einheit manuell hinzufügen.')}
                 </div>
               ) : (
                 <table style={{ width: '100%', fontSize: '0.8rem', textAlign: 'left', borderCollapse: 'collapse', marginTop: '0.5rem' }}>
                   <thead>
                     <tr style={{ borderBottom: '1px solid #e2e8f0', color: '#64748b' }}>
-                      <th style={{ padding: '4px' }}>Einheit</th>
+                      <th style={{ padding: '4px' }}>{t('Einheit')}</th>
                       <th style={{ padding: '4px' }}>Min</th>
                       <th style={{ padding: '4px' }}>Max</th>
-                      <th style={{ padding: '4px' }}>Stellen</th>
+                      <th style={{ padding: '4px' }}>{t('Stellen')}</th>
                       <th style={{ padding: '4px' }}></th>
                     </tr>
                   </thead>
@@ -258,7 +259,7 @@ export default class FormElementsEdit extends React.Component {
                   type="text"
                   id="new_unit_input"
                   className="inspector-input"
-                  placeholder="z.B. cm, kg, m..."
+                  placeholder={t('z. B. {example}', { example: 'cm, kg, m' })}
                   style={{ flex: 1, fontSize: '0.8rem' }}
                 />
                 <button
@@ -279,7 +280,7 @@ export default class FormElementsEdit extends React.Component {
                     }
                   }}
                 >
-                  + Einheit
+                  {t('+ Einheit')}
                 </button>
               </div>
             </div>
@@ -294,7 +295,7 @@ export default class FormElementsEdit extends React.Component {
         { !hideDefault && this.state.element.element !== 'LineBreak' && (
           <div className="inspector-section">
             <div className="inspector-section-title">
-              <span className="section-emoji">✏️</span> Beschriftung
+              <span className="section-emoji">✏️</span> {t('Beschriftung')}
             </div>
             {/* Header/Paragraph render `content`, not `label` (see
                 formBuilderAdapter.ts's mapItemOrRowToLayoutNode) - editing
@@ -323,7 +324,7 @@ export default class FormElementsEdit extends React.Component {
               </div>
             ) : (
               <div className="inspector-field-group">
-                <label>Bezeichnung</label>
+                <label>{t('Bezeichnung')}</label>
                 <input
                   type="text"
                   className="inspector-input"
@@ -341,11 +342,11 @@ export default class FormElementsEdit extends React.Component {
             { isValueFieldElement(this.state.element.element)
               && !['Checkboxes', 'RadioButtons', 'Range', 'Rating'].includes(this.state.element.element) && (
               <div className="inspector-field-group">
-                <label>Platzhalter</label>
+                <label>{t('Platzhalter')}</label>
                 <input
                   type="text"
                   className="inspector-input"
-                  placeholder="z. B. Bitte auswählen …"
+                  placeholder={t('z. B. Bitte auswählen …')}
                   defaultValue={this.props.element.placeholder || ''}
                   onBlur={this.updateElement.bind(this)}
                   onChange={this.editElementProp.bind(this, 'placeholder', 'value')}
@@ -355,12 +356,12 @@ export default class FormElementsEdit extends React.Component {
 
             { isValueFieldElement(this.state.element.element) && (
               <div className="inspector-field-group">
-                <label>Hilfetext</label>
+                <label>{t('Hilfetext')}</label>
                 <textarea
                   className="inspector-input"
                   rows={2}
                   style={{ resize: 'vertical', minHeight: '48px' }}
-                  placeholder="Steht beim Ausfüllen unter dem Feld"
+                  placeholder={t('Steht beim Ausfüllen unter dem Feld')}
                   defaultValue={this.props.element.description || ''}
                   onBlur={this.updateElement.bind(this)}
                   onChange={this.editElementProp.bind(this, 'description', 'value')}
@@ -379,7 +380,7 @@ export default class FormElementsEdit extends React.Component {
         { isValueFieldElement(this.state.element.element) && !hideDefault && (
           <div className="inspector-section">
             <div className="inspector-section-title">
-              <span className="section-emoji">⚙️</span> Verhalten
+              <span className="section-emoji">⚙️</span> {t('Verhalten')}
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
@@ -390,7 +391,7 @@ export default class FormElementsEdit extends React.Component {
                   onChange={this.editElementProp.bind(this, 'required', 'checked')} 
                 />
                 <span className="inspector-checkbox-label">
-                  Pflichtfeld { this.props.element.custom_metadata?.binding ? <span style={{ fontSize: '0.65rem', color: '#94a3b8', fontStyle: 'italic', fontWeight: 400 }}>(openEHR)</span> : '' }
+                  {t('Pflichtfeld')} { this.props.element.custom_metadata?.binding ? <span style={{ fontSize: '0.65rem', color: '#94a3b8', fontStyle: 'italic', fontWeight: 400 }}>(openEHR)</span> : '' }
                 </span>
               </label>
 
@@ -400,7 +401,7 @@ export default class FormElementsEdit extends React.Component {
                   checked={this_read_only} 
                   onChange={this.editElementProp.bind(this, 'readOnly', 'checked')} 
                 />
-                <span className="inspector-checkbox-label">Nur lesen</span>
+                <span className="inspector-checkbox-label">{t('Nur lesen')}</span>
               </label>
 
               <label className="inspector-checkbox-row">
@@ -409,7 +410,7 @@ export default class FormElementsEdit extends React.Component {
                   checked={this.props.element.hidden || false} 
                   onChange={this.editElementProp.bind(this, 'hidden', 'checked')} 
                 />
-                <span className="inspector-checkbox-label">Zunächst ausgeblendet</span>
+                <span className="inspector-checkbox-label">{t('Zunächst ausgeblendet')}</span>
               </label>
             </div>
           </div>
@@ -419,7 +420,7 @@ export default class FormElementsEdit extends React.Component {
         { this.state.element.element === 'Range' && !hideDefault && (
           <div className="inspector-section">
             <div className="inspector-section-title">
-              <span className="section-emoji">📊</span> Skala
+              <span className="section-emoji">📊</span> {t('Skala')}
             </div>
             
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.5rem' }}>
@@ -432,7 +433,7 @@ export default class FormElementsEdit extends React.Component {
                 <input type="number" className="inspector-input" placeholder="100" defaultValue={this.props.element.max_value} onBlur={this.updateElement.bind(this)} onChange={this.editElementProp.bind(this, 'max_value', 'value')} />
               </div>
               <div className="inspector-field-group">
-                <label>Schritt</label>
+                <label>{t('Schritt')}</label>
                 <input type="number" className="inspector-input" placeholder="1" defaultValue={this.props.element.step} onBlur={this.updateElement.bind(this)} onChange={this.editElementProp.bind(this, 'step', 'value')} />
               </div>
             </div>
@@ -448,7 +449,7 @@ export default class FormElementsEdit extends React.Component {
         { elementHasOptions(this.state.element.element) && this.props.element.options && this.props.element.options.length > 0 && !hideDefault && (
           <div className="inspector-section" style={{ gap: '0.5rem' }}>
             <div className="inspector-section-title" style={{ marginBottom: 0 }}>
-              <span className="section-emoji">📋</span> Auswahlmöglichkeiten
+              <span className="section-emoji">📋</span> {t('Auswahlmöglichkeiten')}
             </div>
             
             <div className="inspector-options-list-wrapper">

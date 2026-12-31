@@ -1,3 +1,4 @@
+import { t } from 'core';
 import axios, { isAxiosError } from 'axios';
 import type { MappingTestPatient } from '@prisma/client';
 import prisma from '../db/prisma';
@@ -48,7 +49,7 @@ async function create(connection: EhrbaseConnection): Promise<Found> {
   }
   const own = Object.fromEntries(Object.keys(PERSON).map((key) => [key, key]));
   const { ehrId, fhirPatientId } = await provider.createFhirPatient({ ...connection, fhirPatientMapping: own } as unknown as Parameters<NonNullable<typeof provider.createFhirPatient>>[0], PERSON, connectionAuthHost());
-  if (!ehrId) throw new HttpError(502, 'Der Testpatient wurde angelegt, aber das System hat keine Akte (EHR) dazu genannt.');
+  if (!ehrId) throw new HttpError(502, t('Der Testpatient wurde angelegt, aber das System hat keine Akte (EHR) dazu genannt.'));
   return { ehrId, fhirPatientId };
 }
 

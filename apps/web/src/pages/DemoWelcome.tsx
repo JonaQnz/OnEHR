@@ -1,42 +1,40 @@
+import { msg, t } from 'core';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../components/authState';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { API_BASE_URL } from '../integration/apiBaseUrl';
 
-type Language = 'de' | 'en';
-type Text = Record<Language, string>;
 /** The people of examples/demo/quellen/patienten.js. */
-const PEOPLE: Array<{ id: string; name: string; story: Text }> = [
-  { id: 'DEMO-001', name: 'Anna Beispiel', story: { de: 'Lungenentzündung. CRP und NEWS2 gehen unter Behandlung zurück.', en: 'Pneumonia. CRP and NEWS2 fall during treatment.' } },
-  { id: 'DEMO-002', name: 'Bernd Muster', story: { de: 'Diabetes. HbA1c und Gewicht sinken über ein halbes Jahr.', en: 'Diabetes. HbA1c and weight fall over six months.' } },
-  { id: 'DEMO-003', name: 'Clara Testfall', story: { de: 'Nach einer Hüftoperation: Schmerzen, Barthel-Index, Sturzrisiko.', en: 'After hip surgery: pain, Barthel index, risk of falling.' } },
-  { id: 'DEMO-004', name: 'David Probe', story: { de: 'Rückenschmerzen mit Sozialanamnese.', en: 'Back pain with social history.' } },
-  { id: 'DEMO-005', name: 'Eva Exempel', story: { de: 'Herzinsuffizienz. Das Gewicht fällt, das Kreatinin steigt.', en: 'Heart failure. Weight falls while creatinine rises.' } },
-  { id: 'DEMO-006', name: 'Fritz Leer', story: { de: 'Noch ohne Dokumente, für eigene Eingaben.', en: 'No documents yet, for your own entries.' } },
+const PEOPLE: Array<{ id: string; name: string; story: string }> = [
+  { id: 'DEMO-001', name: 'Anna Beispiel', story: msg('Lungenentzündung. CRP und NEWS2 gehen unter Behandlung zurück.') },
+  { id: 'DEMO-002', name: 'Bernd Muster', story: msg('Diabetes. HbA1c und Gewicht sinken über ein halbes Jahr.') },
+  { id: 'DEMO-003', name: 'Clara Testfall', story: msg('Nach einer Hüftoperation: Schmerzen, Barthel-Index, Sturzrisiko.') },
+  { id: 'DEMO-004', name: 'David Probe', story: msg('Rückenschmerzen mit Sozialanamnese.') },
+  { id: 'DEMO-005', name: 'Eva Exempel', story: msg('Herzinsuffizienz. Das Gewicht fällt, das Kreatinin steigt.') },
+  { id: 'DEMO-006', name: 'Fritz Leer', story: msg('Noch ohne Dokumente, für eigene Eingaben.') },
 ];
 const T = {
-  title: { de: 'Willkommen in der OnEHR-Demo', en: 'Welcome to the OnEHR demo' },
-  intro: { de: 'Alles hier läuft in dieser abgeschlossenen Umgebung: OnEHR, seine Datenbank und eine echte EHRbase. Alle Personen und Werte sind erfunden. Ändern und löschen ist erlaubt.',
-    en: 'Everything runs inside this isolated environment: OnEHR, its database and a real EHRbase. All people and values are made up. Feel free to change and delete things. The interface itself is in German.' },
-  patient: { de: 'Patientenakte ansehen', en: 'Open a patient' },
-  patientText: { de: 'Der Tab „Klinisches Cockpit“ zeigt Diagnosen, Medikamente, Labor und Verläufe. Jede Kachel ist ein Widget mit einer AQL-Abfrage.', en: 'The tab “Klinisches Cockpit” shows diagnoses, medication, laboratory values and trends. Every tile is a widget backed by an AQL query.' },
-  submit: { de: 'Daten erfassen und speichern', en: 'Submit clinical data' },
-  submitText: { de: '„Klinische Aufnahme“ für Fritz Leer öffnen, ausfüllen und „Alle finalisieren“ wählen. Jeder ausgefüllte Teil wird eine eigene Composition, alle zusammen eine Contribution.', en: 'Open “Klinische Aufnahme” for Fritz Leer, fill it in and choose “Alle finalisieren” (submit). Each completed section becomes its own Composition, all of them one Contribution.' },
-  submitLink: { de: 'Klinische Aufnahme öffnen', en: 'Open the admission form' },
-  inspect: { de: 'Gespeicherte Compositions ansehen', en: 'Inspect stored Compositions' },
-  inspectText: { de: 'In der Akte zeigen „Klinische Compositions“ und „Versionen“, was in EHRbase steht. Eigene AQL-Abfragen laufen unter „Funktionen & AQL“.', en: 'In the patient record, “Klinische Compositions” and “Versionen” show what EHRbase holds. Run your own AQL queries under “Funktionen & AQL”.' },
-  aql: { de: 'AQL-Abfragen', en: 'AQL queries' },
-  design: { de: 'Ein Formular gestalten', en: 'Design a form' },
-  designText: { de: 'Unter „Formulare“ einen Formularteil anlegen oder von einem vorhandenen eine neue Version beginnen. Felder kommen per Drag & Drop aus dem openEHR-Template.', en: 'Under “Formulare”, create a form section or start a new version of an existing one. Fields are dragged in from the openEHR template.' },
-  designLink: { de: 'Zu den Formularen', en: 'Go to the forms' },
-  packages: { de: 'Pakete und Widgets', en: 'Packages and widgets' },
-  packagesText: { de: 'Ein Formularpaket enthält alles, was ein Formular braucht: Teile, Templates, Abfragen und Widgets. Pakete mit Katalogsuche brauchen einen Terminologieserver, den die Demo nicht enthält.', en: 'A form package holds everything a form needs: sections, templates, queries and widgets. Packages with catalogue search need a terminology server, which the demo does not include.' },
-  people: { de: 'Wer ist da?', en: 'Who is here?' },
-  reset: { de: 'Von vorn beginnen', en: 'Start over' },
-  resetText: { de: 'Im Terminal löscht dieser Befehl alle Änderungen und legt die Demo neu an:', en: 'In the terminal, this command deletes all changes and sets the demo up again:' },
-  admin: { de: 'Dafür als „Demo-Administration“ anmelden.', en: 'Sign in as “Demo-Administration” for this.' },
-} satisfies Record<string, Text>;
+  title: msg('Willkommen in der OnEHR-Demo'),
+  intro: msg('Alles hier läuft in dieser abgeschlossenen Umgebung: OnEHR, seine Datenbank und eine echte EHRbase. Alle Personen und Werte sind erfunden. Ändern und löschen ist erlaubt. Die Formulare und Dokumente der Demo sind auf Deutsch.'),
+  patient: msg('Patientenakte ansehen'),
+  patientText: msg('Der Tab „Klinisches Cockpit“ zeigt Diagnosen, Medikamente, Labor und Verläufe. Jede Kachel ist ein Widget mit einer AQL-Abfrage.'),
+  submit: msg('Daten erfassen und speichern'),
+  submitText: msg('„Klinische Aufnahme“ für Fritz Leer öffnen, ausfüllen und „Alle finalisieren“ wählen. Jeder ausgefüllte Teil wird eine eigene Composition, alle zusammen eine Contribution.'),
+  submitLink: msg('Klinische Aufnahme öffnen'),
+  inspect: msg('Gespeicherte Compositions ansehen'),
+  inspectText: msg('In der Akte zeigen „Klinische Compositions“ und „Versionen“, was in EHRbase steht. Eigene AQL-Abfragen laufen unter „Funktionen & AQL“.'),
+  aql: msg('AQL-Abfragen'),
+  design: msg('Ein Formular gestalten'),
+  designText: msg('Unter „Formulare“ einen Formularteil anlegen oder von einem vorhandenen eine neue Version beginnen. Felder kommen per Drag & Drop aus dem openEHR-Template.'),
+  designLink: msg('Zu den Formularen'),
+  packages: msg('Pakete und Widgets'),
+  packagesText: msg('Ein Formularpaket enthält alles, was ein Formular braucht: Teile, Templates, Abfragen und Widgets. Pakete mit Katalogsuche brauchen einen Terminologieserver, den die Demo nicht enthält.'),
+  people: msg('Wer ist da?'),
+  reset: msg('Von vorn beginnen'),
+  resetText: msg('Im Terminal löscht dieser Befehl alle Änderungen und legt die Demo neu an:'),
+  admin: msg('Dafür als „Demo-Administration“ anmelden.'),
+};
 
 type FormSummary = { id: string; name: string; status?: string };
 type Patient = { patientId: string; patientNamespace?: string | null; ehrId?: string | null };
@@ -45,8 +43,6 @@ const EMPTY_PATIENT = 'DEMO-006';
 /** First page of the isolated demo. Only there: the server says so in /auth/me. */
 export default function DemoWelcome() {
   const auth = useAuth();
-  const [language, setLanguage] = useState<Language>(() => (navigator.language?.toLowerCase().startsWith('de') ? 'de' : 'en'));
-  const t = (text: Text) => text[language];
   useDocumentTitle('Demo');
   const [admission, setAdmission] = useState<string>();
   useEffect(() => {
@@ -68,17 +64,14 @@ export default function DemoWelcome() {
     return () => { active = false; };
   }, []);
   const designs = auth.permissions.includes('form.design');
-  const card = (title: Text, text: Text, links: ReactNode) => <section className="card" style={{ margin: 0, display: 'flex', flexDirection: 'column' }}>
+  const card = (title: string, text: string, links: ReactNode) => <section className="card" style={{ margin: 0, display: 'flex', flexDirection: 'column' }}>
     <h2 style={{ marginTop: 0, fontSize: '1.1rem' }}>{t(title)}</h2><p style={{ flex: 1 }}>{t(text)}</p>
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>{links}</div>
   </section>;
   const forDesigners = (links: ReactNode) => (designs ? links : <small style={{ color: 'var(--text-muted)' }}>{t(T.admin)}</small>);
 
-  return <div lang={language} style={{ maxWidth: 1080 }}>
-    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '1rem', flexWrap: 'wrap' }}>
-      <h1 style={{ marginTop: 0 }}>{t(T.title)}</h1>
-      <button type="button" className="btn btn-secondary" lang={language === 'de' ? 'en' : 'de'} onClick={() => setLanguage(language === 'de' ? 'en' : 'de')}>{language === 'de' ? 'English' : 'Deutsch'}</button>
-    </div>
+  return <div style={{ maxWidth: 1080 }}>
+    <h1 style={{ marginTop: 0 }}>{t(T.title)}</h1>
     <p style={{ maxWidth: '46rem' }}>{t(T.intro)}</p>
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(300px, 100%), 1fr))', gap: '1rem', margin: '1.5rem 0' }}>
       {card(T.patient, T.patientText, <Link className="btn" to="/patients/DEMO-001">Anna Beispiel</Link>)}

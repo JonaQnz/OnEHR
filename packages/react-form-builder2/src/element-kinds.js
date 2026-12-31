@@ -1,3 +1,4 @@
+import { msg, t } from './i18n';
 /**
  * Single source of truth for "what kind of thing is this builder element",
  * used to decide which Field Config sections actually make sense for it.
@@ -39,7 +40,7 @@ export function isActionElement(element) { return ACTION_ELEMENTS.includes(eleme
 export function elementHasOptions(element) { return OPTION_ELEMENTS.includes(element); }
 
 /** Fields drawn as a text input for want of elements of their own. The finished form asks for more. */
-const TEXT_STAND_INS = { 'input-interval': 'Von – bis', 'input-duration': 'Dauer', 'input-identifier': 'Kennung' };
+const TEXT_STAND_INS = { 'input-interval': msg('Von – bis'), 'input-duration': msg('Dauer'), 'input-identifier': msg('Kennung') };
 
 /** What a text input on the canvas is called. `type` is its type in the form. */
-export function textInputLabel(type) { return TEXT_STAND_INS[type] || 'Textfeld'; }
+export function textInputLabel(type) { return t(TEXT_STAND_INS[type] || msg('Textfeld')); }
