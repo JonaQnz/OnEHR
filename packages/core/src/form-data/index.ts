@@ -111,11 +111,11 @@ export interface FormDataProvider {
   load(input: FormDataProviderLoadInput): Promise<FormDataProviderLoadResult>;
   submit(input: FormDataProviderSubmitInput): Promise<FormDataProviderSubmitResult>;
   /**
-   * Persists an in-progress (possibly incomplete) set of values as the
+   * Takes an in-progress (possibly incomplete) set of values as the
    * session's running draft - same input/output shape as submit(), but
-   * without submit's validation gate. Optional: a provider that can't or
-   * shouldn't hold drafts (e.g. a workflow-trigger provider like n8n) just
-   * omits 'draft' from capabilities and this method; callers must check
+   * without submit's validation gate. Optional: a provider that should only
+   * see finished forms (EHRbase, or a workflow trigger like n8n) omits
+   * 'draft' from capabilities and this method; callers must check
    * capabilities before calling it.
    */
   draft?(input: FormDataProviderSubmitInput): Promise<FormDataProviderSubmitResult>;

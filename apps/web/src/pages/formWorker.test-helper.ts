@@ -9,6 +9,7 @@ export function stubFormWorker(cancelSubmit = true) {
     postMessage(message: FormHostToWorkerMessage) {
       const send = (data: unknown) => queueMicrotask(() => this.onmessage?.(new MessageEvent('message', { data })));
       if (message.type === 'init') send({ type: 'ready' });
+      if (message.type === 'values' && message.stored) events.push('final');
       if (message.type === 'validate' || message.type === 'lifecycle') {
         const name = message.type === 'validate' ? 'validate' : message.name;
         events.push(name);

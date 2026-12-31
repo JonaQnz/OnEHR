@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { bundleFileName, groupByType, isFormBundle } from './formBundle';
 
 describe('formBundle helpers', () => {
-  it('recognises only 2.0 bundles', () => {
+  it('recognises packages with and without earlier versions, nothing else', () => {
     expect(isFormBundle({ bundleVersion: '2.0' })).toBe(true);
+    expect(isFormBundle({ bundleVersion: '2.1' })).toBe(true);
+    expect(isFormBundle({ bundleVersion: '3.0' })).toBe(false);
     expect(isFormBundle({ exportVersion: '1.0', form: {} })).toBe(false);
     expect(isFormBundle(null)).toBe(false);
   });

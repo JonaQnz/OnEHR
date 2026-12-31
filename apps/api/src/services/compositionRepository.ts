@@ -20,7 +20,7 @@ import {
  * without importing EHRbase-specific types directly.
  */
 export interface CompositionRepository {
-  commit(input: CommitWithLifecycleInput, label: 'submit' | 'draft'): Promise<CommitWithLifecycleResult>;
+  commit(input: CommitWithLifecycleInput): Promise<CommitWithLifecycleResult>;
   withdraw(input: WithdrawInput): Promise<WithdrawResult>;
   /**
    * The canonical next version of an existing document, with the form's
@@ -34,6 +34,10 @@ export interface CompositionRepository {
   getVersionContent(context: FormDataProviderContext, versionUid: string): Promise<{ version: CompositionVersion; flat: Record<string, unknown> } | undefined>;
   /** First version of the document stored under this ID, if there is one. */
   findDocument?(context: FormDataProviderContext, documentId: string): Promise<string | undefined>;
+  /** The latest version of a document. Undefined if there never was one under this ID. */
+  currentVersion(context: FormDataProviderContext, documentId: string): Promise<{ versionUid: string } | 'withdrawn' | undefined>;
+  /** The version a save will write: the next one of a document, or the first of a new one stored under this ID. */
+  nextVersionUid(context: FormDataProviderContext, target: { documentId?: string; precedingVersionUid?: string }): Promise<string>;
   /** One version exactly as stored, in canonical JSON. */
   readDocument(context: FormDataProviderContext, versionUid: string): Promise<Record<string, unknown>>;
   /**
@@ -67,12 +71,14 @@ const repositories = new Map<string, CompositionRepository>();
 
 function ehrbaseRepository(): CompositionRepository {
   return {
-    commit: (input, label) => ehrbaseDataProvider.commitWithLifecycle(input, label),
+    commit: (input) => ehrbaseDataProvider.commitWithLifecycle(input),
     withdraw: (input) => ehrbaseDataProvider.withdraw(input),
     buildEdit: (context, form, versionUid, values) => ehrbaseDataProvider.buildEdit(context, form, versionUid, values),
     getVersionHistory: (context, compositionUid) => ehrbaseDataProvider.getVersionHistory(context, compositionUid),
     getVersionContent: (context, versionUid) => ehrbaseDataProvider.getVersionContent(context, versionUid),
     findDocument: (context, documentId) => ehrbaseDataProvider.findDocument(context, documentId),
+    currentVersion: (context, documentId) => ehrbaseDataProvider.currentVersion(context, documentId),
+    nextVersionUid: (context, target) => ehrbaseDataProvider.nextVersionUid(context, target),
     readDocument: (context, versionUid) => ehrbaseDataProvider.readDocument(context, versionUid),
     // Confirmed live against the real sandbox EHRbase (Epic 4 research):
     // POST /ehr/{ehr_id}/contribution correctly commits multiple

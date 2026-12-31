@@ -6,6 +6,7 @@ import { HttpError } from '../middleware/errorHandler';
 import { normalizeCanonicalFormPayload } from '../validation/formValidation';
 import { migrateCanonicalFormToV1 } from 'core';
 import { prepareNewDefinition } from './formDefinitionPreparation';
+import { BUNDLE_ORIGIN_EXTENSION_KEY } from './formIdentity';
 
 async function getStoredForm(formId: string) {
   const form = await prisma.form.findUnique({ where: { id: formId } });
@@ -39,9 +40,12 @@ export async function importFullForm(input: unknown) {
   }
 
   const formDef = payload.form;
+  // A copy is a form of its own: updates of the package the original came from are not meant for it.
+  const { [BUNDLE_ORIGIN_EXTENSION_KEY]: _origin, ...extensions } = formDef.extensions || {};
   const id = uuidv4();
   const canonicalForm = prepareNewDefinition({
     ...formDef,
+    extensions,
     id,
     name: formDef.name + ' (Imported)',
     version: '0.1.0-draft',
@@ -53,6 +57,7 @@ export async function importFullForm(input: unknown) {
     data: {
       id,
       parent_id: id,
+      form_uid: id,
       name: canonicalForm.name,
       version: canonicalForm.version,
       status: 'draft',

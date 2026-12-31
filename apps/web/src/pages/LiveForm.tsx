@@ -1,5 +1,6 @@
 import { useDraftGuard } from '../hooks/useDraftGuard';
 import { forwardRef, useId, useImperativeHandle, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useParams, useSearchParams, useNavigate } from 'react-router-dom';
 import { API_BASE_URL } from '../integration/apiBaseUrl';
 import { inReadersLanguage } from '../integration/formLanguage';
@@ -259,6 +260,11 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
   const [noExistingData, setNoExistingData] = useState(false);
   const [newerVersion, setNewerVersion] = useState(false);
   const locked = Boolean(requiresDocument && noExistingData);
+  /** The document is finalized: from now on the form shows what was stored. Its script goes on running. */
+  const showFinal = (stored: SessionRecord) => flushSync(() => {
+    setEditorSource((current) => ({ ...stored, ...(current ? { runtimeContext: current.runtimeContext } : {}) }));
+    setSubmitted(true);
+  });
   const [draftValues, setDraftValues] = useState<RuntimeValues>({});
   // Connection-wide autosave fallback (Configurable Settings roadmap) - a
   // form's own settings.runtime.autosaveEnabled/autosaveDebounceMs win when
@@ -306,12 +312,11 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
     || changeDescription.trim() !== (session.changeDescription ?? ''));
   const dirty = !submitted && session?.mode !== 'view' && (changeDirty || JSON.stringify(draftValues) !== lastSavedSignature);
 
-  // FormRuntime merges the form's own default values on top of whatever was
-  // loaded (see createInitialRuntimeValues) - correct for a brand-new form,
-  // but if we baselined dirty-tracking off the raw server payload, any field
-  // with a default the loaded composition hadn't filled would immediately
-  // "differ" from that baseline the moment the page opens, marking a
-  // never-touched form dirty and autosaving a version nobody asked for. Set
+  // FormRuntime adds a new form's default values and required rows to whatever
+  // was loaded (see createInitialRuntimeValues). If we baselined dirty-tracking
+  // off the raw server payload, those would immediately "differ" from that
+  // baseline the moment the page opens, marking a never-touched form dirty and
+  // autosaving something nobody entered. Set
   // this to true right before/while (re)loading a session; the next
   // onValuesChange call - FormRuntime's own settled post-merge state, not
   // the raw payload - becomes the real baseline instead.
@@ -596,8 +601,7 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
       setDraftValues(result.session.values || values);
       acknowledge(result.session.values || values);
       setSaveState('saved');
-      runtimeRef.current?.applyValues(result.session.values || values, 'script', true);
-      setSubmitted(true);
+      showFinal({ ...result.session, values: result.session.values || values });
 
       if (form) publishEmbedEvent('submitted', form.id, session.id);
       if (external) await runtimeRef.current?.runLifecycle('afterSubmit');
@@ -641,8 +645,7 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
     }
     acceptSession(fresh);
     if (fresh.status === 'submitted') {
-      setSubmitted(true);
-      setEditorSource(fresh);
+      showFinal(fresh);
       setActionError('');
       setSaveState('saved');
     }
@@ -961,6 +964,7 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
   const status = clinicalStatusLabel(session, saveState);
   const isModifyingComplete = editingComplete;
   const isWithdrawn = session?.lifecycleState === 'deleted';
+  const editsExisting = session?.mode === 'edit' && Boolean(session.providerReference || session.draftReference);
 
   return (
     <div style={pageStyle}>
@@ -1063,6 +1067,7 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
           {conflict && (
             <VersionConflictDialog
               form={form.canonical_json}
+              existing={editsExisting}
               mine={conflict.mine}
               current={conflict.values}
               base={conflict.base}
@@ -1112,6 +1117,7 @@ export const LiveSession = forwardRef<SectionHandle, LiveSessionProps>(function 
               ref={runtimeRef}
               definition={form.canonical_json}
               initialValues={editorSource?.values}
+              stored={submitted || locked || session.mode === 'view' || isWithdrawn ? 'final' : editsExisting ? 'open' : undefined}
               patientId={session.patientId}
               ehrId={session.ehrId}
               encounterId={searchParams.get('encounterId') || undefined}

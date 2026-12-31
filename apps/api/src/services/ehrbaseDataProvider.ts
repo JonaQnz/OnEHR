@@ -201,9 +201,8 @@ function encodeComposition<T>(serialize: () => T): T {
  * own generated FLAT *example* for a template with such a field omits
  * `mappings` entirely). A FLAT POST/PUT carrying any `path/mappings/N|...`
  * key is rejected wholesale ("Could not consume Parts"), for every field in
- * the composition, not just the mapped one. commitComposition's submit path
- * (not draft/autosave - see its own comment) routes such a form through
- * commitContribution's canonical (nested RM) JSON path instead, which this
+ * the composition, not just the mapped one. commitComposition routes such a
+ * form through commitContribution's canonical (nested RM) JSON path instead, which this
  * CDR does accept for `mappings` (confirmed against a real production
  * Composition - see canonicalComposition.ts's buildLeafDvValue). */
 export function hasCodeMappings(definition: CanonicalForm): boolean {
@@ -317,9 +316,10 @@ function correlationFailure(): never {
   throw new EhrbaseProviderError('Contribution versions cannot be uniquely assigned to the prepared forms', 'CONTRIBUTION_CORRELATION_FAILED', 502);
 }
 
-// The CDR may reorder results. Existing compositions carry a known UID.
-// For several new documents, record an opaque operation ID in each version's
-// audit description. Never append technical data to the clinical content.
+// The CDR may reorder results. Existing compositions and new ones stored under
+// an ID of ours carry a known UID. For several others, record an opaque
+// operation ID in each version's audit description. Never append technical
+// data to the clinical content.
 function creationMarker(op: ContributionOperation): string {
   if (!op.correlationId) return correlationFailure();
   return '[OnEHR:' + op.correlationId + ']';
@@ -332,15 +332,15 @@ async function correlateContributionVersions(
   const remaining = new Map(versions.map(version => [version.compositionUid, version]));
   if (remaining.size !== versions.length || versions.length !== operations.length) return correlationFailure();
   const matched: ContributionCommitResult['versions'] = [];
+  const creations: ContributionOperation[] = [];
   for (const op of operations) {
-    if (!op.precedingVersionUid) continue;
-    const uid = op.precedingVersionUid.split('::')[0];
-    const version = remaining.get(uid);
+    const uid = op.precedingVersionUid?.split('::')[0] ?? op.documentId;
+    const version = uid ? remaining.get(uid) : undefined;
+    if (!version && !op.precedingVersionUid) { creations.push(op); continue; }
     if (!version || version.versionUid === op.precedingVersionUid) return correlationFailure();
     matched.push({ operationIndex: op.operationIndex, versionUid: version.versionUid });
-    remaining.delete(uid);
+    remaining.delete(version.compositionUid);
   }
-  const creations = operations.filter(op => !op.precedingVersionUid);
   for (const version of remaining.values()) {
     const description = creations.length > 1 ? await readDescription(version) : undefined;
     const candidates = creations.length === 1 ? creations
@@ -392,7 +392,7 @@ async function getWebTemplateTree(form: CanonicalForm, canonical = true): Promis
 export class EhrbaseDataProvider implements FormDataProvider {
   public readonly id = 'ehrbase';
   public readonly displayName = 'EHRbase';
-  public readonly capabilities = ['load', 'submit', 'draft'] as const;
+  public readonly capabilities = ['load', 'submit'] as const;
 
   private readonly http: ProviderHttp;
   private readonly configOverride?: ProviderConfig;
@@ -538,6 +538,15 @@ export class EhrbaseDataProvider implements FormDataProvider {
     return `${documentId}::${systemId}::1`;
   }
 
+  /** The version UID a save will get. EHRbase counts up by one and refuses any other base. */
+  public async nextVersionUid(context: FormDataProviderContext, target: { documentId?: string; precedingVersionUid?: string }): Promise<string> {
+    const versionUid = target.precedingVersionUid
+      ? incrementVersionUid(target.precedingVersionUid)
+      : await this.firstVersionUid(await this.resolveEhrId(context), target.documentId);
+    if (!versionUid) throw new EhrbaseProviderError('The version of a document cannot be told before it is saved', 'DOCUMENT_VERSION_UNKNOWN', 502);
+    return versionUid;
+  }
+
   /** The first version of the document stored under this ID, if there is one. */
   public async findDocument(context: FormDataProviderContext, documentId: string): Promise<string | undefined> {
     const ehrId = await this.resolveEhrId(context);
@@ -547,6 +556,21 @@ export class EhrbaseDataProvider implements FormDataProvider {
       if (error instanceof EhrbaseProviderError && error.status === 404) return undefined;
       throw error;
     });
+  }
+
+  /** The latest version of a document. Asked without a version, EHRbase answers 204 once it was withdrawn and 404 if it never had it. */
+  public async currentVersion(context: FormDataProviderContext, documentId: string): Promise<{ versionUid: string } | 'withdrawn' | undefined> {
+    const ehrId = await this.resolveEhrId(context);
+    try {
+      const response = await this.http.get(`${await this.providerBaseUrl()}/ehr/${encodeURIComponent(ehrId)}/composition/${encodeURIComponent(documentId)}`, await this.requestOptions()) as ProviderResponse;
+      if (response.status === 204) return 'withdrawn';
+      const versionUid = text(response.data?.uid?.value);
+      if (versionUid?.includes('::')) return { versionUid };
+      throw new EhrbaseProviderError('EHRbase returned a document without its version', 'DOCUMENT_VERSION_UNKNOWN', 502);
+    } catch (error: any) {
+      if (error?.response?.status === 404) return undefined;
+      return this.handleError(error);
+    }
   }
 
   /** The current version of a document and whether it holds exactly these
@@ -737,24 +761,11 @@ export class EhrbaseDataProvider implements FormDataProvider {
   }
 
   public async submit(input: FormDataProviderSubmitInput): Promise<FormDataProviderSubmitResult> {
-    return (await this.commitComposition(input, 'submit')).result;
+    return (await this.commitComposition(input)).result;
   }
 
   /**
-   * Persists the current (possibly incomplete) values as the session's
-   * running draft - same create-vs-update targeting as submit(), so a
-   * session that already has a draft composition keeps writing new versions
-   * of that same composition rather than spawning a new one on every
-   * autosave. The eventual submit() reuses that same reference too, once
-   * one exists, so "draft, then finalize" lands as one continuous version
-   * history, not two disconnected compositions.
-   */
-  public async draft(input: FormDataProviderSubmitInput): Promise<FormDataProviderSubmitResult> {
-    return (await this.commitComposition(input, 'draft')).result;
-  }
-
-  /**
-   * Commits a composition the same way submit()/draft() do, but additionally
+   * Commits a composition the same way submit() does, but additionally
    * *attempts* the real openEHR `lifecycle_state`/`change_type` mechanism via
    * the FLAT endpoint's documented `openEHR-AUDIT_DETAILS`/`openEHR-VERSION`
    * headers, then reads the committed version back to check whether the CDR
@@ -766,11 +777,11 @@ export class EhrbaseDataProvider implements FormDataProvider {
    * Once a connection is seen to ignore the headers, subsequent calls skip
    * the pointless attempt+readback round-trip for that connection.
    */
-  public async commitWithLifecycle(input: CommitWithLifecycleInput, label: 'submit' | 'draft'): Promise<CommitWithLifecycleResult> {
+  public async commitWithLifecycle(input: CommitWithLifecycleInput): Promise<CommitWithLifecycleResult> {
     const url = await this.providerBaseUrl();
     const attemptHeaders = lifecycleHeaderSupport.get(url) !== false;
     const auditHeaders = attemptHeaders ? this.buildAuditHeaders(input) : undefined;
-    const { result, ehrId, fullVersionUid } = await this.commitComposition(input, label, { auditHeaders });
+    const { result, ehrId, fullVersionUid } = await this.commitComposition(input, { auditHeaders });
 
     let lifecycleConfirmed = false;
     let changeTypeConfirmed = !input.desiredChangeType;
@@ -957,9 +968,7 @@ export class EhrbaseDataProvider implements FormDataProvider {
    * 412 - covering multi-composition conflict detection for free, no
    * bespoke concurrency layer needed here. One confirmed limitation:
    * `lifecycle_state: incomplete` is silently forced to `complete` - out of
-   * scope for this method's job (grouped finalize of already-valid forms);
-   * drafts stay on the existing commitWithLifecycle()/FLAT autosave
-   * pipeline, untouched.
+   * scope for this method's job (grouped finalize of already-valid forms).
    *
    * Deliberately *only* the POST: it never reads back (see
    * readBackContribution), so a caller that gets a UID here knows exactly
@@ -982,27 +991,23 @@ export class EhrbaseDataProvider implements FormDataProvider {
     const options = await this.requestOptions();
     const committerName = input.context.userId || 'Form Builder';
     const committer = { _type: 'PARTY_IDENTIFIED', name: committerName };
-    const creations = input.operations.filter(op => !op.precedingVersionUid);
-    if (creations.length > 1 && new Set(creations.map(creationMarker)).size !== creations.length) return correlationFailure();
     const overallChangeType = input.operations.every((op) => op.desiredChangeType === 'creation') ? 'creation' : 'modification';
     const firstVersions = await Promise.all(input.operations.map(op => (op.precedingVersionUid ? undefined : this.firstVersionUid(ehrId, op.documentId))));
+    const unnamed = input.operations.filter((op, index) => !op.precedingVersionUid && !firstVersions[index]);
+    if (unnamed.length > 1 && new Set(unnamed.map(creationMarker)).size !== unnamed.length) return correlationFailure();
     const body = {
       ...(input.contributionId ? { uid: { _type: 'HIER_OBJECT_ID', value: input.contributionId } } : {}),
       versions: input.operations.map((op, index) => ({
         data: firstVersions[index] ? { ...op.data, uid: { _type: 'OBJECT_VERSION_ID', value: firstVersions[index] } } : op.data,
         ...(op.precedingVersionUid ? { preceding_version_uid: { value: op.precedingVersionUid } } : {}),
-        // Contribution's job here is the grouped *finalize* step (Epic 4's
-        // own scope decision) - drafts stay on the existing FLAT autosave
-        // pipeline (commitWithLifecycle), so every operation committed this
-        // way is always 'complete'. Confirmed live: `incomplete` is
-        // silently forced to `complete` on this CDR regardless, matching
-        // the FLAT-header finding - so this was never a real choice anyway.
+        // Only finalized forms are committed, drafts stay in onEHR. Confirmed
+        // live: this CDR forces `incomplete` to `complete` anyway.
         lifecycle_state: { value: 'complete', defining_code: { terminology_id: { value: 'openehr' }, code_string: '532' } },
         commit_audit: {
           system_id: 'form-builder',
           committer,
           change_type: { value: op.desiredChangeType, defining_code: { terminology_id: { value: 'openehr' }, code_string: changeTypeCode(op.desiredChangeType) } },
-          ...(creations.length > 1 && !op.precedingVersionUid
+          ...(unnamed.length > 1 && unnamed.includes(op)
             ? { description: { value: [op.changeDescription, creationMarker(op)].filter(Boolean).join(' ') } }
             : op.changeDescription ? { description: { value: op.changeDescription } } : {}),
         },
@@ -1216,12 +1221,11 @@ export class EhrbaseDataProvider implements FormDataProvider {
    */
   private async commitComposition(
     input: FormDataProviderSubmitInput,
-    label: 'submit' | 'draft',
     extra?: { auditHeaders?: Record<string, string> },
   ): Promise<CompositionWrite> {
     const target: { ehrId?: string; base?: string; created?: string } = {};
     try {
-      return await this.writeComposition(input, label, target, extra);
+      return await this.writeComposition(input, target, extra);
     } catch (error) {
       const uid = target.base ?? target.created;
       const stale = isStaleWrite(error);
@@ -1235,7 +1239,7 @@ export class EhrbaseDataProvider implements FormDataProvider {
       // An earlier attempt of this session arrived without an answer, and the
       // values changed since: they become the next version of that document.
       if (target.created && stored?.versionUid === target.created) {
-        return this.commitComposition({ ...input, reference: target.created, continuesDraft: true }, label, extra);
+        return this.commitComposition({ ...input, reference: target.created, continuesDraft: true }, extra);
       }
       if (!target.base && !stored) throw error;
       throw new EhrbaseProviderError('The composition changed since it was loaded. Reload the form before saving.', 'COMPOSITION_VERSION_CONFLICT', 409);
@@ -1244,7 +1248,6 @@ export class EhrbaseDataProvider implements FormDataProvider {
 
   private async writeComposition(
     input: FormDataProviderSubmitInput,
-    label: 'submit' | 'draft',
     target: { ehrId?: string; base?: string; created?: string },
     extra?: { auditHeaders?: Record<string, string> },
   ): Promise<CompositionWrite> {
@@ -1261,29 +1264,20 @@ export class EhrbaseDataProvider implements FormDataProvider {
     }
     const id = templateId(input.form);
     // See hasCodeMappings's own comment: TERM_MAPPING has no FLAT
-    // representation on this CDR at all. Only submit (not draft/autosave -
-    // commitContribution has no incomplete/draft lifecycle) reroutes to the
-    // canonical-JSON Contribution path; an in-progress autosave still goes
-    // through FLAT below and simply can't carry the mapping yet, same as
-    // it couldn't carry any other WebTemplate-invisible RM data.
+    // representation on this CDR at all, so such a form goes the
+    // canonical-JSON Contribution path.
     // The same goes for the LINK to a document this one was taken over from.
     const takenFrom = mode !== 'edit' && input.sourceReference ? { ehrId, versionUid: input.sourceReference } : undefined;
-    const needsCanonicalComposition = label === 'submit' && (hasCodeMappings(input.form.definition) || Boolean(takenFrom));
+    const needsCanonicalComposition = hasCodeMappings(input.form.definition) || Boolean(takenFrom);
     const wtTree = (requiresWebTemplateMapping(input.form.definition) || needsCanonicalComposition)
       ? await getWebTemplateTree(input.form.definition, needsCanonicalComposition || mode === 'edit')
       : undefined;
 
-    // draft() always trusts its given reference as an update target - the
-    // caller (formSessionService) only ever hands it a reference it already
-    // knows is safe to continue (this session's own prior draft, or, when
-    // seeding an edit-mode session's first draft, the composition actually
-    // being edited). submit()'s policy is stricter and unchanged in the
-    // normal case (only edit mode updates in place) precisely so a
-    // prefill's source composition, or any other externally-supplied
-    // reference, is never silently overwritten - continuesDraft is the one
-    // explicit exception, set only when the reference is this session's own
-    // autosaved draft.
-    const updatesExistingComposition = label === 'draft' ? Boolean(input.reference) : (mode === 'edit' || Boolean(input.continuesDraft));
+    // Only edit mode updates in place, so that a prefill's source composition,
+    // or any other externally-supplied reference, is never silently
+    // overwritten. continuesDraft is the one explicit exception, set only when
+    // the reference is a document this session itself created earlier.
+    const updatesExistingComposition = mode === 'edit' || Boolean(input.continuesDraft);
     let versionUid = updatesExistingComposition ? versionUidFromReference(input.reference) : undefined;
     if (updatesExistingComposition && !versionUid) {
       try {
@@ -1341,7 +1335,7 @@ export class EhrbaseDataProvider implements FormDataProvider {
     const options = await this.requestOptions();
     if (extra?.auditHeaders) options.headers = { ...options.headers, ...extra.auditHeaders };
 
-    console.info(`[EhrbaseDataProvider] ${label === 'draft' ? 'Autosaving draft composition' : 'Submitting composition'}`, {
+    console.info('[EhrbaseDataProvider] Submitting composition', {
       fieldCount: Object.keys(input.values).length,
       operation: updatesExistingComposition ? 'update-existing' : 'create-new',
     });
@@ -1349,18 +1343,7 @@ export class EhrbaseDataProvider implements FormDataProvider {
     try {
       if (updatesExistingComposition) {
         if (!versionUid) {
-          if (label === 'draft') {
-            // No composition to update yet (e.g. edit-mode session whose
-            // provider data hasn't loaded) - a draft write degrades to a
-            // create instead of hard-failing the autosave.
-            response = await this.http.post(`${await this.providerBaseUrl()}/ehr/${encodeURIComponent(ehrId)}/composition`, body, {
-              ...options,
-              params: { templateId: id, format: 'FLAT' },
-              headers: { ...options.headers, Prefer: 'return=representation' },
-            }) as ProviderResponse;
-          } else {
-            throw new EhrbaseProviderError(`No existing composition found for template '${id}'; edit mode cannot create one`, 'COMPOSITION_NOT_FOUND_FOR_EDIT', 404);
-          }
+          throw new EhrbaseProviderError(`No existing composition found for template '${id}'; edit mode cannot create one`, 'COMPOSITION_NOT_FOUND_FOR_EDIT', 404);
         } else {
           if (typeof this.http.put !== 'function') {
             throw new EhrbaseProviderError('The configured EHRbase transport does not support versioned composition updates', 'EHRBASE_UPDATE_UNSUPPORTED', 502);

@@ -5,7 +5,8 @@ import { v4 as uuidv4 } from 'uuid';
 import { FORM_DEFINITION_SCHEMA_VERSION, migrateCanonicalFormToV1 } from 'core';
 import prisma from '../db/prisma';
 import { HttpError } from '../middleware/errorHandler';
-import { findLatestPublishedVersion, formLineageId, FormLineageId, FormVersionId } from './formIdentity';
+import { findLatestPublishedVersion, formLineageId, formUid, FormLineageId, FormVersionId } from './formIdentity';
+import { checksumToPublish } from './formChecksum';
 import {
   assertCompositionDependencies,
   compileDefinitionScripts,
@@ -49,20 +50,28 @@ function statusChange(form: Form, status: 'archived' | 'deleted') {
   return { status, canonical_json: { ...definition, status, revision: (definition.revision ?? 0) + 1 } };
 }
 
-export async function nextDraftVersion(parentId: string, db: Pick<Prisma.TransactionClient, 'form'> = prisma): Promise<string> {
+type Release = [major: number, minor: number, patch: number];
+const releaseOf = (version: string): Release | undefined => {
+  const match = version.match(/^(\d+)\.(\d+)\.(\d+)/);
+  return match ? [Number(match[1]), Number(match[2]), Number(match[3])] : undefined;
+};
+const compareReleases = (a: Release, b: Release): number => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+
+/**
+ * The number of the next draft of a form. An import names the one the version
+ * has at its source: it is kept if no version here is as high.
+ */
+export async function nextDraftVersion(parentId: string, db: Pick<Prisma.TransactionClient, 'form'> = prisma, imported?: string): Promise<string> {
   const siblings = await db.form.findMany({ where: { parent_id: parentId }, select: { version: true } });
-  let maxMajor = 0;
-  let maxMinor = 0;
-  for (const sibling of siblings) {
-    const match = sibling.version.match(/^(\d+)\.(\d+)\.(\d+)/);
-    if (!match) continue;
-    // The initial 0.x draft already reserves release 1.0.0.
-    const major = Number(match[1]) || 1;
-    const minor = Number(match[1]) ? Number(match[2]) : 0;
-    if (major > maxMajor) { maxMajor = major; maxMinor = minor; }
-    else if (major === maxMajor && minor > maxMinor) { maxMinor = minor; }
-  }
-  return `${maxMajor}.${maxMinor + 1}.0-draft`;
+  // The initial 0.x draft already reserves release 1.0.0.
+  const taken = siblings.flatMap(({ version }): Release[] => {
+    const release = releaseOf(version);
+    return release ? [release[0] ? release : [1, 0, 0]] : [];
+  });
+  const highest = taken.sort(compareReleases).at(-1) ?? [0, 0, 0];
+  const wanted = imported ? releaseOf(imported) : undefined;
+  if (wanted?.[0] && compareReleases(wanted, highest) > 0) return `${wanted.join('.')}-draft`;
+  return `${highest[0]}.${highest[1] + 1}.0-draft`;
 }
 
 /** Publishes one version and archives the previously published sibling of the same lineage. */
@@ -89,6 +98,7 @@ export async function publishFormVersion(formId: FormVersionId, expected?: numbe
   await assertCompositionDependencies(canonicalForm, formId);
   await pinPublishedDefinition(canonicalForm);
   const compiledDefinition = compileDefinitionScripts(canonicalForm);
+  const content_checksum = await checksumToPublish(compiledDefinition);
   return withFormLineage(parentId, async tx => {
     const siblings = await tx.form.findMany({ where });
     // Do not immediately supersede a release made while this one was being prepared.
@@ -97,7 +107,7 @@ export async function publishFormVersion(formId: FormVersionId, expected?: numbe
     }
     const published = await tx.form.update({
       where: unchanged(form),
-      data: { status: 'published', version: newVersion, canonical_json: compiledDefinition as any },
+      data: { status: 'published', version: newVersion, content_checksum, canonical_json: compiledDefinition as any },
     });
     for (const sibling of siblings) {
       await tx.form.update({ where: unchanged(sibling), data: statusChange(sibling, 'archived') });
@@ -122,7 +132,7 @@ export async function createDraftFromVersion(formId: FormVersionId, expected?: n
     const definition = form.canonical_json as any;
     const canonical_json = { ...definition, id, revision: 0, version, status: 'draft',
       schemaVersion: definition.schemaVersion || FORM_DEFINITION_SCHEMA_VERSION, extensions: definition.extensions || {} };
-    return tx.form.create({ data: { id, parent_id: parentId, name: form.name, version, status: 'draft', canonical_json } });
+    return tx.form.create({ data: { id, parent_id: parentId, form_uid: formUid(form), name: form.name, version, status: 'draft', canonical_json } });
   });
 }
 

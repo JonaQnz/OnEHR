@@ -233,7 +233,7 @@ test('GET /parent/:parentId/latest-published returns 404 when nothing is publish
 });
 
 test('create-draft takes its version from nextDraftVersion and parents it to the lineage', async () => {
-  const source = formRow(PUBLISHED_ID, canonical({ id: PUBLISHED_ID, version: '1.0.0', status: 'published' }), { status: 'published' });
+  const source = formRow(PUBLISHED_ID, canonical({ id: PUBLISHED_ID, version: '1.0.0', status: 'published' }), { status: 'published', form_uid: 'uid-of-the-form' });
   // A newer draft already exists under the same lineage - the shared
   // implementation must bump past it instead of repeating "1.1.0-draft".
   const existingDraft = formRow('55555555-5555-4555-8555-555555555555', canonical({ id: '55555555-5555-4555-8555-555555555555', version: '1.2.0-draft' }));
@@ -246,6 +246,7 @@ test('create-draft takes its version from nextDraftVersion and parents it to the
       assert.equal(body.message, 'Draft created');
       assert.equal(body.form.version, '1.3.0-draft');
       assert.equal(body.form.parent_id, LINEAGE_ID);
+      assert.equal(body.form.form_uid, 'uid-of-the-form');
       assert.equal(body.form.status, 'draft');
       assert.notEqual(body.form.id, PUBLISHED_ID);
       assert.equal(store.get(body.form.id).version, '1.3.0-draft');

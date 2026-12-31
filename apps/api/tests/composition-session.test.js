@@ -6,6 +6,9 @@ require('./support/transactionLock').installTransactionLock();
 const patients = require('../dist/services/patientService');
 const formSessions = require('../dist/services/formSessionService');
 const compositions = require('../dist/services/compositionSessionService');
+// Starting a form asks EHRbase for a template. Here it is there.
+const templates = require('../dist/services/formInstanceTemplate');
+templates.provideFormInstanceTemplate = async () => ({ state: 'present' });
 
 const actor = { userId: 'clinician-1', authMode: 'local' };
 const original = {
@@ -18,6 +21,7 @@ const original = {
   compositionUpdate: prisma.compositionSession.update,
   compositionUpdateMany: prisma.compositionSession.updateMany,
   formSessionFindMany: prisma.formSession.findMany,
+  formSessionUpdateMany: prisma.formSession.updateMany,
   resolvePatientReference: patients.resolvePatientReference,
   getFormSession: formSessions.getFormSession,
   validateFormSession: formSessions.validateFormSession,
@@ -93,6 +97,10 @@ function installStore({ blocks, openEhrOptions } = {}) {
     return { count: 1 };
   };
   prisma.formSession.findMany = async ({ where }) => where.id.in.map((id) => childRows.get(id)).filter(Boolean);
+  prisma.formSession.updateMany = async ({ where, data }) => {
+    childRows.set(where.id, { ...childRows.get(where.id), ...data });
+    return { count: 1 };
+  };
   patients.resolvePatientReference = async (patientId, namespace) => ({ patientId: patientId === 'local-ada' ? 'ada-1' : patientId, patientNamespace: namespace || 'tenant-a', ehrId: `ehr-${patientId === 'local-ada' ? 'ada-1' : patientId}` });
   formSessions.getFormSession = async (id) => {
     const row = childRows.get(id);
@@ -115,6 +123,7 @@ function installStore({ blocks, openEhrOptions } = {}) {
     prisma.compositionSession.update = original.compositionUpdate;
     prisma.compositionSession.updateMany = original.compositionUpdateMany;
     prisma.formSession.findMany = original.formSessionFindMany;
+    prisma.formSession.updateMany = original.formSessionUpdateMany;
     patients.resolvePatientReference = original.resolvePatientReference;
     formSessions.getFormSession = original.getFormSession;
     formSessions.validateFormSession = original.validateFormSession;
@@ -136,6 +145,35 @@ test('composition session resumes a draft for the same canonical patient and nam
   } finally { store.restore(); }
 });
 
+test('a form that could not be saved is refused before it is filled in, an open draft stays accessible', async (t) => {
+  const start = (extra = {}) => compositions.startCompositionSession({ compositionFormId: 'composition-form', patientId: 'local-ada', patientNamespace: 'tenant-a', mode: 'create', ...extra }, actor);
+  const answer = (state) => { t.mock.method(templates, 'provideFormInstanceTemplate', async () => ({ state, status: 403 })); };
+  const sectionsGoTo = (...providers) => { prisma.form.findMany = async () => providers.map((providerId) => ({ canonical_json: providerId ? { settings: { submission: { providerId } } } : {} })); };
+  const refused = (error) => error.status === 409 && error.details.code === 'FORM_INSTANCE_TEMPLATE_MISSING' && /startet nicht/.test(error.message);
+  const store = installStore();
+  try {
+    sectionsGoTo(undefined);
+    for (const state of ['missing', 'denied']) {
+      answer(state);
+      await assert.rejects(start(), refused, state);
+      await assert.rejects(start({ forceNew: true }), refused, state);
+    }
+    assert.equal(store.records.size, 0, 'nothing is left behind');
+    // Showing something writes nothing, and a form sent to a plugin does not end up in EHRbase.
+    assert.equal((await start({ mode: 'view' })).mode, 'view');
+    sectionsGoTo('outbox');
+    await start({ patientNamespace: 'tenant-b' });
+    sectionsGoTo('outbox', undefined);
+    await assert.rejects(start({ patientNamespace: 'tenant-c' }), refused);
+    // Without an answer the draft is kept here until EHRbase is back.
+    answer('unreachable');
+    const draft = await start();
+    answer('missing');
+    assert.equal((await start()).id, draft.id);
+    await assert.rejects(start({ forceNew: true }), refused);
+  } finally { store.restore(); }
+});
+
 test('storageStrategy "always_new" on the Composition form skips resuming an open session', async () => {
   const store = installStore({ openEhrOptions: { storageStrategy: 'always_new' } });
   try {
@@ -153,6 +191,8 @@ test('attaching, validating and submitting child forms updates the parent progre
     const attached = await compositions.attachCompositionChild(parent.id, 'person', 'child-1', actor);
     assert.equal(attached.status, 'in_progress');
     assert.equal(attached.progress.started, 1);
+    const child = store.childRows.get('child-1');
+    assert.deepEqual([child.compositionSessionId, child.blockId], [parent.id, 'person'], 'the section names its form as well');
 
     const validated = await compositions.validateCompositionSession(parent.id, actor);
     assert.equal(validated.valid, true);

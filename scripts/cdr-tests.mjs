@@ -33,6 +33,7 @@ const LANES = [
     ['Saving new and changed documents', 'apps/api/tests/integration/ehrbase-clinical-save.test.js'],
     ['Forms made of several sections', 'apps/api/tests/integration/composition-save-plan.test.js'],
     ['Forms with scripts and codes', 'apps/api/tests/integration/test-forms.test.js'],
+    ['Document of a filled-in form', 'tests/integration/form-instance.test.js'],
   ],
   [
     ['Clinical example "Stationäre Aufnahme"', 'tests/integration/admission-package.test.js'],
@@ -45,6 +46,7 @@ const LANES = [
     ['Mobility package', 'apps/api/tests/integration/mobilitaet-bundle.test.js'],
     ['Import into the terminology server', 'packages/formbuilder-plugin-hapi-terminology/tests/import.integration.test.js'],
     ['Two people editing at once', 'apps/api/tests/integration/form-concurrency.test.js'],
+    ['Identity of a form', 'apps/api/tests/integration/form-identity.test.js'],
   ],
 ];
 

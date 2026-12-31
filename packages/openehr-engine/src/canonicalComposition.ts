@@ -44,13 +44,16 @@ export interface CanonicalCompositionContext {
 /** Marks the LINK to the document a new one was taken over from. */
 export const TAKEN_OVER_LINK_TYPE = 'taken over from';
 
+/** The address of one exact document version. */
+export const documentUri = (ehrId: string, versionUid: string): string => `ehr:/${ehrId}/compositions/${versionUid}`;
+
 /** The version is named in full, so later versions of the source change nothing. */
 function sourceLink({ ehrId, versionUid }: { ehrId: string; versionUid: string }, language: string): Record<string, unknown> {
   return {
     _type: 'LINK',
     meaning: { _type: 'DV_TEXT', value: language === 'de' ? 'Übernommen aus' : 'Taken over from' },
     type: { _type: 'DV_TEXT', value: TAKEN_OVER_LINK_TYPE },
-    target: { _type: 'DV_EHR_URI', value: `ehr:/${ehrId}/compositions/${versionUid}` },
+    target: { _type: 'DV_EHR_URI', value: documentUri(ehrId, versionUid) },
   };
 }
 
@@ -84,15 +87,15 @@ const STRUCTURAL_RM_TYPES = new Set([
   'POINT_EVENT', 'INTERVAL_EVENT',
 ]);
 
-function codePhrase(terminologyId: string, code: string): Canonical {
+export function codePhrase(terminologyId: string, code: string): Canonical {
   return { _type: 'CODE_PHRASE', terminology_id: { _type: 'TERMINOLOGY_ID', value: terminologyId }, code_string: code };
 }
 
-function dvText(value: string): Canonical {
+export function dvText(value: string): Canonical {
   return { _type: 'DV_TEXT', value };
 }
 
-function dvDateTime(value: string): Canonical {
+export function dvDateTime(value: string): Canonical {
   return { _type: 'DV_DATE_TIME', value };
 }
 
@@ -118,7 +121,7 @@ function nodeName(node: WebTemplateTreeNode): Canonical {
 // never gets this (it isn't its own archetype root).
 const ARCHETYPE_ID_RE = /^openEHR-[A-Z_]+-[A-Z_]+\.[a-zA-Z0-9_-]+\.v\d+(?:\.\d+){0,2}$/;
 
-function archetypeDetails(archetypeNodeId: string, opts?: { templateId?: string; rmVersion?: string }): Canonical | undefined {
+export function archetypeDetails(archetypeNodeId: string, opts?: { templateId?: string; rmVersion?: string }): Canonical | undefined {
   if (!ARCHETYPE_ID_RE.test(archetypeNodeId)) return undefined;
   return {
     _type: 'ARCHETYPED',

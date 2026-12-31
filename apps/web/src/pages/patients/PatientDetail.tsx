@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import '../clinicalRuntime.css';
 import { API_BASE_URL } from '../../integration/apiBaseUrl';
@@ -22,6 +22,7 @@ import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 import { useDebugMode } from '../../hooks/useDebugMode';
 import { FollowUpSteps } from '../../components/FollowUpSteps';
 import { useAuth } from '../../App';
+import StoredForm, { versionsHere, type StoredForms } from './StoredForm';
 import { selectCockpitForm, type CockpitLineSetting } from './cockpitForm';
 import { templateName } from '../mappings/titles';
 
@@ -59,6 +60,8 @@ interface FormLayoutElement {
 interface StoredForm {
   id: string;
   parent_id?: string | null;
+  form_uid?: string | null;
+  content_checksum?: string | null;
   name: string;
   storedName?: string;
   version: string;
@@ -440,6 +443,22 @@ export default function PatientDetail() {
     return () => controller.abort();
   }, [id]);
 
+  // The filled-in forms in EHRbase, also those another installation saved. Apart
+  // from the rest, so that a slow EHRbase does not hold up the record.
+  const [storedForms, setStoredForms] = useState<StoredForms>();
+  const loadStoredForms = useCallback(async (patientId: string, signal: AbortSignal) => {
+    const found = await request<StoredForms>(`/patients/${encodeURIComponent(patientId)}/form-instances`, signal).catch(() => undefined);
+    if (signal.aborted) return;
+    setStoredForms((known) => (Array.isArray(found?.instances) ? found : { instances: known?.instances ?? [], unreadable: known?.unreadable ?? 0, current: false }));
+  }, []);
+  useEffect(() => {
+    if (!id) return undefined;
+    const controller = new AbortController();
+    setStoredForms(undefined);
+    void loadStoredForms(id, controller.signal);
+    return () => controller.abort();
+  }, [id, loadStoredForms]);
+
   // Loaded lazily (only once the Debug tab is actually opened, not on every
   // patient page visit) - these are raw request/response bodies, not
   // something worth fetching unless a debugger asked to see them.
@@ -571,13 +590,23 @@ export default function PatientDetail() {
       return { ...parent, type: 'composition' as const, parts, updatedAt,
         title: formsById.get(parent.compositionFormId)?.name || t('Zusammengesetztes Formular') };
     });
+    // A section changed later has a new session, which takes the place of the old one in its form.
+    const documentOf = (row: FormSessionRecord) => row.status === 'submitted' ? row.providerReference?.split('/').pop()?.split('::')[0] : undefined;
+    const inForms = new Set([...attached].map(rowId => documentOf(byId.get(rowId)!)));
+    const replaced = (row: FormSessionRecord) => Boolean(documentOf(row)) && inForms.has(documentOf(row));
+    // What this installation filled in itself is there already, with the same ID.
+    const here = new Set(compositionSessions.map(row => row.id));
     return [
-      ...sessions.filter(row => !attached.has(row.id)).map(row => ({
+      ...(storedForms?.instances || []).filter(form => !here.has(form.id)).map(form => ({
+        type: 'stored' as const, id: form.id, form, title: versionsHere(forms, form).exact?.name || form.formName,
+        status: 'submitted' as const, updatedAt: form.savedAt,
+      })),
+      ...sessions.filter(row => !attached.has(row.id) && !replaced(row)).map(row => ({
         ...row, type: 'form' as const, title: formsById.get(row.formId)?.name || t('Unbekanntes Formular'),
       })),
       ...documents,
     ].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
-  }, [sessions, compositionSessions, formsById]);
+  }, [sessions, compositionSessions, formsById, storedForms, forms]);
 
   const publishedForms = useMemo(() => {
     const grouped = new Map<string, StoredForm>();
@@ -657,7 +686,7 @@ export default function PatientDetail() {
 
   const submittedCount = allSessions.filter((session) => session.status === 'submitted').length;
   const openCount = allSessions.filter((session) => ['draft', 'in_progress', 'ready'].includes(session.status)).length;
-  const distinctFormCount = new Set(allSessions.map(session => session.type === 'form' ? session.formId : session.compositionFormId)).size;
+  const distinctFormCount = new Set(allSessions.map(session => session.type === 'form' ? session.formId : session.type === 'stored' ? versionsHere(forms, session.form).exact?.id || session.form.formId : session.compositionFormId)).size;
   const latestSession = allSessions[0];
 
   const formName = (session: FormSessionRecord) => formsById.get(session.formId)?.name || t('Unbekanntes Formular');
@@ -712,11 +741,13 @@ export default function PatientDetail() {
       setSessions(forms);
       setCompositionSessions(compositions);
       setListError('');
+      // Only now: a form that was just saved here must not look like one from elsewhere.
+      return loadStoredForms(patient.id, controller.signal);
     }).catch(() => {
       if (!controller.signal.aborted) setListError(t('Dokumentliste konnte nicht aktualisiert werden.'));
     });
     return () => controller.abort();
-  }, [patient, workflowForm, activeTab]);
+  }, [patient, workflowForm, activeTab, loadStoredForms]);
 
   const sessionEntries = (session: FormSessionRecord) => {
     const descriptors = collectFieldDescriptors(formsById.get(session.formId)?.canonical_json?.layout);
@@ -761,9 +792,16 @@ export default function PatientDetail() {
     </Suspense>
   );
 
+  const storedFormsNote = !storedForms ? t('Gespeicherte Formulare aus EHRbase werden geladen …') : [
+    !storedForms.current && t('EHRbase hat nicht geantwortet. Gespeicherte Formulare erscheinen im zuletzt bekannten Stand, einzelne können fehlen.'),
+    storedForms.unreadable > 0 && (storedForms.unreadable === 1 ? t('1 Formular ist in EHRbase unvollständig gespeichert und fehlt in dieser Liste.')
+      : t('{count} Formulare sind in EHRbase unvollständig gespeichert und fehlen in dieser Liste.', { count: storedForms.unreadable })),
+  ].filter(Boolean).join(' ');
+
   const renderDocuments = () => (
     <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-      {allSessions.length === 0 ? (
+      {storedFormsNote && <p role="status" style={{ margin: 0, padding: '1rem 1.25rem', borderBottom: '1px solid var(--border)', color: storedForms ? '#b45309' : 'var(--text-muted)', fontSize: '0.85rem' }}>{storedFormsNote}</p>}
+      {allSessions.length === 0 && storedFormsNote ? null : allSessions.length === 0 ? (
         <EmptyState
           icon={<Activity size={48} style={{ margin: '0 auto' }} />}
           title={t('Bisher keine Formulardaten erfasst.')}
@@ -778,10 +816,11 @@ export default function PatientDetail() {
             const expanded = expandedSessionId === session.id;
             const context = new URLSearchParams({
               patientId: patient.patientId,
-              patientNamespace: session.patientNamespace || patient.namespace || '',
-              ehrId: session.ehrId || patient.ehrId || '',
+              patientNamespace: (session.type !== 'stored' && session.patientNamespace) || patient.namespace || '',
+              ehrId: (session.type !== 'stored' && session.ehrId) || patient.ehrId || '',
               returnUrl: `/patients/${id}`,
             });
+            const partCount = session.type === 'form' ? 0 : session.type === 'stored' ? session.form.parts.length : session.parts.length;
             const entries = session.type === 'form' ? sessionEntries(session as FormSessionRecord) : [];
             return (
               <article key={session.id} style={{ borderBottom: '1px solid var(--border)' }}>
@@ -808,8 +847,11 @@ export default function PatientDetail() {
                     <div style={{ minWidth: 0 }}>
                       <strong style={{ display: 'block', overflowWrap: 'anywhere' }}>{session.title}</strong>
                       <span style={{ color: 'var(--text-muted)', fontSize: '0.82rem' }}>
-                        Version {session.type === 'form' ? session.formVersion : session.compositionVersion}
-                        {session.type === 'composition' && session.parts.length > 0 && ` · ${session.parts.length === 1 ? t('1 Formularteil') : t('{count} Formularteile', { count: session.parts.length })}`} {t('· geändert')} {formatDateTime(session.updatedAt)}
+                        Version {session.type === 'form' ? session.formVersion : session.type === 'stored' ? session.form.formVersion : session.compositionVersion}
+                        {partCount > 0 && ` · ${partCount === 1 ? t('1 Formularteil') : t('{count} Formularteile', { count: partCount })}`}{' '}
+                        {session.type !== 'stored' ? <>{t('· geändert')} {formatDateTime(session.updatedAt)}</>
+                          : session.form.own ? t('· gespeichert {time} von Ihnen', { time: formatDateTime(session.updatedAt) })
+                            : t('· gespeichert {time} von {author}', { time: formatDateTime(session.updatedAt), author: session.form.author.name })}
                       </span>
                     </div>
                   </div>
@@ -820,6 +862,7 @@ export default function PatientDetail() {
                 </button>
                 {expanded && (
                   <div style={{ padding: '0 1.25rem 1.25rem 3.35rem' }}>
+                    {session.type === 'stored' && <StoredForm patientId={patient.id} form={session.form} forms={forms} />}
                     {session.type === 'form' && (
                       <p style={{ color: 'var(--text-muted)', fontSize: '.82rem' }}>
                         {entries.length} {t('ausgefüllte Felder')}

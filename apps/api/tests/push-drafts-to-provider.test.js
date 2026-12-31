@@ -1,17 +1,16 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
-// Per-form settings.runtime.pushDraftsToProvider + the global
-// pushDraftsToProviderByDefault (Configurable Settings roadmap, P1):
-// autosaveFormSessionDraft's decision whether a draft save (debounced
-// autosave or the manual "Entwurf speichern" button - both call this same
-// action) also pushes to the session's data provider, or stays purely
-// local until final submit.
+// Drafts stay in onEHR: EHRbase stores every version as complete, so it only
+// gets a document on the final submission. A plugin's data provider that takes
+// drafts gets them, unless settings.runtime.pushDraftsToProvider (per form) or
+// pushDraftsToProviderByDefault (general) says otherwise.
 const prisma = require('../dist/db/prisma').default;
 const patients = require('../dist/services/patientService');
 const compositionRepo = require('../dist/services/compositionRepository');
 const configService = require('../dist/services/configService');
 const formSessions = require('../dist/services/formSessionService');
+const { pluginRegistry } = require('../dist/plugins/pluginRegistry');
 
 const actor = { userId: 'clinician-1', authMode: 'local' };
 
@@ -51,6 +50,7 @@ function installStore({ formPushSetting, pushDraftsToProviderByDefault } = {}) {
     lifecycleState: 'new', lifecycleConfirmed: false, createdAt: now(), updatedAt: now(),
   };
   let commitCalls = 0;
+  let commit;
 
   prisma.form.findUnique = async ({ where }) => (where.id === 'vitals-form' ? form(formPushSetting) : null);
   prisma.formSession.findUnique = async () => ({ ...session });
@@ -60,8 +60,10 @@ function installStore({ formPushSetting, pushDraftsToProviderByDefault } = {}) {
   };
   patients.resolvePatientReference = async (patientId, namespace) => ({ patientId, patientNamespace: namespace, ehrId: `ehr-${patientId}`, origin: 'native' });
   compositionRepo.getCompositionRepository = () => ({
-    commit: async ({ values }) => {
+    commit: async (input) => {
       commitCalls += 1;
+      commit = input;
+      const { values } = input;
       return { providerId: 'ehrbase', reference: 'composition-1::1', lifecycleState: 'incomplete', lifecycleConfirmed: true, values, metadata: {} };
     },
   });
@@ -70,6 +72,7 @@ function installStore({ formPushSetting, pushDraftsToProviderByDefault } = {}) {
   return {
     getSession: () => session,
     getCommitCalls: () => commitCalls,
+    getCommit: () => commit,
     restore: () => {
       prisma.form.findUnique = original.formFindUnique;
       prisma.formSession.findUnique = original.formSessionFindUnique;
@@ -81,39 +84,64 @@ function installStore({ formPushSetting, pushDraftsToProviderByDefault } = {}) {
   };
 }
 
-test('a draft save pushes to the provider by default (unchanged behavior)', async () => {
+/** How many drafts a plugin's data provider got after one save. */
+async function draftsSentToPlugin(settings) {
+  const store = installStore(settings);
+  let sent = 0;
+  const plugin = {
+    id: 'workflow', displayName: 'Workflow', capabilities: ['submit', 'draft'],
+    draft: async () => { sent += 1; return { providerId: 'workflow', reference: 'draft-1' }; },
+  };
+  const original = pluginRegistry.getDataProvider;
+  pluginRegistry.getDataProvider = (id) => (id === 'workflow' ? plugin : undefined);
+  try {
+    const saved = await formSessions.autosaveFormSessionDraft('session-1', 'workflow', actor, { note: 'hello' });
+    assert.deepEqual(saved.values, { note: 'hello' }, 'onEHR keeps the draft in any case');
+    assert.equal(store.getSession().draftReference, sent ? 'draft-1' : null);
+    return sent;
+  } finally {
+    pluginRegistry.getDataProvider = original;
+    store.restore();
+  }
+}
+
+test('a draft never reaches EHRbase, whatever the settings say', async () => {
+  for (const settings of [{}, { formPushSetting: true }, { pushDraftsToProviderByDefault: true }]) {
+    for (const session of [{}, { mode: 'edit', providerReference: 'doc::sys::1', lifecycleState: 'complete' }, { mode: 'prefill', providerReference: 'doc::sys::1' }]) {
+      const store = installStore(settings);
+      try {
+        Object.assign(store.getSession(), session);
+        const before = { ...store.getSession() };
+        const saved = await formSessions.autosaveFormSessionDraft('session-1', 'ehrbase', actor, { note: 'hello' });
+        assert.deepEqual(saved.values, { note: 'hello' });
+        assert.equal(store.getCommitCalls(), 0);
+        const { draftReference, providerReference, lifecycleState, status } = store.getSession();
+        assert.deepEqual({ draftReference, providerReference, lifecycleState, status },
+          { draftReference: null, providerReference: before.providerReference, lifecycleState: before.lifecycleState, status: 'in_progress' });
+      } finally { store.restore(); }
+    }
+  }
+});
+
+test('a draft EHRbase already has from an earlier version is continued by the submission, not by saving', async () => {
   const store = installStore();
   try {
-    await formSessions.autosaveFormSessionDraft('session-1', 'ehrbase', actor, { note: 'hello' });
-    assert.equal(store.getCommitCalls(), 1);
-    assert.equal(store.getSession().draftReference, 'composition-1::1');
-  } finally { store.restore(); }
-});
-
-test('a form\'s own pushDraftsToProvider: false keeps the draft local-only, but still saves it locally', async () => {
-  const store = installStore({ formPushSetting: false });
-  try {
-    const result = await formSessions.autosaveFormSessionDraft('session-1', 'ehrbase', actor, { note: 'hello' });
-    assert.equal(store.getCommitCalls(), 0, 'provider must never be pushed to when the form opts out');
-    assert.equal(store.getSession().draftReference, null, 'no provider reference should appear without a provider push');
-    assert.deepEqual(result.values, { note: 'hello' }, 'the local DB save must still happen regardless of the provider setting');
-  } finally { store.restore(); }
-});
-
-test('the global pushDraftsToProviderByDefault: false applies when a form sets nothing of its own', async () => {
-  const store = installStore({ pushDraftsToProviderByDefault: false });
-  try {
+    store.getSession().draftReference = 'composition-1::sys::1';
     await formSessions.autosaveFormSessionDraft('session-1', 'ehrbase', actor, { note: 'hello' });
     assert.equal(store.getCommitCalls(), 0);
+    assert.equal(store.getSession().draftReference, 'composition-1::sys::1');
+    await formSessions.submitFormSessionToProvider('session-1', 'ehrbase', actor);
+    assert.equal(store.getCommitCalls(), 1);
+    assert.deepEqual([store.getCommit().reference, store.getCommit().continuesDraft], ['composition-1::sys::1', true]);
+    assert.equal(store.getSession().draftReference, null);
   } finally { store.restore(); }
 });
 
-test('an explicit per-form pushDraftsToProvider: true overrides a global default of false', async () => {
-  const store = installStore({ formPushSetting: true, pushDraftsToProviderByDefault: false });
-  try {
-    await formSessions.autosaveFormSessionDraft('session-1', 'ehrbase', actor, { note: 'hello' });
-    assert.equal(store.getCommitCalls(), 1);
-  } finally { store.restore(); }
+test('a plugin that takes drafts gets them unless the form or the general setting says no', async () => {
+  assert.equal(await draftsSentToPlugin({}), 1);
+  assert.equal(await draftsSentToPlugin({ formPushSetting: false }), 0);
+  assert.equal(await draftsSentToPlugin({ pushDraftsToProviderByDefault: false }), 0);
+  assert.equal(await draftsSentToPlugin({ formPushSetting: true, pushDraftsToProviderByDefault: false }), 1);
 });
 
 test('stale and concurrent draft saves cannot overwrite a newer revision or reach the provider', async () => {

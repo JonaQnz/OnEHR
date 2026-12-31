@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import { asyncHandler, HttpError } from '../middleware/errorHandler';
 import { deriveAuthMode, requirePermission } from '../middleware/auth';
-import { autosaveFormSessionDraft, createFormSession, getFormSession, listFormSessions, getCurrentDocument, loadFormSessionFromProvider, rebaseFormSession, patchFormSession, submitFormSession, submitFormSessionToProvider, validateFormSession, withdrawFormSessionFromProvider } from '../services/formSessionService';
+import { autosaveFormSessionDraft, createFormSession, getFormSession, listFormSessions, getCurrentDocument, loadFormSessionFromProvider, rebaseFormSession, patchFormSession, submitFormSession, validateFormSession, withdrawFormSessionFromProvider } from '../services/formSessionService';
+import { submitSection } from '../services/sectionSaveService';
 import { getCompositionHistory, getCompositionVersionDetail, getCompositionVersionsForCompare } from '../services/compositionHistoryService';
 
 const router = Router();
@@ -59,7 +60,7 @@ router.post('/:id/provider/rebase', asyncHandler(async (req, res) => {
 
 router.post('/:id/provider/submit', asyncHandler(async (req, res) => {
   const providerId = typeof req.body?.providerId === 'string' ? req.body.providerId : 'ehrbase';
-  res.json(await submitFormSessionToProvider(String(req.params.id), providerId, actor(req), {
+  res.json(await submitSection(String(req.params.id), providerId, actor(req), {
     validatedRevision: typeof req.body?.validatedRevision === 'number' ? req.body.validatedRevision : undefined,
     changeType: typeof req.body?.changeType === 'string' ? req.body.changeType : undefined,
     changeDescription: typeof req.body?.changeDescription === 'string' ? req.body.changeDescription : undefined,

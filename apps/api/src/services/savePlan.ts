@@ -33,13 +33,14 @@ export interface PlannedSection {
 
 const isEmpty = (values: unknown): boolean => comparableRuntimeValues(values) === undefined;
 
-/** Whether the values still are what the session started from. The browser
- * shows a form's defaults on top of loaded values, so those count as well. */
-export function isUntouched(definition: Pick<FormDefinitionV1, 'layout' | 'locales'>, base: unknown, values: unknown): boolean {
+/** Whether the values still are what the session started from. A new form also
+ * starts with its default values. An existing document does not: there, a value
+ * that equals the default was entered. */
+export function isUntouched(definition: Pick<FormDefinitionV1, 'layout' | 'locales'>, base: unknown, values: unknown, existing: boolean): boolean {
   const current = JSON.stringify(comparableRuntimeValues(values));
   const start = sessionValues(base);
-  return current === JSON.stringify(comparableRuntimeValues(start))
-    || current === JSON.stringify(comparableRuntimeValues({ ...createInitialRuntimeValues(definition), ...start } as RuntimeValues));
+  if (current === JSON.stringify(comparableRuntimeValues(start))) return true;
+  return !existing && current === JSON.stringify(comparableRuntimeValues({ ...createInitialRuntimeValues(definition), ...start } as RuntimeValues));
 }
 
 /** The openEHR change a session's save stands for. */
@@ -62,7 +63,7 @@ function planSection(section: PlannedSection, session: SessionRow | undefined, d
   // when its content no longer changes.
   if (!session.draftReference) {
     const untouched = definition !== undefined && (session.baseValues !== null || !existing)
-      && isUntouched(definition, session.baseValues, session.values);
+      && isUntouched(definition, session.baseValues, session.values, existing);
     if (existing) {
       if (untouched && !session.changeDescription) return { state: 'unchanged', operation: 'skip' };
       if (empty) {
@@ -118,7 +119,7 @@ export async function planSections(
     if (!session) return true;
     const definition = definitions.get(session.formId);
     return !writeReference(session) && !session.sourceReference
-      && (isEmpty(session.values) || (definition !== undefined && isUntouched(definition, session.baseValues, session.values)));
+      && (isEmpty(session.values) || (definition !== undefined && isUntouched(definition, session.baseValues, session.values, false)));
   };
   if (sections.some((section, index) => section.widget && plans[index] && plans[index]!.operation !== 'skip') && own.every(notStarted)) {
     for (const index of own) plans[index] = { state: 'empty', operation: 'skip' };

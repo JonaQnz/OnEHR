@@ -15,7 +15,8 @@ const admin = async () => { const client = new Client(readEnv().HOST_PORT); awai
 
 /** What a visitor finds: compared before and after a restart, a seed and a reset. */
 async function inventory(client) {
-  const documents = await client.aql('SELECT c/uid/value AS uid, c/archetype_details/template_id/value AS template, c/context/start_time/value AS time, e/ehr_id/value AS ehr FROM EHR e CONTAINS COMPOSITION c LIMIT 5000');
+  // Without the documents that only say which form was filled in.
+  const documents = await client.aql("SELECT c/uid/value AS uid, c/archetype_details/template_id/value AS template, c/context/start_time/value AS time, e/ehr_id/value AS ehr FROM EHR e CONTAINS COMPOSITION c WHERE c/archetype_node_id != 'openEHR-EHR-COMPOSITION.form_instance.v0' LIMIT 5000");
   const { widgets } = await client.get('/api/widgets');
   return { documents: documents.map((row) => row.template).sort(), uids: documents.map((row) => row.uid).sort(),
     patients: (await client.get('/api/patients')).map((entry) => entry.patientId).sort(), ehrs: new Set((await client.aql('SELECT e/ehr_id/value AS id FROM EHR e LIMIT 5000')).map((row) => row.id)).size,

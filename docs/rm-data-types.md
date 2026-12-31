@@ -3,7 +3,7 @@
 Which data types of the openEHR Reference Model a form can enter, store and open again. The table is measured, not
 derived from the code: for every type, [a test](../tests/integration/rm-types.test.js) uploads a template, generates a form
 from it, enters a value, saves it and compares the document that EHRbase returns. It does so for both ways of saving, a
-section on its own and a form as one contribution. The last run is in the [test results](testing/results.md).
+section on its own and all sections of a form together. The last run is in the [test results](testing/results.md).
 
 | Data type | Field in the form | Support |
 | --- | --- | --- |
@@ -29,9 +29,9 @@ section on its own and a form as one contribution. The last run is in the [test 
 | `DV_SCALE` | – | ❌ None |
 | `DV_MULTIMEDIA` | – | ❌ None |
 
-- **Full:** entered, stored and opened again without a difference, on its own and in a contribution.
-- **Partial:** the template names the interval but not its limits. It is stored in a contribution, but the form shows
-  nothing when the document is opened again, and EHRbase refuses the section when it is saved on its own.
+- **Full:** entered, stored and opened again without a difference, on its own and with the whole form.
+- **Partial:** the template names the interval but not its limits. It is stored correctly, but the form shows
+  nothing when the document is opened again.
 - **None:** the designer offers a plain text field instead. EHRbase refuses the document when such a field is filled in, so
   nothing wrong is stored. Leave the field out of the form.
 

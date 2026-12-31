@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import Config from './Config';
 
 const connection = { id: 'one', name: 'Testsystem', url: 'https://ehr.example', authPlugin: 'none' };
@@ -22,6 +22,7 @@ async function setup(extra = {}, fail = false) {
     if (url.endsWith('/config')) return response(config);
     if (url.includes('/forms?')) return response([{ kind: 'composition', name: 'Cockpit', version: '2', id: 'copy', parent_id: 'line' }]);
     if (url.endsWith('/hub.json')) return response({ sources: [], submissionRepository: '' });
+    if (url.endsWith('/check/template')) return response({ state: 'error', message: 'Fehlt (HTTP 403)' });
     if (url.endsWith('/check/terminology')) return response({ state: 'warning', message: 'Keine Kataloge' });
     if (url.endsWith('/plugins')) return response({ contributions: [{ pluginId: 'hapi-terminology', extensionPoint: 'settings', scope: 'global',
       key: 'hapi', propertySchema: { properties: { baseUrl: { title: 'HAPI-URL', type: 'string' } } } }] });
@@ -107,9 +108,25 @@ describe('Systemeinstellungen', () => {
     expect(screen.queryByRole('option', { name: 'Plattform OAuth2' })).toBeNull();
     expect(screen.getByRole('alert')).toHaveTextContent('Unter „Plugins“ installieren oder einschalten');
   });
+  it('checks the template of filled-in forms after a changed connection and offers it for download when it is missing', async () => {
+    await setup();
+    const checked = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith('/check/template')).length;
+    fireEvent.click(button('Sicherheit'));
+    fireEvent.change(screen.getByLabelText(/Abmelden ohne Aktivität/), { target: { value: '60' } });
+    fireEvent.click(button('System speichern'));
+    await screen.findByText('Systemeinstellungen gespeichert.');
+    expect(checked()).toBe(0);
+    fireEvent.click(button('Verbindungen'));
+    expect(screen.queryByRole('link', { name: 'Template herunterladen (OPT)' })).toBeNull();
+    fireEvent.change(screen.getByDisplayValue('https://ehr.example'), { target: { value: 'https://other.example' } });
+    fireEvent.click(button('System speichern'));
+    await screen.findByText('Fehlt (HTTP 403)');
+    expect(checked()).toBe(1);
+    expect(screen.getByRole('link', { name: 'Template herunterladen (OPT)' })).toHaveAttribute('href', expect.stringMatching(/\/api\/config\/form-instance-template$/));
+  });
   it('reports real check results and retains separate plugin changes across sections', async () => {
     await setup();
-    fireEvent.click(screen.getAllByRole('button', { name: 'Prüfen' })[2]);
+    fireEvent.click(within(screen.getByText('HAPI-Terminologie').closest('.cfg-probe') as HTMLElement).getByRole('button', { name: 'Prüfen' }));
     await screen.findByText('Keine Kataloge');
     fireEvent.click(button('Terminologien'));
     fireEvent.change(await screen.findByLabelText('HAPI-URL'), { target: { value: 'https://test.example' } });
@@ -139,6 +156,27 @@ describe('Systemeinstellungen', () => {
     fireEvent.click(button('System speichern'));
     await screen.findByText('Systemeinstellungen gespeichert.');
     expect(posts).toEqual([{ pluginHub: { sources: [], submissionRepository: 'org/plugins' } }]);
+  });
+  it('rebuilds the index of filled-in forms and shows how far it is', async () => {
+    await setup();
+    const runs = [
+      { state: 'idle', read: 0, total: 0, unreadable: 0, forms: 12 },
+      { state: 'running', read: 0, total: 0, unreadable: 0, forms: 12 }, { state: 'running', read: 25, total: 40, unreadable: 0, forms: 12 },
+      { state: 'done', read: 40, total: 40, unreadable: 1, forms: 39 },
+    ];
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push(`${init?.method || 'GET'} ${url.split('/config/')[1]}`);
+      return response(runs.length > 1 ? runs.shift() : runs[0]);
+    }));
+    fireEvent.click(button('Verbindungen'));
+    const row = (await screen.findByText('12 Formulare bekannt')).closest('.cfg-probe') as HTMLElement;
+    fireEvent.click(within(row).getByRole('button', { name: 'Neu aufbauen' }));
+    await screen.findByText('25 von 40 Formularen gelesen …');
+    expect(within(row).getByRole('button')).toBeDisabled();
+    await screen.findByText('Neu aufgebaut. 39 Formulare bekannt. 1 Formular ist unvollständig gespeichert und fehlt in der Liste.', undefined, { timeout: 4000 });
+    expect(within(row).getByRole('button')).toBeEnabled();
+    expect(calls.filter(call => call.startsWith('POST'))).toEqual(['POST form-instance-index/rebuild']);
   });
 });
 

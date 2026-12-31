@@ -3,8 +3,8 @@
 /**
  * The data types of docs/rm-data-types.md, measured by tests/integration/rm-types.test.js.
  * `enter` is what the field of the form holds, `stored` what the CDR returns for it.
- * support: full    entered, stored and opened again, on its own and in a contribution
- *          partial stored in a contribution only, and the form shows nothing when it is opened again
+ * support: full    entered, stored and opened again, on its own and with the whole form
+ *          partial stored both ways, but the form shows nothing when it is opened again
  *          none    the CDR refuses the document, nothing is stored
  */
 const local = (code, value) => ({ _type: 'DV_CODED_TEXT', value, defining_code: { _type: 'CODE_PHRASE', terminology_id: { _type: 'TERMINOLOGY_ID', value: 'local' }, code_string: code } });

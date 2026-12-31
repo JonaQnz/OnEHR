@@ -77,6 +77,13 @@ export type RuntimeRenderer = (props: RuntimeRendererProps) => ReactNode;
 export interface FormRuntimeProps {
   definition: RuntimeDefinition;
   initialValues?: RuntimeValues;
+  /**
+   * Set where the values are a document that already exists, which then gets no
+   * default values: 'open' while it is being edited, 'final' where it is only
+   * shown. A final document also keeps every stored value, whatever the
+   * script computes, and its script calls no connectors when it is opened.
+   */
+  stored?: 'open' | 'final';
   readOnly?: boolean;
   busy?: boolean;
   showSubmit?: boolean;
@@ -590,6 +597,7 @@ function TerminologyCodeInput({
 const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function FormRuntime({
   definition: givenDefinition,
   initialValues,
+  stored,
   readOnly = false,
   busy = false,
   showSubmit = true,
@@ -635,9 +643,11 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
     [groups],
   );
   const initialRuntimeValues = useMemo(
-    () => ({ ...CoreRuntime.createInitialRuntimeValues(definition), ...initialValues }),
-    [definition, initialValues],
+    () => ({ ...CoreRuntime.createInitialRuntimeValues(definition, { defaults: !stored }), ...initialValues }),
+    [definition, initialValues, stored],
   );
+  // Finalizing a form must not restart its script, which may still be busy with that.
+  const finalRef = useRef(stored === 'final');
   const [values, setValues] = useState<RuntimeValues>(initialRuntimeValues);
   const [submitted, setSubmitted] = useState(false);
   const [uiStates, setUiStates] = useState<Record<string, FormScriptUiState>>({});
@@ -747,6 +757,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
     () => fields.filter((field) => field.required).map((field) => field.id),
     [fields],
   );
+  const savedFieldIds = useMemo(() => fields.filter((field) => field.binding).map((field) => field.id), [fields]);
   const scriptRuntimeContext = useMemo(() => ({
     ...(runtimeContext?.composition ? { composition: runtimeContext.composition } : {}),
     aql: runtimeContext?.aql || {},
@@ -759,6 +770,9 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
   useEffect(() => {
     valuesRef.current = values;
   }, [values]);
+  useEffect(() => {
+    finalRef.current = stored === 'final';
+  }, [stored]);
 
   useEffect(() => {
     // The first render already starts from these values. Setting them again
@@ -773,10 +787,10 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
     nonPersistedIdsRef.current.forEach((id) => { next[id] = valuesRef.current[id]; });
     setValues(next);
     valuesRef.current = next;
-    scriptClientRef.current?.syncValues(initialRuntimeValues, 'load', true);
+    scriptClientRef.current?.syncValues(initialRuntimeValues, 'load', true, stored === 'final');
     setSubmitted(false);
     setScriptErrors({});
-  }, [definition, initialRuntimeValues]);
+  }, [definition, initialRuntimeValues, stored]);
 
   useEffect(() => {
     onValuesChange?.(Object.fromEntries(
@@ -795,6 +809,8 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
       ids: scriptIds,
       groupFields,
       groupParents,
+      savedFields: savedFieldIds,
+      stored: finalRef.current,
       requiredFields: requiredFieldIds,
       context: {
         formId: definition.id,
@@ -889,6 +905,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
     patientId,
     sessionId,
     requiredFieldIds,
+    savedFieldIds,
     scriptIds,
     scriptRuntimeContext,
   ]);

@@ -10,6 +10,10 @@ datasource db {
 model Form {
   id             String   @id @default(uuid())
   parent_id      String?
+  /// The same for all versions of a form, in every installation. See formIdentity.ts.
+  form_uid       String?
+  /// Of a published version's content, the same in every installation. See formChecksum.ts.
+  content_checksum String?
   name           String
   version        String
   status         String
@@ -17,6 +21,7 @@ model Form {
   createdAt      DateTime @default(now()) @map("created_at")
   updatedAt      DateTime @updatedAt @map("updated_at")
 
+  @@index([form_uid])
   @@map("forms")
 }
 
@@ -88,6 +93,9 @@ model CompositionSession {
   authMode           String                   @map("auth_mode")
   mode               FormSessionMode          @default(create)
   status             CompositionSessionStatus @default(draft)
+  // The latest version of the filled-in form's own document in EHRbase, the
+  // base for its next one. Null while it has none.
+  instanceVersionUid String?                  @map("instance_version_uid")
   // Block id -> child FormSession id. Values remain in the child session.
   // Used for every ordinary (non-repeatable) form block, 1:1.
   childSessions      Json                     @default("{}") @map("child_sessions")
@@ -114,6 +122,10 @@ model FormSession {
   patientNamespace   String?                   @map("patient_namespace")
   userId             String                    @map("user_id")
   authMode           String                    @map("auth_mode")
+  // The composed form this section belongs to, and the block it fills. Null
+  // for a form opened on its own and for sessions from before this column.
+  compositionSessionId String?                 @map("composition_session_id")
+  blockId            String?                   @map("block_id")
   status             FormSessionStatus         @default(draft)
   values             Json
   // What this session started from: the values loaded from the CDR, or the
@@ -154,6 +166,7 @@ model FormSession {
   @@index([patientId])
   @@index([formId])
   @@index([userId])
+  @@index([compositionSessionId])
   @@map("form_sessions")
 }
 
@@ -262,6 +275,10 @@ model ClinicalTransaction {
   // Entlassung") - distinct from each operation's own changeDescription.
   description          String?
   contributionUid      String?                   @map("contribution_uid")
+  // The filled-in form's own document: the version this save started from
+  // (null for the first one) and the version it wrote.
+  instanceBaseVersionUid   String?               @map("instance_base_version_uid")
+  instanceResultVersionUid String?               @map("instance_result_version_uid")
   // Whether this commit actually landed as one real openEHR CONTRIBUTION
   // (true) or via the non-atomic sequential fallback (false) - set only
   // once status leaves 'committing'. Never inferred from contributionUid
@@ -601,6 +618,30 @@ model MappingProbeRun {
 
   @@index([address, templateId, startedAt])
   @@map("mapping_probe_runs")
+}
+
+// The filled-in forms EHRbase holds, one row per form in its latest version. Filled from
+// EHRbase whenever a record is opened, so it can be emptied at any time. No clinical values.
+model FormInstance {
+  // ID of the document that describes the form. Where it was filled in here, also the CompositionSession's.
+  id           String   @id
+  versionUid   String   @map("version_uid")
+  ehrId        String   @map("ehr_id")
+  // The same in every installation, see Form.form_uid.
+  formUid      String   @map("form_uid")
+  formVersion  String   @map("form_version")
+  formName     String   @map("form_name")
+  checksum     String
+  createdWith  String?  @map("created_with")
+  authorName   String   @map("author_name")
+  authorId     String?  @map("author_id")
+  authorIssuer String?  @map("author_issuer")
+  savedAt      DateTime @map("saved_at")
+  // Its sections: block, form and the version of the document each one belongs to.
+  parts        Json
+
+  @@index([ehrId, savedAt])
+  @@map("form_instances")
 }
 
 // Where a field is meant to arrive: a request to whoever maintains the mapping, not the mapping itself.

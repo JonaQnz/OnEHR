@@ -8,6 +8,7 @@ import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { API_BASE_URL } from '../integration/apiBaseUrl';
 import { languageHasChanged, offeredLanguages, reloadPage } from '../integration/language';
 import { fileHubConfig, type HubConfig } from '../integration/hub';
+import FormIndex from './settings/FormIndex';
 import { Connections, HubSettings, TerminologySearch, injected, type AuthMethod, type Connection } from './settings/SettingsTools';
 import './settings/settings.css';
 
@@ -27,7 +28,7 @@ type Settings = {
 };
 type Summary = { id: string; parent_id?: string; name: string; kind: string; version: string };
 type Result = { state: 'ok' | 'warning' | 'error' | 'pending'; message: string };
-const probes = { ehrbase: 'EHRbase', fhir: t('FHIR-Patientenanlage'), terminology: t('HAPI-Terminologie'), ai: t('KI-Modell'), mapping: t('FHIR-Mappings') };
+const probes = { ehrbase: 'EHRbase', template: t('Template für ausgefüllte Formulare'), fhir: t('FHIR-Patientenanlage'), terminology: t('HAPI-Terminologie'), ai: t('KI-Modell'), mapping: t('FHIR-Mappings') };
 type Service = keyof typeof probes;
 const api = API_BASE_URL + '/config';
 
@@ -96,6 +97,7 @@ export default function Config() {
       const result = await response.json();
       if (!response.ok || !result.config) throw Error(result.error || t('Einstellungen konnten nicht gespeichert werden.'));
       setSaved(result.config); setDraft(result.config); resetChecks(); setMessage(t('Systemeinstellungen gespeichert.'));
+      if (patch.ehrbaseConnections || patch.activeEhrbaseConnectionId) void check('template');
       if (result.config.language !== saved?.language && await languageHasChanged()) reloadPage();
     } finally { setBusy(false); }
   }
@@ -112,7 +114,8 @@ export default function Config() {
     <label className="cfg-check"><input type="checkbox" checked={config[key] ?? true} onChange={e => change(key, e.target.checked)}/>{label}</label>;
   const active = saved.ehrbaseConnections.find(c => c.id === saved.activeEhrbaseConnectionId);
   const probe = (key: Service) => <div key={key} className="cfg-probe">
-    <div><strong>{probes[key]}</strong><span role="status" data-state={checks[key]?.state}>{checks[key]?.message || t('Noch nicht geprüft')}</span></div>
+    <div><strong>{probes[key]}</strong><span role="status" data-state={checks[key]?.state}>{checks[key]?.message || t('Noch nicht geprüft')}</span>
+      {key === 'template' && checks[key]?.state === 'error' && <a href={api + '/form-instance-template'} download>{t('Template herunterladen (OPT)')}</a>}</div>
     <button type="button" className="btn btn-secondary" disabled={checks[key]?.state === 'pending'} onClick={() => void check(key)}>{t('Prüfen')}</button>
   </div>;
   const listsMappings = saved.connectionAuthMethods?.find(m => m.id === active?.authPlugin)?.fields.some(field => field.key === 'mappingBaseUrl');
@@ -159,6 +162,10 @@ export default function Config() {
                   });
                   setMessage(''); setError('');
                 }}/>
+                {probe('template')}
+                <p>{t('Damit findet onEHR ausgefüllte Formulare in EHRbase wieder. Fehlt das Template im aktiven System, legt onEHR es an. Ein vorhandenes bleibt unverändert.')}</p>
+                {section === 'connections' && <FormIndex/>}
+                <p>{t('onEHR merkt sich, welche ausgefüllten Formulare in EHRbase liegen, und gleicht das beim Öffnen einer Patientenakte ab. „Neu aufbauen“ liest alle Formulare neu, zum Beispiel nach einem Wechsel des Systems. In EHRbase ändert sich dabei nichts.')}</p>
               </div>
               <div data-section="patients" hidden={section !== 'patients'}>
                 <label>{t('Patienten-Cockpit')}<select className="form-input" value={config.patientCockpitFormParentId || ''} onChange={e => change('patientCockpitFormParentId', e.target.value)}>
@@ -181,8 +188,8 @@ export default function Config() {
                 </select></label>
                 {flag('autosaveEnabledByDefault', t('Entwürfe automatisch speichern'))}
                 {number('autosaveDebounceMsDefault', t('Verzögerung nach der letzten Eingabe (ms)'), 500, 60000)}
-                {flag('pushDraftsToProviderByDefault', t('Entwürfe auch an den Datenanbieter senden'))}
-                <p>{t('Wenn deaktiviert, bleiben Entwürfe bis zur finalen Übermittlung lokal.')}</p>
+                {flag('pushDraftsToProviderByDefault', t('Entwürfe auch an Plugins senden'))}
+                <p>{t('Gilt nur für Plugins, die Entwürfe annehmen. EHRbase erhält ein Dokument erst beim endgültigen Speichern.')}</p>
                 {flag('requireAtomicCommitByDefault', t('Alle Änderungen gemeinsam als eine openEHR Contribution speichern'))}
                 <p>{t('Wenn deaktiviert, sind bei fehlender Unterstützung auch aufeinanderfolgende Einzelübermittlungen möglich. Dabei können einzelne Einträge fehlschlagen.')}</p>
               </div>

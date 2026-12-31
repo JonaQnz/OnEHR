@@ -1,5 +1,5 @@
 /**
- * Form bundles ("Komplett-Paket", bundleVersion 2.0): one self-contained
+ * Form bundles ("Komplett-Paket", bundleVersion 2.0 or 2.1): one self-contained
  * JSON document carrying a form and everything it needs to run on another
  * onEHR instance - embedded sub-forms (recursively, nested Compositions
  * included), code functions, AQL stored queries, data widgets, openEHR
@@ -33,7 +33,8 @@ import { HttpError } from '../middleware/errorHandler';
 import { prepareNewDefinition } from './formDefinitionPreparation';
 import { nextDraftVersion, publishFormVersion, withFormLineage } from './formLifecycleService';
 import { ehrbaseQueryName } from './aqlFunctionService';
-import { formLineageId, resolvePublishedVersion } from './formIdentity';
+import { carriedChecksum, compositionBlocks, formChecksum, isFormChecksum, localReferences, referenceNames, stableStringify, terminologyOptions } from './formChecksum';
+import { BUNDLE_ORIGIN_EXTENSION_KEY, formLineageId, formUid, resolvePublishedVersion } from './formIdentity';
 import {
   getRemoteTemplateOpt,
   getRemoteWebTemplate,
@@ -45,15 +46,19 @@ import {
 import { assertWidgetConfiguration, createDataWidget, normalizeWidgetConfiguration } from './dataWidgetService';
 import { createCodeFunction } from './aqlFunctionService';
 import { upsertTemplateFromWebTemplate } from './templateStore';
+import { pinPublishedDefinition } from './templateBindingService';
 import { terminologyProviderRegistry } from './terminologyProviderRegistry';
 import { scriptConnectorRegistry } from './scriptConnectorRegistry';
 
 export const FORM_BUNDLE_VERSION = '2.0' as const;
+/** Of a package with earlier versions of its form. Only those have it: older onEHR versions accept nothing but 2.0. */
+export const FORM_BUNDLE_HISTORY_VERSION = '2.1' as const;
+const FORM_BUNDLE_VERSIONS: readonly unknown[] = [FORM_BUNDLE_VERSION, FORM_BUNDLE_HISTORY_VERSION];
 export const FORM_BUNDLE_FORMAT = 'onehr.form-bundle' as const;
 /** Provenance stamped into every imported form's extensions - lets a second
  * import of the same bundle (or a newer version of it) recognise what it
  * already brought in, instead of duplicating it. */
-export const BUNDLE_ORIGIN_EXTENSION_KEY = 'onehr.bundleOrigin' as const;
+export { BUNDLE_ORIGIN_EXTENSION_KEY, stableStringify, terminologyOptions };
 
 // ---------------------------------------------------------------------------
 // Types
@@ -81,6 +86,8 @@ export interface BundleManifestItem {
   checksum: string;
   /** false = reference only: the target must already provide it. */
   embedded: boolean;
+  /** Belongs to earlier versions of the form only (2.1). */
+  earlier?: true;
 }
 
 export interface BundleDependency {
@@ -109,10 +116,18 @@ export interface BundleManifest {
 export interface BundleForm {
   key: string;
   id: string;
+  /** Names the form on every installation (its `form_uid`), however often it is passed on. */
   lineageId: string;
   name: string;
   version: string;
   status: string;
+  /** Checksum of the content. Unlike the one in the manifest it is the same on
+   * every installation. Missing for drafts and in packages from before it. */
+  contentChecksum?: string;
+  /** An earlier version, or a section only earlier versions use. It is imported archived (2.1). */
+  earlier?: true;
+  /** When an earlier version was made. */
+  createdAt?: string;
   isComposition: boolean;
   definition: Record<string, any>;
 }
@@ -190,7 +205,7 @@ export interface BundleScriptConnector {
 }
 
 export interface FormBundle {
-  bundleVersion: typeof FORM_BUNDLE_VERSION;
+  bundleVersion: typeof FORM_BUNDLE_VERSION | typeof FORM_BUNDLE_HISTORY_VERSION;
   manifest: BundleManifest;
   content: {
     forms: BundleForm[];
@@ -221,6 +236,11 @@ export interface BundlePlanEntry {
   targetId?: string;
   /** For forms: create the new draft inside this existing lineage. */
   targetLineageId?: string;
+  /** An earlier version of a form. It is created archived, in the lineage of the form with this key. */
+  earlier?: true;
+  lineOf?: string;
+  /** Only earlier versions need it, and it cannot be brought in here. The rest of the package can. */
+  skipped?: true;
 }
 
 export interface BundlePlan {
@@ -246,7 +266,7 @@ export interface BundlePublication {
   failed?: { id: string; name: string; message: string };
 }
 
-type FormRow = { id: string; parent_id: string | null; name: string; version: string; status: string; canonical_json: unknown };
+type FormRow = { id: string; parent_id: string | null; form_uid: string | null; content_checksum?: string | null; name: string; version: string; status: string; canonical_json: unknown; createdAt?: Date };
 type BundleOrigin = { sourceFormId?: string; sourceVersion?: string; checksum?: string };
 type AqlRow = { id: string; packageName: string; name: string; description: string; query: string; ehrbaseVersion: string | null; parameters: unknown; autoload: boolean; enabled?: boolean };
 type WidgetRow = { id: string; name: string; description: string; aqlFunctionId: string; configuration: unknown; enabled?: boolean };
@@ -259,12 +279,16 @@ export interface BundleDeps {
   newId(): string;
   // forms
   findForm(id: string): Promise<FormRow | null>;
-  /** Earlier imports of this source form or of another version of it, newest first. */
-  findFormsByOrigin(sourceFormId: string, sourceLineageId: string): Promise<FormRow[]>;
-  nextDraftVersion(lineageId: string): Promise<string>;
+  /** Every version of this form that is here, made or imported, newest first. */
+  findVersions(sourceFormId: string, uid: string): Promise<FormRow[]>;
+  nextDraftVersion(lineageId: string, imported: string): Promise<string>;
   prepareDefinition(definition: Record<string, unknown>, id: string): Record<string, any>;
   publishForm(id: string): Promise<{ version: string }>;
-  createForm(row: { id: string; parent_id: string; name: string; version: string; status: 'draft'; canonical_json: unknown }): Promise<FormRow>;
+  /** A draft gets the next free number, an archived version is stored as it is. */
+  createForm(row: { id: string; parent_id: string; form_uid: string; name: string; version: string; canonical_json: unknown }
+    & ({ status: 'draft' } | { status: 'archived'; content_checksum: string; createdAt?: Date })): Promise<FormRow>;
+  /** Ties a definition to its template as EHRbase holds it here, the way publishing does. */
+  pinTemplate(definition: Record<string, any>): Promise<void>;
   // templates
   getWebTemplate(templateId: string): Promise<unknown>;
   getTemplateOpt(templateId: string): Promise<string>;
@@ -281,7 +305,7 @@ export interface BundleDeps {
   // widgets
   findWidget(id: string): Promise<WidgetRow | null>;
   /** The form version a widget's actions open right now. */
-  findWidgetForm(id: string): Promise<{ id: string } | null>;
+  findWidgetForm(id: string): Promise<FormRow | null>;
   listWidgets(): Promise<WidgetRow[]>;
   createWidget(data: { name: string; description: string; aqlFunctionId: string; configuration: Record<string, unknown> }): Promise<{ id: string }>;
   // code functions
@@ -299,44 +323,18 @@ export interface BundleDeps {
 
 const isRecord = (value: unknown): value is Record<string, any> => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 
-/** JSON with sorted object keys - the input of every checksum, so a
- * re-serialisation by another tool never changes an item's checksum. */
-export function stableStringify(value: unknown): string {
-  return JSON.stringify(value, (_key, inner) => (isRecord(inner)
-    ? Object.fromEntries(Object.keys(inner).sort().map((key) => [key, inner[key]]))
-    : inner));
-}
-
 export function checksumOf(entry: { key: string } & Record<string, unknown>): string {
   const { key: _key, ...rest } = entry;
   return `sha256:${createHash('sha256').update(stableStringify(rest)).digest('hex')}`;
 }
 
+/** The ID a packaged form has everywhere. Packages from before it name the
+ * line on the exporting installation, and in the definition where that got it from. */
+const uidOf = (form: BundleForm): string => formUid({ id: form.id, parent_id: form.lineageId, form_uid: null, canonical_json: form.definition });
+
 function draftVersionOf(version: string): string {
   const base = version.replace(/-draft$/, '');
   return /^\d+\.\d+\.\d+/.test(base) ? `${base}-draft` : '0.1.0-draft';
-}
-
-function compositionBlocks(definition: Record<string, any>): any[] {
-  const composition = definition?.extensions?.[COMPOSITION_EXTENSION_KEY];
-  if (!isRecord(composition) || !Array.isArray(composition.pages)) return [];
-  return composition.pages.flatMap((page: any) => (Array.isArray(page?.blocks) ? page.blocks : []));
-}
-
-/** Every codeMappings terminology option anywhere in the layout tree. */
-export function terminologyOptions(definition: Record<string, any>): any[] {
-  const found: any[] = [];
-  const visit = (node: unknown) => {
-    if (Array.isArray(node)) { node.forEach(visit); return; }
-    if (!isRecord(node)) return;
-    const mappings = node.codeMappings;
-    if (isRecord(mappings) && Array.isArray(mappings.terminologies)) {
-      for (const option of mappings.terminologies) if (isRecord(option) && typeof option.providerId === 'string' && option.providerId) found.push(option);
-    }
-    for (const [key, child] of Object.entries(node)) if (key !== 'codeMappings') visit(child);
-  };
-  visit(definition?.layout);
-  return found;
 }
 
 const formKey = (id: string) => `form:${id}`;
@@ -360,6 +358,13 @@ export const terminologyRefKey = (option: { providerId: string; bindingId?: stri
   `terminology-reference:${option.providerId}|${option.bindingId || option.namespace || ''}|${option.bindingVersion || option.namespaceVersion || ''}`;
 const connectorKey = (id: string) => `script-connector:${id}`;
 
+/** Everything an item needs, directly or through others, and itself. */
+function reachable(dependencies: BundleDependency[], from: string): Set<string> {
+  const found = new Set([from]);
+  for (const key of found) for (const edge of dependencies) if (edge.from === key) found.add(edge.to); // grows while it is walked
+  return found;
+}
+
 function sameConcepts(a: TerminologyConcept[], b: TerminologyConcept[]): boolean {
   const normalize = (list: TerminologyConcept[]) => stableStringify([...list]
     .map((concept) => ({ code: concept.code, display: concept.display ?? null, definition: concept.definition ?? null, active: concept.active !== false }))
@@ -371,7 +376,36 @@ function sameConcepts(a: TerminologyConcept[], b: TerminologyConcept[]): boolean
 // Export
 // ---------------------------------------------------------------------------
 
-export async function exportFormBundle(formId: string, deps: BundleDeps = defaultBundleDeps): Promise<FormBundle> {
+/** The published versions before this one, the latest first. */
+async function versionsBefore(form: FormRow, deps: BundleDeps): Promise<FormRow[]> {
+  const uid = formUid(form);
+  const seen = new Set<string>();
+  return (await deps.findVersions(form.id, uid))
+    .filter((row) => ['published', 'archived'].includes(row.status) && formUid(row) === uid && compareVersions(row.version, form.version) < 0)
+    .sort((a, b) => compareVersions(b.version, a.version))
+    .filter((row) => {
+      // The same version can be here twice, in two lineages.
+      const same = `${row.version}|${row.content_checksum ?? row.id}`;
+      return !seen.has(same) && Boolean(seen.add(same));
+    });
+}
+
+/** Whether everything a version refers to is still here. */
+async function isComplete(row: FormRow, deps: BundleDeps, seen = new Set<string>()): Promise<boolean> {
+  if (seen.has(row.id)) return true;
+  seen.add(row.id);
+  const ids = localReferences(row.canonical_json as Record<string, any>);
+  const widgets = await Promise.all(ids.widgets.map((id) => deps.findWidget(id)));
+  const queries = await Promise.all([...ids.queries, ...widgets.flatMap((widget) => widget?.aqlFunctionId ?? [])].map((id) => deps.findAqlFunction(id)));
+  const forms = await Promise.all([
+    ...ids.forms.map((id) => deps.findForm(id)), ...widgets.flatMap((widget) => widgetFormIds(widget?.configuration)).map((id) => deps.findWidgetForm(id)),
+  ]);
+  if ([...widgets, ...queries, ...forms].some((found) => !found)) return false;
+  for (const form of forms) if (!await isComplete(form!, deps, seen)) return false;
+  return true;
+}
+
+export async function exportFormBundle(formId: string, deps: BundleDeps = defaultBundleDeps, { earlierVersions = false } = {}): Promise<FormBundle> {
   const root = await deps.findForm(formId);
   if (!root) throw new HttpError(404, 'Form not found');
 
@@ -393,61 +427,73 @@ export async function exportFormBundle(formId: string, deps: BundleDeps = defaul
   // Depth-first over embedded forms; `forms` doubles as the visited set, so
   // a Composition that (directly or through a nested one) embeds itself is
   // exported exactly once and the walk terminates.
-  const pending: string[] = [root.id];
-  while (pending.length > 0) {
-    const id = pending.pop()!;
-    if (forms.has(id)) continue;
-    const row = id === root.id ? root : await deps.findForm(id);
-    if (!row) throw new HttpError(422, t('Export nicht möglich: eingebettetes Formular {id} existiert nicht.', { id }), { code: 'BUNDLE_SUBFORM_MISSING' });
-    const definition = migrateCanonicalFormToV1({ ...(row.canonical_json as any), id: row.id }, row.id) as Record<string, any>;
-    const key = formKey(row.id);
-    const blocks = compositionBlocks(definition);
-    const isComposition = Boolean(definition.extensions?.[COMPOSITION_EXTENSION_KEY]);
-    forms.set(id, {
-      key,
-      id: row.id,
-      lineageId: row.parent_id || row.id,
-      name: row.name,
-      version: row.version,
-      status: row.status,
-      isComposition,
-      definition,
-    });
+  const collect = async (start: FormRow, earlier: boolean) => {
+    const pending: string[] = [start.id];
+    while (pending.length > 0) {
+      const id = pending.pop()!;
+      if (forms.has(id)) continue;
+      const row = id === start.id ? start : await deps.findForm(id);
+      if (!row) throw new HttpError(422, t('Export nicht möglich: eingebettetes Formular {id} existiert nicht.', { id }), { code: 'BUNDLE_SUBFORM_MISSING' });
+      const definition = migrateCanonicalFormToV1({ ...(row.canonical_json as any), id: row.id }, row.id) as Record<string, any>;
+      // How this installation got the form means nothing elsewhere.
+      const { [BUNDLE_ORIGIN_EXTENSION_KEY]: _origin, ...extensions } = definition.extensions;
+      definition.extensions = extensions;
+      const key = formKey(row.id);
+      const blocks = compositionBlocks(definition);
+      const isComposition = Boolean(definition.extensions?.[COMPOSITION_EXTENSION_KEY]);
+      forms.set(id, {
+        key,
+        id: row.id,
+        lineageId: formUid(row),
+        name: row.name,
+        version: row.version,
+        status: row.status,
+        ...(row.content_checksum ? { contentChecksum: row.content_checksum } : {}),
+        ...(earlier ? { earlier: true as const, ...(row.createdAt ? { createdAt: row.createdAt.toISOString() } : {}) } : {}),
+        isComposition,
+        definition,
+      });
 
-    for (const block of blocks) {
-      if (block?.type === 'form' && typeof block.formId === 'string') {
-        addDependency(key, formKey(block.formId));
-        if (!forms.has(block.formId)) pending.push(block.formId);
-      }
-      if (block?.type === 'data') {
-        if (typeof block.widgetId === 'string' && block.widgetId) {
-          addDependency(key, widgetKey(block.widgetId));
-          const targetIds = widgetIds.has(block.widgetId) ? [] : widgetFormIds((await deps.findWidget(block.widgetId))?.configuration);
-          widgetIds.add(block.widgetId);
-          for (const targetId of targetIds) {
-            const target = await deps.findWidgetForm(targetId);
-            if (!target) throw new HttpError(422, t('Export nicht möglich: Zielformular {targetId} eines Widgets existiert nicht.', { targetId }), { code: 'BUNDLE_SUBFORM_MISSING' });
-            widgetForms.set(targetId, target.id);
-            addDependency(widgetKey(block.widgetId), formKey(target.id));
-            if (!forms.has(target.id)) pending.push(target.id);
-          }
+      for (const block of blocks) {
+        if (block?.type === 'form' && typeof block.formId === 'string') {
+          addDependency(key, formKey(block.formId));
+          if (!forms.has(block.formId)) pending.push(block.formId);
         }
-        else if (typeof block.aqlFunctionId === 'string' && block.aqlFunctionId) { aqlIds.add(block.aqlFunctionId); addDependency(key, `aql-id:${block.aqlFunctionId}`); }
+        if (block?.type === 'data') {
+          if (typeof block.widgetId === 'string' && block.widgetId) {
+            addDependency(key, widgetKey(block.widgetId));
+            const targetIds = widgetIds.has(block.widgetId) ? [] : widgetFormIds((await deps.findWidget(block.widgetId))?.configuration);
+            widgetIds.add(block.widgetId);
+            for (const targetId of targetIds) {
+              const target = await deps.findWidgetForm(targetId);
+              if (!target) throw new HttpError(422, t('Export nicht möglich: Zielformular {targetId} eines Widgets existiert nicht.', { targetId }), { code: 'BUNDLE_SUBFORM_MISSING' });
+              widgetForms.set(targetId, target.id);
+              addDependency(widgetKey(block.widgetId), formKey(target.id));
+              if (!forms.has(target.id)) pending.push(target.id);
+            }
+          }
+          else if (typeof block.aqlFunctionId === 'string' && block.aqlFunctionId) { aqlIds.add(block.aqlFunctionId); addDependency(key, `aql-id:${block.aqlFunctionId}`); }
+        }
       }
+      for (const template of Array.isArray(definition.sourceTemplates) ? definition.sourceTemplates : []) {
+        if (typeof template?.id !== 'string' || !template.id) continue;
+        if (!templateIds.has(template.id)) templateIds.set(template.id, typeof template.version === 'string' ? template.version : '');
+        addDependency(key, templateKey(template.id));
+      }
+      const imports = getFormFunctionImportConfiguration(definition as any);
+      for (const aqlId of imports.aqlFunctionIds) { aqlIds.add(aqlId); addDependency(key, `aql-id:${aqlId}`); }
+      for (const pkg of imports.codePackages) { codePackages.add(pkg); addDependency(key, `code-package:${pkg}`); }
+      for (const operationId of getFormScriptConnectorConfiguration(definition as any).allowedOperations) {
+        connectors.add(operationId);
+        addDependency(key, connectorKey(operationId));
+      }
+      for (const option of terminologyOptions(definition)) terminologyOptionsByForm.push({ from: key, option });
     }
-    for (const template of Array.isArray(definition.sourceTemplates) ? definition.sourceTemplates : []) {
-      if (typeof template?.id !== 'string' || !template.id) continue;
-      if (!templateIds.has(template.id)) templateIds.set(template.id, typeof template.version === 'string' ? template.version : '');
-      addDependency(key, templateKey(template.id));
-    }
-    const imports = getFormFunctionImportConfiguration(definition as any);
-    for (const aqlId of imports.aqlFunctionIds) { aqlIds.add(aqlId); addDependency(key, `aql-id:${aqlId}`); }
-    for (const pkg of imports.codePackages) { codePackages.add(pkg); addDependency(key, `code-package:${pkg}`); }
-    for (const operationId of getFormScriptConnectorConfiguration(definition as any).allowedOperations) {
-      connectors.add(operationId);
-      addDependency(key, connectorKey(operationId));
-    }
-    for (const option of terminologyOptions(definition)) terminologyOptionsByForm.push({ from: key, option });
+  };
+  await collect(root, false);
+  for (const row of earlierVersions ? await versionsBefore(root, deps) : []) {
+    if (await isComplete(row, deps)) await collect(row, true);
+    else warnings.push(t('Version {version} ist nicht im Paket. Teile, die sie verwendet, gibt es hier nicht mehr.', { version: row.version }));
   }
 
   // Widgets -> their stored queries.
@@ -577,8 +623,9 @@ export async function exportFormBundle(formId: string, deps: BundleDeps = defaul
     scriptConnectors,
   };
 
+  const current = reachable(resolvedDependencies, formKey(root.id));
   const item = (type: BundleItemType, entry: any, id: string, name: string, version: string, embedded = true): BundleManifestItem =>
-    ({ key: entry.key, type, id, name, version, checksum: checksumOf(entry), embedded });
+    ({ key: entry.key, type, id, name, version, checksum: checksumOf(entry), embedded, ...(current.has(entry.key) ? {} : { earlier: true }) });
   const items: BundleManifestItem[] = [
     ...content.forms.map((form) => item(form.isComposition ? 'composition' : 'form', form, form.id, form.name, form.version)),
     ...content.templates.map((template) => item('template', template, template.templateId, template.templateId, template.version, Boolean(template.opt || template.webTemplate))),
@@ -614,7 +661,7 @@ export async function exportFormBundle(formId: string, deps: BundleDeps = defaul
     },
   };
 
-  return { bundleVersion: FORM_BUNDLE_VERSION, manifest, content, warnings };
+  return { bundleVersion: formList.some((form) => form.earlier) ? FORM_BUNDLE_HISTORY_VERSION : FORM_BUNDLE_VERSION, manifest, content, warnings };
 }
 
 // ---------------------------------------------------------------------------
@@ -625,7 +672,7 @@ const CONTENT_LISTS = ['forms', 'templates', 'storedQueries', 'widgets', 'codeFu
 
 /** Structural checks + checksum verification. Returns a list of errors (empty = valid). */
 export function validateFormBundle(input: unknown): { bundle?: FormBundle; errors: string[] } {
-  if (!isRecord(input) || input.bundleVersion !== FORM_BUNDLE_VERSION) return { errors: [t('Kein Formular-Paket (bundleVersion {FORM_BUNDLE_VERSION} erwartet).', { FORM_BUNDLE_VERSION })] };
+  if (!isRecord(input) || !FORM_BUNDLE_VERSIONS.includes(input.bundleVersion)) return { errors: [t('Kein Formular-Paket (bundleVersion {versions} erwartet).', { versions: FORM_BUNDLE_VERSIONS.join(', ') })] };
   const errors: string[] = [];
   const manifest = input.manifest;
   const content = input.content;
@@ -656,8 +703,10 @@ export function validateFormBundle(input: unknown): { bundle?: FormBundle; error
   const rootEntry = entries.get(rootKey);
   if (!rootEntry || !(content as any).forms.includes(rootEntry)) errors.push(t('Wurzel-Formular des Pakets fehlt.'));
   for (const form of (content as any).forms as any[]) {
-    if (!isRecord(form.definition) || typeof form.id !== 'string') errors.push(t('Formular {key} ist unvollständig.', { key: form.key }));
+    if (!isRecord(form.definition) || typeof form.id !== 'string' || (form.earlier && !/^\d+\.\d+\.\d+$/.test(form.version))) errors.push(t('Formular {key} ist unvollständig.', { key: form.key }));
   }
+  const current = reachable(dependencies, rootKey);
+  if ((content as any).forms.some((form: any) => form.earlier && (input.bundleVersion !== FORM_BUNDLE_HISTORY_VERSION || current.has(form.key)))) errors.push(t('Das aktuelle Formular und seine früheren Versionen sind im Paket nicht sauber getrennt.'));
   for (const widget of (content as any).widgets as any[]) {
     if (!entries.has(widget.storedQuery)) errors.push(t('Widget {key} verweist auf fehlende Stored Query {storedQuery}.', { key: widget.key, storedQuery: widget.storedQuery }));
     for (const target of widgetFormIds(widget.configuration)) if (!(content as any).forms.some((form: any) => form.id === target)) errors.push(t('Widget {key} verweist auf ein fehlendes Formular {target}.', { key: widget.key, target }));
@@ -704,6 +753,8 @@ function importOrder(bundle: FormBundle): string[] {
     manifest.root,
   ];
 }
+
+const leftOut = (name: string) => t('Wird ausgelassen, weil „{name}“ hier nicht verfügbar ist. Nur frühere Versionen brauchen das.', { name });
 
 const compareVersions = (a: string, b: string): number => a.replace(/-draft$/, '').localeCompare(b.replace(/-draft$/, ''), undefined, { numeric: true });
 
@@ -840,19 +891,19 @@ export async function planFormBundleImport(input: unknown, deps: BundleDeps = de
     else put(connector.key, 'script-connector', connector.label, '', 'conflict', t('Script-Connector "{operationId}" fehlt - das zugehörige Plugin muss zuerst installiert werden.', { operationId: connector.operationId }), { blocking: true });
   }
 
-  // Forms: reuse an earlier import of exactly this item, otherwise create a
-  // draft - in the lineage of an earlier import of the same source form when
-  // there is one ("new version"), else in a new lineage. Never touches an
-  // existing row. On the source every published version is a row of its own,
-  // so another version is recognised by the lineage it came from.
+  // Forms: use the version that is already here, otherwise create a draft - in
+  // the lineage of the same form when there is one ("new version"), else in a
+  // new lineage. Never touches an existing row. A form is recognised by its ID,
+  // which it keeps from one installation to the next.
   const originOf = (row: FormRow): BundleOrigin => (row.canonical_json as any)?.extensions?.[BUNDLE_ORIGIN_EXTENSION_KEY] ?? {};
-  const candidates = await Promise.all(content.forms.map(async (form) => {
-    const previous = (await deps.findFormsByOrigin(form.id, form.lineageId || form.id)).filter((row) => row.status !== 'deleted');
+  const candidates = await Promise.all(content.forms.filter((form) => !form.earlier).map(async (form) => {
+    const previous = (await deps.findVersions(form.id, uidOf(form))).filter((row) => row.status !== 'deleted');
     // A draft made from the published version still names the same origin, so
     // the published one goes first. Archived versions cannot be embedded.
-    const matching = previous.filter((row) => originOf(row).checksum === itemOf.get(form.key)!.checksum);
+    const matching = previous.filter((row) => originOf(row).checksum === itemOf.get(form.key)!.checksum
+      || (row.content_checksum && row.content_checksum === form.contentChecksum && [row.version, originOf(row).sourceVersion].includes(form.version)));
     const identical = matching.find((row) => row.status === 'published') || matching.find((row) => row.status === 'draft');
-    const own = identical || previous.find((row) => originOf(row).sourceFormId === form.id);
+    const own = identical || previous.find((row) => row.id === form.id || originOf(row).sourceFormId === form.id);
     return { form, previous, identical, lineage: own && formLineageId(own) };
   }));
   // A package may contain two versions of one form. In one lineage, publishing
@@ -860,28 +911,46 @@ export async function planFormBundleImport(input: unknown, deps: BundleDeps = de
   const claimed = new Set(candidates.flatMap(({ lineage }) => lineage ?? []));
   for (const { form, previous, identical, ...own } of candidates) {
     const type: BundleItemType = form.isComposition ? 'composition' : 'form';
-    if (identical) { put(form.key, type, form.name, identical.version, 'reuse', t('Bereits importiert ({status}, {version}) - wird verwendet.', { status: identical.status, version: identical.version }), { targetId: identical.id }); continue; }
+    if (identical) { put(form.key, type, form.name, identical.version, 'reuse', t('Bereits vorhanden ({status}, {version}) - wird verwendet.', { status: identical.status, version: identical.version }), { targetId: identical.id }); continue; }
     const lineage = own.lineage ?? previous.map(formLineageId).find((id) => !claimed.has(id));
     if (!lineage) { put(form.key, type, form.name, form.version, 'create', t('Wird als Entwurf angelegt.')); continue; }
     claimed.add(lineage);
-    const newer = previous.filter((row) => formLineageId(row) === lineage).flatMap((row) => originOf(row).sourceVersion ?? [])
+    const newer = previous.filter((row) => formLineageId(row) === lineage).map((row) => originOf(row).sourceVersion ?? row.version)
       .filter((version) => compareVersions(version, form.version) > 0).sort(compareVersions).at(-1);
     put(form.key, type, form.name, form.version, 'create',
-      t('Neue Version als Entwurf in der bestehenden Formularlinie.{value}', { value: newer ? t(' Achtung: Hier wurde bereits die neuere Version {newer} importiert.', { newer }) : '' }), { targetLineageId: lineage });
+      t('Neue Version als Entwurf in der bestehenden Formularlinie.{value}', { value: newer ? t(' Achtung: Hier gibt es bereits die neuere Version {newer}.', { newer }) : '' }), { targetLineageId: lineage });
+  }
+
+  // Earlier versions join the lineage of their form. One that is here with the
+  // same content stays as it is, drafts aside: nobody can look up a form in one.
+  const lineages = new Map<string, Pick<BundlePlanEntry, 'targetLineageId' | 'lineOf'>>();
+  for (const { form, identical } of candidates) {
+    const targetLineageId = identical ? formLineageId(identical) : entries.get(form.key)!.targetLineageId;
+    if (!lineages.has(uidOf(form))) lineages.set(uidOf(form), targetLineageId ? { targetLineageId } : { lineOf: form.key });
+  }
+  for (const form of content.forms.filter((entry) => entry.earlier)) {
+    const type: BundleItemType = form.isComposition ? 'composition' : 'form';
+    const previous = (await deps.findVersions(form.id, uidOf(form))).filter((row) => ['published', 'archived'].includes(row.status));
+    const same = previous.find((row) => originOf(row).checksum === itemOf.get(form.key)!.checksum
+      || (row.content_checksum && row.content_checksum === form.contentChecksum && [row.version, originOf(row).sourceVersion].includes(form.version)));
+    const line = lineages.get(uidOf(form)) ?? (previous[0] ? { targetLineageId: formLineageId(previous[0]) } : { lineOf: form.key });
+    lineages.set(uidOf(form), line);
+    if (same) put(form.key, type, form.name, same.version, 'reuse', t('Frühere Version, bereits vorhanden.'), { targetId: same.id, earlier: true });
+    else put(form.key, type, form.name, form.version, 'create', t('Frühere Version. Sie kommt archiviert dazu und lässt sich nicht starten.'), { ...line, earlier: true });
   }
 
   // Widgets - after the forms, whose reuse decides whether the actions match.
   const existingWidgets = content.widgets.length > 0 ? await deps.listWidgets() : [];
   // A widget opens the latest version of a form, so any version of it matches.
-  const lineages = new Map<string, string>();
+  const widgetLineages = new Map<string, string>();
   const withLineages = async (configuration: unknown): Promise<Record<string, unknown>> => {
     const config = isRecord(configuration) ? configuration : {};
     for (const id of widgetFormIds(config)) {
-      if (lineages.has(id)) continue;
+      if (widgetLineages.has(id)) continue;
       const row = await deps.findForm(id);
-      lineages.set(id, row?.parent_id || id);
+      widgetLineages.set(id, row?.parent_id || id);
     }
-    return withWidgetForms(config, lineages);
+    return withWidgetForms(config, widgetLineages);
   };
   for (const widget of content.widgets) {
     const query = content.storedQueries.find((entry) => entry.key === widget.storedQuery)!;
@@ -904,6 +973,21 @@ export async function planFormBundleImport(input: unknown, deps: BundleDeps = de
     else if (match) put(widget.key, 'widget', widget.name, '', 'reuse', t('Identisches Widget vorhanden.'), { targetId: match.id });
     else if (existingWidgets.some((entry) => entry.name === widget.name)) put(widget.key, 'widget', widget.name, '', 'create', t('Ein Widget gleichen Namens mit anderer Konfiguration existiert - es wird ein zusätzliches Widget angelegt.'));
     else put(widget.key, 'widget', widget.name, '', 'create', t('Wird angelegt.'));
+  }
+
+  // What only earlier versions need must not keep the current one out. Where it is missing, they are left out.
+  if (content.forms.some((form) => form.earlier)) {
+    const current = reachable(manifest.dependencies, manifest.root);
+    for (const entry of entries.values()) if (entry.blocking && !current.has(entry.key)) Object.assign(entry, { blocking: false, skipped: true });
+    for (let found = true; found;) {
+      found = false;
+      for (const { from, to } of manifest.dependencies) {
+        const [entry, missing] = [entries.get(from), entries.get(to)];
+        if (!missing?.skipped || !entry || entry.skipped || entry.action === 'reuse') continue;
+        Object.assign(entry, { action: 'conflict', skipped: true, message: leftOut(missing.name) });
+        found = true;
+      }
+    }
   }
 
   const order = importOrder(bundle);
@@ -977,6 +1061,7 @@ export async function importFormBundle(input: unknown, deps: BundleDeps = defaul
   const terminologyMap = new Map<string, { bindingId?: string; bindingVersion?: string; namespace?: string }>();
   for (const terminology of content.terminologies) {
     const entry = entryOf.get(terminology.key)!;
+    if (entry.skipped) continue;
     const provider = deps.getTerminologyProvider(terminology.providerId);
     if (!provider?.manage) continue;
     const sourceKey = (binding?: string, namespace?: string) => `${terminology.providerId}|${binding || ''}|${namespace || ''}`;
@@ -1002,6 +1087,7 @@ export async function importFormBundle(input: unknown, deps: BundleDeps = defaul
   // 2. Templates
   for (const template of content.templates) {
     const entry = entryOf.get(template.key)!;
+    if (entry.skipped) continue;
     if (entry.action === 'create' && template.opt) {
       await deps.uploadTemplateOpt(template.opt);
       const webTemplate = template.webTemplate ?? await deps.getWebTemplate(template.templateId);
@@ -1041,6 +1127,7 @@ export async function importFormBundle(input: unknown, deps: BundleDeps = defaul
   const widgetMap = new Map<string, string>();
   const importWidget = async (widget: BundleWidget) => {
     const entry = entryOf.get(widget.key)!;
+    if (entry.skipped) return;
     if (entry.action === 'reuse' && entry.targetId) { widgetMap.set(widget.id, entry.targetId); note(widget.key, 'widget', entry.targetId, false); return; }
     const query = content.storedQueries.find((candidate) => candidate.key === widget.storedQuery)!;
     const createdWidget = await deps.createWidget({ name: widget.name, description: widget.description, aqlFunctionId: aqlMap.get(query.id)!, configuration: withWidgetForms(widget.configuration, formMap) });
@@ -1062,25 +1149,45 @@ export async function importFormBundle(input: unknown, deps: BundleDeps = defaul
   // included) can be rewritten before anything is written.
   for (const form of content.forms) {
     const entry = entryOf.get(form.key)!;
+    if (entry.skipped) continue;
     formMap.set(form.id, entry.action === 'reuse' && entry.targetId ? entry.targetId : deps.newId());
   }
+  const skip = (entry: BundlePlanEntry, message: string) => { Object.assign(entry, { action: 'conflict', skipped: true, message }); };
   const maps = { forms: formMap, widgets: widgetMap, aql: aqlMap, terminology: terminologyMap };
+  // The checksums the imported forms will have. Sections come first in the
+  // order, and the checksum of the form around them contains theirs.
+  const checksums = new Map<string, string>();
+  const named = {
+    form: async (id: string) => checksums.get(id) ?? (await deps.findForm(id))?.content_checksum,
+    widget: (id: string) => deps.findWidget(id),
+    query: (id: string) => deps.findAqlFunction(id),
+  };
   for (const key of plan.order) {
     const widget = content.widgets.find((candidate) => candidate.key === key);
     if (widget && widgetFormIds(widget.configuration).length) await importWidget(widget);
     const form = content.forms.find((candidate) => candidate.key === key);
     if (!form) continue;
     const entry = entryOf.get(form.key)!;
+    const missing = entry.earlier && entry.action !== 'reuse' && manifest.dependencies.find((edge) => edge.from === key && entryOf.get(edge.to)?.skipped);
+    if (missing && !entry.skipped) skip(entry, leftOut(entryOf.get(missing.to)!.name));
+    if (entry.skipped) continue;
     const targetId = formMap.get(form.id)!;
-    if (entry.action === 'reuse') { note(form.key, entry.type, targetId, false); continue; }
-    const lineageId = entry.targetLineageId || targetId;
-    const version = entry.targetLineageId ? await deps.nextDraftVersion(entry.targetLineageId) : draftVersionOf(form.version);
+    if (entry.action === 'reuse') {
+      const row = await deps.findForm(targetId);
+      if (row) checksums.set(targetId, row.content_checksum ?? carriedChecksum(row.canonical_json as any, await referenceNames(row.canonical_json as any, named)));
+      note(form.key, entry.type, targetId, false);
+      continue;
+    }
+    const lineageId = entry.targetLineageId || (entry.lineOf ? formMap.get(content.forms.find((candidate) => candidate.key === entry.lineOf)!.id) : undefined) || targetId;
+    const line = entry.targetLineageId ? await deps.findForm(entry.targetLineageId) : null;
+    const version = entry.earlier ? form.version : entry.targetLineageId ? await deps.nextDraftVersion(entry.targetLineageId, form.version) : draftVersionOf(form.version);
     const remapped = remapDefinition(form.definition, maps);
-    const definition = deps.prepareDefinition({
+    const status = entry.earlier ? 'archived' : 'draft';
+    const prepare = () => deps.prepareDefinition({
       ...remapped,
       id: targetId,
       version,
-      status: 'draft',
+      status,
       revision: 0,
       extensions: {
         ...(remapped.extensions || {}),
@@ -1095,7 +1202,23 @@ export async function importFormBundle(input: unknown, deps: BundleDeps = defaul
         },
       },
     }, targetId);
-    await deps.createForm({ id: targetId, parent_id: lineageId, name: form.name, version, status: 'draft', canonical_json: definition });
+    let definition: Record<string, any>;
+    try { definition = prepare(); } catch (error) {
+      // Such as an old script that is no longer allowed. That must not stop the import halfway.
+      if (!entry.earlier) throw error;
+      skip(entry, t('Wird ausgelassen: {message}', { message: (error as Error).message }));
+      continue;
+    }
+    // Where the template differs, the version keeps its own pin and is recognised as made for another one.
+    if (entry.earlier) await deps.pinTemplate(definition).catch(() => undefined);
+    const importedChecksum = formChecksum(definition, await referenceNames(definition, named));
+    const sourceChecksum = isFormChecksum(form.contentChecksum) ? form.contentChecksum : undefined;
+    if (sourceChecksum) Object.assign(definition.extensions[BUNDLE_ORIGIN_EXTENSION_KEY], { sourceChecksum, importedChecksum });
+    const content_checksum = sourceChecksum ?? importedChecksum;
+    checksums.set(targetId, content_checksum);
+    const row = { id: targetId, parent_id: lineageId, form_uid: line ? formUid(line) : uidOf(form), name: form.name, version, canonical_json: definition };
+    const createdAt = new Date(form.createdAt ?? '');
+    await deps.createForm(status === 'draft' ? { ...row, status } : { ...row, status, content_checksum, ...(Number.isNaN(createdAt.getTime()) ? {} : { createdAt }) });
     note(form.key, entry.type, targetId, true);
   }
 
@@ -1114,7 +1237,8 @@ export async function publishImportedForms(result: BundleImportResult, deps: Bun
     const entry = targets.get(key);
     if (!entry || (entry.type !== 'form' && entry.type !== 'composition')) continue;
     const form = await deps.findForm(entry.targetId);
-    if (!form || form.status === 'published') continue;
+    // Earlier versions are archived and stay so.
+    if (!form || form.status === 'published' || form.status === 'archived') continue;
     const fail = (message: string) => ({ ...publication, failed: { id: form.id, name: form.name, message } });
     if (((form.canonical_json as { revision?: number } | null)?.revision ?? 0) > 0) return fail(t('Der Entwurf wurde hier bereits bearbeitet. Bitte prüfen und selbst veröffentlichen.'));
     try {
@@ -1137,21 +1261,24 @@ export const defaultBundleDeps: BundleDeps = {
   now: () => new Date(),
   newId: () => uuidv4(),
   findForm: (id) => prisma.form.findUnique({ where: { id } }),
-  findFormsByOrigin: (sourceFormId, sourceLineageId) => prisma.form.findMany({
+  findVersions: (sourceFormId, uid) => prisma.form.findMany({
     where: { OR: [
+      { form_uid: uid },
       { canonical_json: { path: ['extensions', BUNDLE_ORIGIN_EXTENSION_KEY, 'sourceFormId'], equals: sourceFormId } },
-      { canonical_json: { path: ['extensions', BUNDLE_ORIGIN_EXTENSION_KEY, 'sourceLineageId'], equals: sourceLineageId } },
+      { canonical_json: { path: ['extensions', BUNDLE_ORIGIN_EXTENSION_KEY, 'sourceLineageId'], equals: uid } },
     ] },
     orderBy: { createdAt: 'desc' },
   }),
-  nextDraftVersion: (lineageId) => nextDraftVersion(lineageId),
+  nextDraftVersion: (lineageId, imported) => nextDraftVersion(lineageId, undefined, imported),
   prepareDefinition: (definition, id) => prepareNewDefinition(definition, id) as Record<string, any>,
   publishForm: (id) => publishFormVersion(id, 0),
   createForm: (row) => withFormLineage(row.parent_id, async tx => {
     // A designer may have allocated the proposed version during import preparation.
-    const version = row.id === row.parent_id ? row.version : await nextDraftVersion(row.parent_id, tx);
+    const version = row.status === 'archived' || row.id === row.parent_id ? row.version : await nextDraftVersion(row.parent_id, tx, row.version);
     return tx.form.create({ data: { ...row, version, canonical_json: { ...(row.canonical_json as any), version } } });
   }),
+  // For a form made of others, publishing pins which version of them it uses. An earlier version says so itself.
+  pinTemplate: async (definition) => { if (!definition.extensions?.[COMPOSITION_EXTENSION_KEY]) await pinPublishedDefinition(definition as any); },
   getWebTemplate: (templateId) => getRemoteWebTemplate(templateId),
   getTemplateOpt: (templateId) => getRemoteTemplateOpt(templateId),
   listRemoteTemplates: () => listRemoteTemplates(),

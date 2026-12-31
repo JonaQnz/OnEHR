@@ -75,6 +75,7 @@ test('createEmptyForm for a composition seeds the composition extension with id 
     assert.equal(form.canonical_json.revision, 0);
     assert.ok(form.canonical_json.extensions?.[COMPOSITION_EXTENSION_KEY]);
     assert.equal(created.id, created.parent_id);
+    assert.equal(created.form_uid, created.id);
   } finally {
     prisma.form.create = original;
   }

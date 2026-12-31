@@ -186,12 +186,11 @@ function aqlLiteral(value: unknown): string {
 
 /** Replaces only named parameters with safely encoded AQL literals. */
 export function bindAqlParameters(query: string, parameters: Record<string, unknown>): string {
-  const bound = query.replace(/:([A-Za-z][A-Za-z0-9_]*)\b/g, (placeholder, key: string) => (
-    Object.prototype.hasOwnProperty.call(parameters, key) ? aqlLiteral(parameters[key]) : placeholder
-  ));
-  const unresolved = bound.match(/:([A-Za-z][A-Za-z0-9_]*)\b/);
-  if (unresolved) throw new HttpError(422, `Missing AQL parameter '${unresolved[1]}'`);
-  return bound;
+  // Only the query is searched for names: a value such as a version UID may hold colons itself.
+  return query.replace(/:([A-Za-z][A-Za-z0-9_]*)\b/g, (_placeholder, key: string) => {
+    if (!Object.prototype.hasOwnProperty.call(parameters, key)) throw new HttpError(422, `Missing AQL parameter '${key}'`);
+    return aqlLiteral(parameters[key]);
+  });
 }
 
 /** Ad-hoc, throwaway AQL execution - the query text lives only in the

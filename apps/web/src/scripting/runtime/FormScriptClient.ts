@@ -38,6 +38,10 @@ interface FormScriptClientOptions {
   groupFields: Record<string, string[]>;
   /** The outer group of every group inside another one. */
   groupParents?: GroupParents;
+  /** The fields with a place in the stored document, unlike those only shown. */
+  savedFields?: string[];
+  /** The values are a finalized document that is only looked at. */
+  stored?: boolean;
   requiredFields: string[];
   context: Record<string, unknown>;
   /** The open form session. The server takes form and patient of an `api.call` from it, never from `context`. */
@@ -125,7 +129,8 @@ export class FormScriptClient {
       type: 'init',
       compiled: options.compiled,
       values: options.values,
-      ids: { ...options.ids, groupFields: options.groupFields, groupParents: options.groupParents || {} },
+      ids: { ...options.ids, groupFields: options.groupFields, groupParents: options.groupParents || {}, saved: options.savedFields || [] },
+      stored: options.stored === true,
       requiredFields: options.requiredFields,
       context: options.context,
       runtimeFunctions: options.runtimeFunctions || [],
@@ -273,9 +278,10 @@ export class FormScriptClient {
     if (!this.terminated) this.post({ type: 'group-remove', groupId, index, item, outer });
   }
 
-  syncValues(values: RuntimeValues, source: FormScriptChangeSource, emitChanges: boolean): void {
+  /** With `stored`, the values are everything the form shows: a finalized document (true) or input (false). */
+  syncValues(values: RuntimeValues, source: FormScriptChangeSource, emitChanges: boolean, stored?: boolean): void {
     if (this.terminated) return;
-    this.post({ type: 'values', values, source, emitChanges });
+    this.post({ type: 'values', values, source, emitChanges, ...(stored === undefined ? {} : { stored }) });
   }
 
   uiEvent(id: string, event: 'focus' | 'blur'): void {

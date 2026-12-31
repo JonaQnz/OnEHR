@@ -13,6 +13,7 @@ import {
   createFormSession,
   loadFormSessionFromProvider,
   patchFormSession,
+  savedSection,
   type SessionActor,
 } from './formSessionService';
 
@@ -48,15 +49,22 @@ export async function launchForm(input: FormLaunchRequest, actor: SessionActor):
   const requestedForm = await prisma.form.findUnique({ where: { id: formId } });
   if (!requestedForm) throw new HttpError(404, 'Form not found');
   // Archived rows remain executable only as exact dependencies of a
-  // pinned composition. createFormSession checks actor, patient and block.
+  // pinned composition, or to change what was saved with them.
+  // createFormSession checks actor, patient and block.
   let pinned = false;
-  if (requestedForm.status === 'archived' && input.compositionContext?.compositionSessionId) {
-    const parent = await prisma.compositionSession.findUnique({ where: { id: input.compositionContext.compositionSessionId } });
-    const host = parent && await prisma.form.findUnique({ where: { id: parent.compositionFormId } });
-    // A widget is no release and follows the published version.
-    pinned = Boolean(host && hasPinnedSections(host) && compositionBlock(host, input.compositionContext.blockId)?.type !== 'data');
+  let exact: typeof requestedForm | null = null;
+  const parent = input.compositionContext?.compositionSessionId && (requestedForm.status === 'archived' || mode === 'edit')
+    ? await prisma.compositionSession.findUnique({ where: { id: input.compositionContext.compositionSessionId } }) : null;
+  if (parent && input.compositionContext) {
+    const saved = mode === 'edit' ? await savedSection(parent, input.compositionContext.blockId, input.providerReference) : undefined;
+    if (saved) exact = await prisma.form.findUnique({ where: { id: saved.formId } });
+    if (requestedForm.status === 'archived') {
+      const host = await prisma.form.findUnique({ where: { id: parent.compositionFormId } });
+      // A widget is no release and follows the published version.
+      pinned = Boolean(host && hasPinnedSections(host) && compositionBlock(host, input.compositionContext.blockId)?.type !== 'data');
+    }
   }
-  const form = pinned ? requestedForm : await resolvePublishedVersion(requestedForm);
+  const form = exact ?? (pinned ? requestedForm : await resolvePublishedVersion(requestedForm));
   if (!form) throw new HttpError(409, 'Only published forms can be launched through the integration API');
 
   const initialValues = objectValues(input.initialValues);

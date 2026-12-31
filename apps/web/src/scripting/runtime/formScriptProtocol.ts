@@ -104,7 +104,9 @@ export type FormHostToWorkerMessage =
     type: 'init';
     compiled: string;
     values: RuntimeValues;
-    ids: FormScriptSchemaIds & { groupFields: Record<string, string[]>; groupParents?: GroupParents };
+    ids: FormScriptSchemaIds & { groupFields: Record<string, string[]>; groupParents?: GroupParents; saved: string[] };
+    /** The values are a finalized document that is only looked at. */
+    stored: boolean;
     requiredFields: string[];
     context: Record<string, unknown>;
     runtimeFunctions: Array<{ packageName: string; name: string; source: string }>;
@@ -119,7 +121,8 @@ export type FormHostToWorkerMessage =
   | { type: 'group-change'; change: GroupChangePayload }
   | { type: 'group-add'; groupId: string; index: number; item: Record<string, unknown>; outer?: RowStep[] }
   | { type: 'group-remove'; groupId: string; index: number; item: Record<string, unknown>; outer?: RowStep[] }
-  | { type: 'values'; values: RuntimeValues; source: FormScriptChangeSource; emitChanges: boolean }
+  /** `stored` says whether `values` is a finalized document (true) or input (false); without it nothing changes. */
+  | { type: 'values'; values: RuntimeValues; source: FormScriptChangeSource; emitChanges: boolean; stored?: boolean }
   // host operations
   | { type: 'ui-event'; id: string; event: 'focus' | 'blur' }
   | { type: 'button'; id: string }

@@ -70,7 +70,7 @@ function element(item) {
 const tree = (id, items) => object('ITEM_TREE', id, multiple('items', items.map(element).join('')));
 
 function entry(spec) {
-  const terms = [['at0000', spec.label], [spec.tree, 'Daten']];
+  const terms = [['at0000', spec.label], [spec.tree, spec.treeLabel || 'Daten']];
   let attributes;
   if (spec.rm === 'OBSERVATION') {
     terms.push([spec.history, 'Verlauf'], [spec.event, 'Messung']);
@@ -97,7 +97,7 @@ function indent(xml) {
 function buildOpt(model) {
   const hash = createHash('sha256').update('urn:onehr:' + model.template).digest('hex');
   const uid = [hash.slice(0, 8), hash.slice(8, 12), '4' + hash.slice(13, 16), 'a' + hash.slice(17, 20), hash.slice(20, 32)].join('-');
-  const language = '<language><terminology_id><value>ISO_639-1</value></terminology_id><code_string>de</code_string></language>';
+  const language = `<language><terminology_id><value>ISO_639-1</value></terminology_id><code_string>${model.language || 'de'}</code_string></language>`;
   const context = object('EVENT_CONTEXT', '', single('start_time', object('DV_DATE_TIME')));
   return indent('<template xmlns="http://schemas.openehr.org/v1" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">'
     + language
@@ -109,7 +109,7 @@ function buildOpt(model) {
     + single('category', object('DV_CODED_TEXT', '', single('defining_code', codes('openehr', ['433']))))
     + single('context', context, 0)
     + multiple('content', model.entries.map(entry).join(''), 1)
-    + '<archetype_id><value>openEHR-EHR-COMPOSITION.encounter.v1</value></archetype_id>'
+    + `<archetype_id><value>${model.composition || 'openEHR-EHR-COMPOSITION.encounter.v1'}</value></archetype_id>`
     + `<template_id><value>${model.template}</value></template_id>${term('at0000', model.title)}</definition></template>`);
 }
 

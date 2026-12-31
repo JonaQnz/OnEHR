@@ -214,3 +214,38 @@ it.each(['external', 'single'])('honours beforeSubmit cancellation on %s submit'
   expect(events.slice(-3)).toEqual(['validate', 'onValidation', 'beforeSubmit']);
   expect(write).not.toHaveBeenCalled();
 });
+
+it.each([
+  ['a new form', { mode: 'create' }, 'keine bekannt'],
+  ['a copy of an earlier document', { mode: 'prefill', providerReference: 'doc::sys::1' }, 'keine bekannt'],
+  ['an existing document', { mode: 'edit', providerReference: 'doc::sys::1', lifecycleState: 'complete' }, ''],
+  ['a document only shown', { mode: 'view', providerReference: 'doc::sys::1', lifecycleState: 'complete' }, ''],
+  ['a finalized form', { mode: 'create', status: 'submitted', lifecycleState: 'complete' }, ''],
+])('shows the default of an empty field only for new input: %s', async (_case, record, expected) => {
+  vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+    if (input.endsWith('/form-sessions/draft')) return json({ ...session, values: {}, ...record });
+    if (input.endsWith('/forms/section-v1')) {
+      return json({ ...definition, canonical_json: { ...definition, layout: { type: 'form', children: [{ ...definition.layout.children[0], defaultValue: 'keine bekannt' }] } } });
+    }
+    return json({});
+  }));
+  render(<MemoryRouter initialEntries={['/live/section-v1?sessionId=draft']}>
+    <Routes><Route path="/live/:parentId" element={<LiveForm />} /></Routes>
+  </MemoryRouter>);
+  expect((await screen.findAllByRole('textbox')).find((input) => input.closest('.clinical-fields'))).toHaveValue(expected);
+});
+
+it('shows what was stored once finalized, before the script gets afterSubmit and without starting it again', async () => {
+  const events = stubFormWorker(false);
+  const input = await openForm(async (url, body) => (url.endsWith('/provider/submit')
+    ? json({ session: { ...session, status: 'submitted', lifecycleState: 'complete', values: { notes: 'Vom Server' }, runtimeContext: { aql: {}, codeFunctions: [] } } })
+    : json({ ...session, revision: 4, values: body.values })), 'sessionId=draft', true);
+  await waitFor(() => expect(events).toContain('afterLoad'));
+  fireEvent.change(input, { target: { value: 'Eingabe' } });
+  fireEvent.click(screen.getByText('Finalisieren'));
+  await screen.findByText('Finalisiert');
+  await waitFor(() => expect(events.at(-1)).toBe('afterSubmit'));
+  expect(input).toHaveValue('Vom Server');
+  expect(events.slice(-2)).toEqual(['final', 'afterSubmit']);
+  expect(events.filter((event) => event === 'afterLoad')).toHaveLength(1);
+});

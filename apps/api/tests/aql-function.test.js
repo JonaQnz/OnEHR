@@ -28,6 +28,7 @@ test('AQL parameter binding quotes values and rejects missing parameters', () =>
   assert.match(query, /'ehr''42'/);
   assert.match(query, /'clinical'/);
   assert.throws(() => bindAqlParameters('SELECT e/ehr_id/value FROM EHR e[ehr_id/value = :ehrId]', {}), /Missing AQL parameter/);
+  assert.equal(bindAqlParameters('c/uid/value = :uid', { uid: 'a1::local.ehrbase.org::1' }), "c/uid/value = 'a1::local.ehrbase.org::1'");
 });
 
 test('AQL functions reject mutation statements and statement chaining', () => {

@@ -12,7 +12,7 @@ const check = (ok, message) => { if (!ok) throw new Error(message); };
 
 export function validate({ metadata: m, bundle }) {
   const { manifest: a, content } = bundle;
-  check(bundle.bundleVersion === '2.0' && a.format === 'onehr.form-bundle', 'Bundle 2.0 erwartet');
+  check(bundle.bundleVersion === '2.0' && a.format === 'onehr.form-bundle', 'Bundle 2.0 erwartet (ohne frühere Versionen)');
   for (const field of ['packageId','description','category','author','license','language']) {
     check(typeof m[field] === 'string' && m[field].trim() && m[field].length <= 1500, 'Metadaten fehlen: ' + field);
   }

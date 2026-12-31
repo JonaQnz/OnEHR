@@ -20,7 +20,7 @@ geändert hat. Erster Anwendungsfall sind die Basisdiagnosen.
 | Prepare/Commit, Schutz vor Doppelklick, Wiederaufnahme, unklare Antwort | Vorhanden, mit Tests | `clinicalTransactionService.ts` |
 | Kein doppeltes Dokument nach verlorener Antwort | Vorhanden, mit Tests. Neue Dokumente tragen die ID ihrer Formularsitzung, eine Contribution die ID ihres Vorgangs. EHRbase nimmt jede ID nur einmal an (geprüft mit 2.30.0, das mit 412 ablehnt, und 2.38.0, das mit 409 ablehnt) | `ehrbaseDataProvider.ts` (`commitComposition`), `clinicalTransactionService.ts` (`finishOpenTransactions`) |
 | Veraltete Version wird vom CDR abgelehnt (412) | Vorhanden | `ehrbaseDataProvider.ts` (`postContribution`) |
-| Entwürfe innerhalb eines zusammengesetzten Formulars bleiben lokal | **Vorhanden** | `LiveForm.tsx` (`stage = inline ‖ …`) |
+| Entwürfe bleiben lokal | **Vorhanden**, seit 31.12.2026 auch bei einzeln geöffneten Formularen | `formSessionCdrWriter.ts` (`pushDraftToProvider`) |
 | Fachlicher Vergleich zweier Stände | Vorhanden, nur für die Historie genutzt | `diff.ts` (`compareRuntimeValues`) |
 | Mehrere Einträge desselben Abschnitts (`+`) | Vorhanden | `childSessionGroups`, `manualAdd` |
 | Bestimmte Composition gezielt öffnen | Im Server vorhanden (`providerReference`), im zusammengesetzten Formular ungenutzt | `formLaunchService.ts` |
@@ -30,8 +30,8 @@ geändert hat. Erster Anwendungsfall sind die Basisdiagnosen.
 ### Abweichungen vom Vorschlag
 
 - **Autosave ist im zusammengesetzten Formular nicht das größte Risiko.** Dort schreibt die Oberfläche Entwürfe nur
-  lokal und erst „Alle finalisieren“ ins CDR. Ins CDR schreibt Autosave bei einzeln geöffneten Formularen. Es genügt
-  eine Absicherung im Server statt einer eigenen Entwurfsstrategie.
+  lokal und erst „Alle finalisieren“ ins CDR. Bei einzeln geöffneten Formularen schrieb Autosave damals ins CDR. Seit
+  dem 31.12.2026 verhindert der Server das.
 - **Es gibt keine „Problemliste“ als eine Composition.** Das geprüfte Template `Diagnosis` (v1.1.1 liegt als
   `test_Diagnosis.v1.1.1` in den Testdaten, lokal importiert war v1.2.0) ist ein Ereignis-Dokument mit höchstens einer Haupt- und beliebig vielen
   Nebendiagnosen. Die „Liste v7 → v8“ aus dem Prototyp lässt sich damit nicht abbilden.
@@ -60,8 +60,8 @@ geändert hat. Erster Anwendungsfall sind die Basisdiagnosen.
 
 Weitere offene Punkte:
 
-- Entwürfe anderer werden bei der Suche nach dem neuesten Dokument nicht ausgeschlossen. Dieses CDR kennzeichnet
-  Entwürfe nicht als solche (siehe Kommentare in `ehrbaseDataProvider.ts`), eine Abfrage kann sie also nicht erkennen.
+- Entwürfe, die onEHR bis zum 31.12.2026 ins CDR geschrieben hat, werden bei der Suche nach dem neuesten Dokument nicht
+  ausgeschlossen. Neue kommen nicht hinzu. Dieses CDR kennzeichnet Entwürfe nicht als solche (siehe Kommentare in `ehrbaseDataProvider.ts`), eine Abfrage kann sie also nicht erkennen.
 
 ### Ältere Dokumente prüfen (Befund 13)
 

@@ -16,6 +16,8 @@ const configService = require('../dist/services/configService');
 const clinicalTransactions = require('../dist/services/clinicalTransactionService');
 const canonicalCompositionModule = require(require.resolve('openehr-engine').replace(/index\.js$/, 'canonicalComposition.js'));
 
+const { nextVersionUid, stubFormInstance } = require('./support/formInstance');
+
 const actor = { userId: 'clinician-1', authMode: 'local' };
 
 const original = {
@@ -96,6 +98,8 @@ function installStore({
     ['session-a', { id: 'session-a', status: 'ready', mode: 'create', patientId: 'patient-1', patientNamespace: 'default', userId: actor.userId, revision: 3, formId: 'form-a', values: { field: 'a' }, draftReference: null, providerReference: null }],
     ['session-b', { id: 'session-b', status: 'ready', mode: 'create', patientId: 'patient-1', patientNamespace: 'default', userId: actor.userId, revision: 3, formId: 'form-b', values: { field: 'b' }, draftReference: null, providerReference: null }],
   ]);
+  const formInstance = stubFormInstance();
+  const readbackInputs = [];
   const counts = { posts: 0, readbacks: 0, applies: 0, fallbackCommits: {}, builds: 0, versionEvents: 0 };
   let readbacksLeftToFail = readbackFailures;
   let reconcileFailuresLeft = reconcileFailures;
@@ -139,11 +143,12 @@ function installStore({
     operations = operations.map((op) => (op.transactionId === where.transactionId && where.status.in.includes(op.status) ? { ...op, ...data } : op));
     return { count: operations.length };
   };
-  compositionSessions.getCompositionSession = async () => ({ id: 'session-1', compositionFormId: 'composition-form', revision: 2, ehrId: 'ehr-1', mode: 'create', patientId: 'patient-1', patientNamespace: 'default' });
+  compositionSessions.getCompositionSession = async () => ({ id: 'session-1', compositionFormId: 'composition-form', revision: 2, ehrId: 'ehr-1', mode: 'create', patientId: 'patient-1', patientNamespace: 'default', children: ['a', 'b'].map((name) => ({ blockId: `block-${name}`, sessionId: `session-${name}` })) });
   ehrbaseService.getRemoteWebTemplate = async () => ({ tree: {} });
   canonicalCompositionModule.buildCanonicalComposition = () => { counts.builds += 1; return { _type: 'COMPOSITION', name: { value: 'Test' } }; };
   compositionRepo.getCompositionRepository = () => atomic ? {
     supportsContribution: true,
+    nextVersionUid,
     postContribution: async () => {
       counts.posts += 1;
       if (postError) throw postError;
@@ -151,6 +156,7 @@ function installStore({
     },
     readBackContribution: async (input, uid) => {
       counts.readbacks += 1;
+      readbackInputs.push(input.operations.map(({ data: _data, ...op }) => op));
       if (readbacksLeftToFail > 0) {
         readbacksLeftToFail -= 1;
         throw new Error('simulated GET failure for the accepted Contribution');
@@ -158,7 +164,7 @@ function installStore({
       return {
         contributionUid: uid,
         versions: input.operations
-          .filter((op) => (missingVersionFor ? operations[op.operationIndex].blockId !== missingVersionFor : true))
+          .filter((op) => (missingVersionFor ? (operations[op.operationIndex]?.blockId ?? 'form') !== missingVersionFor : true))
           .map((op) => ({ operationIndex: op.operationIndex, versionUid: `result-${op.operationIndex}::sys::1` })),
       };
     },
@@ -202,6 +208,8 @@ function installStore({
 
   return {
     counts,
+    readbackInputs,
+    formInstance: formInstance.state,
     getOperations: () => operations.map((op) => ({ ...op })),
     getTransaction: () => ({ ...transaction }),
     // Both callers load the transaction before either can claim it - the
@@ -213,6 +221,7 @@ function installStore({
     openLoadGate: () => { loadGateArmed = false; loadGateResolve(); },
     setMissingVersionFor: (blockId) => { missingVersionFor = blockId; },
     restore: () => {
+      formInstance.restore();
       patients.resolvePatientReference = original.resolvePatientReference;
       prisma.$transaction = original.transaction;
       prisma.form.findUnique = original.formFindUnique;
@@ -255,6 +264,11 @@ test('a confirmed POST is checkpointed: a failed readback is resumed through the
     assert.equal(store.counts.posts, 1, 'the resumed commit must not POST again');
     assert.equal(store.counts.readbacks, 2);
     assert.equal(store.counts.builds, 2, 'a resume never rebuilds/needs the CDR template tree');
+    // It asks for the same documents, the one of the form included, without working them out again.
+    assert.deepEqual(store.readbackInputs[1], store.readbackInputs[0]);
+    assert.equal(store.readbackInputs[1].length, 3);
+    assert.equal(store.formInstance.written.length, 1);
+    assert.equal(store.formInstance.versionUid, 'result-2::sys::1');
     assert.deepEqual(store.getOperations().map((op) => op.status), ['committed', 'committed']);
   } finally { store.restore(); }
 });
@@ -289,7 +303,7 @@ test('confirming a save locally uses only the connection of its transaction', as
     try {
       return await work({
         form: { findUnique: findForm }, formSession: prisma.formSession, compositionVersionEvent: prisma.compositionVersionEvent,
-        clinicalTransactionOperation: prisma.clinicalTransactionOperation, patient: prisma.patient, postCommitStep: prisma.postCommitStep,
+        clinicalTransactionOperation: prisma.clinicalTransactionOperation, compositionSession: prisma.compositionSession, patient: prisma.patient, postCommitStep: prisma.postCommitStep,
       });
     } finally { inside = false; }
   };
@@ -346,6 +360,40 @@ test('a Contribution read back without a version for every operation is never re
   } finally { store.restore(); }
 });
 
+test('a Contribution without a version of the form itself is not complete either', async () => {
+  const store = installStore({ missingVersionFor: 'form' });
+  try {
+    await assert.rejects(clinicalTransactions.commitClinicalTransaction('txn-1', actor), (error) => error.details?.code === 'CLINICAL_TRANSACTION_INCOMPLETE' && /session-1/.test(error.message));
+    assert.equal(store.getTransaction().status, 'committing');
+    assert.equal(store.formInstance.versionUid, undefined);
+    store.setMissingVersionFor(null);
+    assert.equal((await clinicalTransactions.commitClinicalTransaction('txn-1', actor)).instanceVersionUid, 'result-2::sys::1');
+    assert.equal(store.counts.posts, 1);
+  } finally { store.restore(); }
+});
+
+test('a save interrupted under an older version, which sent no document of the form, is completed without one', async () => {
+  const store = installStore({ startStatus: 'committing', contributionUid: 'contribution-1' });
+  try {
+    const result = await clinicalTransactions.commitClinicalTransaction('txn-1', actor);
+    assert.equal(result.status, 'committed');
+    assert.equal(result.instanceVersionUid, undefined);
+    assert.equal(store.readbackInputs[0].length, 2);
+    assert.equal(store.formInstance.versionUid, undefined);
+  } finally { store.restore(); }
+});
+
+test('a refused save leaves no trace of a document of the form', async () => {
+  const store = installStore({ postError: Object.assign(new Error('Checksum is missing'), { code: 'EHRBASE_REQUEST_FAILED' }) });
+  try {
+    await assert.rejects(clinicalTransactions.commitClinicalTransaction('txn-1', actor), { status: 502 });
+    assert.equal(store.getTransaction().status, 'failed');
+    assert.equal(store.getTransaction().instanceResultVersionUid, null);
+    assert.equal(store.formInstance.versionUid, undefined);
+    assert.equal(store.counts.applies, 0);
+  } finally { store.restore(); }
+});
+
 test('an unclear POST outcome stays open under its own ID until the CDR can be asked', async () => {
   const error = new Error('The Contribution commit outcome is unknown (502): the CDR may have committed it.');
   error.code = 'CONTRIBUTION_OUTCOME_UNKNOWN';
@@ -369,6 +417,33 @@ test('an unclear POST outcome stays open under its own ID until the CDR can be a
     assert.equal(store.counts.posts, 1, 'an unclear POST is never replayed');
     assert.equal(store.counts.readbacks, 0);
   } finally { store.restore(); }
+});
+
+test('EHRbase never saves the documents one by one, even if the form would accept that', async () => {
+  // Saved like that, the documents would be there without the form they belong to.
+  assert.equal(original.getCompositionRepository('ehrbase').supportsContribution, true);
+  const store = installStore({ requireAtomicCommit: false });
+  try {
+    const result = await clinicalTransactions.commitClinicalTransaction('txn-1', actor);
+    assert.equal(result.atomic, true);
+    assert.equal(store.counts.posts, 1);
+    assert.deepEqual(store.counts.fallbackCommits, {});
+  } finally { store.restore(); }
+});
+
+test('a form whose document arrived late continues with the version that is there', async () => {
+  const store = installStore({ postError: Object.assign(new Error('changed'), { code: 'CONTRIBUTION_VERSION_CONFLICT' }) });
+  const [find, repository] = [prisma.compositionSession.findUnique, compositionRepo.getCompositionRepository()];
+  prisma.compositionSession.findUnique = async () => ({ id: 'session-1', mode: 'create', patientId: 'patient-1' });
+  compositionRepo.getCompositionRepository = () => ({
+    ...repository,
+    getVersionHistory: async (_context, uid) => [1, 10, 9].map((versionNumber) => ({ versionNumber, versionUid: `${uid}::sys::${versionNumber}` })),
+  });
+  try {
+    await assert.rejects(clinicalTransactions.commitClinicalTransaction('txn-1', actor), { status: 409 });
+    assert.equal(store.getTransaction().status, 'conflict');
+    assert.equal(store.formInstance.versionUid, 'session-1::sys::10');
+  } finally { prisma.compositionSession.findUnique = find; store.restore(); }
 });
 
 test('the sequential fallback preserves confirmed writes and never replays an unclear operation', async () => {

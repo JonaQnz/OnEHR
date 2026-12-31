@@ -5,6 +5,7 @@ import { useEffect, useState, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Search, Plus, FileEdit, Download, Copy, UploadCloud, FolderOpen, ExternalLink, Archive, RotateCcw, ChevronDown, ChevronRight, Trash2, LayoutPanelTop } from 'lucide-react';
 import { currentLocale, collectRuntimeFields, t as translate } from 'core';
+import { unboundFields } from 'openehr-engine';
 import { CreateFormModal } from '../components/CreateFormModal';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { API_BASE_URL } from '../integration/apiBaseUrl';
@@ -207,7 +208,10 @@ export default function Dashboard() {
     const question = !drafts.length ? translate('„{name}“ veröffentlichen?', { name: row?.name })
       : drafts.length === 1 ? translate('„{name}“ verwendet einen Baustein, der noch ein Entwurf ist: {names}. Beide zusammen veröffentlichen?', { name: row?.name, names })
         : translate('„{name}“ verwendet {count} Bausteine, die noch Entwürfe sind: {names}. Alles zusammen veröffentlichen?', { name: row?.name, count: drafts.length, names });
-    if (!await ask(question, translate('Veröffentlichen'))) return;
+    const published = [...drafts, { id }].map(entry => forms.find(form => form.id === entry.id)?.canonical_json);
+    const unbound = [...new Set(published.flatMap(form => (form?.layout ? unboundFields(form) : [])).map(field => `„${field.label}“`))].join(', ');
+    const hint = unbound && translate('Ohne Bindung an openEHR: {names}. Diese Angaben stehen nur in onEHR und kommen nicht zurück, wenn onEHR neu aufgesetzt wird.', { names: unbound });
+    if (!await ask([question, hint].filter(Boolean).join('\n\n'), translate('Veröffentlichen'))) return;
     setMessage('');
     for (const entry of [...drafts, row]) if (!await runVersionAction(entry.id, 'publish')) return;
     setMessage(translate('„{name}“ ist veröffentlicht und steht unter „Live-Formulare“ bereit.', { name: row?.name }));

@@ -7,6 +7,8 @@ import prisma from './db/prisma';
 import { initConfig } from './services/configService';
 import { loadConfiguredPlugins, pluginRegistry } from './plugins/pluginRegistry';
 import { ensureDefaultFunctionLibrary } from './services/functionLibraryBootstrap';
+import { assignMissingFormChecksums } from './services/formChecksum';
+import { assignMissingFormUids } from './services/formIdentity';
 import { gracefulShutdown } from './services/gracefulShutdown';
 import { schedulePostCommitSteps } from './services/postCommitSteps';
 import { ensureBootstrapAdmin } from './services/userAuthService';
@@ -76,6 +78,8 @@ const stop = gracefulShutdown(server, [() => pluginRegistry.deactivateAll(), () 
 for (const signal of ['SIGTERM', 'SIGINT'] as const) process.on(signal, () => void stop().then(() => process.exit()));
 
 async function start() {
+  await assignMissingFormUids();
+  await assignMissingFormChecksums();
   await ensureBootstrapAdmin();
   await loadConfiguredPlugins();
   await ensureDefaultFunctionLibrary();

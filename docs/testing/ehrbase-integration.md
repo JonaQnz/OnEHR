@@ -74,7 +74,14 @@ brauchen ein `DATA_DIR` mit eigener `config.json`.
 `composition-save-plan.test.js` prüft den ganzen Ablauf eines zusammengesetzten Formulars mit echter
 Datenbank: Sitzungen, Speicherplan, Auswahl bei mehreren Dokumenten, Prüfung
 fremder Verweise, Konfliktauflösung, Nur-Anzeige-Abschnitte, Widget-Aktionen, Übernehmen mit Herkunft, technische Details,
-Folgeschritte und CONTRIBUTION.
+Folgeschritte und CONTRIBUTION. Nach jedem Speichern vergleicht er die
+[Formularinstanz](../concepts/formularinstanzen.md) mit den Dokumenten, die wirklich in EHRbase liegen.
+
+`form-instance.test.js` lässt onEHR das Template der Formularinstanz bereitstellen,
+prüft, dass ein vorhandenes bleibt, und speichert, liest und sucht ein Dokument damit. `form-identity.test.js` prüft an der
+Datenbank, dass alle Versionen eines Formulars dieselbe Formular-ID tragen, auch nach einem Import, dass jede veröffentlichte
+Version eine Prüfsumme hat und dass ältere Zeilen beides beim Start bekommen. Dazu kommen die Versionsnummer beim Import und
+die Suche nach der passenden Formularversion.
 
 `packages/formbuilder-plugin-hapi-terminology/tests/import.integration.test.js` lädt mit `HAPI_TEST_URL=http://…/fhir`
 (Wegwerf-HAPI-Server) eine Terminologie hoch, nach der vorher schon gesucht wurde, und danach eine neuere Version.
@@ -86,6 +93,12 @@ gemeinsam gespeichert, als Entwurf, einzeln, ohne Codes und mit einem aus dem Te
 dazu, die gespeichert, wieder geöffnet, geändert, ergänzt und entfernt werden. Die Codes prüft ein Ersatz im Test. Mit
 `TERMINOLOGY_TEST_URL=http://…/fhir` (Wegwerf-HAPI-Server) kommen sie im letzten Test aus einem echten
 Terminologieserver.
+Mit gestörter Verbindung prüft er außerdem, dass eine verlorene Antwort, ein Abbruch oder ein Doppelklick genau ein
+ausgefülltes Formular ergibt und dass eine abgelehnte Formularinstanz auch kein klinisches Dokument hinterlässt. Die Akte
+findet die ausgefüllten Formulare danach allein aus EHRbase wieder, auch mit geleerter Tabelle und nach „Neu aufbauen“.
+Er ändert einen Teil nachträglich, bestimmt den Zustand jedes verwiesenen Dokuments (auch bei verweigertem Zugriff und
+abgebrochener Verbindung) und spielt eine Neuinstallation durch: Formulare löschen, Paket mit früheren Versionen importieren,
+und jedes gespeicherte Formular findet genau die Version, mit der es ausgefüllt wurde.
 Ein weiterer Test legt lückenhafte Dokumente an, wie sie vor Dezember 2026 entstanden, und lässt das Kommando zur
 [Prüfung älterer Dokumente](../concepts/datenverhalten.md#ältere-dokumente-prüfen-befund-13) laufen. Datenbank und
 EHRbase müssen danach unverändert sein.

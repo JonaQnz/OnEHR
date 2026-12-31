@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import prisma from '../db/prisma';
 import type { Prisma } from '@prisma/client';
 import {
+  COMPOSITION_EXTENSION_KEY,
   isFormRuntimeMode,
   isFormSessionStatus,
   isFormSessionChangeType,
@@ -277,6 +278,22 @@ export async function formsShareLineage(formIdA: string, formIdB: string): Promi
   return parentA === parentB;
 }
 
+/** The section of a form that saved this document there, in whichever version. */
+export async function savedSection(
+  parent: { childSessions: unknown; childSessionGroups?: unknown }, blockId: string | null | undefined, reference: string | null | undefined,
+): Promise<FormSessionRow | undefined> {
+  const uid = compositionUidFromReference(reference || undefined);
+  if (!uid || !blockId) return undefined;
+  const single = isObject(parent.childSessions) ? parent.childSessions[blockId] : undefined;
+  const several = isObject(parent.childSessionGroups) ? parent.childSessionGroups[blockId] : undefined;
+  const ids = [single, ...(Array.isArray(several) ? several : [])].filter((id): id is string => typeof id === 'string');
+  const rows = ids.length ? await prisma.formSession.findMany({ where: { id: { in: ids }, status: 'submitted' } }) : [];
+  return rows.find((row) => compositionUidFromReference(row.providerReference || undefined) === uid);
+}
+
+/** What was saved with one version of a section is only changed with that version. */
+export const otherSectionVersion = () => new HttpError(409, t('Dieser Formularteil wurde mit einer anderen Version gespeichert und lässt sich nur mit dieser ändern. Bitte in der Patientenakte am Formularteil „Bearbeiten“ wählen.'), { code: 'FORM_VERSION_MISMATCH' });
+
 async function assertFormSectionLaunchAllowed(
   form: { id: string; parent_id: string | null; canonical_json: unknown; status: string },
   compositionContext: CreateSessionInput['compositionContext'],
@@ -312,8 +329,10 @@ async function assertFormSectionLaunchAllowed(
   const parentForm = await prisma.form.findUnique({ where: { id: parent.compositionFormId } });
   if (!parentForm) throw new HttpError(404, 'Composition not found');
   const block = compositionBlock(parentForm, compositionContext.blockId);
+  const saved = mode === 'edit' ? await savedSection(parent, compositionContext.blockId, providerReference) : undefined;
+  if (saved && saved.formId !== form.id) throw otherSectionVersion();
   if (block?.type === 'data') {
-    if (form.status !== 'published') throw new HttpError(409, 'Only released sections can be launched');
+    if (form.status !== 'published' && !saved) throw new HttpError(409, 'Only released sections can be launched');
     const actions = await assertWidgetAction(block, form, mode, parent.mode, providerReference, takeFrom);
     if (mode === 'edit') await assertDocumentNotOpen(parent, providerReference);
     if (takeFrom) await assertNotTakenOver(parent, takeFrom);
@@ -322,7 +341,7 @@ async function assertFormSectionLaunchAllowed(
   const modeMatches = block?.type === 'form' && block.mode ? mode === sectionBehavior(block, parent.mode).mode : (parent.mode === 'view') === (mode === 'view');
   if (!modeMatches) throw new HttpError(403, 'Session mode does not match the composition');
   const pinned = hasPinnedSections(parentForm);
-  if (form.status !== 'published' && !(pinned && form.status === 'archived')) {
+  if (form.status !== 'published' && !((pinned || saved) && form.status === 'archived')) {
     throw new HttpError(409, 'Only released sections can be launched');
   }
   if (!block || block.type !== 'form' || (pinned ? block.formId !== form.id : !(await formsShareLineage(block.formId, form.id)))) {
@@ -468,6 +487,8 @@ export async function createFormSession(input: CreateSessionInput, actor: Sessio
     { id: form.id, version: form.version, definition },
     context,
   );
+  // Only for a section has the composed form around it been checked above.
+  const section = COMPOSITION_EXTENSION_KEY in definition.extensions ? undefined : input.compositionContext;
   const create = (db: Prisma.TransactionClient) => db.formSession.create({ data: {
     id,
     formId,
@@ -477,6 +498,8 @@ export async function createFormSession(input: CreateSessionInput, actor: Sessio
     patientNamespace: patient.patientNamespace || null,
     userId: actor.userId,
     authMode: actor.authMode,
+    compositionSessionId: section?.compositionSessionId || null,
+    blockId: section?.blockId || null,
     status: 'draft',
     values: startValues as unknown as Prisma.InputJsonValue,
     // Every other mode only knows its starting point after loading.
@@ -803,10 +826,9 @@ export async function rebaseFormSession(id: string, providerId: string, actor: S
 }
 
 /**
- * Whether a draft save should push to the session's data provider at all -
- * the form's own `settings.runtime.pushDraftsToProvider` wins; unset defers
- * to the connection-wide `pushDraftsToProviderByDefault` (itself defaulting
- * to `true` - every draft save already pushed before this setting existed).
+ * Whether a plugin that takes drafts gets them: the form's own
+ * `settings.runtime.pushDraftsToProvider` wins, else the general setting
+ * `pushDraftsToProviderByDefault` (on unless switched off).
  */
 function resolvePushDraftsToProvider(definition: { settings?: { runtime?: { pushDraftsToProvider?: boolean } } }): boolean {
   const perForm = definition.settings?.runtime?.pushDraftsToProvider;
@@ -815,25 +837,15 @@ function resolvePushDraftsToProvider(definition: { settings?: { runtime?: { push
 }
 
 /**
- * Persists an in-progress, possibly-incomplete set of values as the
- * session's running draft. Unlike patchFormSession (local DB only), this
- * also best-effort pushes the same values to the session's data provider
- * (e.g. EHRbase) as a real, versioned composition update, using real
- * openEHR draft semantics (lifecycle_state=incomplete) when the provider
- * supports it - so a draft genuinely lives on the server that ultimately
- * owns the data, not only in Forms' own database. The local write always
- * happens first and always succeeds independently of the provider push:
- * it's the fast/resilient mirror, never the sole record, so a transient
- * provider failure can never lose what the user just typed - the next
- * debounced autosave retries. A form (or the connection-wide default) can
- * opt out of the provider push entirely via `pushDraftsToProvider: false`
- * (see resolvePushDraftsToProvider) - the local write above still always
- * happens either way; only the provider-push block below is skipped.
+ * Saves an in-progress, possibly incomplete set of values as the session's
+ * draft. It lives in onEHR only: EHRbase gets a document when the user
+ * finalizes the form, never before. A plugin's data provider that takes drafts
+ * is told about them as well (see pushDraftToProvider), unless
+ * `pushDraftsToProvider` says otherwise.
  *
- * A real openEHR draft is explicitly allowed to have missing required
- * fields, but never an invalid typed value (e.g. a DV_QUANTITY that isn't a
- * number) - so this DOES validate, in 'draft' mode, and rejects the whole
- * autosave (nothing is persisted, locally or remotely) when that fails.
+ * A draft may lack required fields, but never hold an invalid typed value (e.g.
+ * a DV_QUANTITY that isn't a number) - so this DOES validate, in 'draft' mode,
+ * and rejects the whole save when that fails.
  */
 export async function autosaveFormSessionDraft(id: string, providerId: string, actor: SessionActor, values: FormSessionValues, expectedRevision?: number): Promise<FormSession> {
   const input = await providerInput(id, providerId, actor);
@@ -861,15 +873,11 @@ export async function autosaveFormSessionDraft(id: string, providerId: string, a
   } }).catch(handleWriteConflict);
   let providerResult: unknown;
   if (pushToProvider) {
-    // The local write above is the resilient mirror and always happens
-    // first; the provider push is best-effort (a version conflict is the
-    // only failure it surfaces, see formSessionCdrWriter).
     const pushed = await pushDraftToProvider({
       sessionId: input.session.id,
       mode: persistedMode(updated.mode),
       draftReference: updated.draftReference,
       providerReference: updated.providerReference,
-      providerId,
       context: input.context,
       form: input.form,
       provider: input.provider,
@@ -989,12 +997,10 @@ export async function notifySuccessfulSubmission(
   }
 }
 
-export async function submitFormSessionToProvider(
-  id: string,
-  providerId: string,
-  actor: SessionActor,
-  options: { validatedRevision?: number; changeType?: string; changeDescription?: string } = {},
-): Promise<{ session: FormSession; provider: unknown }> {
+export interface SubmitOptions { validatedRevision?: number; changeType?: string; changeDescription?: string }
+
+/** Loads a session for its final save and makes sure that its values are valid. */
+export async function checkForSubmission(id: string, providerId: string, actor: SessionActor, options: Pick<SubmitOptions, 'validatedRevision'> = {}) {
   const input = await providerInput(id, providerId, actor);
   if (persistedMode(input.session.mode) === 'view') throw new HttpError(403, 'Session is in view mode and cannot be submitted');
   // The caller must finalize exactly the revision it saw, even when it still needs validation.
@@ -1019,14 +1025,23 @@ export async function submitFormSessionToProvider(
     throw new HttpError(422, t('{count} Formular-Validierungsfehler verhindern das Absenden', { count: blockingIssues.length }), { messages });
   }
   transitionStatus(validation.session.status, 'submitted');
-  const form = input.form.definition as unknown as Record<string, unknown>;
+  return { input, validation };
+}
+
+export async function submitFormSessionToProvider(
+  id: string,
+  providerId: string,
+  actor: SessionActor,
+  options: SubmitOptions = {},
+): Promise<{ session: FormSession; provider: unknown }> {
+  const { input, validation } = await checkForSubmission(id, providerId, actor, options);
   const beforeSubmit = await prepareSubmission(validation.session, actor, providerId, input.form.definition);
   const submitValues = beforeSubmit.data;
-  // Prefer this session's own autosaved draft over providerReference: for a
-  // create/prefill-mode session that's been autosaving, providerReference
-  // (if set at all) is a prefill *source*, not something to update - the
-  // draft is what should be finalized. continuesDraft is what tells the
-  // provider it's safe to update that reference outside edit mode.
+  // A document this session already has at the provider (a draft handed over
+  // earlier, or one found after a lost answer) is finalized rather than
+  // providerReference: in create/prefill mode that one is at most a prefill
+  // *source*. continuesDraft tells the provider that updating is safe outside
+  // edit mode.
   const draftReference = input.session.draftReference || undefined;
   const submitReference = writeReference(input.session);
   // A composition already `complete` (this session loaded and is re-editing

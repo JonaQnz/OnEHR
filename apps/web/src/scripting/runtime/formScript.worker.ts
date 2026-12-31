@@ -73,7 +73,11 @@ interface InitMessage {
     sections: string[];
     tabs: string[];
     buttons: string[];
+    /** Fields that belong to the stored document, unlike those only shown. */
+    saved: string[];
   };
+  /** The values are a finalized document, see showStored(). */
+  stored: boolean;
   requiredFields: string[];
   context: Record<string, unknown>;
   runtimeFunctions: Array<{ packageName: string; name: string; source: string }>;
@@ -85,7 +89,7 @@ type HostMessage =
   | { type: 'group-change'; change: GroupChangePayload }
   | { type: 'group-add'; groupId: string; index: number; item: Record<string, unknown>; outer?: RowStep[] }
   | { type: 'group-remove'; groupId: string; index: number; item: Record<string, unknown>; outer?: RowStep[] }
-  | { type: 'values'; values: Record<string, unknown>; source: ChangeSource; emitChanges: boolean }
+  | { type: 'values'; values: Record<string, unknown>; source: ChangeSource; emitChanges: boolean; stored?: boolean }
   | { type: 'lifecycle'; name: LifecycleName; requestId: string; values: Record<string, unknown> }
   | { type: 'validate'; requestId: string; values: Record<string, unknown> }
   | { type: 'api:response'; requestId: string; result?: unknown; error?: string; code?: string; durationMs?: number }
@@ -157,6 +161,7 @@ const EMPTY_IDS: InitMessage['ids'] = {
   sections: [],
   tabs: [],
   buttons: [],
+  saved: [],
 };
 
 let values: Record<string, unknown> = {};
@@ -167,6 +172,10 @@ let uiRequiredFields = new Map<string, boolean>();
 const uiHiddenFields = new Set<string>();
 let activeEvent: string | undefined;
 let activeComponentId: string | undefined;
+/** What a finalized document holds, by id; undefined while the form is being filled in. */
+let storedIds: Set<string> | undefined;
+/** Opened only to look at a finalized document. */
+let viewing = false;
 const stateValues = new Map<string, unknown>();
 const changeHandlers = new Map<string, ChangeHandlerRegistration[]>();
 const groupAddHandlers = new Map<string, Handler<{ index: number; item: Record<string, unknown> }>[]>();
@@ -309,6 +318,20 @@ function setManualErrors(errors: Record<string, unknown>): void {
   postErrors();
 }
 
+/**
+ * From here on the form shows a finalized document. Its script may show and
+ * hide parts and compute what the document does not contain, but it changes no
+ * value of it: what is on the screen has to be what is stored.
+ */
+function showStored(document: Record<string, unknown>): void {
+  storedIds = new Set(Object.keys(document).filter((id) => !isEmpty(document[id])));
+}
+
+/** A result the document could contain is only ever shown as stored, even if it is missing there. */
+function belongsToStored({ id, persist }: ComputedDefinition): boolean {
+  return Boolean(storedIds && (storedIds.has(id) || (persist && knownIds.saved.includes(id))));
+}
+
 function dependencySnapshot(definition: ComputedDefinition): Record<string, unknown> {
   return Object.fromEntries(definition.dependsOn.map((id) => [id, values[id]]));
 }
@@ -371,6 +394,7 @@ function dependsOn(definition: ComputedDefinition, id: string): boolean {
 }
 
 async function runComputed(definition: ComputedDefinition, force = false, loading = false): Promise<void> {
+  if (belongsToStored(definition)) return;
   const dependencies = dependencySnapshot(definition);
   if (!force && definition.lastDependencies && equal(definition.lastDependencies, dependencies)) return;
   definition.lastDependencies = dependencies;
@@ -456,6 +480,8 @@ async function runValidatorHandlers(path: string, value: unknown, fieldId: strin
         if (normalized.severity === 'error') break;
       }
     } catch (error) {
+      // A check that asks a connector has nothing to say about a finalized document.
+      if (viewing) break;
       log('error', t('Validierung für "{path}" fehlgeschlagen.', { path }), error);
       validatorErrors.set(path, { message: t('Die Script-Validierung konnte nicht ausgeführt werden.'), severity: 'error', source: 'script' });
       break;
@@ -619,6 +645,7 @@ function setFieldValue(
   persist = true,
 ): void {
   assertKnown('fields', id);
+  if (storedIds && source !== 'computed') return;
   const previousValue = values[id];
   if (equal(previousValue, value)) return;
   values[id] = value;
@@ -650,6 +677,7 @@ function prefillFieldValue(
   meta: { source: string; timestamp?: string },
 ): Promise<{ applied: boolean }> {
   assertKnown('fields', id);
+  if (storedIds) return Promise.resolve({ applied: false });
   const previousValue = values[id];
   const isEmpty = previousValue === undefined || previousValue === null || previousValue === '';
   const isRefreshOfPriorPrefill = provenance.get(id)?.kind === 'prefill';
@@ -690,6 +718,7 @@ function resolvePrefillConflict(message: Extract<HostMessage, { type: 'prefill:r
 function setGroupItems(id: string, items: readonly Record<string, unknown>[]): void {
   assertKnown('repeatableGroups', id);
   assertOutermost(id);
+  if (storedIds) return;
   values[id] = items.map((item) => ({ ...item }));
   post('form:set-value', { id, value: values[id], persist: true });
 }
@@ -704,6 +733,7 @@ function updateValues(nextValues: Record<string, unknown>, source: ChangeSource 
     const previousValue = values[id];
     if (equal(previousValue, value)) return;
     if (isGroup) assertOutermost(id);
+    if (storedIds) return;
     values[id] = value;
     changedValues[id] = value;
     if (isField) changes.push({ id, value, previousValue, source, initialLoad: false });
@@ -765,6 +795,10 @@ function callApi(
 ): Promise<unknown> {
   if (typeof operation !== 'string' || !operation.trim()) {
     return Promise.reject(new Error('API operation must be a non-empty string.'));
+  }
+  if (viewing) {
+    log('debug', t('API {operation} wird beim Ansehen nicht aufgerufen.', { operation }));
+    return Promise.reject(new DOMException(t('API {operation} wird beim Ansehen nicht aufgerufen.', { operation }), 'AbortError'));
   }
   const requestId = `script-api-${Date.now()}-${++apiSequence}`;
   const loadingButtonId = activeComponentId && knownIds.buttons.includes(activeComponentId)
@@ -924,6 +958,7 @@ function createSdk(functions: Record<string, any> = buildGlobalFunctionsObject()
           const index = rows.length;
           const item = { ...initial };
           setGroupItems(id, [...rows, item]);
+          if (storedIds) return index;
           for (const handler of groupAddHandlers.get(id) || []) {
             void safeHandler(handler, { index, item }, `${id}.onAddItem`);
           }
@@ -937,6 +972,7 @@ function createSdk(functions: Record<string, any> = buildGlobalFunctionsObject()
           }
           const item = rows[index];
           setGroupItems(id, rows.filter((_, itemIndex) => itemIndex !== index));
+          if (storedIds) return;
           for (const handler of groupRemoveHandlers.get(id) || []) {
             void safeHandler(handler, { index, item }, `${id}.onRemoveItem`);
           }
@@ -1125,7 +1161,10 @@ async function loadScript(message: InitMessage): Promise<void> {
     repeatableGroups: message.ids.repeatableGroups || [],
     groupFields: message.ids.groupFields || {},
     groupParents: message.ids.groupParents || {},
+    saved: message.ids.saved || [],
   };
+  viewing = message.stored === true;
+  if (viewing) showStored(values);
   requiredFields = new Set(message.requiredFields);
   const prelude = `
 const defineFormScript = (setup) => setup;
@@ -1282,6 +1321,11 @@ workerScope.onmessage = (event) => {
         return;
       }
       if (message.type === 'values') {
+        if (message.stored) showStored(message.values);
+        else if (message.stored === false) {
+          storedIds = undefined;
+          viewing = false;
+        }
         const changes: ChangePayload[] = [];
         Object.entries(message.values).forEach(([id, value]) => {
           const previousValue = values[id];

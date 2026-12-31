@@ -56,3 +56,17 @@ test('a copy made before the first publication reserves a separate release', asy
     assert.equal(await nextDraftVersion('parent-1'), '1.1.0-draft');
   });
 });
+
+test('an imported version keeps its number if none here is as high', async () => {
+  const number = (versions, imported) => withForms(versions, () => nextDraftVersion('parent-1', undefined, imported));
+  assert.equal(await number(['1.0.0', '1.2.0'], '1.3.0'), '1.3.0-draft');
+  assert.equal(await number(['1.0.0'], '1.0.1'), '1.0.1-draft');
+  assert.equal(await number(['1.9.0'], '1.10.0-draft'), '1.10.0-draft');
+  // Taken, passed, or reserved by a draft: numbered as before.
+  assert.equal(await number(['1.0.0', '1.3.0-draft'], '1.3.0'), '1.4.0-draft');
+  assert.equal(await number(['2.0.0'], '1.3.0'), '2.1.0-draft');
+  assert.equal(await number(['0.1.0-draft'], '1.0.0'), '1.1.0-draft');
+  // Publishing would turn these into 1.0.0.
+  assert.equal(await number(['1.0.0'], '0.2.0'), '1.1.0-draft');
+  assert.equal(await number(['1.0.0'], 'draft'), '1.1.0-draft');
+});

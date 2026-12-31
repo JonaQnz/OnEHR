@@ -1,7 +1,7 @@
 /** Drift audit of a Form Section's stored bindings against the current
  * WebTemplate tree it was originally built from. */
 
-import type { CanonicalForm } from 'core';
+import { collectRuntimeFields, computedFieldIds, type CanonicalForm, type RuntimeFieldDescriptor } from 'core';
 import { fieldBinding, indexFlatPaths } from '../webTemplate/binding';
 import { buildOpenEhrPathMap, resolveOpenEhrPath } from '../webTemplate/pathIndex';
 
@@ -148,4 +148,11 @@ export function auditFormBindings(definition: Pick<CanonicalForm, 'layout'> & Pa
   }
   walk(definition.layout);
   return findings;
+}
+
+/** Fields whose answers never reach a document: they have no openEHR binding, so onEHR alone
+ * keeps them. Fields a script calculates are left out, their result comes back by itself. */
+export function unboundFields(definition: Pick<CanonicalForm, 'layout' | 'locales'> & Partial<Pick<CanonicalForm, 'bindings'>> & { formScript?: { source?: unknown } | null }): RuntimeFieldDescriptor[] {
+  const computed = computedFieldIds(definition.formScript);
+  return collectRuntimeFields(definition).filter((field) => !computed.has(field.id) && !fieldBinding(field, definition.bindings).binding);
 }

@@ -20,6 +20,11 @@ export { compareRuntimeValues } from './diff';
 
 export { buildCanonicalComposition, type CanonicalCompositionContext, type WebTemplateTreeNode } from './canonicalComposition';
 
+export {
+  buildFormInstance, readFormInstance, FormInstanceError, FORM_INSTANCE_ARCHETYPE, FORM_INSTANCE_TEMPLATE,
+  type FormInstance, type FormInstancePart, type FormInstanceOutcome,
+} from './formInstance';
+
 export { applyFormChanges, CompositionMergeError, type CompositionMergeProblem } from './canonicalMerge';
 
 export { buildConstraintModelFromWebTemplate, mergeSemanticBindings, type WebTemplateJson, type WtNode, type WtInput, type WtOption } from './opt/buildConstraintModel';
@@ -53,7 +58,7 @@ export { buildOpenEhrPathMap, type OpenEhrPathMapping } from './webTemplate/path
 
 export { hasFixedNames, withNameCodes } from './webTemplate/nameCodes';
 
-export { auditFormBindings, type BindingAuditIssue, type BindingAuditFinding } from './audit/bindingAudit';
+export { auditFormBindings, unboundFields, type BindingAuditIssue, type BindingAuditFinding } from './audit/bindingAudit';
 
 export { buildRuntimeValue, serializeRuntimeValue, deserializeRuntimeValue, RuntimeValueError } from './opt/runtimeValue';
 

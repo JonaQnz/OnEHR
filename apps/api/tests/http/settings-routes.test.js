@@ -20,6 +20,9 @@ test('only administrators can save or test, designers only see the public hub fi
   assert.deepEqual(await (await fetch(server.baseUrl+'/api/config/hub')).json(),hub);
   assert.equal((await post({})).status,403);
   assert.equal((await post({},'/check/ai')).status,403);
+  assert.equal((await fetch(server.baseUrl+'/api/config/form-instance-template')).status,403);
+  assert.equal((await fetch(server.baseUrl+'/api/config/form-instance-index')).status,403);
+  assert.equal((await post({},'/form-instance-index/rebuild')).status,403);
   assert.equal(check.mock.callCount(),0);
   auth.asAdmin();
   assert.equal((await post({sessionLifetimeMinutes:0})).status,400);
@@ -28,6 +31,9 @@ test('only administrators can save or test, designers only see the public hub fi
   assert.equal(save.mock.callCount(),1);
   assert.equal((await post({},'/check/ai')).status,200);
   assert.equal(check.mock.callCount(),1);
+  const template = await fetch(server.baseUrl+'/api/config/form-instance-template');
+  assert.match(template.headers.get('content-disposition'),/attachment; filename="onehr_form_instance\.v1\.opt\.xml"/);
+  assert.match(await template.text(),/<template_id>\s*<value>onehr_form_instance\.v1</);
 });
 
 test('HAPI accepts an empty server override and rejects non-HTTP destinations before persisting', async t => {

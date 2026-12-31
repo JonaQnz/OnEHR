@@ -11,6 +11,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const { openScript } = require('../deploy/basis-script-runner');
+const { readFormInstance } = require('../../packages/openehr-engine');
 
 const base = (process.env.EHRBASE_TEST_URL || 'http://127.0.0.1:8082/ehrbase/rest/openehr/v1').replace(/\/$/, '');
 const database = process.env.FORMS_TEST_DATABASE_URL || 'postgresql://postgres@127.0.0.1:15482/hub_test';
@@ -98,8 +99,9 @@ test('the admission example ends up in the CDR as one contribution', { skip: pro
     for (const { formular, werte } of example.aufnahme) await enter(parent, formular, werte);
     first = await commit(parent);
     assert.equal(first.status, 'committed', JSON.stringify(first.operations));
-    const uids = first.operations.map((operation) => operation.resultVersionUid);
-    assert.equal(uids.length, example.aufnahme.length);
+    const documents = first.operations.map((operation) => operation.resultVersionUid);
+    assert.equal(documents.length, example.aufnahme.length);
+    const uids = [...documents, first.instanceVersionUid];
 
     const contribution = await cdr(`/ehr/${context.ehrId}/contribution/${first.contributionUid}`);
     assert.equal(contribution.uid.value, first.contributionUid);
@@ -117,7 +119,11 @@ test('the admission example ends up in the CDR as one contribution', { skip: pro
       assert.equal(version.preceding_version_uid, undefined);
       templates.add(version.data.archetype_details.template_id.value);
     }
+    assert.ok(templates.delete('onehr_form_instance.v1'), 'the form itself is one more document');
     assert.equal(templates.size, 6);
+    const form = readFormInstance(await cdr(`/ehr/${context.ehrId}/composition/${encodeURIComponent(first.instanceVersionUid)}`));
+    assert.deepEqual([form.formId, form.formName, form.checksum], [host.lineageId, host.name, host.contentChecksum]);
+    assert.deepEqual(form.parts.flatMap((part) => part.document?.versionUid ?? []).sort(), [...documents].sort(), 'it names every one of them');
   });
 
   await t.test('the widgets show what was stored', async () => {
@@ -140,9 +146,12 @@ test('the admission example ends up in the CDR as one contribution', { skip: pro
 
     const contribution = await cdr(`/ehr/${context.ehrId}/contribution/${second.contributionUid}`);
     const stored = await Promise.all(contribution.versions.map((entry) => versionOf(entry.id.value)));
-    assert.equal(stored.length, 2);
+    assert.equal(stored.length, 3);
+    const form = stored.find((version) => version.uid.value === second.instanceVersionUid);
     const changed = stored.find((version) => version.preceding_version_uid);
-    const added = stored.find((version) => !version.preceding_version_uid);
+    const added = stored.find((version) => version !== form && !version.preceding_version_uid);
+    assert.deepEqual(readFormInstance(form.data).parts.flatMap((part) => (part.document ? [[part.outcome, part.document.versionUid]] : [])).sort(),
+      [['changed', changed.uid.value], ['created', added.uid.value]]);
     assert.equal(changed.uid.value, uid.replace(/::1$/, '::2'));
     assert.equal(changed.preceding_version_uid.value, uid);
     assert.equal(changed.commit_audit.change_type.defining_code.code_string, '251', 'modification');
@@ -150,9 +159,9 @@ test('the admission example ends up in the CDR as one contribution', { skip: pro
     const score = changed.data.content.find((entry) => entry.archetype_node_id.includes('onehr_news2')).data.events[0].data.items.find((item) => item.archetype_node_id === 'at0004');
     assert.equal(score.value.magnitude, example.berechnet.NEWS2 + 1, 'the score follows the corrected value');
 
-    assert.deepEqual(await versions(), [...before.filter((entry) => entry !== uid), changed.uid.value, added.uid.value].sort());
+    assert.deepEqual(await versions(), [...before.filter((entry) => entry !== uid), changed.uid.value, added.uid.value, second.instanceVersionUid].sort());
     assert.deepEqual(await versionOf(uid), original, 'the first version is still there, unchanged');
-    assert.equal((await cdr(`/ehr/${context.ehrId}/contribution/${first.contributionUid}`)).versions.length, example.aufnahme.length);
+    assert.equal((await cdr(`/ehr/${context.ehrId}/contribution/${first.contributionUid}`)).versions.length, example.aufnahme.length + 1);
   });
 
   await t.test('opening a document without changing it stores nothing', async () => {

@@ -38,6 +38,28 @@ export function toPrincipal(user: UserWithRoles, source: Principal['authSource']
   const roles = rolesOf(user);
   return { userId: user.id, subject, issuer, authSource: source, ...(user.displayName ? { displayName: user.displayName } : {}), ...(user.email ? { email: user.email } : {}), roles, permissions: permissionsForRoles(roles) };
 }
+/**
+ * How somebody signs in, on any installation: which system vouches for them
+ * and the ID they have there. The ID in this database differs everywhere.
+ */
+export function loginIdentity(user: { id: string; username: string | null; identities: ReadonlyArray<{ issuer: string; externalSubject: string }> }): { subject: string; issuer: string } {
+  const identity = user.identities[0];
+  return { subject: user.username || identity?.externalSubject || user.id, issuer: identity?.issuer || LOCAL_ISSUER };
+}
+
+/** The author of a saved form as its document names them. */
+export async function authorOf(userId: string | undefined): Promise<{ name: string; id?: string; issuer?: string }> {
+  const user = userId ? await prisma.applicationUser.findUnique({ where: { id: userId }, select: { id: true, username: true, displayName: true, identities: { select: { issuer: true, externalSubject: true }, orderBy: { createdAt: 'asc' } } } }) : null;
+  if (!user) return { name: userId || 'onEHR' };
+  const { subject, issuer } = loginIdentity(user);
+  return { name: user.displayName || subject, id: subject, issuer };
+}
+
+/** Whether a saved form was written by this person, also on another installation. */
+export function isAuthor(author: { id?: string; issuer?: string }, principal: Pick<Principal, 'subject' | 'issuer'> | undefined): boolean {
+  return principal !== undefined && author.id === principal.subject && author.issuer === principal.issuer;
+}
+
 function publicUser(user: UserWithRoles & { lastLoginAt?: Date | null }): PublicUser {
   return { id: user.id, ...(user.username ? { username: user.username } : {}), ...(user.displayName ? { displayName: user.displayName } : {}), ...(user.email ? { email: user.email } : {}), status: user.status, roles: rolesOf(user), ...(user.lastLoginAt ? { lastLoginAt: user.lastLoginAt.toISOString() } : {}) };
 }

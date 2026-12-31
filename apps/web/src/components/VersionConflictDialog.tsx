@@ -17,6 +17,8 @@ type Side = 'mine' | 'current';
 
 export interface VersionConflictDialogProps {
   form: Pick<FormDefinitionV1, 'layout' | 'locales'>;
+  /** An existing document is being edited, which gets no default values. */
+  existing?: boolean;
   mine: RuntimeValues;
   current: RuntimeValues;
   /** What both sides started from, if known. */
@@ -58,11 +60,11 @@ function display(field: RuntimeFieldDescriptor, value: RuntimeValue): string {
 }
 
 /** Every difference, plus how to write the decisions into the own values. */
-export function compareVersions(form: VersionConflictDialogProps['form'], mine: RuntimeValues, current: RuntimeValues, base?: RuntimeValues): Comparison {
+export function compareVersions(form: VersionConflictDialogProps['form'], mine: RuntimeValues, current: RuntimeValues, base?: RuntimeValues, existing = false): Comparison {
   const fields = collectRuntimeFields(form);
   const groups = collectRuntimeGroups(form);
-  const defaults = createInitialRuntimeValues(form);
-  // The editor shows defaults on top of what was loaded; they are no change.
+  const defaults = createInitialRuntimeValues(form, { defaults: !existing });
+  // What the editor itself adds to the loaded values is no change.
   const sides = { mine: { ...defaults, ...mine }, current: { ...defaults, ...current }, base: base && { ...defaults, ...base } };
   const order = [...new Set([...fields.map((field) => field.repeatableGroupId ?? field.id), ...groups.map((group) => group.id)])];
   const keys = [...new Set([...order, ...Object.keys(sides.mine), ...Object.keys(sides.current)])];
@@ -127,9 +129,9 @@ export function compareVersions(form: VersionConflictDialogProps['form'], mine: 
   return { differences, resolve: (values, choice) => resolvers.forEach((resolver) => resolver(values, choice)) };
 }
 
-export function VersionConflictDialog({ form, mine, current, base, author, busy, error, onApply, onCancel }: VersionConflictDialogProps) {
+export function VersionConflictDialog({ form, existing, mine, current, base, author, busy, error, onApply, onCancel }: VersionConflictDialogProps) {
   const id = useId();
-  const { differences, resolve } = useMemo(() => compareVersions(form, mine, current, base), [form, mine, current, base]);
+  const { differences, resolve } = useMemo(() => compareVersions(form, mine, current, base, existing), [form, mine, current, base, existing]);
   const [chosen, setChosen] = useState<Record<string, Side>>({});
   useEffect(() => setChosen({}), [differences]);
   const choice = (item: Difference) => chosen[item.key] ?? item.suggested;

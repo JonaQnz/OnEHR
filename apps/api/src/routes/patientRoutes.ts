@@ -49,6 +49,7 @@ router.get('/:id', requirePermission('patient.read'), asyncHandler(async (req, r
   res.json(patient);
 }));
 
+import { FORM_INSTANCE_ARCHETYPE } from 'openehr-engine';
 import { executeAqlQuery } from '../services/aqlFunctionService';
 
 router.get('/:id/compositions', requirePermission('patient.read'), asyncHandler(async (req, res) => {
@@ -58,9 +59,32 @@ router.get('/:id/compositions', requirePermission('patient.read'), asyncHandler(
     res.json([]);
     return;
   }
-  const query = "SELECT c/uid/value AS compositionUid, c/name/value AS compositionName, c/archetype_details/template_id/value AS templateId, c/context/start_time/value AS recordedAt, c/composer/name AS composer FROM EHR ehr[ehr_id/value = :ehrId] CONTAINS COMPOSITION c ORDER BY c/context/start_time/value DESC LIMIT 50";
+  // Which form was filled in is no clinical document of its own.
+  const query = "SELECT c/uid/value AS compositionUid, c/name/value AS compositionName, c/archetype_details/template_id/value AS templateId, c/context/start_time/value AS recordedAt, c/composer/name AS composer FROM EHR ehr[ehr_id/value = :ehrId] CONTAINS COMPOSITION c WHERE c/archetype_node_id != '" + FORM_INSTANCE_ARCHETYPE + "' ORDER BY c/context/start_time/value DESC LIMIT 50";
   const rows = await executeAqlQuery(query, { ehrId: patient.ehrId });
   res.json(rows);
+}));
+
+import { findFormInstance, listFormInstances } from '../services/formInstanceIndexService';
+import { documentStates } from '../services/documentStateService';
+import { isAuthor } from '../services/userService';
+
+// The filled-in forms of the record, read from EHRbase. Without a connection the ones known from before.
+router.get('/:id/form-instances', requirePermission('patient.read'), asyncHandler(async (req, res) => {
+  const patient = await getPatient(requireNonEmptyString(req.params.id, 'id'));
+  if (!patient?.ehrId) return void res.json({ instances: [], current: true, unreadable: 0 });
+  const { instances, ...found } = await listFormInstances(patient.ehrId);
+  res.json({ instances: instances.map((instance) => ({ ...instance, own: isAuthor(instance.author, req.principal) })), ...found });
+}));
+
+// What became of the documents of one filled-in form since it was saved.
+router.get('/:id/form-instances/:formInstanceId/documents', requirePermission('patient.read'), asyncHandler(async (req, res) => {
+  const patient = await getPatient(requireNonEmptyString(req.params.id, 'id'));
+  const form = patient?.ehrId ? await findFormInstance(patient.ehrId, requireNonEmptyString(req.params.formInstanceId, 'formInstanceId')) : undefined;
+  if (!patient?.ehrId || !form) throw new HttpError(404, 'Form not found in this record');
+  const versionUids = form.parts.flatMap((part) => part.document?.versionUid ?? []);
+  const states = await documentStates({ mode: 'view', patientId: patient.patientId, ehrId: patient.ehrId, userId: req.principal?.userId || 'anonymous' }, versionUids);
+  res.json({ documents: [...states].map(([versionUid, state]) => ({ versionUid, ...state })) });
 }));
 
 import { getEhrStatusFlags, updateEhrStatusFlags } from '../services/ehrStatusService';
