@@ -110,18 +110,20 @@ test('the command ends with an error and not with a result if it cannot start', 
   const [settings, empty] = ['data', 'empty'].map((name) => join(directory, name));
   mkdirSync(settings); mkdirSync(empty);
   writeFileSync(join(settings, 'config.json'), JSON.stringify({ ehrbaseConnections: [{ id: 'none', name: 'None', url: 'http://127.0.0.1:1', authPlugin: 'none' }] }));
-  const run = (dataDir) => new Promise((resolve) => {
-    const env = { PATH: process.env.PATH, DATA_DIR: dataDir, APP_ENV: '', DEBUG_EHRBASE_ACTIVE: '', DATABASE_URL: 'postgresql://user:changeme@127.0.0.1:1/none' };
+  const run = (dataDir, language) => new Promise((resolve) => {
+    const env = { PATH: process.env.PATH, DATA_DIR: dataDir, ...(language && { APP_LANGUAGE: language }), APP_ENV: '', DEBUG_EHRBASE_ACTIVE: '', DATABASE_URL: 'postgresql://user:changeme@127.0.0.1:1/none' };
     execFile(process.execPath, [join(__dirname, '../scripts/check-stored-documents.js')], { env, cwd: directory }, (error, stdout, stderr) => resolve({ code: error?.code ?? 0, output: stdout + stderr }));
   });
-  for (const [dataDir, reason] of [
-    [settings, /^Die Prüfung ist abgebrochen: .*127\.0\.0\.1:1/s],
+  for (const [dataDir, reason, language] of [
+    [settings, /^Die Prüfung ist abgebrochen: .*127\.0\.0\.1:1/s, 'de'],
     // The app would take the settings lying elsewhere, and with them another EHRbase.
-    [empty, /^Die Prüfung ist abgebrochen: In .*empty liegt keine config\.json/],
+    [empty, /^Die Prüfung ist abgebrochen: In .*empty liegt keine config\.json/, 'de'],
+    // Without a setting everything is in English, also what the services say.
+    [empty, /^The check was stopped: There is no config\.json in .*empty, the settings would come from/],
   ]) {
-    const { code, output } = await run(dataDir);
+    const { code, output } = await run(dataDir, language);
     assert.equal(code, 1, output);
     assert.match(output, reason);
-    assert.doesNotMatch(output, /changeme|Dokumente:/);
+    assert.doesNotMatch(output, /changeme|Dokumente:|Documents:/);
   }
 });

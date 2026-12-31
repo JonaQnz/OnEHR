@@ -1,5 +1,5 @@
 import { randomBytes } from 'crypto';
-import { readTestValues, TEST_AUTHOR, type MappingField, type MappingTest, type MappingTestStart, type MappingTestValues } from 'core';
+import { readTestValues, TEST_AUTHOR, type MappingField, type MappingTest, type MappingTestStart, type MappingTestValues, t } from 'core';
 import { buildTestDocument, DOCUMENT_TIME, ProbeRefusal, testUnits, TestValueError } from 'openehr-engine';
 import { isAxiosError } from 'axios';
 import prisma from '../db/prisma';
@@ -95,7 +95,7 @@ export async function testMappingValues(templateId: string, values: MappingTestV
     prisma.mappingProbeRun.findFirst({ where: { activeAddress: address }, select: { id: true } }),
     prisma.mappingProbeRun.findFirst({ where: { address, templateId, status: 'finished' }, orderBy: { startedAt: 'desc' }, select: { sample: true } }),
   ]);
-  if (running) throw new HttpError(409, 'Auf diesem System läuft gerade ein Probelauf. Danach geht es hier weiter.', { code: 'probe-running' });
+  if (running) throw new HttpError(409, t('Auf diesem System läuft gerade ein Probelauf. Danach geht es hier weiter.'), { code: 'probe-running' });
 
   const fields = describeTemplateFields(parseWebTemplate(webTemplate));
   const author = newAuthor();
@@ -108,7 +108,7 @@ export async function testMappingValues(templateId: string, values: MappingTestV
     throw error;
   }
   await clearUp(connection, patient.ehrId);
-  if (!stillAllowed(connection)) throw new HttpError(409, 'Die Verbindung wurde gerade geändert. Bitte die Seite neu laden.', { code: 'connection-changed' });
+  if (!stillAllowed(connection)) throw new HttpError(409, t('Die Verbindung wurde gerade geändert. Bitte die Seite neu laden.'), { code: 'connection-changed' });
 
   let uid: string | undefined;
   let left = false;

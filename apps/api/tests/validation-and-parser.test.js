@@ -56,8 +56,8 @@ test('web template parser maps common openEHR value types explicitly', () => {
     duration: 'duration',
   });
   assert.deepEqual(result.fields.find((field) => field.technicalName === 'boolean').options, [
-    { value: 'true', text: 'Yes' },
-    { value: 'false', text: 'No' },
+    { value: 'true', text: 'Ja', translations: { text: { en: 'Yes' } } },
+    { value: 'false', text: 'Nein', translations: { text: { en: 'No' } } },
   ]);
 });
 

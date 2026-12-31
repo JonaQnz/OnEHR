@@ -25,7 +25,8 @@ export function generateCanonicalForm(
 
     const inputComponent: FormElementLayout = {
       type: inputType,
-      name: field.fieldName
+      name: field.fieldName,
+      ...(field.translations ? { translations: field.translations } : {}),
     };
 
     if (inputType === 'input-quantity' && field.constraints?.units) {
@@ -124,6 +125,7 @@ export function generateCanonicalForm(
         type: 'container',
         id: group.id,
         label: group.label,
+        ...(field.parentTranslations ? { translations: field.parentTranslations } : {}),
         repeatable: true,
         repeatMin: group.repeatMin,
         repeatMax: group.repeatMax,

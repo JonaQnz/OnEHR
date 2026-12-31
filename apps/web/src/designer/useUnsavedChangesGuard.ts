@@ -1,7 +1,8 @@
+import { t } from 'core';
 import { useCallback, useEffect } from 'react';
 import type { FormSaveStatus } from './formSaveCoordinator';
 
-const DEFAULT_UNSAVED_MESSAGE = 'Es gibt ungespeicherte Änderungen. Seite trotzdem verlassen?';
+const DEFAULT_UNSAVED_MESSAGE = t('Es gibt ungespeicherte Änderungen. Seite trotzdem verlassen?');
 
 export function isSaveDirty(status: FormSaveStatus): boolean {
   return status === 'saving'

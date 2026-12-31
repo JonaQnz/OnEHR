@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { ArrowRight, ChevronDown, ChevronRight, LayoutPanelTop, Plus, X } from 'lucide-react';
-import { describeFhirPath, fhirElements, plainFhirPath, suggestFhirTargets, type FhirElement } from 'core';
+import { describeFhirPath, fhirElements, plainFhirPath, suggestFhirTargets, type FhirElement, t } from 'core';
 import type { NamedPlace } from './conditions';
 import { emptyElements, layoutFlow, linkPath, type FlowField, type FlowGroupRow, type FlowLayout, type FlowLink, type FlowPlace, type FlowRestRow, type FlowView, type Openness } from './flowModel';
 import { OutcomeIcon } from './parts';
@@ -30,7 +30,7 @@ function relatedTo(focus: Focus, { links }: FlowLayout): Related | null {
   };
 }
 
-const CHANGES = { new: ['neu', 'Kam beim Probelauf davor nicht an'], gone: ['weg', 'Kam beim Probelauf davor noch an'] } as const;
+const CHANGES = { new: [t('neu'), t('Kam beim Probelauf davor nicht an')], gone: [t('weg'), t('Kam beim Probelauf davor noch an')] } as const;
 
 function FieldRow({ field, test, resourceType, className, planned, onSelect, onEnter, onGrab }: {
   field: FlowField; test?: ValueTest; resourceType: string | null; className: string; planned: boolean; onSelect: () => void; onEnter: () => void; onGrab?: (event: ReactPointerEvent) => void;
@@ -45,24 +45,24 @@ function FieldRow({ field, test, resourceType, className, planned, onSelect, onE
       {field.variant && <span className="flow-variant">{field.variant}</span>}
       {field.change && <span className={`flow-change is-${field.change}`} title={CHANGES[field.change][1]}>{CHANGES[field.change][0]}</span>}
       {used.length > 0 && <span className="flow-used" title={`In: ${used.join(', ')}`}><LayoutPanelTop size={13} />{used.length > 1 && used.length}</span>}
-      {targets.length > 0 && <span className="flow-inline"><ArrowRight size={12} />{targets.map((path) => [describeFhirPath(resourceType ?? '', path), ...contentAt(test?.resource, [path]).slice(0, 1).map(readableContent)].join(' = ')).join(', ')}{!field.places.length && ' (geplant)'}</span>}
+      {targets.length > 0 && <span className="flow-inline"><ArrowRight size={12} />{targets.map((path) => [describeFhirPath(resourceType ?? '', path), ...contentAt(test?.resource, [path]).slice(0, 1).map(readableContent)].join(' = ')).join(', ')}{!field.places.length && t(' (geplant)')}</span>}
     </button>
     {test && <InlineValue field={field} test={test} />}
-    {onGrab && <span className="flow-port is-out" onPointerDown={onGrab} title="Auf ein FHIR-Element ziehen, um ein Ziel zu planen" aria-hidden="true" />}
+    {onGrab && <span className="flow-port is-out" onPointerDown={onGrab} title={t('Auf ein FHIR-Element ziehen, um ein Ziel zu planen')} aria-hidden="true" />}
     {field.outcome === 'lost' && !planned && <span className={`flow-stub${field.result?.reason === 'blocks' ? ' is-blocking' : ''}`} aria-hidden="true"><X size={11} /></span>}
   </>;
 }
 
 function GroupRow({ row, onToggle, onEnter }: { row: FlowGroupRow; onToggle: () => void; onEnter: () => void }) {
-  const fields = `${row.total} ${row.total === 1 ? 'Feld' : 'Felder'}`;
+  const fields = `${row.total === 1 ? t('1 Feld') : t('{count} Felder', { count: row.total })}`;
   return <button type="button" className={`flow-group${row.nested ? ' is-nested' : ''}`} title={row.key} aria-expanded={row.openness !== 'closed'} onClick={onToggle} onMouseEnter={onEnter}>
     {row.openness === 'closed' ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
     <span>{row.above && <em>{row.above}</em>}{row.title}</span>
-    <small title={row.tested ? `${row.arrives} von ${row.total} kommen in FHIR an` : undefined}>{row.tested ? `${row.arrives} von ${row.total}` : fields}</small>
+    <small title={row.tested ? t('{arrives} von {total} kommen in FHIR an', { arrives: row.arrives, total: row.total }) : undefined}>{row.tested ? t('{arrives} von {total}', { arrives: row.arrives, total: row.total }) : fields}</small>
   </button>;
 }
 
-const restText = ({ count, lost }: FlowRestRow): string => (count === lost ? `${count} weitere gehen verloren` : `${count} weitere Felder`);
+const restText = ({ count, lost }: FlowRestRow): string => (count === lost ? t('{count} weitere gehen verloren', { count }) : t('{count} weitere Felder', { count }));
 
 function PlaceNode({ place, className, onSelect, onEnter }: { place: FlowPlace; className: string; onSelect: () => void; onEnter: () => void }) {
   return <div className={`flow-node flow-place ${className}`} style={at(place)} onMouseEnter={onEnter}>
@@ -70,7 +70,7 @@ function PlaceNode({ place, className, onSelect, onEnter }: { place: FlowPlace; 
     <button type="button" onClick={onSelect} onFocus={onEnter}>
       <strong title={place.label}>{place.label}</strong>
       {place.values && <q key={place.values.join()} className={place.fresh ? 'is-fresh' : undefined} title={place.values.join('\n')}>{place.values.map(readableContent).join(' · ')}</q>}
-      <span>{place.state !== 'real' && <em>{place.state === 'planned' ? 'geplant' : 'Vorschlag'}</em>}{place.system && <b>{place.system}</b>}<code title={place.path}>{plainFhirPath(place.path)}</code></span>
+      <span>{place.state !== 'real' && <em>{place.state === 'planned' ? t('geplant') : t('Vorschlag')}</em>}{place.system && <b>{place.system}</b>}<code title={place.path}>{plainFhirPath(place.path)}</code></span>
     </button>
   </div>;
 }
@@ -80,10 +80,10 @@ function Palette({ field, resourceType, filled, over }: { field: FlowField; reso
   const fitting = suggestFhirTargets(field, resourceType, 4).map(({ element }) => element);
   const rest = fhirElements(resourceType).filter((element) => !fitting.includes(element));
   const item = (element: FhirElement, fits: boolean) => <li key={element.path} data-target={element.path} className={`${fits ? 'is-fitting' : ''} ${over === element.path ? 'is-over' : ''}`}>
-    <strong>{element.label}</strong>{filled.has(element.path) && <em>schon belegt</em>}<code>{element.path}</code>
+    <strong>{element.label}</strong>{filled.has(element.path) && <em>{t('schon belegt')}</em>}<code>{element.path}</code>
   </li>;
   return <div className="flow-palette"><div>
-    <p>Wohin soll „{field.label}“?</p>
+    <p>{t('Wohin soll „')}{field.label}{t('“?')}</p>
     <ul>{fitting.map((element) => item(element, true))}{rest.map((element) => item(element, false))}</ul>
   </div></div>;
 }
@@ -185,15 +185,15 @@ export function FieldFlow({ fields, resourceType, named, view, selection, onSele
         {layout.places.map((place) => <PlaceNode key={place.id} place={place} onSelect={() => select('place', place.id)} onEnter={() => setHovered({ kind: 'place', id: place.id })}
           className={`is-${place.state} ${selection?.kind === 'place' && selection.id === place.id ? 'is-selected' : ''} ${state('places', place.id)}`} />)}
         {resourceType && <div className="flow-below" style={{ marginTop: last ? last.y + last.height + 22 : 0 }}>
-          {named.length > 0 && <section className="flow-named"><h3>Diese Stellen nennt das Mapping</h3>
+          {named.length > 0 && <section className="flow-named"><h3>{t('Diese Stellen nennt das Mapping')}</h3>
             <ul>{named.map(({ path, label }) => <li key={path}>
               <button type="button" className={selection?.kind === 'place' && selection.id === path ? 'is-selected' : undefined} onClick={() => select('place', path)}><strong>{label}</strong><code>{plainFhirPath(path)}</code></button>
             </li>)}</ul></section>}
           {others.length > 0 && <details className="flow-empty" open={!last && !named.length}>
-            <summary><ChevronRight size={14} />{named.length ? `Was ${resourceType} sonst aufnehmen kann` : last ? `${others.length} Elemente bleiben leer` : `Was ${resourceType} aufnehmen kann`}</summary>
+            <summary><ChevronRight size={14} />{named.length ? t('Was {resourceType} sonst aufnehmen kann', { resourceType }) : last ? t('{count} Elemente bleiben leer', { count: others.length }) : t('Was {resourceType} aufnehmen kann', { resourceType })}</summary>
             <ul>{others.map((element) => <li key={element.path}>
-              <button type="button" disabled={!onPlan || !chosen} onClick={() => chosen && onPlan?.(chosen.flatPath, element.path)} title={chosen ? `Als Ziel für „${chosen.label}“ planen` : describeFhirPath(resourceType, element.path)}>
-                <strong>{element.label}</strong>{element.required && <em>Pflicht in FHIR</em>}<code>{element.path}</code>
+              <button type="button" disabled={!onPlan || !chosen} onClick={() => chosen && onPlan?.(chosen.flatPath, element.path)} title={chosen ? t('Als Ziel für „{label}“ planen', { label: chosen.label }) : describeFhirPath(resourceType, element.path)}>
+                <strong>{element.label}</strong>{element.required && <em>{t('Pflicht in FHIR')}</em>}<code>{element.path}</code>
               </button>
             </li>)}</ul>
           </details>}

@@ -701,7 +701,7 @@ async function checkStoredDocuments(t) {
   t.after(() => rmSync(directory, { recursive: true }));
   const url = `http://127.0.0.1:${proxy.address().port}${new URL(baseUrl).pathname}`;
   writeFileSync(join(directory, 'config.json'), JSON.stringify({ ehrbaseConnections: [{ id: 'test', name: 'Test', url, authPlugin: 'basic', ...auth }] }));
-  const env = { PATH: process.env.PATH, DATABASE_URL: databaseUrl, DATA_DIR: directory, APP_ENV: '', DEBUG_EHRBASE_ACTIVE: '' };
+  const env = { PATH: process.env.PATH, DATABASE_URL: databaseUrl, DATA_DIR: directory, APP_ENV: '', APP_LANGUAGE: 'de', DEBUG_EHRBASE_ACTIVE: '' };
   const result = await new Promise((resolve) => {
     execFile(process.execPath, [join(root, 'apps/api/scripts/check-stored-documents.js')], { env }, (error, stdout, stderr) => resolve({ code: error?.code ?? 0, output: stdout, errors: stderr }));
   });

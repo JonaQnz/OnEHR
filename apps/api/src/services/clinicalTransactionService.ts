@@ -17,7 +17,7 @@ import type { Prisma } from '@prisma/client';
 import prisma from '../db/prisma';
 import { HttpError } from '../middleware/errorHandler';
 import { errorOrigin } from '../middleware/diagnostics';
-import { getCompositionDefinition, migrateCanonicalFormToV1, type FormDataProviderContext } from 'core';
+import { getCompositionDefinition, migrateCanonicalFormToV1, type FormDataProviderContext, t } from 'core';
 import { getCompositionSession, validateCompositionSession, type CompositionSessionActor } from './compositionSessionService';
 import { getCompositionRepository } from './compositionRepository';
 import type { ContributionCommitInput } from './ehrbaseDataProvider';
@@ -210,18 +210,18 @@ export async function prepareClinicalTransaction(
     // exactly which child form needs fixing, not just "something's wrong".
     const messages = children.flatMap((child): Array<{ severity: 'error'; code?: string; path: string; sessionId?: string; message: string }> => {
       if (child.plan?.operation === 'blocked' && child.sessionId && child.plan.state !== 'invalid') {
-        return [{ severity: 'error' as const, code: child.plan.state === 'conflict' ? 'COMPOSITION_VERSION_CONFLICT' : 'SECTION_BLOCKED', path: child.blockId, sessionId: child.sessionId, message: child.plan.message || 'Nicht speicherbar' }];
+        return [{ severity: 'error' as const, code: child.plan.state === 'conflict' ? 'COMPOSITION_VERSION_CONFLICT' : 'SECTION_BLOCKED', path: child.blockId, sessionId: child.sessionId, message: child.plan.message || t('Nicht speicherbar') }];
       }
       if (child.plan?.operation === 'skip') return [];
-      if (!child.sessionId) return [{ severity: 'error' as const, path: child.blockId, message: 'Dieser Formularteil ist noch nicht ausgefüllt.' }];
+      if (!child.sessionId) return [{ severity: 'error' as const, path: child.blockId, message: t('Dieser Formularteil ist noch nicht ausgefüllt.') }];
       if (child.valid === false) {
-        const issues = child.issues && child.issues.length > 0 ? child.issues : [{ code: undefined, message: 'Bitte die Angaben prüfen.' }];
+        const issues = child.issues && child.issues.length > 0 ? child.issues : [{ code: undefined, message: t('Bitte die Angaben prüfen.') }];
         return issues.map((issue) => ({ severity: 'error' as const, code: issue.code, path: child.blockId, message: issue.message }));
       }
       return [];
     });
     const conflict = children.some((child) => child.plan?.state === 'conflict');
-    throw new HttpError(conflict ? 409 : 422, 'Noch nicht alle Formularteile sind vollständig. Bitte die markierten Angaben prüfen.', {
+    throw new HttpError(conflict ? 409 : 422, t('Noch nicht alle Formularteile sind vollständig. Bitte die markierten Angaben prüfen.'), {
       code: conflict ? 'CLINICAL_TRANSACTION_CONFLICT' : 'CLINICAL_TRANSACTION_VALIDATION_FAILED',
       messages,
     });
@@ -574,7 +574,7 @@ export async function commitClinicalTransaction(id: string, actor: ClinicalTrans
     // compare-and-set on the checkpoint revision, so only one request may
     // read it back / reconcile at a time.
     if (reserved && !record.errorCode && Date.now() - record.updatedAt.getTime() < ABANDONED_AFTER_MS) {
-      throw new HttpError(409, 'Das Speichern läuft noch. Bitte in zwei Minuten erneut versuchen.', { code: 'CLINICAL_TRANSACTION_COMMIT_IN_PROGRESS' });
+      throw new HttpError(409, t('Das Speichern läuft noch. Bitte in zwei Minuten erneut versuchen.'), { code: 'CLINICAL_TRANSACTION_COMMIT_IN_PROGRESS' });
     }
     const claimed = await prisma.clinicalTransaction.updateMany({
       where: { id: record.id, status: 'committing', revision: record.revision, contributionUid },
@@ -734,7 +734,7 @@ export async function commitClinicalTransaction(id: string, actor: ClinicalTrans
       };
     } else {
       if (reserved && !await contributionExists(repository, context, contributionUid)) {
-        const message = 'Das letzte Speichern ist nicht angekommen, es wurde nichts gespeichert. Bitte erneut speichern.';
+        const message = t('Das letzte Speichern ist nicht angekommen, es wurde nichts gespeichert. Bitte erneut speichern.');
         await markFailed(record.id, { code: NOT_SAVED, message });
         throw new HttpError(409, message, { code: NOT_SAVED });
       }

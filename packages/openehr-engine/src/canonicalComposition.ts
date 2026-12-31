@@ -24,7 +24,7 @@
  * app doesn't otherwise support as editable fields.
  */
 import type { CanonicalForm, RuntimeFieldDescriptor, RuntimeValues } from 'core';
-import { isAnswered } from 'core';
+import { formLanguage, isAnswered, t } from 'core';
 import { collectAnswers, isWithin, type Answer } from './answers';
 import { codeMappedText } from './codeMappedText';
 import { RuntimeValueError } from './opt/runtimeValue';
@@ -45,10 +45,10 @@ export interface CanonicalCompositionContext {
 export const TAKEN_OVER_LINK_TYPE = 'taken over from';
 
 /** The version is named in full, so later versions of the source change nothing. */
-function sourceLink({ ehrId, versionUid }: { ehrId: string; versionUid: string }): Record<string, unknown> {
+function sourceLink({ ehrId, versionUid }: { ehrId: string; versionUid: string }, language: string): Record<string, unknown> {
   return {
     _type: 'LINK',
-    meaning: { _type: 'DV_TEXT', value: 'Übernommen aus' },
+    meaning: { _type: 'DV_TEXT', value: language === 'de' ? 'Übernommen aus' : 'Taken over from' },
     type: { _type: 'DV_TEXT', value: TAKEN_OVER_LINK_TYPE },
     target: { _type: 'DV_EHR_URI', value: `ehr:/${ehrId}/compositions/${versionUid}` },
   };
@@ -726,8 +726,10 @@ export function buildDocument(
   if (!root || root.rmType !== 'COMPOSITION') throw new Error('buildCanonicalComposition requires a WebTemplate tree rooted at a COMPOSITION node');
   const keepEmpty = options.keepEmpty === true;
   const { list, rows } = collectAnswers(definition, values, root, keepEmpty);
+  // The document is in the language of its form, whoever fills it in.
+  const language = context.language || formLanguage(definition);
   // One time for the whole document, not one per entry.
-  const build: Build = { rows, keepEmpty, context: { ...context, time: context.time || new Date().toISOString() } };
+  const build: Build = { rows, keepEmpty, context: { ...context, language, time: context.time || new Date().toISOString() } };
   // A row without room must not end up in the only one there is.
   const answers = list.filter((answer) => !answer.surplus);
   const categoryNode = root.children?.find((child) => child.id === 'category');
@@ -744,13 +746,13 @@ export function buildDocument(
     _type: 'COMPOSITION',
     name: dvText(root.name || definition.name),
     ...nodeIdentity(root, definition.sourceTemplates[0]?.id ? { templateId: definition.sourceTemplates[0].id } : undefined),
-    language: codePhrase('ISO_639-1', context.language || 'de'),
+    language: codePhrase('ISO_639-1', language),
     territory: codePhrase('ISO_3166-1', context.territory || 'DE'),
     category: attribute('', 'category', 'openehr', answers) ?? buildCategory(categoryNode),
     composer: context.composerId
       ? { _type: 'PARTY_IDENTIFIED', name: context.composerName || 'Form Builder', external_ref: { _type: 'PARTY_REF', namespace: 'openehr', type: 'PERSON', id: { _type: 'HIER_OBJECT_ID', value: context.composerId } } }
       : { _type: 'PARTY_IDENTIFIED', name: context.composerName || 'Form Builder' },
-    ...(context.takenFrom ? { links: [sourceLink(context.takenFrom)] } : {}),
+    ...(context.takenFrom ? { links: [sourceLink(context.takenFrom, language)] } : {}),
     context: buildEventContext(contextNode, answers, build),
     content: buildChildren(entries, answers, build),
   };
@@ -761,12 +763,12 @@ export function buildDocument(
 /** Says which answers a document has no room for, and what to do about it. */
 export function refusal(missing: Answer[], composition: Canonical): string {
   const [answer] = missing;
-  const name = ({ field, position }: Answer): string => `„${field.label}“${position.length ? ` (Eintrag ${position.map((number) => number + 1).join('.')})` : ''}`;
-  if (answer!.surplus) return `${name(answer!)} kann nicht gespeichert werden: Das openEHR-Template erlaubt hier nur einen Eintrag.`;
+  const name = ({ field, position }: Answer): string => `„${field.label}“${position.length ? t(' (Eintrag {position})', { position: position.map((number) => number + 1).join('.') }) : ''}`;
+  if (answer!.surplus) return t('{name} kann nicht gespeichert werden: Das openEHR-Template erlaubt hier nur einen Eintrag.', { name: name(answer!) });
   const place = ({ path, occurrence }: Answer): string => JSON.stringify([path, [...occurrence].filter(([, index]) => index > 0)]);
   const other = answersIn(composition).find((candidate) => place(candidate) === place(answer!));
-  if (other) return `${name(other)} und ${name(answer!)} gehören an dieselbe Stelle im Dokument. Bitte nur eines davon ausfüllen.`;
-  return `${[...new Set(missing.map(name))].join(', ')} kann nicht gespeichert werden: Im openEHR-Template gibt es dafür keinen passenden Platz.`;
+  if (other) return t('{name} und {name2} gehören an dieselbe Stelle im Dokument. Bitte nur eines davon ausfüllen.', { name: name(other), name2: name(answer!) });
+  return t('{value} kann nicht gespeichert werden: Im openEHR-Template gibt es dafür keinen passenden Platz.', { value: [...new Set(missing.map(name))].join(', ') });
 }
 
 /**

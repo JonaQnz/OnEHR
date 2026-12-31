@@ -3,6 +3,7 @@
  * refer to. A form package brings only the reference; the content is
  * uploaded here, at any time after the import.
  */
+import { t } from 'core';
 import type { TerminologyImport } from 'core';
 import prisma from '../db/prisma';
 import { HttpError } from '../middleware/errorHandler';
@@ -74,18 +75,18 @@ export function terminologyImportFrom(body: unknown): TerminologyImport {
   const input = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
   const text = (key: string, required = true): string | undefined => {
     const value = typeof input[key] === 'string' ? (input[key] as string).trim() : '';
-    if (required && !value) throw new HttpError(400, `"${key}" fehlt.`);
+    if (required && !value) throw new HttpError(400, t('"{key}" fehlt.', { key }));
     return value || undefined;
   };
   const version = text('version')!;
-  if (!/^[\w.-]{1,40}$/.test(version)) throw new HttpError(400, 'Die Version darf nur Buchstaben, Ziffern, Punkt und Bindestrich enthalten, z. B. 2026.');
+  if (!/^[\w.-]{1,40}$/.test(version)) throw new HttpError(400, t('Die Version darf nur Buchstaben, Ziffern, Punkt und Bindestrich enthalten, z. B. 2026.'));
   const concepts = Array.isArray(input.concepts) ? input.concepts : [];
-  if (!concepts.length) throw new HttpError(400, 'Die Datei enthält keine Codes.');
-  if (concepts.length > MAX_CODES) throw new HttpError(413, `Mehr als ${MAX_CODES} Codes lassen sich hier nicht hochladen. Bitte direkt auf dem Terminologieserver einspielen.`);
+  if (!concepts.length) throw new HttpError(400, t('Die Datei enthält keine Codes.'));
+  if (concepts.length > MAX_CODES) throw new HttpError(413, t('Mehr als {MAX_CODES} Codes lassen sich hier nicht hochladen. Bitte direkt auf dem Terminologieserver einspielen.', { MAX_CODES }));
   const codes = new Set<string>();
   const checked = concepts.map((concept: any) => {
     const code = typeof concept?.code === 'string' ? concept.code.trim() : '';
-    if (!code || codes.has(code)) throw new HttpError(400, code ? `Der Code ${code} kommt mehrfach vor.` : 'Ein Eintrag hat keinen Code.');
+    if (!code || codes.has(code)) throw new HttpError(400, code ? t('Der Code {code} kommt mehrfach vor.', { code }) : t('Ein Eintrag hat keinen Code.'));
     codes.add(code);
     return { code, ...(typeof concept.display === 'string' && concept.display.trim() ? { display: concept.display.trim() } : {}), ...(concept.active === false ? { active: false } : {}) };
   });

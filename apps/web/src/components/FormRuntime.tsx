@@ -25,7 +25,7 @@ import type {
   TerminologyValidationOutcome,
 } from 'core';
 import * as CoreRuntime from 'core';
-import { isBlockingIssue } from 'core';
+import { currentLanguage, currentLocale, formInLanguage, isBlockingIssue, t } from 'core';
 import { API_BASE_URL } from '../integration/apiBaseUrl';
 import { dateInputValue } from '../utils/dateInput';
 import { everyRow, pathIn, rowsIn, rowsOf, withRows, type GroupRow, type RowStep } from '../utils/groupRows';
@@ -249,9 +249,9 @@ function CodedWithOtherInput({
       value={otherMode ? OTHER_SENTINEL : (typeof value === 'string' ? value : '')}
       onChange={(event) => (event.target.value === OTHER_SENTINEL ? selectOther() : selectOption(event.target.value))}
     >
-      <option value="">Bitte auswählen</option>
+      <option value="">{t('Bitte auswählen')}</option>
       {field.options.map((option) => <option key={option.value} value={option.value}>{option.text}</option>)}
-      <option value={OTHER_SENTINEL}>Anderer Wert …</option>
+      <option value={OTHER_SENTINEL}>{t('Anderer Wert …')}</option>
     </select>
   ) : (
     <div style={{ display: 'grid', gap: '0.4rem' }}>
@@ -263,7 +263,7 @@ function CodedWithOtherInput({
       ))}
       <label style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
         <input type="radio" name={inputName} disabled={disabled} checked={otherMode} onChange={selectOther} />
-        Anderer Wert …
+        {t('Anderer Wert …')}
       </label>
     </div>
   );
@@ -277,7 +277,7 @@ function CodedWithOtherInput({
           type="text"
           disabled={disabled}
           value={typeof value === 'string' && !matchesOption ? value : ''}
-          placeholder="Freitext eingeben …"
+          placeholder={t('Freitext eingeben …')}
           onChange={(event) => onChange(event.target.value)}
           autoFocus
         />
@@ -318,7 +318,7 @@ function AutocompleteInput({
   }, []);
 
   if (field.options.length === 0) {
-    return <input style={style} type="text" autoComplete="off" disabled={disabled} value={String(value ?? '')} placeholder="Freitext eingeben …" onChange={(event) => onChange(event.target.value)} />;
+    return <input style={style} type="text" autoComplete="off" disabled={disabled} value={String(value ?? '')} placeholder={t('Freitext eingeben …')} onChange={(event) => onChange(event.target.value)} />;
   }
 
   const selectedOption = field.options.find((option) => option.value === value);
@@ -339,7 +339,7 @@ function AutocompleteInput({
         aria-autocomplete="list"
         disabled={disabled}
         value={open ? query : (selectedOption?.text ?? '')}
-        placeholder="Suchen …"
+        placeholder={t('Suchen …')}
         onFocus={() => { setOpen(true); setQuery(''); setHighlighted(0); }}
         onChange={(event) => { setQuery(event.target.value); setOpen(true); setHighlighted(0); }}
         onKeyDown={(event) => {
@@ -352,7 +352,7 @@ function AutocompleteInput({
       {!open && selectedOption && !disabled && (
         <button
           type="button"
-          aria-label="Auswahl löschen"
+          aria-label={t('Auswahl löschen')}
           onClick={() => onChange(undefined)}
           style={{ position: 'absolute', right: '0.5rem', top: '50%', transform: 'translateY(-50%)', border: 0, background: 'transparent', color: '#64748b', cursor: 'pointer' }}
         >
@@ -364,7 +364,7 @@ function AutocompleteInput({
           role="listbox"
           style={{ position: 'absolute', zIndex: 20, top: '100%', left: 0, right: 0, margin: '0.25rem 0 0', padding: '0.25rem', listStyle: 'none', background: 'white', border: '1px solid #cbd5e1', borderRadius: '6px', maxHeight: '14rem', overflowY: 'auto', boxShadow: '0 4px 12px rgba(15, 23, 42, 0.12)' }}
         >
-          {filtered.length === 0 && <li style={{ padding: '0.4rem 0.6rem', color: '#64748b', fontSize: '0.85rem' }}>Keine Treffer</li>}
+          {filtered.length === 0 && <li style={{ padding: '0.4rem 0.6rem', color: '#64748b', fontSize: '0.85rem' }}>{t('Keine Treffer')}</li>}
           {filtered.map((option, index) => (
             <li
               key={option.value}
@@ -389,7 +389,7 @@ function AutocompleteInput({
  * TerminologyBindingEditor (FormBuilder.tsx) for the Designer-side sibling
  * that configures `terminology.providerId`/`bindingId`/etc. in the first
  * place. */
-const TERMINOLOGY_MISSING = 'Hier noch nicht hinterlegt. Bitte den Code von Hand eingeben.';
+const TERMINOLOGY_MISSING = t('Hier noch nicht hinterlegt. Bitte den Code von Hand eingeben.');
 
 /** Up to this many codes are offered without typing. */
 const SHORT_LIST = 20;
@@ -403,7 +403,7 @@ async function fetchTerminologySearch(url: string, terminology: CodeMappingTermi
   params.set('limit', String(SHORT_LIST + 1));
   const response = await fetch(`${url}/search?${params.toString()}`, { signal });
   if (response.status === 404) throw new Error(TERMINOLOGY_MISSING);
-  if (!response.ok) throw new Error('Terminologie-Suche fehlgeschlagen.');
+  if (!response.ok) throw new Error(t('Terminologie-Suche fehlgeschlagen.'));
   return response.json();
 }
 
@@ -541,7 +541,7 @@ function TerminologyCodeInput({
         autoComplete="off"
         disabled={disabled}
         value={mapping.code}
-        placeholder="Code suchen oder eingeben …"
+        placeholder={t('Code suchen oder eingeben …')}
         onFocus={() => { setOpen(true); if (!mapping.code.trim()) runSearch(''); }}
         onChange={(event) => {
           const code = event.target.value;
@@ -564,10 +564,10 @@ function TerminologyCodeInput({
           role="listbox"
           style={{ position: 'absolute', zIndex: 20, top: '100%', left: 0, right: 0, margin: '0.25rem 0 0', padding: '0.25rem', listStyle: 'none', background: 'white', border: '1px solid #cbd5e1', borderRadius: '6px', maxHeight: '14rem', overflowY: 'auto', boxShadow: '0 4px 12px rgba(15, 23, 42, 0.12)' }}
         >
-          {loading && <li style={{ padding: '0.4rem 0.6rem', color: '#64748b', fontSize: '0.85rem' }}>Suche …</li>}
+          {loading && <li style={{ padding: '0.4rem 0.6rem', color: '#64748b', fontSize: '0.85rem' }}>{t('Suche …')}</li>}
           {!loading && searchError && <li style={{ padding: '0.4rem 0.6rem', color: searchError === TERMINOLOGY_MISSING ? '#64748b' : '#b91c1c', fontSize: '0.85rem' }}>{searchError}</li>}
-          {!loading && !searchError && isShort === false && mapping.code.trim().length < 2 && <li style={{ padding: '0.4rem 0.6rem', color: '#64748b', fontSize: '0.85rem' }}>Mindestens zwei Zeichen eingeben, Code oder Text.</li>}
-          {!loading && !searchError && (isShort || mapping.code.trim().length >= 2) && results.length === 0 && <li style={{ padding: '0.4rem 0.6rem', color: '#64748b', fontSize: '0.85rem' }}>Keine Treffer</li>}
+          {!loading && !searchError && isShort === false && mapping.code.trim().length < 2 && <li style={{ padding: '0.4rem 0.6rem', color: '#64748b', fontSize: '0.85rem' }}>{t('Mindestens zwei Zeichen eingeben, Code oder Text.')}</li>}
+          {!loading && !searchError && (isShort || mapping.code.trim().length >= 2) && results.length === 0 && <li style={{ padding: '0.4rem 0.6rem', color: '#64748b', fontSize: '0.85rem' }}>{t('Keine Treffer')}</li>}
           {!loading && !searchError && results.map((concept, index) => (
             <li
               key={`${concept.code}-${index}`}
@@ -588,13 +588,13 @@ function TerminologyCodeInput({
 }
 
 const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function FormRuntime({
-  definition,
+  definition: givenDefinition,
   initialValues,
   readOnly = false,
   busy = false,
   showSubmit = true,
   formElementId,
-  submitLabel = 'Formular absenden',
+  submitLabel = t('Formular absenden'),
   patientId,
   ehrId,
   encounterId,
@@ -617,6 +617,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
     ...rendererOverrides
   }), [renderers, rendererOverrides]);
 
+  const definition = useMemo(() => formInLanguage(givenDefinition, currentLanguage()), [givenDefinition]);
   const fields = useMemo(() => CoreRuntime.collectRuntimeFields(definition), [definition]);
   const groups = useMemo(() => CoreRuntime.collectRuntimeGroups(definition), [definition]);
   const groupById = useMemo(() => new Map(groups.map((group) => [group.id, group])), [groups]);
@@ -947,7 +948,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
           issues.push({
             path,
             code: 'required',
-            message: `${dynamic.label || field.label} ist ein Pflichtfeld.`,
+            message: t('{label} ist ein Pflichtfeld.', { label: dynamic.label || field.label }),
           });
         }
         if (dynamic?.options && !isEmpty(value)) {
@@ -959,7 +960,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
             issues.push({
               path,
               code: 'option',
-              message: `${dynamic.label || field.label}: Diese Auswahl gibt es hier nicht.`,
+              message: t('{label}: Diese Auswahl gibt es hier nicht.', { label: dynamic.label || field.label }),
             });
           }
         }
@@ -1123,12 +1124,12 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
     if (multiline && !field.codeMappings?.enabled) return textArea(value, eventValue);
     if (node.uiElement === 'Dropdown' || node.type === 'input-select' || node.type === 'input-ordinal') {
       const selectedValue = Array.isArray(value) ? value.map(String) : String(value ?? '');
-      return <select style={style} disabled={disabled} multiple={Array.isArray(value)} value={selectedValue} onChange={(event) => onChange(event.target.multiple ? Array.from(event.target.selectedOptions, (option) => option.value) : event.target.value)}><option value="">Bitte auswählen</option>{field.options.map((option) => <option key={option.value} value={option.value}>{option.text}</option>)}</select>;
+      return <select style={style} disabled={disabled} multiple={Array.isArray(value)} value={selectedValue} onChange={(event) => onChange(event.target.multiple ? Array.from(event.target.selectedOptions, (option) => option.value) : event.target.value)}><option value="">{t('Bitte auswählen')}</option>{field.options.map((option) => <option key={option.value} value={option.value}>{option.text}</option>)}</select>;
     }
-    if (node.type === 'input-boolean' || node.uiElement === 'Checkbox') return <label style={{ display: 'flex', gap: '0.55rem', alignItems: 'center' }}><input type="checkbox" disabled={disabled} checked={value === true} onChange={(event) => onChange(event.target.checked)} />Ja</label>;
+    if (node.type === 'input-boolean' || node.uiElement === 'Checkbox') return <label style={{ display: 'flex', gap: '0.55rem', alignItems: 'center' }}><input type="checkbox" disabled={disabled} checked={value === true} onChange={(event) => onChange(event.target.checked)} />{t('Ja')}</label>;
     if (node.type === 'input-quantity') {
       const quantity = value && typeof value === 'object' ? value as Record<string, unknown> : {};
-      return <div style={{ display: 'flex', gap: '0.5rem' }}><input style={{ ...style, flex: 1 }} type="number" disabled={disabled} value={String(quantity.magnitude ?? '')} onChange={(event) => onChange({ ...quantity, magnitude: event.target.value === '' ? null : Number(event.target.value) })} />{field.unitOptions.length > 0 ? <select data-part="Einheit" style={{ ...style, maxWidth: '10rem' }} disabled={disabled} value={String(quantity.unit || '')} onChange={(event) => onChange({ ...quantity, unit: event.target.value })}><option value="">Einheit</option>{field.unitOptions.map((option) => <option key={option.unit} value={option.unit}>{option.unit}</option>)}</select> : null}</div>;
+      return <div style={{ display: 'flex', gap: '0.5rem' }}><input style={{ ...style, flex: 1 }} type="number" disabled={disabled} value={String(quantity.magnitude ?? '')} onChange={(event) => onChange({ ...quantity, magnitude: event.target.value === '' ? null : Number(event.target.value) })} />{field.unitOptions.length > 0 ? <select data-part={t('Einheit')} style={{ ...style, maxWidth: '10rem' }} disabled={disabled} value={String(quantity.unit || '')} onChange={(event) => onChange({ ...quantity, unit: event.target.value })}><option value="">{t('Einheit')}</option>{field.unitOptions.map((option) => <option key={option.unit} value={option.unit}>{option.unit}</option>)}</select> : null}</div>;
     }
     if (node.type === 'input-proportion') {
       // DV_PROPORTION runtime value: {numerator, denominator?} - mirrors
@@ -1154,9 +1155,9 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
       }
       return (
         <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-          <input style={{ ...style, flex: 1 }} type="number" disabled={disabled} placeholder="Zähler" value={String(proportion.numerator ?? '')} onChange={(event) => onChange({ ...proportion, numerator: event.target.value === '' ? null : Number(event.target.value) })} />
+          <input style={{ ...style, flex: 1 }} type="number" disabled={disabled} placeholder={t('Zähler')} value={String(proportion.numerator ?? '')} onChange={(event) => onChange({ ...proportion, numerator: event.target.value === '' ? null : Number(event.target.value) })} />
           <span style={{ color: '#94a3b8' }}>/</span>
-          <input style={{ ...style, flex: 1 }} type="number" disabled={disabled} placeholder="Nenner" value={String(proportion.denominator ?? '')} onChange={(event) => onChange({ ...proportion, denominator: event.target.value === '' ? null : Number(event.target.value) })} />
+          <input style={{ ...style, flex: 1 }} type="number" disabled={disabled} placeholder={t('Nenner')} value={String(proportion.denominator ?? '')} onChange={(event) => onChange({ ...proportion, denominator: event.target.value === '' ? null : Number(event.target.value) })} />
         </div>
       );
     }
@@ -1180,12 +1181,12 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
       };
       return (
         <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-          <input style={{ ...style, flex: 1 }} type="number" placeholder="von" disabled={disabled} value={String(lower.magnitude ?? '')} onChange={(event) => setBound('lower', { magnitude: event.target.value === '' ? null : Number(event.target.value), unit: lower.unit ?? unit })} />
+          <input style={{ ...style, flex: 1 }} type="number" placeholder={t('von')} disabled={disabled} value={String(lower.magnitude ?? '')} onChange={(event) => setBound('lower', { magnitude: event.target.value === '' ? null : Number(event.target.value), unit: lower.unit ?? unit })} />
           <span style={{ color: '#94a3b8' }}>–</span>
-          <input style={{ ...style, flex: 1 }} type="number" placeholder="bis" disabled={disabled} value={String(upper.magnitude ?? '')} onChange={(event) => setBound('upper', { magnitude: event.target.value === '' ? null : Number(event.target.value), unit: upper.unit ?? unit })} />
+          <input style={{ ...style, flex: 1 }} type="number" placeholder={t('bis')} disabled={disabled} value={String(upper.magnitude ?? '')} onChange={(event) => setBound('upper', { magnitude: event.target.value === '' ? null : Number(event.target.value), unit: upper.unit ?? unit })} />
           {field.unitOptions.length > 0 ? (
             <select
-              data-part="Einheit"
+              data-part={t('Einheit')}
               style={{ ...style, maxWidth: '10rem' }}
               disabled={disabled}
               value={unit}
@@ -1199,7 +1200,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
               // unit, or vice versa with content already present).
               onChange={(event) => onChange({ lower: { ...lower, unit: event.target.value }, upper: { ...upper, unit: event.target.value } })}
             >
-              <option value="">Einheit</option>
+              <option value="">{t('Einheit')}</option>
               {field.unitOptions.map((option) => <option key={option.unit} value={option.unit}>{option.unit}</option>)}
             </select>
           ) : null}
@@ -1228,9 +1229,9 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
           <input style={style} type="text" placeholder="ID" disabled={disabled} value={String(identifier.id ?? '')} onChange={(event) => setPart('id', event.target.value)} />
           <div style={{ display: 'flex', gap: '0.5rem' }}>
-            <input style={{ ...style, flex: 1 }} type="text" placeholder="Aussteller (issuer)" disabled={disabled} value={String(identifier.issuer ?? '')} onChange={(event) => setPart('issuer', event.target.value)} />
-            <input style={{ ...style, flex: 1 }} type="text" placeholder="Vergebende Stelle (assigner)" disabled={disabled} value={String(identifier.assigner ?? '')} onChange={(event) => setPart('assigner', event.target.value)} />
-            <input style={{ ...style, flex: 1 }} type="text" placeholder="Typ" disabled={disabled} value={String(identifier.type ?? '')} onChange={(event) => setPart('type', event.target.value)} />
+            <input style={{ ...style, flex: 1 }} type="text" placeholder={t('Aussteller (issuer)')} disabled={disabled} value={String(identifier.issuer ?? '')} onChange={(event) => setPart('issuer', event.target.value)} />
+            <input style={{ ...style, flex: 1 }} type="text" placeholder={t('Vergebende Stelle (assigner)')} disabled={disabled} value={String(identifier.assigner ?? '')} onChange={(event) => setPart('assigner', event.target.value)} />
+            <input style={{ ...style, flex: 1 }} type="text" placeholder={t('Typ')} disabled={disabled} value={String(identifier.type ?? '')} onChange={(event) => setPart('type', event.target.value)} />
           </div>
         </div>
       );
@@ -1257,7 +1258,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
             return (
               <div key={index} style={{ display: 'flex', flexWrap: 'wrap', gap: '0.25rem 0.4rem', alignItems: 'center', paddingLeft: '0.6rem', borderLeft: '2px solid #e2e8f0' }}>
                 {terminologies.length > 1 ? (
-                  <select data-part="Codesystem" disabled={disabled} value={mapping.terminologyId} onChange={(event) => commitMappings(mappings.map((item, i) => i === index ? { terminologyId: event.target.value, code: item.code, match: terminologies.find((candidate) => candidate.id === event.target.value)?.match } : item))} style={{ ...style, width: 'auto', flexShrink: 0, padding: '0.4rem 0.5rem' }}>
+                  <select data-part={t('Codesystem')} disabled={disabled} value={mapping.terminologyId} onChange={(event) => commitMappings(mappings.map((item, i) => i === index ? { terminologyId: event.target.value, code: item.code, match: terminologies.find((candidate) => candidate.id === event.target.value)?.match } : item))} style={{ ...style, width: 'auto', flexShrink: 0, padding: '0.4rem 0.5rem' }}>
                     {terminologies.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.label}</option>)}
                   </select>
                 ) : (
@@ -1276,13 +1277,13 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
                 ) : (
                   <input style={{ ...style, flex: '1 1 8rem', minWidth: 0, padding: '0.4rem 0.6rem' }} type="text" autoComplete="off" disabled={disabled} value={mapping.code} placeholder="Code" onChange={(event) => commitMappings(mappings.map((item, i) => i === index ? { ...item, code: event.target.value } : item))} />
                 )}
-                <button type="button" disabled={disabled} title="Zuordnung entfernen" onClick={() => commitMappings(mappings.filter((_item, i) => i !== index))} style={{ border: 0, background: 'transparent', color: '#64748b', cursor: 'pointer', padding: '0.3rem' }}>×</button>
+                <button type="button" disabled={disabled} title={t('Zuordnung entfernen')} onClick={() => commitMappings(mappings.filter((_item, i) => i !== index))} style={{ border: 0, background: 'transparent', color: '#64748b', cursor: 'pointer', padding: '0.3rem' }}>×</button>
               </div>
             );
           })}
           {!disabled && canAddMore && (
             <button type="button" onClick={() => commitMappings([...mappings, { terminologyId: terminologies[0].id, code: '', ...(terminologies[0].match ? { match: terminologies[0].match } : {}) }])} style={{ alignSelf: 'flex-start', border: '1px dashed #94a3b8', background: 'transparent', borderRadius: '6px', padding: '0.3rem 0.7rem', color: '#475569', cursor: 'pointer', fontSize: '0.78rem' }}>
-              + Code hinzufügen
+              {t('+ Code hinzufügen')}
             </button>
           )}
         </div>
@@ -1291,7 +1292,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
     const shown = dateInputValue(inputType(node), value);
     return <>
       <input style={style} type={inputType(node)} autoComplete="off" disabled={disabled} value={shown.value} placeholder={node.placeholder || ''} onChange={eventValue} />
-      {shown.stored && <div style={{ marginTop: '0.25rem', fontSize: '0.8rem', color: '#64748b' }}>Gespeichert: {shown.stored}</div>}
+      {shown.stored && <div style={{ marginTop: '0.25rem', fontSize: '0.8rem', color: '#64748b' }}>{t('Gespeichert:')} {shown.stored}</div>}
     </>;
   };
 
@@ -1382,7 +1383,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
     // keeps its id when its row moves, so the id must not contain the position.
     const domId = [instanceId, groupContext?.rowKey, id].filter(Boolean).join('-').replace(/\s+/g, '_');
     const body = (
-      <FieldBody id={domId} label={compact ? `${effectiveField.label}${groupContext ? `, Zeile ${groupContext.index + 1}` : ''}` : undefined}
+      <FieldBody id={domId} label={compact ? `${effectiveField.label}${groupContext ? t(', Zeile {index}', { index: groupContext.index + 1 }) : ''}` : undefined}
         description={!compact && Boolean(effectiveField.description)} issues={visibleIssues.length > 0} invalid={visibleIssues.some(isBlockingIssue)} required={effectiveField.required}>
         {effectiveField.repeatable ? <>{displayValues.map((item, index) => renderSingle(item, index))}<button type="button" disabled={readOnly || groupContext?.disabled || (effectiveField.repeatMax !== -1 && repeated.length >= effectiveField.repeatMax)} onClick={() => commit([...repeated, undefined])} style={{ border: '1px dashed #94a3b8', background: 'transparent', borderRadius: '6px', padding: '0.45rem 0.75rem', color: '#475569', cursor: 'pointer' }}>+ {effectiveField.label}</button></> : renderSingle(fieldValue)}
         {visibleIssues.length > 0 && (
@@ -1418,10 +1419,10 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
             </span>
             {thisFieldProvenance && (
               <span
-                title={thisFieldProvenance.timestamp ? `Aus AQL geladen: ${new Date(thisFieldProvenance.timestamp).toLocaleString('de-DE')}` : 'Aus AQL geladen'}
+                title={thisFieldProvenance.timestamp ? t('Aus AQL geladen: {value}', { value: new Date(thisFieldProvenance.timestamp).toLocaleString(currentLocale()) }) : t('Aus AQL geladen')}
                 style={{ fontSize: '0.72rem', fontWeight: 500, color: '#2563eb', background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '999px', padding: '0.05rem 0.55rem' }}
               >
-                ⤓ {thisFieldProvenance.source}{thisFieldProvenance.timestamp ? ` · ${new Date(thisFieldProvenance.timestamp).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}` : ''}
+                ⤓ {thisFieldProvenance.source}{thisFieldProvenance.timestamp ? ` · ${new Date(thisFieldProvenance.timestamp).toLocaleTimeString(currentLocale(), { hour: '2-digit', minute: '2-digit' })}` : ''}
               </span>
             )}
           </label>
@@ -1438,7 +1439,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
     if ((node.type === 'button' || node.uiElement === 'Button') && id) {
       const dynamic = uiStates[`buttons:${id}`];
       if (dynamic?.visible === false) return null;
-      return <button key={key} type="button" className="btn" disabled={readOnly || busy || groupContext?.disabled || dynamic?.enabled === false || dynamic?.loading === true} onClick={() => scriptClientRef.current?.clickButton(id)}>{dynamic?.loading ? 'Wird ausgeführt…' : dynamic?.label || node.label || node.content || id}</button>;
+      return <button key={key} type="button" className="btn" disabled={readOnly || busy || groupContext?.disabled || dynamic?.enabled === false || dynamic?.loading === true} onClick={() => scriptClientRef.current?.clickButton(id)}>{dynamic?.loading ? t('Wird ausgeführt…') : dynamic?.label || node.label || node.content || id}</button>;
     }
     if (node.type === 'header') return <h2 key={key}>{node.content}</h2>;
     if (node.type === 'paragraph' || node.type === 'text') return <p key={key} style={{ color: '#475569' }}>{node.content}</p>;
@@ -1558,8 +1559,8 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
           <div style={{ display: 'flex', gap: '0.25rem', alignItems: 'center' }}>
             <button
               type="button"
-              title="Nach oben verschieben"
-              aria-label="Nach oben verschieben"
+              title={t('Nach oben verschieben')}
+              aria-label={t('Nach oben verschieben')}
               disabled={groupDisabled || index === 0}
               onClick={() => moveRow(index, -1)}
               style={{ border: 0, background: 'transparent', color: '#475569', cursor: 'pointer', padding: '0.15rem 0.4rem' }}
@@ -1568,8 +1569,8 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
             </button>
             <button
               type="button"
-              title="Nach unten verschieben"
-              aria-label="Nach unten verschieben"
+              title={t('Nach unten verschieben')}
+              aria-label={t('Nach unten verschieben')}
               disabled={groupDisabled || index === rows.length - 1}
               onClick={() => moveRow(index, 1)}
               style={{ border: 0, background: 'transparent', color: '#475569', cursor: 'pointer', padding: '0.15rem 0.4rem' }}
@@ -1582,7 +1583,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
               onClick={() => duplicateRow(index)}
               style={{ border: 0, background: 'transparent', color: '#475569', cursor: 'pointer' }}
             >
-              Duplizieren
+              {t('Duplizieren')}
             </button>
             <button
               type="button"
@@ -1599,11 +1600,11 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
               }}
               style={{ border: 0, background: 'transparent', color: '#b91c1c', cursor: 'pointer' }}
             >
-              Entfernen
+              {t('Entfernen')}
             </button>
           </div>
         );
-        const addRowButton = <button type="button" disabled={groupDisabled || maximumReached} onClick={addRow} style={{ border: '1px dashed #94a3b8', background: 'transparent', borderRadius: '6px', padding: '0.45rem 0.75rem', color: '#475569', cursor: 'pointer' }}>+ Eintrag hinzufügen</button>;
+        const addRowButton = <button type="button" disabled={groupDisabled || maximumReached} onClick={addRow} style={{ border: '1px dashed #94a3b8', background: 'transparent', borderRadius: '6px', padding: '0.45rem 0.75rem', color: '#475569', cursor: 'pointer' }}>{t('+ Eintrag hinzufügen')}</button>;
         const groupIssuesFooter = validation.issues.filter((issue) => issue.path === groupPath && (alwaysShowValidation || (isBlockingIssue(issue) ? submitted : touchedFields[keysId] !== undefined))).map((issue, index) => {
           const warning = !isBlockingIssue(issue);
           return (
@@ -1714,21 +1715,21 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
 
   async function checkAll(finalize: boolean) {
     const client = scriptClientRef.current;
-    if (formScript?.compiled.trim() && !client) throw new Error('Form Script ist noch nicht bereit.');
+    if (formScript?.compiled.trim() && !client) throw new Error(t('Form Script ist noch nicht bereit.'));
     if (client) {
       const errors = await client.validate(valuesRef.current);
       setScriptErrors(errors);
       const blocker = Object.values(errors).find(entry => entry.severity === 'error');
-      if (blocker) throw new Error(blocker.message || 'Die Script-Validierung enthält Fehler.');
+      if (blocker) throw new Error(blocker.message || t('Die Script-Validierung enthält Fehler.'));
       const event = await client.runLifecycle('onValidation', valuesRef.current);
-      if (event.cancelled) throw new Error(event.message || 'Die Script-Validierung ist fehlgeschlagen.');
+      if (event.cancelled) throw new Error(event.message || t('Die Script-Validierung ist fehlgeschlagen.'));
     }
     // Script errors above are fresh. React state may still contain the last attempt.
     const issue = validation.issues.find(item => item.code !== 'script' && isBlockingIssue(item));
     if (issue) throw new Error(issue.message);
     if (client && finalize) {
       const before = await client.runLifecycle('beforeSubmit', valuesRef.current);
-      if (before.cancelled) throw new Error(before.message || 'Das Absenden wurde vom Form Script abgebrochen.');
+      if (before.cancelled) throw new Error(before.message || t('Das Absenden wurde vom Form Script abgebrochen.'));
     }
   }
 
@@ -1743,7 +1744,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
     } catch (error) {
       setToast({
         level: 'error',
-        message: error instanceof Error ? error.message : 'Das Formular konnte nicht abgesendet werden.',
+        message: error instanceof Error ? error.message : t('Das Formular konnte nicht abgesendet werden.'),
       });
     }
   };
@@ -1761,7 +1762,7 @@ const FormRuntime = forwardRef<FormRuntimeHandle, FormRuntimeProps>(function For
     // browser heuristics.
     <form ref={formElement} id={formElementId} autoComplete="off" noValidate onSubmit={(event) => void submit(event)} style={{ maxWidth: chromeless ? '100%' : '960px', margin: chromeless ? 0 : '0 auto' }}>
       <div style={chromeless ? { padding: 0 } : { background: 'white', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '1.5rem' }}>
-        {toast && <div role={toast.level === 'error' ? 'alert' : 'status'} style={{ marginBottom: '1rem', padding: '0.75rem 1rem', borderRadius: '8px', background: toast.level === 'error' ? '#fef2f2' : toast.level === 'success' ? '#f0fdf4' : '#eff6ff', color: toast.level === 'error' ? '#b91c1c' : toast.level === 'success' ? '#15803d' : '#1d4ed8', display: 'flex', justifyContent: 'space-between', gap: '1rem' }}><span>{toast.message}</span><button type="button" aria-label="Meldung schließen" onClick={() => setToast(null)} style={{ border: 0, background: 'transparent', cursor: 'pointer' }}>×</button></div>}
+        {toast && <div role={toast.level === 'error' ? 'alert' : 'status'} style={{ marginBottom: '1rem', padding: '0.75rem 1rem', borderRadius: '8px', background: toast.level === 'error' ? '#fef2f2' : toast.level === 'success' ? '#f0fdf4' : '#eff6ff', color: toast.level === 'error' ? '#b91c1c' : toast.level === 'success' ? '#15803d' : '#1d4ed8', display: 'flex', justifyContent: 'space-between', gap: '1rem' }}><span>{toast.message}</span><button type="button" aria-label={t('Meldung schließen')} onClick={() => setToast(null)} style={{ border: 0, background: 'transparent', cursor: 'pointer' }}>×</button></div>}
         {showHeader && definition.name && <header style={{ marginBottom: '1.5rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}><div><h1 style={{ margin: 0 }}>{definition.name}</h1><div style={{ color: '#64748b', fontSize: '0.85rem' }}>Version {definition.version}</div></div><ExtensionSlot name="form:header:actions" context={{ readOnly }} /></header>}
         {renderNode(definition.layout, 'root')}
         {showSubmit && !readOnly && <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: '1rem', display: 'flex', justifyContent: 'flex-end' }}><button type="submit" className="btn" disabled={busy || (submitted && !validation.valid)}>{submitLabel}</button></div>}

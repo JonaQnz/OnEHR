@@ -1,3 +1,4 @@
+import { t } from 'core';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   changedTestValues, otherTypesOf, readMappingTest,
@@ -52,7 +53,7 @@ function settle(state: State, start: MappingTestValues, fields: readonly Mapping
   const values = typing ? state.values : test.values;
   const edited = changedTestValues(state.tested?.values ?? start, test.values);
   if (!test.resource) {
-    return { ...state, values, news: undefined, problem: { message: 'Mit diesen Werten kommt das ganze Dokument nicht in FHIR an, auch die anderen Felder nicht.', fields: edited } };
+    return { ...state, values, news: undefined, problem: { message: t('Mit diesen Werten kommt das ganze Dokument nicht in FHIR an, auch die anderen Felder nicht.'), fields: edited } };
   }
   const now = { values: test.values, resource: test.resource };
   const { results, known, changed } = readMappingTest({ fields, last: state, now, ...(state.tested ? { before: state.tested } : {}) });

@@ -2,6 +2,7 @@
  * The page itself. Runs in the closed frame onEHR draws a plugin's own view in
  * (see html.ts): no network, no storage, only `onehr.run`.
  */
+import { t } from 'plugin-api';
 import { REGIONS, VIEW, ZOOMS, type Region } from './body';
 import { body, colourOf, heat, labels, marks, numbered, type Numbered } from './draw';
 import type { Start } from './html';
@@ -87,14 +88,14 @@ export function start({ mode, fields, field }: Start): void {
         } else { saved = now; known = [...known.slice(-5), now]; }
       } while (again);
       fresh = Date.now();
-      status = { text: 'Steht im Formular.', tone: 'good' };
-    } catch (error) { status = { text: error instanceof Error ? error.message : 'Das hat nicht geklappt.', tone: 'bad' }; }
+      status = { text: t('Steht im Formular.'), tone: 'good' };
+    } catch (error) { status = { text: error instanceof Error ? error.message : t('Das hat nicht geklappt.'), tone: 'bad' }; }
     running = false;
     paintOut();
   }
   function later(): void {
     if (mode !== 'edit' || !target) return;
-    status = { text: 'Wird übernommen …', tone: 'busy' };
+    status = { text: t('Wird übernommen …'), tone: 'busy' };
     clearTimeout(timer);
     timer = window.setTimeout(() => void sync(), 300);
   }
@@ -106,7 +107,7 @@ export function start({ mode, fields, field }: Start): void {
     const found = await onehr.run('koerperschema.read', { fieldId: id }).then(({ data }) => data?.text, () => undefined);
     if (typeof found !== 'string' || target?.id !== id || running || text() !== saved || writeText(readText(found, single), single) === writeText(readText(saved, single), single)) return;
     adopt(readText(found, single), found);
-    status = { text: 'Neu aus dem Formular gelesen.', tone: 'good' };
+    status = { text: t('Neu aus dem Formular gelesen.'), tone: 'good' };
     paint();
   }
   async function choose(id: string): Promise<void> {
@@ -183,7 +184,7 @@ export function start({ mode, fields, field }: Start): void {
   // ---- Drawing ----
   const svg = document.createElementNS(SVG, 'svg');
   svg.setAttribute('class', 'body'); svg.setAttribute('viewBox', VIEW.join(' ')); svg.setAttribute('tabindex', '0'); svg.setAttribute('role', 'application');
-  svg.setAttribute('aria-label', `Körperzeichnung. Pfeiltasten wählen eine Region${editable ? ', Eingabe markiert sie' : ''}. Rechts und links aus Sicht des Patienten.`);
+  svg.setAttribute('aria-label', t('Körperzeichnung. Pfeiltasten wählen eine Region{value}. Rechts und links aus Sicht des Patienten.', { value: editable ? t(', Eingabe markiert sie') : '' }));
   svg.innerHTML = `${body()}<g data-layer="marks"></g><g data-layer="cells" clip-path="url(#shape)">${REGIONS.map(({ id, path }) => `<path class="cell" data-id="${id}" d="${path}"/>`).join('')}</g><g data-layer="ripples"></g><g data-layer="labels" pointer-events="none"></g>`;
   const layer = (name: string) => svg.querySelector<SVGGElement>(`[data-layer="${name}"]`)!;
   layer('marks').setAttribute('pointer-events', 'none');
@@ -192,7 +193,7 @@ export function start({ mode, fields, field }: Start): void {
   const tools = h('div', { class: 'tools' });
   const panel = h('div', { class: 'panel' });
   const stage = h('div', { class: 'stage' }, svg, tools, tip, spoken);
-  const [kinds, card, list, out] = [h('div', { class: 'kinds', role: 'group', 'aria-label': 'Was markieren?' }), h('div'), h('div', { class: 'list' }), h('div')];
+  const [kinds, card, list, out] = [h('div', { class: 'kinds', role: 'group', 'aria-label': t('Was markieren?') }), h('div'), h('div', { class: 'list' }), h('div')];
 
   const findings = (): Numbered[] => numbered(entries);
   const scale = () => Math.max(0.2, box[2] / VIEW[2]);
@@ -239,7 +240,7 @@ export function start({ mode, fields, field }: Start): void {
       cursor = id;
       if (id) svg.querySelector(`.cell[data-id="${id}"]`)?.classList.add('near');
       const region = id ? regionOf(id) : undefined;
-      tip.replaceChildren(...(region ? [labelOf(region), ...(region.zoom && !zoomed ? [h('small', {}, 'antippen zum Vergrößern')] : [])] : []));
+      tip.replaceChildren(...(region ? [labelOf(region), ...(region.zoom && !zoomed ? [h('small', {}, t('antippen zum Vergrößern'))] : [])] : []));
     }
     tip.hidden = !id || !event || event.pointerType === 'touch';
     if (id && event) {
@@ -311,7 +312,7 @@ export function start({ mode, fields, field }: Start): void {
   svg.addEventListener('keydown', (event) => {
     const arrow = ({ ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] } as Record<string, [number, number]>)[event.key];
     if (arrow) walk(...arrow);
-    else if ((event.key === 'Enter' || event.key === ' ') && cursor) { mark(cursor); spoken.textContent = `${labelOf(regionOf(cursor)!)} ${active?.regions.includes(cursor) ? 'markiert' : 'nicht mehr markiert'}`; }
+    else if ((event.key === 'Enter' || event.key === ' ') && cursor) { mark(cursor); spoken.textContent = `${labelOf(regionOf(cursor)!)} ${active?.regions.includes(cursor) ? t('markiert') : t('nicht mehr markiert')}`; }
     else if (event.key === 'Escape' && (picking || zoomed)) { if (picking) { picking = undefined; paint(); } else zoom(undefined); }
     else if ((event.key === 'Delete' || event.key === 'Backspace') && active && editable) { const finding = active; change('', () => drop(finding)); paint(); }
     else return;
@@ -328,7 +329,7 @@ export function start({ mode, fields, field }: Start): void {
   // ---- Tools over the drawing ----
   function search(): HTMLElement {
     let hits: Region[] = []; let chosen = 0;
-    const input = h('input', { type: 'text', placeholder: 'Region suchen', 'aria-label': 'Region suchen', role: 'combobox', 'aria-expanded': 'false', 'aria-controls': 'hits', autocomplete: 'off' }) as HTMLInputElement;
+    const input = h('input', { type: 'text', placeholder: t('Region suchen'), 'aria-label': t('Region suchen'), role: 'combobox', 'aria-expanded': 'false', 'aria-controls': 'hits', autocomplete: 'off' }) as HTMLInputElement;
     const results = h('ul', { class: 'hits', id: 'hits', role: 'listbox', hidden: true });
     const take = (region: Region | undefined) => { if (!region) return; input.value = ''; show(); zoom(region.zoom); mark(region.id); };
     const show = () => {
@@ -337,7 +338,7 @@ export function start({ mode, fields, field }: Start): void {
       chosen = Math.min(chosen, Math.max(0, hits.length - 1));
       results.hidden = !wanted.length;
       input.setAttribute('aria-expanded', String(Boolean(hits.length)));
-      results.replaceChildren(...(hits.length ? hits.map((region, index) => h('li', { role: 'option', 'aria-selected': String(index === chosen), pointerdown: (event: Event) => { event.preventDefault(); take(region); } }, labelOf(region))) : [h('li', {}, 'Nichts gefunden')]));
+      results.replaceChildren(...(hits.length ? hits.map((region, index) => h('li', { role: 'option', 'aria-selected': String(index === chosen), pointerdown: (event: Event) => { event.preventDefault(); take(region); } }, labelOf(region))) : [h('li', {}, t('Nichts gefunden'))]));
     };
     input.addEventListener('input', () => { chosen = 0; show(); });
     input.addEventListener('blur', () => { results.hidden = true; });
@@ -352,10 +353,10 @@ export function start({ mode, fields, field }: Start): void {
   const tool = (label: string, path: string, press: () => void, disabled = false) => h('button', { type: 'button', class: 'round', title: label, 'aria-label': label, disabled, click: press }, icon(path));
   function paintTools(): void {
     const focus = tools.contains(document.activeElement) && document.activeElement !== finder?.firstChild ? document.activeElement!.getAttribute('aria-label') : null;
-    const buttons: Child[] = picking ? [h('div', { class: 'banner' }, picking === 'to' ? 'Wohin strahlt es aus?' : 'Weitere Regionen antippen', h('button', { type: 'button', click: () => { picking = undefined; paint(); } }, 'Fertig'))] : [
-      zoomed ? h('button', { type: 'button', class: 'pill', 'aria-label': 'Zurück zur Übersicht', click: () => zoom(undefined) }, icon(ICONS.back, 15), ZOOMS.find((entry) => entry.id === zoomed)!.label) : undefined,
-      editable && tool('Rückgängig', ICONS.undo, undo, !past.length), editable && tool('Wiederholen', ICONS.redo, redo, !future.length),
-      tool('Als PDF speichern', ICONS.save, () => void saveSheet(), !entries.some(isFinding)),
+    const buttons: Child[] = picking ? [h('div', { class: 'banner' }, picking === 'to' ? t('Wohin strahlt es aus?') : t('Weitere Regionen antippen'), h('button', { type: 'button', click: () => { picking = undefined; paint(); } }, t('Fertig')))] : [
+      zoomed ? h('button', { type: 'button', class: 'pill', 'aria-label': t('Zurück zur Übersicht'), click: () => zoom(undefined) }, icon(ICONS.back, 15), ZOOMS.find((entry) => entry.id === zoomed)!.label) : undefined,
+      editable && tool(t('Rückgängig'), ICONS.undo, undo, !past.length), editable && tool(t('Wiederholen'), ICONS.redo, redo, !future.length),
+      tool(t('Als PDF speichern'), ICONS.save, () => void saveSheet(), !entries.some(isFinding)),
     ];
     // The search field stays in the page, otherwise it would lose what is being typed.
     for (const child of [...tools.children]) if (child !== finder) child.remove();
@@ -366,8 +367,8 @@ export function start({ mode, fields, field }: Start): void {
   async function saveSheet(): Promise<void> {
     try {
       const { message } = await onehr.run(mode === 'try' ? 'koerperschema.try.sheet' : 'koerperschema.sheet', { text: writeText(entries, false) });
-      status = { text: message || 'Blatt gespeichert.', tone: 'good' };
-    } catch (error) { status = { text: error instanceof Error ? error.message : 'Das hat nicht geklappt.', tone: 'bad' }; }
+      status = { text: message || t('Blatt gespeichert.'), tone: 'good' };
+    } catch (error) { status = { text: error instanceof Error ? error.message : t('Das hat nicht geklappt.'), tone: 'bad' }; }
     paintOut();
   }
 
@@ -387,7 +388,7 @@ export function start({ mode, fields, field }: Start): void {
   }
   const places = (ids: string[], remove: (id: string[]) => void) => labelsOf(ids).map((label) => {
     const own = ids.filter((id) => label === labelOf(regionOf(id)!) || (label.includes('beidseits') && ids.includes(regionOf(id)!.mirror || '') && labelsOf([id, regionOf(id)!.mirror!])[0] === label));
-    return h('span', { class: 'chip place' }, label, h('button', { type: 'button', 'aria-label': `${label} entfernen`, click: () => remove(own) }, '×'));
+    return h('span', { class: 'chip place' }, label, h('button', { type: 'button', 'aria-label': t('{label} entfernen', { label }), click: () => remove(own) }, '×'));
   });
 
   function paintCard(): void {
@@ -404,24 +405,24 @@ export function start({ mode, fields, field }: Start): void {
     card.dataset.number = `${number}${finding.kind}`;
     const inner = h('div', { class: 'card', role: 'group', 'aria-label': `${name} ${number}`, style: `--c:${colourOf(finding)}${fresh ? '' : ';animation:none'}` },
       h('header', {}, h('span', { class: 'num' }, String(number)), h('h4', {}, name),
-        h('button', { type: 'button', class: 'round', title: 'Löschen', 'aria-label': `${name} ${number} löschen`, click: () => { change('', () => drop(finding)); paint(); } }, icon(ICONS.bin, 16))),
+        h('button', { type: 'button', class: 'round', title: t('Löschen'), 'aria-label': t('{name} {number} löschen', { name, number }), click: () => { change('', () => drop(finding)); paint(); } }, icon(ICONS.bin, 16))),
       h('div', { class: 'chips' },
         ...places(finding.regions, (ids) => { change('', () => { finding.regions = finding.regions.filter((id) => !ids.includes(id)); if (!finding.regions.length) drop(finding); }); paint(); }),
-        mirrored.length > 0 && chip('mirror', 'andere Seite auch', false, () => edit('', () => { finding.regions = [...finding.regions, ...mirrored]; finding.to = finding.to.filter((id) => !mirrored.includes(id)); }), ICONS.both),
+        mirrored.length > 0 && chip('mirror', t('andere Seite auch'), false, () => edit('', () => { finding.regions = [...finding.regions, ...mirrored]; finding.to = finding.to.filter((id) => !mirrored.includes(id)); }), ICONS.both),
         chip('more', 'Region', picking === 'more', () => { picking = picking === 'more' ? undefined : 'more'; paint(); }, ICONS.plus)),
-      level && part('Stärke', h('div', { class: 'level' }, face(finding.level), h('div', { style: 'flex:1' },
-        h('div', { class: 'steps', role: 'group', 'aria-label': 'Stärke von 0 bis 10' }, ...Array.from({ length: 11 }, (_, value) => h('button', {
+      level && part(t('Stärke'), h('div', { class: 'level' }, face(finding.level), h('div', { style: 'flex:1' },
+        h('div', { class: 'steps', role: 'group', 'aria-label': t('Stärke von 0 bis 10') }, ...Array.from({ length: 11 }, (_, value) => h('button', {
           type: 'button', class: `step${finding.level !== undefined && value <= finding.level ? ' lit' : ''}${value < 5 ? ' warm' : ''}`, style: `--s:${heat(value)}`, 'data-key': `level${value}`, 'aria-pressed': String(finding.level === value),
           click: () => edit('', () => { finding.level = finding.level === value ? undefined : value; }),
         }, String(value)))),
-        h('div', { class: 'ends' }, h('span', {}, 'kein Schmerz'), h('span', {}, 'stärkster vorstellbarer'))))),
+        h('div', { class: 'ends' }, h('span', {}, t('kein Schmerz')), h('span', {}, t('stärkster vorstellbarer')))))),
       ...groups.map((group, index) => part(group.title, h('div', { class: 'chips' }, ...group.words.map((word) => chip(`word${index}${word}`, word, finding.words.includes(word), () => edit('', () => {
         const others = group.one ? finding.words.filter((entry) => entry === word || !group.words.includes(entry)) : finding.words;
         finding.words = toggle(others, word);
         if (!finding.words.includes(GRADED)) finding.grade = undefined;
       })))))),
-      finding.words.includes(GRADED) && part('Dekubitus nach EPUAP', h('div', { class: 'chips' }, ...GRADES.map((grade) => chip(grade, grade, finding.grade === grade, () => edit('', () => { finding.grade = finding.grade === grade ? undefined : grade; }))))),
-      size && part('Größe in cm', h('div', { class: 'sizes' }, ...SIZES.map(([key, label]) => h('label', {}, label, h('input', {
+      finding.words.includes(GRADED) && part(t('Dekubitus nach EPUAP'), h('div', { class: 'chips' }, ...GRADES.map((grade) => chip(grade, grade, finding.grade === grade, () => edit('', () => { finding.grade = finding.grade === grade ? undefined : grade; }))))),
+      size && part(t('Größe in cm'), h('div', { class: 'sizes' }, ...SIZES.map(([key, label]) => h('label', {}, label, h('input', {
         class: 'field', inputmode: 'decimal', 'data-key': `size${key}`, value: finding.size?.[key] === undefined ? '' : String(finding.size[key]).replace('.', ','),
         input: (event: Event) => {
           const field = event.target as HTMLInputElement;
@@ -433,10 +434,10 @@ export function start({ mode, fields, field }: Start): void {
           paintList(); paintOut(); paintTools();
         },
       }))))),
-      spread && part('Ausstrahlung', h('div', { class: 'chips' }, ...places(finding.to, (ids) => edit('', () => { finding.to = finding.to.filter((id) => !ids.includes(id)); })),
-        chip('to', finding.to.length ? 'weiterer Pfeil' : 'Pfeil einzeichnen', picking === 'to', () => { picking = picking === 'to' ? undefined : 'to'; paint(); }, ICONS.arrow))),
-      h('label', {}, h('span', { class: 'legend' }, 'Anmerkung'), h('input', {
-        class: 'field', 'data-key': 'note', maxlength: 300, placeholder: 'z. B. seit 3 Tagen', value: finding.note,
+      spread && part(t('Ausstrahlung'), h('div', { class: 'chips' }, ...places(finding.to, (ids) => edit('', () => { finding.to = finding.to.filter((id) => !ids.includes(id)); })),
+        chip('to', finding.to.length ? t('weiterer Pfeil') : t('Pfeil einzeichnen'), picking === 'to', () => { picking = picking === 'to' ? undefined : 'to'; paint(); }, ICONS.arrow))),
+      h('label', {}, h('span', { class: 'legend' }, t('Anmerkung')), h('input', {
+        class: 'field', 'data-key': 'note', maxlength: 300, placeholder: t('z. B. seit 3 Tagen'), value: finding.note,
         input: (event: Event) => { const { value } = event.target as HTMLInputElement; change('note', () => { finding.note = value; }); paintList(); paintOut(); paintTools(); },
       })));
     card.replaceChildren(inner);
@@ -446,7 +447,7 @@ export function start({ mode, fields, field }: Start): void {
   function paintList(): void {
     const rows = findings().filter(({ finding }) => finding !== active || !editable);
     list.replaceChildren(...rows.map(({ finding, number }) => h('button', { type: 'button', class: 'row', style: `--c:${colourOf(finding)}`, click: () => { active = finding; kind = finding.kind; picking = undefined; paint(); } }, h('span', { class: 'num' }, String(number)), h('span', {}, lineOf(finding)))),
-      ...(entries.some(isFinding) ? [] : [h('div', { class: 'empty' }, h('b', {}, editable ? 'Stelle auf dem Körper antippen' : 'Keine Befunde eingezeichnet'), ...(editable ? ['Mit gedrückter Maus lassen sich mehrere Regionen auf einmal überstreichen. Kopf, Hände und Füße vergrößern sich beim Antippen.'] : []))]));
+      ...(entries.some(isFinding) ? [] : [h('div', { class: 'empty' }, h('b', {}, editable ? t('Stelle auf dem Körper antippen') : t('Keine Befunde eingezeichnet')), ...(editable ? [t('Mit gedrückter Maus lassen sich mehrere Regionen auf einmal überstreichen. Kopf, Hände und Füße vergrößern sich beim Antippen.')] : []))]));
   }
   function paintKinds(): void {
     kinds.replaceChildren(...(editable ? KINDS.map((entry) => h('button', { type: 'button', class: 'kind', style: `--c:${colourOf({ kind: entry.id })}`, 'aria-pressed': String(entry.id === kind), 'data-kind': entry.id, click: () => {
@@ -458,11 +459,11 @@ export function start({ mode, fields, field }: Start): void {
   function paintOut(): void {
     if (!editable) { out.replaceChildren(...(status ? [h('div', { class: `status ${status.tone}` }, status.text)] : [])); return; }
     const lines = entries.map((entry) => h('span', { class: isFinding(entry) ? '' : 'own' }, isFinding(entry) ? lineOf(entry) : entry));
-    const select = mode === 'edit' && h('select', { class: 'field', 'aria-label': 'Feld im Formular', change: (event: Event) => void choose((event.target as HTMLSelectElement).value) },
-      ...(target ? [] : [h('option', { value: '' }, 'Bitte Feld wählen …')]), ...fields.map((entry) => h('option', { value: entry.id, selected: entry === target }, entry.label)));
-    out.replaceChildren(h('div', { class: 'out' }, h('p', { class: 'legend', style: 'margin:0' }, mode === 'try' ? 'Dieser Text stünde im Formular' : 'Schreibt in dieses Feld'), select,
+    const select = mode === 'edit' && h('select', { class: 'field', 'aria-label': t('Feld im Formular'), change: (event: Event) => void choose((event.target as HTMLSelectElement).value) },
+      ...(target ? [] : [h('option', { value: '' }, t('Bitte Feld wählen …'))]), ...fields.map((entry) => h('option', { value: entry.id, selected: entry === target }, entry.label)));
+    out.replaceChildren(h('div', { class: 'out' }, h('p', { class: 'legend', style: 'margin:0' }, mode === 'try' ? t('Dieser Text stünde im Formular') : t('Schreibt in dieses Feld')), select,
       lines.length > 0 && h('pre', {}, ...lines.flatMap((line, index) => (index ? ['\n', line] : [line]))),
-      mode === 'edit' && !target && entries.length > 0 ? h('div', { class: 'status bad' }, 'Noch nicht im Formular: Bitte oben ein Feld wählen.')
+      mode === 'edit' && !target && entries.length > 0 ? h('div', { class: 'status bad' }, t('Noch nicht im Formular: Bitte oben ein Feld wählen.'))
         : status && h('div', { class: `status ${status.tone}`, role: 'status' }, status.tone === 'good' && icon(ICONS.check, 14), status.text)));
   }
   function paint(): void { paintBody(); paintTools(); paintKinds(); paintCard(); paintList(); paintOut(); }
@@ -475,6 +476,6 @@ export function start({ mode, fields, field }: Start): void {
   }
   if (mode === 'edit' && !target) {
     app.className = '';
-    app.replaceChildren(h('div', { class: 'closed' }, h('span', {}, 'Stellen auf einer Körperzeichnung markieren und als Text übernehmen.'), h('button', { type: 'button', class: 'plainbtn', click: open }, 'Öffnen')));
+    app.replaceChildren(h('div', { class: 'closed' }, h('span', {}, t('Stellen auf einer Körperzeichnung markieren und als Text übernehmen.')), h('button', { type: 'button', class: 'plainbtn', click: open }, t('Öffnen'))));
   } else open();
 }

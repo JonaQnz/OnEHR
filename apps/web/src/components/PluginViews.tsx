@@ -3,6 +3,7 @@
  * plugin's own page, or next to an open form. A view consists of building
  * blocks in the style of onEHR, or of a page of its own in a closed frame.
  */
+import { t } from 'core';
 import { Component, useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { API_BASE_URL } from '../integration/apiBaseUrl';
@@ -38,7 +39,7 @@ async function call(pluginId: string, actionId: string, body: object): Promise<R
     method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   });
   const result = await response.json().catch(() => ({})) as Result;
-  if (!response.ok) throw new Error(result.error || list(result.errors).map((item) => item.message).join(' ') || 'Das hat nicht geklappt.');
+  if (!response.ok) throw new Error(result.error || list(result.errors).map((item) => item.message).join(' ') || t('Das hat nicht geklappt.'));
   return result;
 }
 
@@ -56,7 +57,7 @@ function OwnPage({ html, title, run }: { html: string; title: string; run: (acti
       if (onehr !== 'run' || typeof actionId !== 'string') return;
       run(actionId, input && typeof input === 'object' && !Array.isArray(input) ? input as Json : undefined).then(
         ({ data, message }) => target.postMessage({ onehr: 'result', id, result: { data, message } }, '*'),
-        (reason: unknown) => target.postMessage({ onehr: 'result', id, error: reason instanceof Error ? reason.message : 'Das hat nicht geklappt.' }, '*'),
+        (reason: unknown) => target.postMessage({ onehr: 'result', id, error: reason instanceof Error ? reason.message : t('Das hat nicht geklappt.') }, '*'),
       );
     };
     window.addEventListener('message', receive);
@@ -101,8 +102,8 @@ function BlockView({ block, allowed, busy, press }: { block: Block; allowed: (ac
     case 'stats': return <div className="plugin-view-stats">{list(block.items).map((item) => <div key={item.label} className={`is-${item.tone || 'neutral'}`}><strong>{item.value}</strong><span>{item.label}</span></div>)}</div>;
     case 'table': return <div>
       {block.title && <h4>{block.title}</h4>}
-      {!list(block.rows).length ? <p className="studio-muted">{block.empty || 'Keine Einträge.'}</p> : <div className="plugin-view-scroll"><table className="studio-table">
-        <thead><tr>{list(block.columns).map((column) => <th key={column}>{column}</th>)}{block.rows.some((row) => list(row.buttons).length) && <th aria-label="Aktionen" />}</tr></thead>
+      {!list(block.rows).length ? <p className="studio-muted">{block.empty || t('Keine Einträge.')}</p> : <div className="plugin-view-scroll"><table className="studio-table">
+        <thead><tr>{list(block.columns).map((column) => <th key={column}>{column}</th>)}{block.rows.some((row) => list(row.buttons).length) && <th aria-label={t('Aktionen')} />}</tr></thead>
         <tbody>{block.rows.map((row, index) => <tr key={index}>{list(row.cells).map((cell, column) => <td key={column}>
           {typeof cell === 'object' && cell ? cell.tone ? <span className={`studio-status ${STATUS[cell.tone] || 'is-muted'}`}>{cell.text}</span> : cell.text : cell}</td>)}
           {block.rows.some((item) => list(item.buttons).length) && <td><span className="studio-actions">{buttons(row.buttons, true)}</span></td>}</tr>)}</tbody>
@@ -138,7 +139,7 @@ function PluginViewPanel({ contribution, context, locked, onFormValues }: { cont
       ownPage.current = typeof next?.html === 'string';
       setView(next); setDrawn((n) => n + 1);
     }
-    catch (reason) { setError(reason instanceof Error ? reason.message : 'Die Ansicht ließ sich nicht laden.'); }
+    catch (reason) { setError(reason instanceof Error ? reason.message : t('Die Ansicht ließ sich nicht laden.')); }
   }, [pluginId, viewId]);
   useEffect(() => {
     // What somebody has open in a page of the plugin's own would be gone with every drawing. The first save
@@ -156,7 +157,7 @@ function PluginViewPanel({ contribution, context, locked, onFormValues }: { cont
   // A form that can no longer change takes nothing, whatever a view sends.
   write.current = locked ? undefined : onFormValues;
   const run = useCallback(async (actionId: string, input?: Json) => {
-    if (!gate.current(actionId)) throw new Error('Diese Aktion steht hier nicht zur Verfügung.');
+    if (!gate.current(actionId)) throw new Error(t('Diese Aktion steht hier nicht zur Verfügung.'));
     const result = await call(pluginId, actionId, { ...bodyOf(latest.current), input });
     if (result.download && typeof result.download.base64 === 'string') setFile(offerDownload(result.download));
     setShare(shareLink(result.share));
@@ -167,19 +168,19 @@ function PluginViewPanel({ contribution, context, locked, onFormValues }: { cont
     if (button.confirm && !window.confirm(button.confirm)) return;
     setBusy(true); setMessage(''); setError(''); setFile(undefined); setShare(undefined);
     try {
-      setMessage((await run(button.actionId, input)).message || 'Erledigt.');
+      setMessage((await run(button.actionId, input)).message || t('Erledigt.'));
       await draw();
-    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Das hat nicht geklappt.'); }
+    } catch (reason) { setError(reason instanceof Error ? reason.message : t('Das hat nicht geklappt.')); }
     finally { setBusy(false); }
   };
 
   return <section className="plugin-view" aria-label={label}>
-    <header><h3>{label}</h3><button type="button" className="plugin-view-refresh" aria-label={`${label} aktualisieren`} disabled={busy} onClick={() => { setError(''); void draw(); }}><RefreshCw size={14} /></button></header>
+    <header><h3>{label}</h3><button type="button" className="plugin-view-refresh" aria-label={t('{label} aktualisieren', { label })} disabled={busy} onClick={() => { setError(''); void draw(); }}><RefreshCw size={14} /></button></header>
     {error && <div role="alert" className="studio-error">{error}</div>}
-    {!view && !error && <p className="studio-muted">Wird geladen …</p>}
+    {!view && !error && <p className="studio-muted">{t('Wird geladen …')}</p>}
     {typeof view?.html === 'string' ? <OwnPage key={drawn} html={view.html} title={label || pluginId} run={run} />
       : list(view?.blocks).map((block, index) => <BlockView key={`${block?.type}-${index}-${block?.type === 'form' ? drawn : ''}`} block={block} allowed={allowed} busy={busy} press={(button, input) => void press(button, input)} />)}
-    {message && <div role="status" className="plugin-view-message">{message}{file?.viewable && <> <a href={file.url} target="_blank" rel="noreferrer">{file.fileName} öffnen</a></>}</div>}
+    {message && <div role="status" className="plugin-view-message">{message}{file?.viewable && <> <a href={file.url} target="_blank" rel="noreferrer">{file.fileName} {t('öffnen')}</a></>}</div>}
     {share && <SharedLinkField key={share.url} link={share} />}
   </section>;
 }
@@ -188,7 +189,7 @@ function PluginViewPanel({ contribution, context, locked, onFormValues }: { cont
 class Fence extends Component<{ children: ReactNode }, { broken: boolean }> {
   state = { broken: false };
   static getDerivedStateFromError() { return { broken: true }; }
-  render() { return this.state.broken ? <div role="alert" className="studio-error">Diese Plugin-Ansicht ist fehlerhaft und wird nicht angezeigt.</div> : this.props.children; }
+  render() { return this.state.broken ? <div role="alert" className="studio-error">{t('Diese Plugin-Ansicht ist fehlerhaft und wird nicht angezeigt.')}</div> : this.props.children; }
 }
 
 export default function PluginViews({ slot, pluginId, context = {}, locked = false, onFormValues }: { slot: 'plugin' | 'session'; pluginId?: string; context?: PluginActionContext; locked?: boolean; /** Puts values a view proposes into the open form. */ onFormValues?: (values: Json) => void }) {

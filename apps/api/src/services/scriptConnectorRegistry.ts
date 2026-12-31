@@ -1,3 +1,4 @@
+import { msg, t } from 'core';
 import type {
   FormDefinitionV1,
   FormScriptConnectorOperationDefinition,
@@ -125,8 +126,8 @@ function publicDefinition(
 ): FormScriptConnectorOperationDefinition {
   return {
     id: operation.id,
-    label: operation.label,
-    ...(operation.description ? { description: operation.description } : {}),
+    label: t(operation.label),
+    ...(operation.description ? { description: t(operation.description) } : {}),
     permissions: [...operation.permissions],
     inputSchema: operation.inputSchema,
     outputSchema: operation.outputSchema,
@@ -173,8 +174,8 @@ export class ScriptConnectorRegistry {
         };
         return {
           id: `${contribution.pluginId}.${scripting.operationId}`,
-          label: scripting.label,
-          ...(scripting.description ? { description: scripting.description } : {}),
+          label: t(scripting.label),
+          ...(scripting.description ? { description: t(scripting.description) } : {}),
           permissions: [...(scripting.permissions || [])],
           inputSchema: scripting.inputSchema,
           outputSchema: scripting.outputSchema,
@@ -314,8 +315,8 @@ export const scriptConnectorRegistry = new ScriptConnectorRegistry();
 
 scriptConnectorRegistry.register({
   id: 'patient.get',
-  label: 'Patient laden',
-  description: 'Lädt den Patienten des geöffneten Formulars aus dem Patientenverzeichnis.',
+  label: msg('Patient laden'),
+  description: msg('Lädt den Patienten des geöffneten Formulars aus dem Patientenverzeichnis.'),
   permissions: ['patient:read'],
   inputSchema: {
     type: 'object',

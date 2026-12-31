@@ -4,6 +4,7 @@
  * with a modifier list ("ModifiedBy") is only codable with one of the list's
  * final positions appended, e.g. 5-071.0 + "0" = 5-071.00.
  */
+import { t } from 'plugin-api';
 import { SaxesParser } from 'saxes';
 
 interface Entry {
@@ -34,17 +35,17 @@ export function readOps(xml: string): Ops {
   let rubric = ''; let text: string | undefined;
 
   const parser = new SaxesParser();
-  parser.on('error', (error) => { throw new Error(`Das XML ist beschädigt: ${error.message}`); });
+  parser.on('error', (error) => { throw new Error(t('Das XML ist beschädigt: {message}', { message: error.message })); });
   parser.on('opentag', ({ name: tag, attributes }) => {
     const a = attributes as Record<string, string>;
     const parent = path[path.length - 1];
-    if (!parent && tag !== 'ClaML') throw new Error('Das ist keine ClaML-Datei.');
+    if (!parent && tag !== 'ClaML') throw new Error(t('Das ist keine ClaML-Datei.'));
     path.push(tag);
     switch (tag) {
       case 'Title': if (parent === 'ClaML') { name = a.name || ''; version = a.version || ''; } break;
       case 'Meta': if (parent === 'ClaML' && a.name === 'preliminary') preliminary = a.value === 'true'; break;
       case 'Class':
-        if (classes.has(a.code)) throw new Error(`Der Code ${a.code} kommt mehrfach vor.`);
+        if (classes.has(a.code)) throw new Error(t('Der Code {code} kommt mehrfach vor.', { code: a.code }));
         entry = { kind: a.kind, hasChildren: false };
         classes.set(a.code, entry);
         break;
@@ -60,7 +61,7 @@ export function readOps(xml: string): Ops {
       case 'SubClass': if (entry) entry.hasChildren = true; else if (position) position.hasChildren = true; break;
       case 'ModifiedBy':
         if (entry) {
-          if (entry.modifier) throw new Error('Ein Code mit zwei Zusatzlisten wird nicht unterstützt.');
+          if (entry.modifier) throw new Error(t('Ein Code mit zwei Zusatzlisten wird nicht unterstützt.'));
           entry.modifier = { code: a.code, all: a.all !== 'false', valid: new Set() };
         }
         break;
@@ -84,13 +85,13 @@ export function readOps(xml: string): Ops {
   });
   parser.write(xml).close();
 
-  if (name !== 'OPS') throw new Error(name ? `Das ist nicht der OPS, sondern „${name}“.` : 'Das ist nicht der OPS.');
-  if (!/^\d{4}$/.test(version)) throw new Error('In der Datei fehlt das Versionsjahr.');
+  if (name !== 'OPS') throw new Error(name ? t('Das ist nicht der OPS, sondern „{name}“.', { name }) : t('Das ist nicht der OPS.'));
+  if (!/^\d{4}$/.test(version)) throw new Error(t('In der Datei fehlt das Versionsjahr.'));
 
   const titleOf = (code: string): string => {
     const item = classes.get(code)!;
     const own = item.longTitle || item.title;
-    if (!own) throw new Error(`Der Code ${code} hat keinen Text.`);
+    if (!own) throw new Error(t('Der Code {code} hat keinen Text.', { code }));
     // The long text already names its parent.
     if (item.longTitle || !code.includes('.')) return own;
     // Below the four-digit code a title only makes sense with the one above it, e.g. "Partielle Adrenalektomie: Exzision von erkranktem Gewebe".
@@ -99,7 +100,7 @@ export function readOps(xml: string): Ops {
   };
   const positionTitle = (list: Map<string, Position>, code: string, listName: string): string => {
     const item = list.get(code)!;
-    if (!item.title) throw new Error(`Die Zusatzstelle ${code} der Liste ${listName} hat keinen Text.`);
+    if (!item.title) throw new Error(t('Die Zusatzstelle {code} der Liste {listName} hat keinen Text.', { code, listName }));
     const parent = item.parent && list.get(item.parent);
     return parent ? `${positionTitle(list, item.parent!, listName)}: ${item.title}` : item.title;
   };
@@ -107,24 +108,24 @@ export function readOps(xml: string): Ops {
   const concepts = new Map<string, string>();
   for (const [code, item] of classes) {
     if (item.kind !== 'category' || item.hasChildren) continue;
-    if (!CODE.test(code)) throw new Error(`„${code}“ ist kein OPS-Code.`);
+    if (!CODE.test(code)) throw new Error(t('„{code}“ ist kein OPS-Code.', { code }));
     const title = titleOf(code);
     if (!item.modifier) { concepts.set(code, title); continue; }
     const list = lists.get(item.modifier.code);
-    if (!list) throw new Error(`Die Liste ${item.modifier.code} für die Zusatzstelle von ${code} fehlt in der Datei.`);
+    if (!list) throw new Error(t('Die Liste {code} für die Zusatzstelle von {code2} fehlt in der Datei.', { code: item.modifier.code, code2: code }));
     let added = 0;
     for (const [suffix, step] of list) {
       if (step.hasChildren || (!item.modifier.all && !item.modifier.valid.has(suffix))) continue;
       const full = code + suffix;
       // Listed on its own: that entry wins.
       if (classes.has(full) || concepts.has(full)) continue;
-      if (!FULL.test(full)) throw new Error(`„${full}“ ist kein OPS-Code.`);
+      if (!FULL.test(full)) throw new Error(t('„{full}“ ist kein OPS-Code.', { full }));
       concepts.set(full, `${title}: ${positionTitle(list, suffix, item.modifier.code)}`);
       added += 1;
     }
-    if (!added) throw new Error(`Für ${code} gibt es keine erlaubte Zusatzstelle.`);
+    if (!added) throw new Error(t('Für {code} gibt es keine erlaubte Zusatzstelle.', { code }));
   }
-  if (!concepts.size) throw new Error('Die Datei enthält keine Codes.');
+  if (!concepts.size) throw new Error(t('Die Datei enthält keine Codes.'));
   return {
     version, preliminary,
     concepts: [...concepts].map(([code, display]) => ({ code, display })).sort((a, b) => (a.code < b.code ? -1 : 1)),

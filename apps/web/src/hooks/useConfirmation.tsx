@@ -1,3 +1,4 @@
+import { t } from 'core';
 import { useLayoutEffect, useRef, useState } from 'react';
 
 export function useConfirmation() {
@@ -15,7 +16,7 @@ export function useConfirmation() {
     onCancel={event => { event.preventDefault(); finish(false); }}>
     <h2 id="confirm-title">{prompt.label}</h2>
     <p>{prompt.message}</p>
-    <button className="btn btn-secondary" onClick={() => finish(false)}>Abbrechen</button>
+    <button className="btn btn-secondary" onClick={() => finish(false)}>{t('Abbrechen')}</button>
     <button className="btn" onClick={() => finish(true)}>{prompt.label}</button>
   </dialog>;
   return { ask, dialog };

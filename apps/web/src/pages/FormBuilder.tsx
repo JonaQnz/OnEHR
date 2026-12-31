@@ -30,6 +30,7 @@ import {
   type FormSaveResult,
   type FormSaveStatus,
 } from '../designer/formSaveCoordinator';
+import { FormLanguageSetting, FormTranslations } from '../designer/FormTranslations';
 import { SaveStatusBanner } from '../designer/SaveStatusBanner';
 import { isSaveDirty, useUnsavedChangesGuard } from '../designer/useUnsavedChangesGuard';
 import { InspectorScopeHeader } from '../designer/inspector/InspectorScopeHeader';
@@ -42,7 +43,7 @@ import { FormExportSection } from '../designer/inspector/FormExportSection';
 import { createDebouncedDraftSave } from '../integration/debouncedDraftSave';
 import { resendLocalDraftAfterConflict } from '../integration/resendLocalDraftAfterConflict';
 import type { FormSessionRuntimeContext } from 'core';
-import { compileValidationPattern } from 'core';
+import { compileValidationPattern, fieldsInLanguage, formLanguage, t as translate } from 'core';
 import { ArrowLeft, Undo2, Redo2, Search, X, ChevronUp, ChevronDown } from 'lucide-react';
 import { FhirMark, FieldFhir } from './mappings/FieldFhir';
 import { reachesFhir, useFindings, type FormFindings } from './mappings/useFindings';
@@ -89,11 +90,11 @@ function RegexRuleTester({
   return (
     <div className="inspector-section" style={{ marginTop: '0.25rem' }}>
       <div className="inspector-section-title">
-        <span className="section-emoji">🛡️</span> Regeln
+        <span className="section-emoji">🛡️</span> {translate('Regeln')}
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
         <div className="inspector-field-group">
-          <label>Regex-Muster</label>
+          <label>{translate('Regex-Muster')}</label>
           <input
             type="text"
             className="form-input"
@@ -109,36 +110,36 @@ function RegexRuleTester({
               clinician with a fake "invalid format" error. */}
           {regex && 'configError' in compiled && (
             <div style={{ marginTop: '0.3rem', fontSize: '0.78rem', color: '#b45309' }}>
-              ⚠ Regex ist ungültig: {compiled.configError}
+              {translate('⚠ Regex ist ungültig:')} {compiled.configError}
             </div>
           )}
         </div>
         {regex && (
           <>
             <div className="inspector-field-group">
-              <label>Eigene Fehlermeldung (optional)</label>
+              <label>{translate('Eigene Fehlermeldung (optional)')}</label>
               <input
                 type="text"
                 className="form-input"
-                placeholder="Standard: „hat ein ungültiges Format.“"
+                placeholder={translate('Standard: „hat ein ungültiges Format.“')}
                 value={message}
                 onChange={(e) => onChange({ regexMessage: e.target.value })}
               />
             </div>
             <div className="inspector-field-group">
-              <label>Bei Verstoß</label>
+              <label>{translate('Bei Verstoß')}</label>
               <select className="form-input" value={severity} onChange={(e) => onChange({ regexSeverity: e.target.value as 'error' | 'warning' | 'info' })}>
-                <option value="error">Fehler (blockiert Absenden)</option>
-                <option value="warning">Warnung (blockiert nicht)</option>
-                <option value="info">Info (blockiert nicht)</option>
+                <option value="error">{translate('Fehler (blockiert Absenden)')}</option>
+                <option value="warning">{translate('Warnung (blockiert nicht)')}</option>
+                <option value="info">{translate('Info (blockiert nicht)')}</option>
               </select>
             </div>
             <div className="inspector-field-group">
-              <label>Testeingabe</label>
+              <label>{translate('Testeingabe')}</label>
               <input
                 type="text"
                 className="form-input"
-                placeholder="Wert zum Testen eingeben …"
+                placeholder={translate('Wert zum Testen eingeben …')}
                 value={testValue}
                 onChange={(e) => setTestValue(e.target.value)}
               />
@@ -148,16 +149,16 @@ function RegexRuleTester({
                   color: testResult === 'match' ? '#15803d' : '#b91c1c',
                 }}
                 >
-                  {testResult === 'match' && '✓ passt'}
-                  {testResult === 'no-match' && '✗ passt nicht'}
+                  {testResult === 'match' && translate('✓ passt')}
+                  {testResult === 'no-match' && translate('✗ passt nicht')}
                 </div>
               )}
             </div>
           </>
         )}
         <p style={{ margin: '0.2rem 0 0', fontSize: '0.75rem', color: '#94a3b8' }}>
-          Für Logik über ein Muster hinaus: Form Script,{' '}
-          <code>field(&apos;…&apos;).validate(…)</code> - kann zusätzlich zu dieser Regel greifen.
+          {translate('Für Logik über ein Muster hinaus: Form Script,')}{' '}
+          <code>field(&apos;…&apos;).validate(…)</code> {translate('- kann zusätzlich zu dieser Regel greifen.')}
         </p>
       </div>
     </div>
@@ -228,7 +229,7 @@ function TerminologyBindingEditor({
     if (terminology.namespace) params.set('namespace', terminology.namespace);
     if (terminology.namespaceVersion) params.set('namespaceVersion', terminology.namespaceVersion);
     fetch(`${API_BASE_URL}/terminology/search?${params.toString()}`)
-      .then((response) => { if (!response.ok) throw new Error(`Suche fehlgeschlagen (${response.status})`); return response.json(); })
+      .then((response) => { if (!response.ok) throw new Error(translate('Suche fehlgeschlagen ({status})', { status: response.status })); return response.json(); })
       .then((results) => setTestResults(Array.isArray(results) ? results : []))
       .catch((error) => { setTestResults([]); setTestError(error instanceof Error ? error.message : String(error)); })
       .finally(() => setTestSearching(false));
@@ -236,13 +237,13 @@ function TerminologyBindingEditor({
 
   return (
     <div style={{ gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', gap: '0.4rem', padding: '0.5rem 0.6rem', marginTop: '-0.2rem', border: '1px dashed #cbd5e1', borderRadius: '6px', background: '#f8fafc' }}>
-      <div style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 600 }}>Provider-Anbindung (optional)</div>
+      <div style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 600 }}>{translate('Provider-Anbindung (optional)')}</div>
       <select
         className="inspector-input"
         value={terminology.providerId || ''}
         onChange={(e) => onChange({ providerId: e.target.value || undefined, bindingId: undefined, bindingVersion: undefined, namespace: undefined, namespaceVersion: undefined })}
       >
-        <option value="">Kein Provider - reine Freitext-Code-Eingabe (Standard)</option>
+        <option value="">{translate('Kein Provider - reine Freitext-Code-Eingabe (Standard)')}</option>
         {providers.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.displayName}</option>)}
       </select>
       {terminology.providerId && (
@@ -252,11 +253,11 @@ function TerminologyBindingEditor({
               <input
                 type="text"
                 className="inspector-input"
-                placeholder="Terminologie/Auswahlliste suchen, z. B. ICD-10-GM 2026 …"
+                placeholder={translate('Terminologie/Auswahlliste suchen, z. B. ICD-10-GM 2026 …')}
                 value={terminology.bindingId ? (bindingResults.find((r) => r.bindingId === terminology.bindingId)?.label || terminology.bindingId) : bindingQuery}
                 onChange={(e) => runBindingSearch(e.target.value)}
               />
-              {bindingSearching && <div style={{ fontSize: '0.72rem', color: '#94a3b8' }}>Suche …</div>}
+              {bindingSearching && <div style={{ fontSize: '0.72rem', color: '#94a3b8' }}>{translate('Suche …')}</div>}
               {bindingResults.length > 0 && (
                 <ul style={{ margin: '0.25rem 0 0', padding: '0.25rem', listStyle: 'none', border: '1px solid #cbd5e1', borderRadius: '6px', background: 'white', maxHeight: '10rem', overflowY: 'auto' }}>
                   {bindingResults.map((result) => (
@@ -272,26 +273,26 @@ function TerminologyBindingEditor({
                   ))}
                 </ul>
               )}
-              {terminology.bindingId && <div style={{ fontSize: '0.72rem', color: '#64748b' }}>Gebunden an: <code>{terminology.bindingId}</code>{terminology.bindingVersion ? ` (Version ${terminology.bindingVersion})` : ''}</div>}
+              {terminology.bindingId && <div style={{ fontSize: '0.72rem', color: '#64748b' }}>{translate('Gebunden an:')} <code>{terminology.bindingId}</code>{terminology.bindingVersion ? ` (Version ${terminology.bindingVersion})` : ''}</div>}
             </div>
           ) : (
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.4rem' }}>
-              <input type="text" className="inspector-input" placeholder="Namespace (CodeSystem-URI)" value={terminology.namespace || ''} onChange={(e) => onChange({ namespace: e.target.value || undefined })} />
-              <input type="text" className="inspector-input" placeholder="Namespace-Version (optional)" value={terminology.namespaceVersion || ''} onChange={(e) => onChange({ namespaceVersion: e.target.value || undefined })} />
+              <input type="text" className="inspector-input" placeholder={translate('Namespace (CodeSystem-URI)')} value={terminology.namespace || ''} onChange={(e) => onChange({ namespace: e.target.value || undefined })} />
+              <input type="text" className="inspector-input" placeholder={translate('Namespace-Version (optional)')} value={terminology.namespaceVersion || ''} onChange={(e) => onChange({ namespaceVersion: e.target.value || undefined })} />
             </div>
           )}
           <label className="inspector-field-group" style={{ margin: 0 }}>
-            <span style={{ fontSize: '0.72rem', color: '#64748b' }}>Bei Server-Validierung</span>
+            <span style={{ fontSize: '0.72rem', color: '#64748b' }}>{translate('Bei Server-Validierung')}</span>
             <select className="inspector-input" value={terminology.validationPolicy || 'required'} onChange={(e) => onChange({ validationPolicy: e.target.value as 'required' | 'best-effort' | 'none' })}>
-              <option value="required">Erforderlich (Code muss gültig sein, blockiert bei Fehler/Ausfall)</option>
-              <option value="best-effort">Optional (blockiert nur bei ungültigem Code, nicht wenn Server oder Terminologie fehlen)</option>
-              <option value="none">Keine (nur Suche/Autocomplete, keine Validierung)</option>
+              <option value="required">{translate('Erforderlich (Code muss gültig sein, blockiert bei Fehler/Ausfall)')}</option>
+              <option value="best-effort">{translate('Optional (blockiert nur bei ungültigem Code, nicht wenn Server oder Terminologie fehlen)')}</option>
+              <option value="none">{translate('Keine (nur Suche/Autocomplete, keine Validierung)')}</option>
             </select>
           </label>
           {(terminology.bindingId || terminology.namespace) && (
             <div>
-              <input type="text" className="inspector-input" placeholder="Test-Suche …" value={testQuery} onChange={(e) => runTestSearch(e.target.value)} />
-              {testSearching && <div style={{ fontSize: '0.72rem', color: '#94a3b8', marginTop: '0.2rem' }}>Suche …</div>}
+              <input type="text" className="inspector-input" placeholder={translate('Test-Suche …')} value={testQuery} onChange={(e) => runTestSearch(e.target.value)} />
+              {testSearching && <div style={{ fontSize: '0.72rem', color: '#94a3b8', marginTop: '0.2rem' }}>{translate('Suche …')}</div>}
               {testError && <div style={{ fontSize: '0.72rem', color: '#b91c1c', marginTop: '0.2rem' }}>⚠ {testError}</div>}
               {!testSearching && !testError && testResults.length > 0 && (
                 <ul style={{ margin: '0.25rem 0 0', padding: '0.25rem', listStyle: 'none', border: '1px solid #cbd5e1', borderRadius: '6px', background: 'white', maxHeight: '8rem', overflowY: 'auto', fontSize: '0.78rem' }}>
@@ -448,6 +449,7 @@ export function templateDrag(field: any, usedNames?: Set<string>) {
         // formBuilderToCanonical now writes back into node.binding.
         binding: fieldBinding(field),
         ...(field.requiredWithin ? { requiredWithin: field.requiredWithin } : {}),
+        ...(field.translations ? { translations: field.translations } : {}),
         // Without a unit in the template the canvas asks the author for one.
         unitOptions: units?.length > 0 ? units : undefined,
         ...(customType === 'input-number' ? { numberRange: numberRange(field.constraints) } : {}),
@@ -515,7 +517,7 @@ function DraggableFieldNode({ field, inForm, findings }: { field: any; inForm: b
           {field.label}
         </span>
         {(field.required || field.requiredWithin) && (
-          <span title={field.required ? 'In jedem Dokument nötig' : REQUIRED_WITHIN_HINT} style={{
+          <span title={field.required ? translate('In jedem Dokument nötig') : REQUIRED_WITHIN_HINT} style={{
             fontSize: '0.62rem',
             fontWeight: 700,
             textTransform: 'uppercase',
@@ -527,7 +529,7 @@ function DraggableFieldNode({ field, inForm, findings }: { field: any; inForm: b
             borderRadius: '4px',
             flexShrink: 0
           }}>
-            {field.required ? 'Pflicht' : 'Pflicht im Teil'}
+            {field.required ? translate('Pflicht') : translate('Pflicht im Teil')}
           </span>
         )}
       </div>
@@ -579,6 +581,7 @@ export function DraggableFolderHeader({
             repeatMin: repeatMeta?.repeatMin ?? 0,
             repeatMax: repeatMeta?.repeatMax ?? -1,
             ...(repeatMeta?.requiredWithin ? { requiredWithin: repeatMeta.requiredWithin } : {}),
+            ...(childFields[0]?.parentTranslations ? { translations: childFields[0].parentTranslations } : {}),
             technicalName: parentTechName
           }
         },
@@ -683,9 +686,9 @@ function DraggableLayoutNode({ item }: { item: any }) {
 /** Built-in layout elements first; what extensions contribute is named as such. */
 function LayoutToolbox({ items }: { items: any[] }) {
   const groups = [
-    { title: 'Struktur', items: items.filter((item) => ['FieldSet', 'TwoColumnRow', 'ThreeColumnRow', 'LineBreak'].includes(item.element)) },
-    { title: 'Inhalt', items: items.filter((item) => ['Header', 'Paragraph', 'HyperLink'].includes(item.element)) },
-    { title: 'Erweiterungen', items: items.filter((item) => item.custom) },
+    { title: translate('Struktur'), items: items.filter((item) => ['FieldSet', 'TwoColumnRow', 'ThreeColumnRow', 'LineBreak'].includes(item.element)) },
+    { title: translate('Inhalt'), items: items.filter((item) => ['Header', 'Paragraph', 'HyperLink'].includes(item.element)) },
+    { title: translate('Erweiterungen'), items: items.filter((item) => item.custom) },
   ];
   return <>{groups.filter((group) => group.items.length > 0).map((group) => (
     <React.Fragment key={group.title}>
@@ -725,8 +728,9 @@ function FormBuilderContent() {
     formRef.current = form;
   }, [form]);
   const [paletteError, setPaletteError] = useState('');
-  const [templateFields, setTemplateFields] = useState<any[]>([]);
+  const [storedTemplateFields, setTemplateFields] = useState<any[]>([]);
   const [builderItems, setBuilderItems] = useState<any[]>([]);
+  const [translating, setTranslating] = useState(false);
   // One save coordinator per form id. Every save path (canvas, undo/redo,
   // folder/FHIR mapping, live JSON, apply-template) goes through it, so only
   // one PUT is ever in flight and the If-Match revision lives in one place
@@ -800,7 +804,7 @@ function FormBuilderContent() {
         // form.canonical_json while rendering.
         if (!hasCanonicalDefinition(result.saved)) {
           setSaveStatus('error');
-          setSaveError('Speichern fehlgeschlagen: Die Antwort des Servers enthielt keine Formulardefinition.');
+          setSaveError(translate('Speichern fehlgeschlagen: Die Antwort des Servers enthielt keine Formulardefinition.'));
           return;
         }
         setForm(result.saved);
@@ -811,12 +815,12 @@ function FormBuilderContent() {
 
     if (result.status === 'conflict') {
       setSaveStatus('conflict');
-      setSaveError(result.error ?? 'Das Formular wurde in einem anderen Tab geändert.');
+      setSaveError(result.error ?? translate('Das Formular wurde in einem anderen Tab geändert.'));
       return;
     }
     if (result.status === 'error') {
       setSaveStatus('error');
-      setSaveError(result.error ?? 'Speichern fehlgeschlagen.');
+      setSaveError(result.error ?? translate('Speichern fehlgeschlagen.'));
       return;
     }
     if (result.status === 'blocked') {
@@ -1098,13 +1102,13 @@ function FormBuilderContent() {
   // Validation errors: maps field path/instanceId -> error string
   const [, setValidationErrors] = useState<Record<string, string>>({});
   const layoutToolboxItems = React.useMemo(() => [
-    { key: 'FieldSet', element: 'FieldSet', name: 'Gruppe', icon: 'fas fa-object-group', label: 'Gruppe' },
-    { key: 'TwoColumnRow', element: 'TwoColumnRow', name: '2 Spalten', icon: 'fas fa-columns', label: '' },
-    { key: 'ThreeColumnRow', element: 'ThreeColumnRow', name: '3 Spalten', icon: 'fas fa-columns', label: '' },
-    { key: 'Header', element: 'Header', name: 'Überschrift', icon: 'fas fa-heading', static: true, content: 'Überschrift' },
-    { key: 'Paragraph', element: 'Paragraph', name: 'Absatz', icon: 'fas fa-paragraph', static: true, content: 'Text' },
-    { key: 'Button', element: 'HyperLink', name: 'Aktion', icon: 'fas fa-bolt', label: 'Aktion', field_name: 'action_', custom_metadata: { type: 'button' } },
-    { key: 'LineBreak', element: 'LineBreak', name: 'Trennlinie', icon: 'fas fa-arrows-alt-h', static: true },
+    { key: 'FieldSet', element: 'FieldSet', name: translate('Gruppe'), icon: 'fas fa-object-group', label: translate('Gruppe') },
+    { key: 'TwoColumnRow', element: 'TwoColumnRow', name: translate('2 Spalten'), icon: 'fas fa-columns', label: '' },
+    { key: 'ThreeColumnRow', element: 'ThreeColumnRow', name: translate('3 Spalten'), icon: 'fas fa-columns', label: '' },
+    { key: 'Header', element: 'Header', name: translate('Überschrift'), icon: 'fas fa-heading', static: true, content: translate('Überschrift') },
+    { key: 'Paragraph', element: 'Paragraph', name: translate('Absatz'), icon: 'fas fa-paragraph', static: true, content: 'Text' },
+    { key: 'Button', element: 'HyperLink', name: translate('Aktion'), icon: 'fas fa-bolt', label: translate('Aktion'), field_name: 'action_', custom_metadata: { type: 'button' } },
+    { key: 'LineBreak', element: 'LineBreak', name: translate('Trennlinie'), icon: 'fas fa-arrows-alt-h', static: true },
     ...customFields.map(cf => ({
       ...cf.toolboxItem,
       key: cf.key,
@@ -1362,7 +1366,7 @@ function FormBuilderContent() {
         if (saveCoordinatorRef.current !== coordinator || coordinator.isClosed) return;
         if (!hasCanonicalDefinition(data)) {
           setSaveStatus('error');
-          setSaveError(data?.error || 'Formular konnte nicht geladen werden.');
+          setSaveError(data?.error || translate('Formular konnte nicht geladen werden.'));
           return;
         }
         coordinator.adoptServerForm(data);
@@ -1400,13 +1404,13 @@ function FormBuilderContent() {
                   });
               }
             }).catch(() => {
-              if (idRef.current === requestedFormId) setPaletteError('Template-Felder konnten nicht geladen werden.');
+              if (idRef.current === requestedFormId) setPaletteError(translate('Template-Felder konnten nicht geladen werden.'));
             });
         }
       }).catch(() => {
         if (idRef.current !== requestedFormId) return;
         setSaveStatus('error');
-        setSaveError('Formular konnte nicht geladen werden. Bitte Verbindung prüfen und erneut laden.');
+        setSaveError(translate('Formular konnte nicht geladen werden. Bitte Verbindung prüfen und erneut laden.'));
       });
   };
 
@@ -1415,7 +1419,7 @@ function FormBuilderContent() {
     return fetch(`${API_BASE_URL}/templates/remote`)
       .then(async res => {
         const body = await res.json().catch(() => null);
-        if (!res.ok) throw new Error(body?.error || `Der Server antwortet mit HTTP ${res.status}.`);
+        if (!res.ok) throw new Error(body?.error || translate('Der Server antwortet mit HTTP {status}.', { status: res.status }));
         return body;
       })
       .then(data => {
@@ -1424,12 +1428,12 @@ function FormBuilderContent() {
           setRemoteTemplatesError(null);
         } else {
           setRemoteTemplates([]);
-          setRemoteTemplatesError('Die Antwort des Servers war unbrauchbar.');
+          setRemoteTemplatesError(translate('Die Antwort des Servers war unbrauchbar.'));
         }
       })
       .catch((err) => {
         setRemoteTemplates([]);
-        setRemoteTemplatesError(err instanceof TypeError ? 'Der Server ist nicht erreichbar.' : err.message);
+        setRemoteTemplatesError(err instanceof TypeError ? translate('Der Server ist nicht erreichbar.') : err.message);
       });
   };
 
@@ -1575,7 +1579,7 @@ function FormBuilderContent() {
     try {
       const importRes = await fetch(`${API_BASE_URL}/templates/remote/${encodeURIComponent(templateId)}/import`, { method: 'POST' });
       const importData = await importRes.json();
-      if (!importData.template) throw new Error(importData.error || 'Vorlage konnte nicht importiert werden.');
+      if (!importData.template) throw new Error(importData.error || translate('Vorlage konnte nicht importiert werden.'));
 
       if (coordinator.isClosed || saveCoordinatorRef.current !== coordinator || idRef.current !== String(id)) return;
       // apply-template changes the revision on the server. Run it through the
@@ -1591,9 +1595,9 @@ function FormBuilderContent() {
         });
         const body = await response.json().catch(() => ({}));
         if (response.status === 412 || response.status === 409) {
-          throw new FormRevisionConflict('Das Formular wurde inzwischen geändert. Bitte prüfe die aktuelle Version, bevor du die Vorlage anwendest.');
+          throw new FormRevisionConflict(translate('Das Formular wurde inzwischen geändert. Bitte prüfe die aktuelle Version, bevor du die Vorlage anwendest.'));
         }
-        if (!response.ok) throw new Error(body.error || body.message || `Vorlage konnte nicht angewendet werden (HTTP ${response.status}).`);
+        if (!response.ok) throw new Error(body.error || body.message || translate('Vorlage konnte nicht angewendet werden (HTTP {status}).', { status: response.status }));
         return body;
       });
 
@@ -1628,6 +1632,23 @@ function FormBuilderContent() {
     }
   };
 
+  /** Puts another version of the form on the canvas, e.g. after its language was changed. The steps so far belong to the old one. */
+  const replaceDefinition = (canonical: any) => {
+    if (!formRef.current || exclusiveActionRef.current || idRef.current !== String(id)) return;
+    onCanvasUnmount();
+    const items = canonicalToCanvas(canonical);
+    builderItemsRef.current = items;
+    setBuilderItems(items);
+    history.reset();
+    setCanvasGeneration((generation) => generation + 1);
+    formRef.current = { ...formRef.current, name: canonical.name };
+    adoptLocalCanonical(canonical);
+    void persistCanonical(canonical);
+  };
+
+  // A template keeps German names next to its other languages, the palette shows those of the form.
+  const paletteLanguage = form?.canonical_json ? formLanguage(form.canonical_json) : undefined;
+  const templateFields = React.useMemo(() => (paletteLanguage ? fieldsInLanguage(storedTemplateFields, paletteLanguage) : storedTemplateFields), [storedTemplateFields, paletteLanguage]);
   const fieldIsPlaced = React.useMemo(() => createFieldMatcher(builderItems), [builderItems]);
 
   // Group fields by parent Observation / Section from their parentName
@@ -1715,30 +1736,30 @@ function FormBuilderContent() {
     return (
       <div style={{ maxWidth: '800px', margin: '2rem auto', height: 'calc(100vh - 4rem)', display: 'flex', flexDirection: 'column' }}>
         <div style={{ marginBottom: '1.5rem' }}>
-          <h2 style={{ fontSize: '1.75rem', fontWeight: 700, margin: '0 0 0.5rem 0' }}>openEHR-Template wählen</h2>
-          <p style={{ color: 'var(--text-muted)', margin: 0 }}>Das Formular „{form.name}“ braucht ein Template aus EHRbase als Grundlage.</p>
-          <Link to="/forms" style={{ display: 'inline-block', marginTop: '0.75rem' }}>Zurück zu den Formularen</Link>
+          <h2 style={{ fontSize: '1.75rem', fontWeight: 700, margin: '0 0 0.5rem 0' }}>{translate('openEHR-Template wählen')}</h2>
+          <p style={{ color: 'var(--text-muted)', margin: 0 }}>{translate('Das Formular „')}{form.name}{translate('“ braucht ein Template aus EHRbase als Grundlage.')}</p>
+          <Link to="/forms" style={{ display: 'inline-block', marginTop: '0.75rem' }}>{translate('Zurück zu den Formularen')}</Link>
           {saveError && !loadingTemplate && <p role="alert" style={{ color: '#dc2626', margin: '0.75rem 0 0' }}>{saveError}</p>}
         </div>
 
         {loadingTemplate ? (
           <div className="card" style={{ display: 'flex', justifyContent: 'center', padding: '3rem' }}>
-            <p style={{ color: 'var(--primary)', fontWeight: 500 }}>Das Template wird importiert und das Formular angelegt …</p>
+            <p style={{ color: 'var(--primary)', fontWeight: 500 }}>{translate('Das Template wird importiert und das Formular angelegt …')}</p>
           </div>
         ) : (
           <div className="card" style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', padding: 0 }}>
             <div style={{ padding: '1.25rem 1.5rem', borderBottom: '1px solid var(--border)', backgroundColor: 'var(--bg-sidebar)' }}>
-              <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 600 }}>Verfügbare Templates</h3>
+              <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 600 }}>{translate('Verfügbare Templates')}</h3>
             </div>
             <div style={{ flex: 1, overflowY: 'auto', padding: '0 1.5rem 1.5rem 1.5rem' }}>
               {remoteTemplatesError ? (
                 <div role="alert" style={{ padding: '3rem', textAlign: 'center', color: '#dc2626' }}>
-                  <p style={{ fontWeight: 600, marginBottom: '0.5rem' }}>Die Templates konnten nicht geladen werden</p>
+                  <p style={{ fontWeight: 600, marginBottom: '0.5rem' }}>{translate('Die Templates konnten nicht geladen werden')}</p>
                   <p>{remoteTemplatesError}</p>
-                  <button type="button" className="btn btn-secondary" style={{ marginTop: '1rem' }} onClick={() => void fetchRemoteTemplates()}>Erneut laden</button>
+                  <button type="button" className="btn btn-secondary" style={{ marginTop: '1rem' }} onClick={() => void fetchRemoteTemplates()}>{translate('Erneut laden')}</button>
                 </div>
               ) : remoteTemplates.length === 0 ? (
-                <div style={{ padding: '3rem', textAlign: 'center', color: 'var(--text-muted)' }}>In EHRbase liegt noch kein Template.</div>
+                <div style={{ padding: '3rem', textAlign: 'center', color: 'var(--text-muted)' }}>{translate('In EHRbase liegt noch kein Template.')}</div>
               ) : (
                 <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
                   {remoteTemplates.map((t: any) => {
@@ -1758,13 +1779,13 @@ function FormBuilderContent() {
                         <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)', display: 'flex', gap: '0.75rem' }}>
                           <span>ID: <span style={{ fontFamily: 'monospace' }}>{t.template_id}</span></span>
                           <span>•</span>
-                          <span>Version: {localMatch ? localMatch.version : 'wird beim Import ermittelt'}</span>
-                          {localMatch && <span style={{ color: '#16a34a', fontWeight: 600 }}>✓ Bereits importiert</span>}
+                          <span>Version: {localMatch ? localMatch.version : translate('wird beim Import ermittelt')}</span>
+                          {localMatch && <span style={{ color: '#16a34a', fontWeight: 600 }}>{translate('✓ Bereits importiert')}</span>}
                         </div>
                       </div>
                       <div style={{ paddingRight: '0.5rem' }}>
                         <button className="btn" onClick={() => selectTemplate(t.template_id)}>
-                          Verwenden
+                          {translate('Verwenden')}
                         </button>
                       </div>
                     </li>
@@ -1904,20 +1925,20 @@ function FormBuilderContent() {
       <header className="workbench-header">
         <div className="workbench-title-area">
           <div className="workbench-title-row">
-            <Link to="/forms" aria-label="Zurück" style={{ color: '#475569', display: 'inline-flex', alignItems: 'center' }} onClick={(event) => { if (!confirmLeave()) event.preventDefault(); }}><ArrowLeft size={19} /></Link>
+            <Link to="/forms" aria-label={translate('Zurück')} style={{ color: '#475569', display: 'inline-flex', alignItems: 'center' }} onClick={(event) => { if (!confirmLeave()) event.preventDefault(); }}><ArrowLeft size={19} /></Link>
             <h2>{form.name}</h2>
             <span className={`workbench-badge ${form.status === 'published' ? 'valid' : 'draft'}`}>
-              {form.status === 'published' ? 'Veröffentlicht' : form.status === 'archived' ? 'Archiviert' : 'Entwurf'}
+              {form.status === 'published' ? translate('Veröffentlicht') : form.status === 'archived' ? translate('Archiviert') : translate('Entwurf')}
             </span>
           </div>
           <div className="workbench-meta-row" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
             <span style={{ fontSize: '0.75rem', fontWeight: 600, color: '#64748b' }}>v{form.version}</span>
             <span className="workbench-meta-sep">·</span>
             <div className="workbench-template-badge" title={templateId}>
-              <span className="badge-title">Vorlage:</span>
+              <span className="badge-title">{translate('Vorlage:')}</span>
               <span className="badge-name">{templateId}</span>
-              <span className="badge-stat">{totalFields} Felder</span>
-              <span className="badge-stat">{fieldsInForm} im Baustein</span>
+              <span className="badge-stat">{translate('{count} Felder', { count: totalFields })}</span>
+              <span className="badge-stat">{fieldsInForm} {translate('im Baustein')}</span>
             </div>
           </div>
         </div>
@@ -1930,10 +1951,10 @@ function FormBuilderContent() {
             onRetry={() => void retryFailedSave()}
             busy={saveStatus === 'saving'}
           />
-          <nav className="workbench-view-tabs" aria-label="Formular-Arbeitsbereich">
+          <nav className="workbench-view-tabs" aria-label={translate('Formular-Arbeitsbereich')}>
             <button type="button" className={`btn-workbench secondary ${previewMode === 'edit' ? 'active' : ''}`} onClick={() => setPreviewMode('edit')}>Designer</button>
             <button type="button" className={`btn-workbench secondary ${previewMode === 'json' ? 'active' : ''}`} onClick={() => setPreviewMode('json')}>Live JSON</button>
-            <button type="button" className={`btn-workbench secondary ${previewMode === 'runtime' ? 'active' : ''}`} onClick={() => setPreviewMode('runtime')}>Vorschau</button>
+            <button type="button" className={`btn-workbench secondary ${previewMode === 'runtime' ? 'active' : ''}`} onClick={() => setPreviewMode('runtime')}>{translate('Vorschau')}</button>
             <button type="button" className={`btn-workbench secondary ${previewMode === 'typescript' ? 'active' : ''}`} onClick={() => setPreviewMode('typescript')}>TypeScript</button>
             <button type="button" className={`btn-workbench secondary ${previewMode === 'logs' ? 'active' : ''}`} onClick={() => setPreviewMode('logs')}>Logs</button>
             <button type="button" className={`btn-workbench secondary ${previewMode === 'fhir' ? 'active' : ''}`} onClick={() => { setFhirField(undefined); setPreviewMode('fhir'); }}>FHIR</button>
@@ -1945,8 +1966,8 @@ function FormBuilderContent() {
                 className="btn-workbench secondary"
                 onClick={performUndo}
                 disabled={!canUndo}
-                title="Rückgängig (Cmd/Ctrl+Z)"
-                aria-label="Rückgängig"
+                title={translate('Rückgängig (Cmd/Ctrl+Z)')}
+                aria-label={translate('Rückgängig')}
                 style={{ padding: '0.5rem 0.6rem' }}
               >
                 <Undo2 size={16} />
@@ -1956,8 +1977,8 @@ function FormBuilderContent() {
                 className="btn-workbench secondary"
                 onClick={performRedo}
                 disabled={!canRedo}
-                title="Wiederholen (Cmd/Ctrl+Shift+Z)"
-                aria-label="Wiederholen"
+                title={translate('Wiederholen (Cmd/Ctrl+Shift+Z)')}
+                aria-label={translate('Wiederholen')}
                 style={{ padding: '0.5rem 0.6rem' }}
               >
                 <Redo2 size={16} />
@@ -1968,7 +1989,7 @@ function FormBuilderContent() {
             className="btn-workbench success"
             onClick={() => handleSave({ task_data: builderItems })}
           >
-            Entwurf speichern
+            {translate('Entwurf speichern')}
           </button>
           <button
             className="btn-workbench secondary"
@@ -2000,7 +2021,7 @@ function FormBuilderContent() {
           <div className="workbench-runtime-view">
             <div style={{ maxWidth: '960px', margin: '0 auto 1rem', background: '#fff', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '0.85rem 1.1rem', display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', gap: '0.9rem' }}>
               <label style={{ fontSize: '0.8rem', color: '#475569', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                Test-Patient (für AQL-Vorbelegung)
+                {translate('Test-Patient (für AQL-Vorbelegung)')}
                 <select
                   className="form-input"
                   style={{ minWidth: '260px' }}
@@ -2015,22 +2036,22 @@ function FormBuilderContent() {
                     setAppliedPreviewEhrId(nextEhrId);
                   }}
                 >
-                  <option value="">— kein Patient —</option>
+                  <option value="">{translate('— kein Patient —')}</option>
                   {previewPatients.map((item) => (
                     <option key={item.id} value={item.id}>{[item.lastName, item.firstName].filter(Boolean).join(', ') || item.patientId} · {item.patientId}</option>
                   ))}
                 </select>
               </label>
               <label style={{ fontSize: '0.8rem', color: '#475569', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                oder Patient-ID manuell
+                {translate('oder Patient-ID manuell')}
                 <input className="form-input" value={previewPatientId} onChange={(event) => setPreviewPatientId(event.target.value)} onBlur={applyPreviewContext} onKeyDown={(event) => { if (event.key === 'Enter') applyPreviewContext(); }} placeholder="z. B. patient-123" style={{ minWidth: '200px' }} />
               </label>
               <label style={{ fontSize: '0.8rem', color: '#475569', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
                 EHR-ID (Override)
-                <input className="form-input" value={previewEhrId} onChange={(event) => setPreviewEhrId(event.target.value)} onBlur={applyPreviewContext} onKeyDown={(event) => { if (event.key === 'Enter') applyPreviewContext(); }} placeholder="nur falls kein lokaler Patient" style={{ minWidth: '220px' }} />
+                <input className="form-input" value={previewEhrId} onChange={(event) => setPreviewEhrId(event.target.value)} onBlur={applyPreviewContext} onKeyDown={(event) => { if (event.key === 'Enter') applyPreviewContext(); }} placeholder={translate('nur falls kein lokaler Patient')} style={{ minWidth: '220px' }} />
               </label>
               {!appliedPreviewPatientId && !appliedPreviewEhrId && (
-                <span style={{ fontSize: '0.78rem', color: '#94a3b8' }}>Ohne Patient läuft die Vorschau, aber AQL-Vorbelegung findet keine Daten.</span>
+                <span style={{ fontSize: '0.78rem', color: '#94a3b8' }}>{translate('Ohne Patient läuft die Vorschau, aber AQL-Vorbelegung findet keine Daten.')}</span>
               )}
             </div>
             {previewContextLoaded && !previewRuntimeContextLoading ? (
@@ -2038,7 +2059,7 @@ function FormBuilderContent() {
                 key={`${appliedPreviewPatientId}::${appliedPreviewEhrId}`}
                 definition={form.canonical_json}
                 mode="preview"
-                submitLabel="Lifecycle testen"
+                submitLabel={translate('Lifecycle testen')}
                 patientId={appliedPreviewPatientId || undefined}
                 ehrId={appliedPreviewEhrId || undefined}
                 runtimeContext={previewRuntimeContext}
@@ -2048,12 +2069,12 @@ function FormBuilderContent() {
                 alwaysShowValidation
               />
             ) : (
-              <div style={{ maxWidth: '960px', margin: '0 auto', color: '#64748b' }}>Patientenkontext wird geladen…</div>
+              <div style={{ maxWidth: '960px', margin: '0 auto', color: '#64748b' }}>{translate('Patientenkontext wird geladen…')}</div>
             )}
           </div>
         ) : previewMode === 'fhir' ? (
           <div className="workbench-scripting-view">
-            <React.Suspense fallback={<div className="studio-empty">Lädt …</div>}>
+            <React.Suspense fallback={<div className="studio-empty">{translate('Lädt …')}</div>}>
               <FormFhir
                 key={form.id}
                 form={form}
@@ -2084,7 +2105,7 @@ function FormBuilderContent() {
             <div className="workbench-panel left">
               <div className="panel-tabs">
                 <button className={`panel-tab ${leftTab === 'fields' ? 'active' : ''}`} onClick={() => setLeftTab('fields')}>
-                  Felder
+                  {translate('Felder')}
                 </button>
                 <button className={`panel-tab ${leftTab === 'layout' ? 'active' : ''}`} onClick={() => setLeftTab('layout')}>
                   Layout
@@ -2100,8 +2121,8 @@ function FormBuilderContent() {
                         <div className="search-wrapper" style={{ flex: 1 }}>
                           <input
                             type="text"
-                            placeholder="Felder der Vorlage suchen …"
-                            aria-label="Felder der Vorlage suchen"
+                            placeholder={translate('Felder der Vorlage suchen …')}
+                            aria-label={translate('Felder der Vorlage suchen')}
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
                             className="search-input"
@@ -2159,26 +2180,26 @@ function FormBuilderContent() {
                             }}>
                               <label className="filter-option" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', margin: 0, cursor: 'pointer', fontSize: '0.76rem', color: '#334155', fontWeight: 500 }}>
                                 <input type="checkbox" checked={filterRequired} onChange={(e) => setFilterRequired(e.target.checked)} />
-                                <span>Pflichtfelder</span>
+                                <span>{translate('Pflichtfelder')}</span>
                               </label>
                               <label className="filter-option" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', margin: 0, cursor: 'pointer', fontSize: '0.76rem', color: '#334155', fontWeight: 500 }}>
                                 <input type="checkbox" checked={filterUnused} onChange={(e) => setFilterUnused(e.target.checked)} />
-                                <span>Noch nicht im Baustein</span>
+                                <span>{translate('Noch nicht im Baustein')}</span>
                               </label>
                               <label className="filter-option" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', margin: 0, cursor: 'pointer', fontSize: '0.76rem', color: '#334155', fontWeight: 500 }}>
                                 <input type="checkbox" checked={filterInForm} onChange={(e) => setFilterInForm(e.target.checked)} />
-                                <span>Im Baustein</span>
+                                <span>{translate('Im Baustein')}</span>
                               </label>
                               {fhirFindings?.tested && (
                                 <label className="filter-option" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', margin: 0, cursor: 'pointer', fontSize: '0.76rem', color: '#334155', fontWeight: 500, whiteSpace: 'nowrap' }}>
                                   <input type="checkbox" checked={filterFhir} onChange={(e) => setFilterFhir(e.target.checked)} />
-                                  <span>Kommt in FHIR an</span>
+                                  <span>{translate('Kommt in FHIR an')}</span>
                                 </label>
                               )}
                               <div style={{ height: '1px', background: '#e2e8f0', margin: '0.2rem 0' }} />
                               <label className="filter-option" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', margin: 0, cursor: 'pointer', fontSize: '0.76rem', color: '#0f172a', fontWeight: 600 }}>
                                 <input type="checkbox" checked={expertMode} onChange={(e) => setExpertMode(e.target.checked)} />
-                                <span>Expertenmodus</span>
+                                <span>{translate('Expertenmodus')}</span>
                               </label>
                             </div>
                           )}
@@ -2188,11 +2209,11 @@ function FormBuilderContent() {
 
                     <div className="tree-container" style={{ flex: 1, overflowY: 'auto' }}>
                       {Object.keys(groupedTree).length === 0 ? (
-                        <div className="no-fields-matched">{paletteError || 'Keine Felder für die gewählten Filter.'}</div>
+                        <div className="no-fields-matched">{paletteError || translate('Keine Felder für die gewählten Filter.')}</div>
                       ) : (
                         Object.entries(groupedTree).map(([groupKey, childFields]) => {
                           const first = childFields[0];
-                          const groupName = first.parentName || 'Weitere';
+                          const groupName = first.parentName || translate('Weitere');
                           const isExpanded = expandedGroups[groupKey] ?? true;
                           const repeatMeta = folderRepeat(first);
                           return (
@@ -2249,7 +2270,7 @@ function FormBuilderContent() {
                   <div className="canvas-form-meta">
                     <span>{templateId}</span>
                     {fieldsInForm > 0 && (
-                      <><span className="workbench-meta-sep">·</span><span>{fieldsInForm} {fieldsInForm === 1 ? 'Feld' : 'Felder'}</span></>
+                      <><span className="workbench-meta-sep">·</span><span>{fieldsInForm === 1 ? translate('1 Feld') : translate('{count} Felder', { count: fieldsInForm })}</span></>
                     )}
                   </div>
                 </div>
@@ -2258,7 +2279,7 @@ function FormBuilderContent() {
                     <Search size={14} color="#94a3b8" />
                     <input
                       type="text"
-                      placeholder="Platziertes Feld suchen…"
+                      placeholder={translate('Platziertes Feld suchen…')}
                       value={canvasSearchQuery}
                       onChange={(e) => setCanvasSearchQuery(e.target.value)}
                       style={{ flex: 1, border: 'none', background: 'transparent', fontSize: '0.82rem', outline: 'none' }}
@@ -2266,14 +2287,14 @@ function FormBuilderContent() {
                     {canvasSearchQuery.trim() && (
                       <>
                         <span style={{ fontSize: '0.75rem', color: '#94a3b8', whiteSpace: 'nowrap' }}>
-                          {canvasSearchMatches.length > 0 ? `${canvasSearchMatchIndex + 1} / ${canvasSearchMatches.length}` : '0 Treffer'}
+                          {canvasSearchMatches.length > 0 ? `${canvasSearchMatchIndex + 1} / ${canvasSearchMatches.length}` : translate('0 Treffer')}
                         </span>
                         <button
                           type="button"
                           className="btn-icon"
                           disabled={canvasSearchMatches.length === 0}
                           onClick={() => setCanvasSearchMatchIndex((i) => (i - 1 + canvasSearchMatches.length) % canvasSearchMatches.length)}
-                          title="Vorheriger Treffer"
+                          title={translate('Vorheriger Treffer')}
                           style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: '0.2rem' }}
                         >
                           <ChevronUp size={14} />
@@ -2283,7 +2304,7 @@ function FormBuilderContent() {
                           className="btn-icon"
                           disabled={canvasSearchMatches.length === 0}
                           onClick={() => setCanvasSearchMatchIndex((i) => (i + 1) % canvasSearchMatches.length)}
-                          title="Nächster Treffer"
+                          title={translate('Nächster Treffer')}
                           style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: '0.2rem' }}
                         >
                           <ChevronDown size={14} />
@@ -2292,7 +2313,7 @@ function FormBuilderContent() {
                           type="button"
                           className="btn-icon"
                           onClick={() => setCanvasSearchQuery('')}
-                          title="Suche leeren"
+                          title={translate('Suche leeren')}
                           style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: '0.2rem' }}
                         >
                           <X size={14} />
@@ -2340,14 +2361,14 @@ function FormBuilderContent() {
             <div className="workbench-panel right">
               {/* Scope Header Toggle */}
               <InspectorScopeHeader scope={inspectorScope} onScopeChange={setInspectorScope} />
-              <PluginHost slot="designer" title="Plugin Designer" context={{ formId: id, form: form.canonical_json, data: form.canonical_json }} />
+              <PluginHost slot="designer" title={translate('Plugin Designer')} context={{ formId: id, form: form.canonical_json, data: form.canonical_json }} />
               <ExtensionSlot name="designer:inspector" context={{ documentId: String(id || ''), kind: 'clinical-form', activeElementId: activeEditElement?.id || null, scope: inspectorScope }} />
 
               {inspectorScope === 'field' ? (
                 <>
                   <div className="panel-tabs">
                     <button className={`panel-tab ${rightTab === 'properties' ? 'active' : ''}`} onClick={() => setRightTab('properties')}>
-                      Eigenschaften
+                      {translate('Eigenschaften')}
                     </button>
                     <button className={`panel-tab ${rightTab === 'openehr' ? 'active' : ''}`} onClick={() => setRightTab('openehr')}>
                       openEHR
@@ -2404,7 +2425,7 @@ function FormBuilderContent() {
                                           setActiveEditElement(updated);
                                         }}
                                       />
-                                      <span className="inspector-checkbox-label">Einklappbar</span>
+                                      <span className="inspector-checkbox-label">{translate('Einklappbar')}</span>
                                     </label>
                                     {activeEditElement.custom_metadata?.collapsible && (
                                       <label className="inspector-checkbox-row" style={{ marginLeft: '0.75rem' }}>
@@ -2423,12 +2444,12 @@ function FormBuilderContent() {
                                             setActiveEditElement(updated);
                                           }}
                                         />
-                                        <span className="inspector-checkbox-label">Anfangs eingeklappt</span>
+                                        <span className="inspector-checkbox-label">{translate('Anfangs eingeklappt')}</span>
                                       </label>
                                     )}
                                     {activeEditElement.custom_metadata?.repeatable === true && (
                                       <div className="inspector-field-group" style={{ marginTop: '0.4rem' }}>
-                                        <label>Anzeigemodus</label>
+                                        <label>{translate('Anzeigemodus')}</label>
                                         <select
                                           className="inspector-input"
                                           value={activeEditElement.custom_metadata?.displayMode || 'cards'}
@@ -2444,8 +2465,8 @@ function FormBuilderContent() {
                                             setActiveEditElement(updated);
                                           }}
                                         >
-                                          <option value="cards">Karten (eine pro Eintrag)</option>
-                                          <option value="table">Tabelle (kompakt)</option>
+                                          <option value="cards">{translate('Karten (eine pro Eintrag)')}</option>
+                                          <option value="table">{translate('Tabelle (kompakt)')}</option>
                                         </select>
                                       </div>
                                     )}
@@ -2455,11 +2476,11 @@ function FormBuilderContent() {
                                 {['TwoColumnRow', 'ThreeColumnRow', 'MultiColumnRow'].includes(activeEditElement.element) && (
                                   <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
                                     <div className="inspector-field-group">
-                                      <label>Abstand</label>
+                                      <label>{translate('Abstand')}</label>
                                       <input
                                         type="text"
                                         className="inspector-input"
-                                        placeholder="z. B. 1rem oder 16px"
+                                        placeholder={translate('z. B. 1rem oder 16px')}
                                         value={activeEditElement.custom_metadata?.gap || ''}
                                         onChange={(e) => {
                                           const updated = {
@@ -2476,7 +2497,7 @@ function FormBuilderContent() {
                                     </div>
                                     
                                     <div className="inspector-field-group">
-                                      <label>Breite der Spalten (von 12)</label>
+                                      <label>{translate('Breite der Spalten (von 12)')}</label>
                                       {Array.from({ length: activeEditElement.element === 'TwoColumnRow' ? 2 : (activeEditElement.element === 'ThreeColumnRow' ? 3 : 4) }).map((_, colIdx) => {
                                         const spans = activeEditElement.custom_metadata?.colSpans?.[colIdx] || {
                                           spanlarge: activeEditElement.element === 'TwoColumnRow' ? 6 : (activeEditElement.element === 'ThreeColumnRow' ? 4 : 3),
@@ -2512,7 +2533,7 @@ function FormBuilderContent() {
 
                                         return (
                                           <div key={colIdx} style={{ background: '#f8fafc', padding: '0.6rem 0.7rem', borderRadius: '7px', border: '1px solid #e2e8f0', marginBottom: '0.35rem' }}>
-                                            <div style={{ fontSize: '0.73rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Spalte {colIdx + 1}</div>
+                                            <div style={{ fontSize: '0.73rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>{translate('Spalte')} {colIdx + 1}</div>
                                             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.4rem' }}>
                                               <div className="inspector-field-group">
                                                 <label>Desktop</label>
@@ -2539,7 +2560,7 @@ function FormBuilderContent() {
                                                 </select>
                                               </div>
                                               <div className="inspector-field-group">
-                                                <label>Handy</label>
+                                                <label>{translate('Handy')}</label>
                                                 <select
                                                   className="inspector-select"
                                                   value={spans.spansmall}
@@ -2564,11 +2585,11 @@ function FormBuilderContent() {
                              {activeEditElement.element === 'CustomElement' && activeEditElement.custom_metadata?.type === 'IframeField' && (
                                <div className="inspector-section" style={{ marginTop: '0.25rem' }}>
                                  <div className="inspector-section-title">
-                                   <span className="section-emoji">🌐</span> Webseite
+                                   <span className="section-emoji">🌐</span> {translate('Webseite')}
                                  </div>
                                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
                                    <div className="inspector-field-group">
-                                     <label>Adresse</label>
+                                     <label>{translate('Adresse')}</label>
                                      <input
                                        type="text"
                                        className="inspector-input"
@@ -2585,7 +2606,7 @@ function FormBuilderContent() {
                                      />
                                    </div>
                                    <div className="inspector-field-group">
-                                     <label>Höhe</label>
+                                     <label>{translate('Höhe')}</label>
                                      <input
                                        type="text"
                                        className="inspector-input"
@@ -2614,7 +2635,7 @@ function FormBuilderContent() {
                                          setActiveEditElement(updated);
                                        }}
                                      />
-                                     <span className="inspector-checkbox-label">Rahmen anzeigen</span>
+                                     <span className="inspector-checkbox-label">{translate('Rahmen anzeigen')}</span>
                                    </label>
                                  </div>
                                </div>
@@ -2647,7 +2668,7 @@ function FormBuilderContent() {
                               return (
                                 <div className="inspector-section" style={{ marginTop: '0.25rem' }}>
                                   <div className="inspector-section-title">
-                                    <span className="section-emoji">🏷️</span> Terminologie-Zuordnung
+                                    <span className="section-emoji">🏷️</span> {translate('Terminologie-Zuordnung')}
                                   </div>
                                   <label className="inspector-checkbox-row">
                                     <input
@@ -2659,10 +2680,10 @@ function FormBuilderContent() {
                                         terminologies: codeMappings.terminologies.length > 0 ? codeMappings.terminologies : (e.target.checked ? [{ id: '', label: '' }] : []),
                                       })}
                                     />
-                                    <span className="inspector-checkbox-label">Code-Zuordnung(en) aktivieren</span>
+                                    <span className="inspector-checkbox-label">{translate('Code-Zuordnung(en) aktivieren')}</span>
                                   </label>
                                   <p style={{ fontSize: '0.78rem', color: '#64748b', margin: '0.3rem 0 0.6rem' }}>
-                                    Der Freitext bleibt Freitext - zusätzlich kann eine Codierung (z. B. ein ICD-10-Code) angehängt werden, ohne den Text selbst zu ändern. Die Terminologie legst du hier fest; zur Laufzeit gibt es nur eine schlanke Code-Eingabe, kein sichtbarer Katalog.
+                                    {translate('Der Freitext bleibt Freitext - zusätzlich kann eine Codierung (z. B. ein ICD-10-Code) angehängt werden, ohne den Text selbst zu ändern. Die Terminologie legst du hier fest; zur Laufzeit gibt es nur eine schlanke Code-Eingabe, kein sichtbarer Katalog.')}
                                   </p>
                                   {codeMappings.enabled && (
                                     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
@@ -2672,7 +2693,7 @@ function FormBuilderContent() {
                                           checked={codeMappings.allowMultiple !== false}
                                           onChange={(e) => updateCodeMappings({ ...codeMappings, allowMultiple: e.target.checked })}
                                         />
-                                        <span className="inspector-checkbox-label">Mehrere Zuordnungen gleichzeitig erlauben ("+" zur Laufzeit)</span>
+                                        <span className="inspector-checkbox-label">{translate('Mehrere Zuordnungen gleichzeitig erlauben ("+" zur Laufzeit)')}</span>
                                       </label>
                                       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                                         {codeMappings.terminologies.map((terminology, index) => (
@@ -2690,7 +2711,7 @@ function FormBuilderContent() {
                                             <input
                                               type="text"
                                               className="inspector-input"
-                                              placeholder="Anzeigename, z. B. ICD-10-GM"
+                                              placeholder={translate('Anzeigename, z. B. ICD-10-GM')}
                                               value={terminology.label}
                                               onChange={(e) => updateCodeMappings({
                                                 ...codeMappings,
@@ -2714,7 +2735,7 @@ function FormBuilderContent() {
                                             </select>
                                             <button
                                               type="button"
-                                              title="Terminologie entfernen"
+                                              title={translate('Terminologie entfernen')}
                                               disabled={codeMappings.terminologies.length <= 1}
                                               onClick={() => updateCodeMappings({
                                                 ...codeMappings,
@@ -2749,7 +2770,7 @@ function FormBuilderContent() {
                                           fontSize: '0.8rem', justifyContent: 'center',
                                         }}
                                       >
-                                        + Terminologie hinzufügen
+                                        {translate('+ Terminologie hinzufügen')}
                                       </button>
                                     </div>
                                   )}
@@ -2794,66 +2815,66 @@ function FormBuilderContent() {
                         {/* OPENEHR TAB */}
                         {rightTab === 'openehr' && (
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                            <h4>Bindung an openEHR</h4>
+                            <h4>{translate('Bindung an openEHR')}</h4>
                             {activeEditElement.custom_metadata?.binding ? (
                               <div className="inspector-read-only-box">
                                 <div className="inspector-read-only-row">
-                                  <span className="inspector-read-only-label">Bezeichnung:</span>
+                                  <span className="inspector-read-only-label">{translate('Bezeichnung:')}</span>
                                   <span className="inspector-read-only-value">{activeEditElement.label}</span>
                                 </div>
                                 <div className="inspector-read-only-row">
-                                  <span className="inspector-read-only-label">Interne ID:</span>
+                                  <span className="inspector-read-only-label">{translate('Interne ID:')}</span>
                                   <span className="inspector-read-only-value" style={{ fontSize: '0.75rem', fontFamily: 'monospace' }}>{activeEditElement.id}</span>
                                 </div>
                                 <div className="inspector-read-only-row">
-                                  <span className="inspector-read-only-label">Feldname:</span>
+                                  <span className="inspector-read-only-label">{translate('Feldname:')}</span>
                                   <span className="inspector-read-only-value">{activeEditElement.field_name}</span>
                                 </div>
                                 <div className="inspector-read-only-row">
-                                  <span className="inspector-read-only-label">RM-Typ:</span>
+                                  <span className="inspector-read-only-label">{translate('RM-Typ:')}</span>
                                   <span className="inspector-read-only-value">{activeEditElement.custom_metadata.binding.rmType || '—'}</span>
                                 </div>
                                 <div className="inspector-read-only-row">
-                                  <span className="inspector-read-only-label">Knoten-ID:</span>
+                                  <span className="inspector-read-only-label">{translate('Knoten-ID:')}</span>
                                   <span className="inspector-read-only-value" style={{ fontFamily: 'monospace' }}>{activeEditElement.custom_metadata.binding.archetypeNodeId || '—'}</span>
                                 </div>
                                 <div className="inspector-read-only-row">
-                                  <span className="inspector-read-only-label">Archetyp:</span>
+                                  <span className="inspector-read-only-label">{translate('Archetyp:')}</span>
                                   <span className="inspector-read-only-value" style={{ fontSize: '0.75rem', fontFamily: 'monospace' }}>{activeEditElement.custom_metadata.binding.archetypeId || '—'}</span>
                                 </div>
                                 <div className="inspector-read-only-row">
-                                  <span className="inspector-read-only-label">RM-Version:</span>
+                                  <span className="inspector-read-only-label">{translate('RM-Version:')}</span>
                                   <span className="inspector-read-only-value">{activeEditElement.custom_metadata.binding.rmVersion || '—'}</span>
                                 </div>
                                 <div className="inspector-read-only-row">
-                                  <span className="inspector-read-only-label">AQL-Pfad:</span>
+                                  <span className="inspector-read-only-label">{translate('AQL-Pfad:')}</span>
                                   <span className="inspector-read-only-value" style={{ fontSize: '0.75rem', fontFamily: 'monospace' }}>
                                     {activeEditElement.custom_metadata.binding.path || '—'}
                                   </span>
                                 </div>
                                 <div className="inspector-read-only-row">
-                                  <span className="inspector-read-only-label">Pfad in der Vorlage:</span>
+                                  <span className="inspector-read-only-label">{translate('Pfad in der Vorlage:')}</span>
                                   <span className="inspector-read-only-value" style={{ fontSize: '0.75rem', fontFamily: 'monospace' }}>
                                     {activeEditElement.custom_metadata.binding.flatPath || '—'}
                                   </span>
                                 </div>
                                 <div className="inspector-read-only-row">
-                                  <span className="inspector-read-only-label">Vorlage:</span>
+                                  <span className="inspector-read-only-label">{translate('Vorlage:')}</span>
                                   <span className="inspector-read-only-value" style={{ fontSize: '0.75rem', fontFamily: 'monospace' }}>{activeEditElement.custom_metadata.binding.templateId || '—'}</span>
                                 </div>
                                 <div className="inspector-read-only-row">
-                                  <span className="inspector-read-only-label">Version der Vorlage:</span>
+                                  <span className="inspector-read-only-label">{translate('Version der Vorlage:')}</span>
                                   <span className="inspector-read-only-value">{activeEditElement.custom_metadata.binding.templateVersion || '—'}</span>
                                 </div>
                                 {activeEditElement.default_value !== undefined && activeEditElement.default_value !== '' && (
                                   <div className="inspector-read-only-row">
-                                    <span className="inspector-read-only-label">Vorgabewert:</span>
+                                    <span className="inspector-read-only-label">{translate('Vorgabewert:')}</span>
                                     <span className="inspector-read-only-value">{String(activeEditElement.default_value)}</span>
                                   </div>
                                 )}
                               </div>
                             ) : (
-                              <p style={{ color: '#64748b', fontSize: '0.85rem' }}>Dieses Element dient dem Layout und ist nicht an openEHR gebunden.</p>
+                              <p style={{ color: '#64748b', fontSize: '0.85rem' }}>{translate('Dieses Element dient dem Layout und ist nicht an openEHR gebunden.')}</p>
                             )}
 
                             {/* OPT constraint engine - occurrences/value-type union/semantic
@@ -2873,17 +2894,17 @@ function FormBuilderContent() {
                               return (
                                 <div className="inspector-read-only-box" style={{ marginTop: '0.5rem' }}>
                                   <div className="inspector-read-only-row">
-                                    <span className="inspector-read-only-label">Archetyp-Instanz:</span>
+                                    <span className="inspector-read-only-label">{translate('Archetyp-Instanz:')}</span>
                                     <span className="inspector-read-only-value" style={{ fontSize: '0.75rem', fontFamily: 'monospace' }}>{constraintModel.archetypeInstanceKey}</span>
                                   </div>
                                   <div className="inspector-read-only-row">
-                                    <span className="inspector-read-only-label">Häufigkeit:</span>
+                                    <span className="inspector-read-only-label">{translate('Häufigkeit:')}</span>
                                     <span className="inspector-read-only-value">
                                       {constraintModel.occurrences.min}..{constraintModel.occurrences.max === null ? '*' : constraintModel.occurrences.max}
                                     </span>
                                   </div>
                                   <div className="inspector-read-only-row">
-                                    <span className="inspector-read-only-label">Datentypen:</span>
+                                    <span className="inspector-read-only-label">{translate('Datentypen:')}</span>
                                     <span className="inspector-read-only-value">
                                       {constraintModel.valueConstraints.map((c: any) => c.rmType).join(' | ')}
                                     </span>
@@ -2891,7 +2912,7 @@ function FormBuilderContent() {
                                   {constraintModel.valueConstraints.map((constraint: any, index: number) => (
                                     constraint.rmType === 'DV_CODED_TEXT' && constraint.options?.length > 0 ? (
                                       <div className="inspector-read-only-row" key={index} style={{ alignItems: 'flex-start' }}>
-                                        <span className="inspector-read-only-label">Erlaubte Codes ({constraint.terminologyId}):</span>
+                                        <span className="inspector-read-only-label">{translate('Erlaubte Codes (')}{constraint.terminologyId}):</span>
                                         <span className="inspector-read-only-value" style={{ fontSize: '0.75rem' }}>
                                           {constraint.options.map((option: any) => (
                                             <div key={option.codeString} style={{ fontFamily: 'monospace' }}>
@@ -2909,7 +2930,7 @@ function FormBuilderContent() {
                                   ))}
                                   {constraintModel.parsingStatus === 'partial' && (
                                     <div className="inspector-read-only-row">
-                                      <span className="inspector-read-only-label" style={{ color: '#b45309' }}>Unvollständig:</span>
+                                      <span className="inspector-read-only-label" style={{ color: '#b45309' }}>{translate('Unvollständig:')}</span>
                                       <span className="inspector-read-only-value" style={{ fontSize: '0.75rem' }}>{(constraintModel.warnings || []).join('; ')}</span>
                                     </div>
                                   )}
@@ -2925,8 +2946,8 @@ function FormBuilderContent() {
                     ) : (
                       <div className="inspector-empty">
                         <i className="fas fa-mouse-pointer" aria-hidden="true"></i>
-                        <strong>Kein Element ausgewählt</strong>
-                        <p>Klicke links im Baustein auf ein Feld oder ein Layout-Element, um es einzustellen.</p>
+                        <strong>{translate('Kein Element ausgewählt')}</strong>
+                        <p>{translate('Klicke links im Baustein auf ein Feld oder ein Layout-Element, um es einzustellen.')}</p>
                       </div>
                     )}
                   </div>
@@ -2935,10 +2956,10 @@ function FormBuilderContent() {
                 <>
                   <div className="panel-tabs">
                     <button className={`panel-tab ${formTab === 'general' ? 'active' : ''}`} onClick={() => setFormTab('general')}>
-                      Allgemein
+                      {translate('Allgemein')}
                     </button>
                     <button className={`panel-tab ${formTab === 'behavior' ? 'active' : ''}`} onClick={() => setFormTab('behavior')}>
-                      Verhalten
+                      {translate('Verhalten')}
                     </button>
                     <button className={`panel-tab ${formTab === 'openehr' ? 'active' : ''}`} onClick={() => setFormTab('openehr')}>
                       openEHR
@@ -2947,7 +2968,7 @@ function FormBuilderContent() {
                       Export
                     </button>
                     <button className={`panel-tab ${formTab === 'submission' ? 'active' : ''}`} onClick={() => setFormTab('submission')}>
-                      Versand
+                      {translate('Versand')}
                     </button>
                   </div>
 
@@ -2955,7 +2976,7 @@ function FormBuilderContent() {
                     <div className="inspector-tab-content">
                       {formTab === 'general' && (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                          <h4>Allgemein</h4>
+                          <h4>{translate('Allgemein')}</h4>
                           
                           <div className="inspector-field-group">
                             <label>Name</label>
@@ -2969,7 +2990,7 @@ function FormBuilderContent() {
                           </div>
 
                           <div className="inspector-field-group">
-                            <label>Technische ID</label>
+                            <label>{translate('Technische ID')}</label>
                             <input 
                               type="text" 
                               className="inspector-input" 
@@ -2998,14 +3019,14 @@ function FormBuilderContent() {
                               onChange={(e) => updateFormGeneral('status', e.target.value)}
                               onBlur={() => handleSave(builderItems)}
                             >
-                              <option value="draft">Entwurf</option>
-                              <option value="active">Aktiv</option>
-                              <option value="archived">Archiviert</option>
+                              <option value="draft">{translate('Entwurf')}</option>
+                              <option value="active">{translate('Aktiv')}</option>
+                              <option value="archived">{translate('Archiviert')}</option>
                             </select>
                           </div>
 
                           <div className="inspector-field-group">
-                            <label>Beschreibung</label>
+                            <label>{translate('Beschreibung')}</label>
                             <textarea 
                               className="inspector-input" 
                               rows={3} 
@@ -3016,18 +3037,12 @@ function FormBuilderContent() {
                           </div>
 
                           <div className="inspector-field-group">
-                            <label>Sprache</label>
-                            <input 
-                              type="text" 
-                              className="inspector-input" 
-                              value={form.canonical_json.settings?.defaultLocale || 'de-DE'} 
-                              onChange={(e) => updateFormGeneral('defaultLocale', e.target.value)}
-                              onBlur={() => handleSave(builderItems)}
-                            />
+                            <label>{translate('Sprache')}</label>
+                            <FormLanguageSetting form={form.canonical_json} onOpen={() => setTranslating(true)} />
                           </div>
 
                           <div className="inspector-field-group">
-                            <label>Verantwortlich</label>
+                            <label>{translate('Verantwortlich')}</label>
                             <input 
                               type="text" 
                               className="inspector-input" 
@@ -3038,11 +3053,11 @@ function FormBuilderContent() {
                           </div>
 
                           <div className="inspector-field-group">
-                            <label>Schlagwörter</label>
+                            <label>{translate('Schlagwörter')}</label>
                             <input 
                               type="text" 
                               className="inspector-input" 
-                              placeholder="z. B. Konsil, Kardiologie"
+                              placeholder={translate('z. B. Konsil, Kardiologie')}
                               value={form.canonical_json.settings?.tags?.join(', ') || ''} 
                               onChange={(e) => {
                                 const tagsList = e.target.value.split(',').map((t: string) => t.trim()).filter(Boolean);
@@ -3056,12 +3071,12 @@ function FormBuilderContent() {
 
                       {formTab === 'openehr' && (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                          <h4>Vorlage</h4>
+                          <h4>{translate('Vorlage')}</h4>
                           {form.canonical_json.sourceTemplates?.[0] ? (
                             <>
                               <div className="inspector-read-only-box">
                                 <div className="inspector-read-only-row">
-                                  <span className="inspector-read-only-label">Vorlage:</span>
+                                  <span className="inspector-read-only-label">{translate('Vorlage:')}</span>
                                   <span className="inspector-read-only-value">{form.canonical_json.sourceTemplates[0].id}</span>
                                 </div>
                                 <div className="inspector-read-only-row">
@@ -3073,24 +3088,24 @@ function FormBuilderContent() {
                                   <span className="inspector-read-only-value">{form.canonical_json.sourceTemplates[0].alias}</span>
                                 </div>
                                 <div className="inspector-read-only-row">
-                                  <span className="inspector-read-only-label">Art:</span>
+                                  <span className="inspector-read-only-label">{translate('Art:')}</span>
                                   <span className="inspector-read-only-value">openEHR WebTemplate</span>
                                 </div>
                                 <div className="inspector-read-only-row">
-                                  <span className="inspector-read-only-label">Felder der Vorlage:</span>
+                                  <span className="inspector-read-only-label">{translate('Felder der Vorlage:')}</span>
                                   <span className="inspector-read-only-value">{totalFields}</span>
                                 </div>
                                 <div className="inspector-read-only-row">
-                                  <span className="inspector-read-only-label">Davon im Baustein:</span>
+                                  <span className="inspector-read-only-label">{translate('Davon im Baustein:')}</span>
                                   <span className="inspector-read-only-value">{fieldsInForm}</span>
                                 </div>
                               </div>
 
                               <div style={{ marginTop: '0.5rem', background: '#f8fafc', padding: '0.75rem', borderRadius: '8px', border: '1px solid #e2e8f0', fontSize: '0.78rem', color: '#64748b' }}>
-                                Der Baustein ist mit der Vorlage verknüpft. Hier änderst du nur die Darstellung, die Archetypen bleiben unverändert.
+                                {translate('Der Baustein ist mit der Vorlage verknüpft. Hier änderst du nur die Darstellung, die Archetypen bleiben unverändert.')}
                               </div>
 
-                              <h4 style={{ marginTop: '1rem' }}>Anzeige im Editor</h4>
+                              <h4 style={{ marginTop: '1rem' }}>{translate('Anzeige im Editor')}</h4>
                               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                                 <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.82rem', fontWeight: 'normal', cursor: 'pointer' }}>
                                   <input 
@@ -3101,7 +3116,7 @@ function FormBuilderContent() {
                                       setTimeout(() => handleSave(builderItems), 0);
                                     }}
                                   />
-                                  Technische Pfade zeigen
+                                  {translate('Technische Pfade zeigen')}
                                 </label>
                                 <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.82rem', fontWeight: 'normal', cursor: 'pointer' }}>
                                   <input 
@@ -3112,7 +3127,7 @@ function FormBuilderContent() {
                                       setTimeout(() => handleSave(builderItems), 0);
                                     }}
                                   />
-                                  Strukturknoten zeigen
+                                  {translate('Strukturknoten zeigen')}
                                 </label>
                               </div>
 
@@ -3120,48 +3135,48 @@ function FormBuilderContent() {
 
                             </>
                           ) : (
-                            <p style={{ color: '#64748b', fontSize: '0.85rem' }}>Diesem Baustein liegt keine openEHR-Vorlage zugrunde.</p>
+                            <p style={{ color: '#64748b', fontSize: '0.85rem' }}>{translate('Diesem Baustein liegt keine openEHR-Vorlage zugrunde.')}</p>
                           )}
                         </div>
                       )}
 
                       {formTab === 'behavior' && (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-                          <h4>Verhalten beim Ausfüllen</h4>
+                          <h4>{translate('Verhalten beim Ausfüllen')}</h4>
                           {form.canonical_json.sourceTemplates?.[0] ? (
                             <>
                               <div className="inspector-field-group">
-                                <label>Modus beim Öffnen</label>
+                                <label>{translate('Modus beim Öffnen')}</label>
                                 <select 
                                   className="inspector-select" 
                                   value={form.canonical_json.settings?.runtime?.defaultMode || 'create'}
                                   onChange={(e) => updateRuntimeSetting('defaultMode', e.target.value)}
                                   onBlur={() => handleSave(builderItems)}
                                 >
-                                  <option value="create">Neu erfassen (leer starten, neu speichern)</option>
-                                  <option value="edit">Bearbeiten (Vorhandenes laden, neue Version)</option>
-                                  <option value="prefill">Vorausfüllen (Vorhandenes laden, neu speichern)</option>
-                                  <option value="view">Nur anzeigen</option>
+                                  <option value="create">{translate('Neu erfassen (leer starten, neu speichern)')}</option>
+                                  <option value="edit">{translate('Bearbeiten (Vorhandenes laden, neue Version)')}</option>
+                                  <option value="prefill">{translate('Vorausfüllen (Vorhandenes laden, neu speichern)')}</option>
+                                  <option value="view">{translate('Nur anzeigen')}</option>
                                 </select>
                                 <p style={{ color: '#64748b', fontSize: '0.75rem', marginTop: '0.5rem' }}>
-                                  Gilt, wenn der Aufruf keinen Modus nennt. Bearbeiten und Vorausfüllen brauchen eine vorhandene Dokumentation.
+                                  {translate('Gilt, wenn der Aufruf keinen Modus nennt. Bearbeiten und Vorausfüllen brauchen eine vorhandene Dokumentation.')}
                                 </p>
                               </div>
 
                               <div className="inspector-field-group">
-                                <label>Offene Bearbeitung</label>
+                                <label>{translate('Offene Bearbeitung')}</label>
                                 <select
                                   className="inspector-select"
                                   value={getOpenEhrFormOptions(form.canonical_json).storageStrategy || ''}
                                   onChange={(e) => updateOpenEhrFormOption('storageStrategy', e.target.value)}
                                   onBlur={() => handleSave(builderItems)}
                                 >
-                                  <option value="">Standard (offenen Entwurf fortsetzen)</option>
-                                  <option value="update_latest">Vorhandene Bearbeitung fortsetzen (wie Standard)</option>
-                                  <option value="always_new">Immer neu beginnen</option>
+                                  <option value="">{translate('Standard (offenen Entwurf fortsetzen)')}</option>
+                                  <option value="update_latest">{translate('Vorhandene Bearbeitung fortsetzen (wie Standard)')}</option>
+                                  <option value="always_new">{translate('Immer neu beginnen')}</option>
                                 </select>
                                 <p style={{ color: '#64748b', fontSize: '0.75rem', marginTop: '0.5rem' }}>
-                                  Beim Bearbeiten und Vorausfüllen geht es normalerweise im eigenen, noch offenen Entwurf weiter. „Immer neu beginnen“ passt, wenn jeder Aufruf für sich steht, etwa bei Vitalwerten mehrmals am Tag.
+                                  {translate('Beim Bearbeiten und Vorausfüllen geht es normalerweise im eigenen, noch offenen Entwurf weiter. „Immer neu beginnen“ passt, wenn jeder Aufruf für sich steht, etwa bei Vitalwerten mehrmals am Tag.')}
                                 </p>
                               </div>
 
@@ -3172,41 +3187,41 @@ function FormBuilderContent() {
                                     checked={form.canonical_json.settings?.runtime?.autosaveEnabled !== false}
                                     onChange={(e) => { updateRuntimeSetting('autosaveEnabled', e.target.checked); setTimeout(() => handleSave(builderItems), 0); }}
                                   />
-                                  Automatisch speichern (Entwurf)
+                                  {translate('Automatisch speichern (Entwurf)')}
                                 </label>
                                 {form.canonical_json.settings?.runtime?.autosaveEnabled !== false && (
                                   <div style={{ marginTop: '.6rem' }}>
-                                    <label>Verzögerung (ms)</label>
+                                    <label>{translate('Verzögerung (ms)')}</label>
                                     <input
                                       type="number"
                                       className="inspector-select"
                                       min={500}
                                       step={100}
                                       value={form.canonical_json.settings?.runtime?.autosaveDebounceMs ?? ''}
-                                      placeholder="Standard (aus Backend-Einstellung)"
+                                      placeholder={translate('Standard (aus Backend-Einstellung)')}
                                       onChange={(e) => updateRuntimeSetting('autosaveDebounceMs', e.target.value === '' ? undefined : Number(e.target.value))}
                                       onBlur={() => handleSave(builderItems)}
                                     />
                                   </div>
                                 )}
                                 <p style={{ color: '#64748b', fontSize: '0.75rem', marginTop: '0.5rem' }}>
-                                  Speichert einen Entwurf automatisch nach einer Bearbeitungspause (Standard: 2500ms). Der manuelle "Entwurf speichern"-Button funktioniert unabhängig davon immer. Deaktivieren, wenn ein Formular besser nur beim expliziten Speichern eine neue Version anlegen soll.
+                                  {translate('Speichert einen Entwurf automatisch nach einer Bearbeitungspause (Standard: 2500ms). Der manuelle "Entwurf speichern"-Button funktioniert unabhängig davon immer. Deaktivieren, wenn ein Formular besser nur beim expliziten Speichern eine neue Version anlegen soll.')}
                                 </p>
                               </div>
 
                               <div className="inspector-field-group">
-                                <label>Entwürfe an Provider senden</label>
+                                <label>{translate('Entwürfe an Provider senden')}</label>
                                 <select
                                   className="inspector-select"
                                   value={form.canonical_json.settings?.runtime?.pushDraftsToProvider === undefined ? '' : String(form.canonical_json.settings.runtime.pushDraftsToProvider)}
                                   onChange={(e) => { updateRuntimeSetting('pushDraftsToProvider', e.target.value === '' ? undefined : e.target.value === 'true'); setTimeout(() => handleSave(builderItems), 0); }}
                                 >
-                                  <option value="">Standard (aus Backend-Einstellung)</option>
-                                  <option value="true">Jeden Entwurf an den Provider senden</option>
-                                  <option value="false">Entwürfe nur lokal speichern</option>
+                                  <option value="">{translate('Standard (aus Backend-Einstellung)')}</option>
+                                  <option value="true">{translate('Jeden Entwurf an den Provider senden')}</option>
+                                  <option value="false">{translate('Entwürfe nur lokal speichern')}</option>
                                 </select>
                                 <p style={{ color: '#64748b', fontSize: '0.75rem', marginTop: '0.5rem' }}>
-                                  Jedes Speichern eines Entwurfs (automatisch oder über den "Entwurf speichern"-Button) legt normalerweise auch beim Provider (z. B. EHRbase) eine echte Composition-Version mit lifecycle_state "incomplete" an. Auf "Entwürfe nur lokal speichern" stellen, wenn die Versionshistorie beim Provider nicht bei jeder Bearbeitungspause wachsen soll - die finale Übermittlung ist davon nie betroffen.
+                                  {translate('Jedes Speichern eines Entwurfs (automatisch oder über den "Entwurf speichern"-Button) legt normalerweise auch beim Provider (z. B. EHRbase) eine echte Composition-Version mit lifecycle_state "incomplete" an. Auf "Entwürfe nur lokal speichern" stellen, wenn die Versionshistorie beim Provider nicht bei jeder Bearbeitungspause wachsen soll - die finale Übermittlung ist davon nie betroffen.')}
                                 </p>
                               </div>
 
@@ -3217,10 +3232,10 @@ function FormBuilderContent() {
                                     checked={form.canonical_json.settings?.runtime?.loadLatestCompositionContext !== false}
                                     onChange={(e) => { updateRuntimeSetting('loadLatestCompositionContext', e.target.checked); setTimeout(() => handleSave(builderItems), 0); }}
                                   />
-                                  Letzte Composition beim Start laden (context.composition)
+                                  {translate('Letzte Composition beim Start laden (context.composition)')}
                                 </label>
                                 <p style={{ color: '#64748b', fontSize: '0.75rem', marginTop: '0.5rem' }}>
-                                  Lädt beim Start jeder Session dieser Form Section die zuletzt übermittelte Composition dieses Patienten vom Provider (EHRbase), unabhängig vom "Provider-Daten laden"-Modus - nur für das Formscript, als schreibgeschützter <code>context.composition</code>. Deaktivieren, wenn kein Formscript dieser Form Section darauf zugreift - spart einen Provider-Roundtrip bei jedem Start, spürbar z. B. bei mehreren Blöcken pro Composition-Seite.
+                                  {translate('Lädt beim Start jeder Session dieser Form Section die zuletzt übermittelte Composition dieses Patienten vom Provider (EHRbase), unabhängig vom "Provider-Daten laden"-Modus - nur für das Formscript, als schreibgeschützter')} <code>context.composition</code>{translate('. Deaktivieren, wenn kein Formscript dieser Form Section darauf zugreift - spart einen Provider-Roundtrip bei jedem Start, spürbar z. B. bei mehreren Blöcken pro Composition-Seite.')}
                                 </p>
                               </div>
 
@@ -3231,16 +3246,16 @@ function FormBuilderContent() {
                                     checked={form.canonical_json.settings?.reuse?.enabled === true}
                                     onChange={(e) => { updateReuseSetting('enabled', e.target.checked); setTimeout(() => handleSave(builderItems), 0); }}
                                   />
-                                  Übernahme aus vorheriger Dokumentation anbieten
+                                  {translate('Übernahme aus vorheriger Dokumentation anbieten')}
                                 </label>
                                 <p style={{ color: '#64748b', fontSize: '0.75rem', marginTop: '0.5rem' }}>
-                                  Zeigt beim Ausfüllen dieser Form Section ein Dropdown mit den vorherigen, bereits abgesendeten Einträgen desselben Patienten für diese Form Section. Auswahl übernimmt dessen Werte 1:1 in den neuen Eintrag.
+                                  {translate('Zeigt beim Ausfüllen dieser Form Section ein Dropdown mit den vorherigen, bereits abgesendeten Einträgen desselben Patienten für diese Form Section. Auswahl übernimmt dessen Werte 1:1 in den neuen Eintrag.')}
                                 </p>
                                 {form.canonical_json.settings?.reuse?.enabled === true && (
                                   <div style={{ marginTop: '.75rem' }}>
-                                    <label>Felder für die Dropdown-Beschriftung</label>
+                                    <label>{translate('Felder für die Dropdown-Beschriftung')}</label>
                                     <p style={{ color: '#64748b', fontSize: '0.75rem', margin: '0.25rem 0 0.5rem' }}>
-                                      Bestimmt, welche Feldwerte im Dropdown als Kurzbeschreibung jedes vorherigen Eintrags erscheinen (z. B. "Invasives Mammakarzinom · links · C50.9"). Ohne Auswahl wird automatisch eine Kurzfassung erzeugt.
+                                      {translate('Bestimmt, welche Feldwerte im Dropdown als Kurzbeschreibung jedes vorherigen Eintrags erscheinen (z. B. "Invasives Mammakarzinom · links · C50.9"). Ohne Auswahl wird automatisch eine Kurzfassung erzeugt.')}
                                     </p>
                                     <div style={{ display: 'flex', flexDirection: 'column', gap: '.35rem', maxHeight: 220, overflowY: 'auto', border: '1px solid #e2e8f0', borderRadius: 6, padding: '.6rem .75rem' }}>
                                       {(() => {
@@ -3255,7 +3270,7 @@ function FormBuilderContent() {
                                           node.children?.forEach(walk);
                                         };
                                         if (form.canonical_json.layout) walk(form.canonical_json.layout);
-                                        if (items.length === 0) return <span style={{ color: '#94a3b8', fontSize: '0.8rem' }}>Keine Felder gefunden.</span>;
+                                        if (items.length === 0) return <span style={{ color: '#94a3b8', fontSize: '0.8rem' }}>{translate('Keine Felder gefunden.')}</span>;
                                         const selected = form.canonical_json.settings?.reuse?.summaryFieldIds || [];
                                         return items.map((item) => (
                                           <label key={item.id} style={{ display: 'flex', alignItems: 'center', gap: '.5rem', fontWeight: 'normal', cursor: 'pointer', fontSize: '0.85rem' }}>
@@ -3270,7 +3285,7 @@ function FormBuilderContent() {
                               </div>
                             </>
                           ) : (
-                            <p style={{ color: '#64748b', fontSize: '0.85rem' }}>Diese Einstellungen gibt es für Bausteine mit openEHR-Vorlage.</p>
+                            <p style={{ color: '#64748b', fontSize: '0.85rem' }}>{translate('Diese Einstellungen gibt es für Bausteine mit openEHR-Vorlage.')}</p>
                           )}
                         </div>
                       )}
@@ -3306,7 +3321,7 @@ function FormBuilderContent() {
           <div className="split-pane-container">
             {/* Clinical Preview (Interactive Form Render) */}
             <div className="split-pane-left">
-              <h3>Vorschau</h3>
+              <h3>{translate('Vorschau')}</h3>
               <div className="card" style={{ padding: '2rem', marginTop: '1.5rem', background: '#f8fafc', borderRadius: '12px' }}>
                 <h4 style={{ marginBottom: '1.5rem', borderBottom: '1px solid #cbd5e1', paddingBottom: '0.5rem' }}>{form.name}</h4>
                 
@@ -3314,7 +3329,7 @@ function FormBuilderContent() {
                 {Object.keys(validationErrorsList).length > 0 ? (
                   <div style={{ background: '#fff7ed', border: '1px solid #ffedd5', borderRadius: '8px', padding: '1rem', marginBottom: '1.5rem' }}>
                     <h5 style={{ margin: 0, color: '#c2410c', display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.9rem', fontWeight: 600 }}>
-                      Noch nicht vollständig ({Object.keys(validationErrorsList).length})
+                      {translate('Noch nicht vollständig (')}{Object.keys(validationErrorsList).length})
                     </h5>
                     <ul style={{ margin: '0.5rem 0 0 0', paddingLeft: '1.25rem', fontSize: '0.78rem', color: '#9a3412', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
                       {Object.values(validationErrorsList).map((err, idx) => (
@@ -3416,7 +3431,7 @@ function FormBuilderContent() {
                                       }}
                                       onMouseOver={(e) => (e.currentTarget.style.color = '#ef4444')}
                                       onMouseOut={(e) => (e.currentTarget.style.color = '#94a3b8')}
-                                      title="Instanz entfernen"
+                                      title={translate('Instanz entfernen')}
                                     >
                                       ✕
                                     </button>
@@ -3462,7 +3477,7 @@ function FormBuilderContent() {
                                   )}
                                   {hasError && (
                                     <span style={{ fontSize: '0.65rem', color: '#ea580c', background: '#fff7ed', padding: '0.1rem 0.35rem', borderRadius: '3px', border: '1px solid #ffedd5', fontWeight: 600 }}>
-                                      ⚠️ Fehlerhaft
+                                      {translate('⚠️ Fehlerhaft')}
                                     </span>
                                   )}
                                 </h4>
@@ -3476,7 +3491,7 @@ function FormBuilderContent() {
                                     }}
                                     onMouseOver={(e) => (e.currentTarget.style.color = '#ef4444')}
                                     onMouseOut={(e) => (e.currentTarget.style.color = '#94a3b8')}
-                                    title="Instanz entfernen"
+                                    title={translate('Instanz entfernen')}
                                   >
                                     ✕
                                   </button>
@@ -3517,7 +3532,7 @@ function FormBuilderContent() {
                                 onMouseOver={(e) => { e.currentTarget.style.borderColor = '#3b82f6'; e.currentTarget.style.color = '#3b82f6'; }}
                                 onMouseOut={(e) => { e.currentTarget.style.borderColor = '#cbd5e1'; e.currentTarget.style.color = '#64748b'; }}
                               >
-                                + {item.text} hinzufügen
+                                + {item.text} {translate('hinzufügen')}
                               </button>
                             )}
                           </div>
@@ -3710,7 +3725,7 @@ function FormBuilderContent() {
                                   }}
                                   onMouseOver={(e) => (e.currentTarget.style.color = '#ef4444')}
                                   onMouseOut={(e) => (e.currentTarget.style.color = '#94a3b8')}
-                                  title="Entfernen"
+                                  title={translate('Entfernen')}
                                 >
                                   ✕
                                 </button>
@@ -3727,7 +3742,7 @@ function FormBuilderContent() {
                               onMouseOver={(e) => (e.currentTarget.style.color = '#3b82f6')}
                               onMouseOut={(e) => (e.currentTarget.style.color = '#64748b')}
                             >
-                              + {item.text} hinzufügen
+                              + {item.text} {translate('hinzufügen')}
                             </button>
                           )}
                         </div>
@@ -3750,7 +3765,7 @@ function FormBuilderContent() {
                       openEHR Flat JSON 
                       {Object.keys(validationErrorsList).length > 0 && (
                         <span style={{ fontSize: '0.7rem', color: '#ea580c', background: '#fff7ed', padding: '0.1rem 0.4rem', borderRadius: '4px', fontWeight: 500 }}>
-                          Noch nicht vollständig
+                          {translate('Noch nicht vollständig')}
                         </span>
                       )}
                     </span>
@@ -3772,11 +3787,14 @@ function FormBuilderContent() {
         )}
       </div>
 
+      {translating && <FormTranslations form={canvasToCanonical(builderItems, form.canonical_json)} template={{ fields: storedTemplateFields }}
+        onApply={(next) => { setTranslating(false); replaceDefinition(next); }} onClose={() => setTranslating(false)} />}
+
       {/* Bottom Status Bar */}
       <footer className="workbench-bottom-bar">
         <div className="bottom-stats-left">
           <div className="bottom-stat">
-            <span className="bottom-stat-label">Felder der Vorlage im Baustein:</span>
+            <span className="bottom-stat-label">{translate('Felder der Vorlage im Baustein:')}</span>
             <span className="bottom-stat-value">{fieldsInForm} / {totalFields}</span>
           </div>
         </div>

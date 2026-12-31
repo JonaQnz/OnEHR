@@ -1,3 +1,4 @@
+import { t } from 'core';
 import { Router } from 'express';
 import { asyncHandler, HttpError } from '../middleware/errorHandler';
 import { createPatient, getPatientCreationConfiguration, listPatients, getPatient, syncPatientsFromEhrbase } from '../services/patientService';
@@ -43,7 +44,7 @@ router.get('/:id', requirePermission('patient.read'), asyncHandler(async (req, r
   const id = requireNonEmptyString(req.params.id, 'id');
   const patient = await getPatient(id);
   if (!patient) {
-    throw new HttpError(404, 'Diesen Patienten gibt es hier nicht.');
+    throw new HttpError(404, t('Diesen Patienten gibt es hier nicht.'));
   }
   res.json(patient);
 }));

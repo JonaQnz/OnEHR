@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import FieldsetDustbin from '../multi-column/dustbin';
 import ItemTypes from '../ItemTypes';
 import DragHandle from '../form-elements/component-drag-handle';
+import { t } from '../i18n';
 
 
 const accepts = [ItemTypes.BOX, ItemTypes.CARD];
@@ -16,13 +17,13 @@ export default function FieldSetBase(props) {
   const isProtectedRoot = childData.custom_metadata?.protectedRoot === true;
   const isCollapsible = childData.custom_metadata?.collapsible === true;
   const fieldCount = childItems ? childItems.filter((item) => item !== null && item !== undefined).length : 0;
-  const groupLabel = childData.label || childData.text || 'Gruppe';
+  const groupLabel = childData.label || childData.text || t('Gruppe');
   const technicalName = childData.custom_metadata?.technicalName || childData.field_name || childData.id || 'group_container';
   const toggleCollapse = () => { if (isCollapsible) setCollapsed(!collapsed); };
 
   return <div style={{ ...props.style }} className={`SortableItem rfb-item group-fieldset-container ${collapsed ? 'collapsed' : ''} ${isProtectedRoot ? 'composition-page-root' : ''}`}>
     <div className="group-container-header" onClick={isCollapsible ? toggleCollapse : undefined} style={{ cursor: isCollapsible ? 'pointer' : 'default' }}>
-      <div className="group-header-info"><div className="group-title">{isProtectedRoot ? '▣' : '📁'} {groupLabel}</div><div className="group-subtitle"><span className="group-tech-id">{isProtectedRoot ? 'Composition-Seite' : technicalName}</span><span className="status-dot-sep">·</span><span className="group-fields-count">{fieldCount} Elemente</span></div></div>
+      <div className="group-header-info"><div className="group-title">{isProtectedRoot ? '▣' : '📁'} {groupLabel}</div><div className="group-subtitle"><span className="group-tech-id">{isProtectedRoot ? t('Seite') : technicalName}</span><span className="status-dot-sep">·</span><span className="group-fields-count">{fieldCount === 1 ? t('1 Element') : t('{count} Elemente', { count: fieldCount })}</span></div></div>
       {!isProtectedRoot && <div className="group-header-actions" onClick={(event) => event.stopPropagation()}>
         {isCollapsible && <button type="button" className="btn-group-action" title={collapsed ? 'Expand Group' : 'Collapse Group'} onClick={toggleCollapse}><i className={collapsed ? 'fas fa-chevron-right' : 'fas fa-chevron-down'} /></button>}
         <button type="button" className="btn-group-action" title="Group Settings" onClick={(event) => editModeOn(props.data, event)}><i className="fas fa-edit" /></button>

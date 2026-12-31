@@ -2,6 +2,7 @@
  * Drawing and findings as one PDF page, drawn with lines, so it prints sharp.
  * PDF knows the same curves as SVG; nothing else is needed for it.
  */
+import { t } from 'plugin-api';
 import { deflateSync } from 'node:zlib';
 import { CAPTIONS, LINES, OUTLINE, VIEW } from './body';
 import { arrows, badges, colourOf, numbered } from './draw';
@@ -90,7 +91,7 @@ export function sheet(entries: readonly Finding[], subtitle: string): Buffer {
     ...CAPTIONS.map((caption) => text(caption.text, X(caption.x), Y(caption.y), 8, { colour: '#65718a', centre: true })),
   ].join('\n');
 
-  const pages: string[][] = [[text('Körperschema', MARGIN, HEIGHT - 56, 18, { bold: true }), text(subtitle, MARGIN, HEIGHT - 72, 9.5, { colour: '#65718a' }), drawing]];
+  const pages: string[][] = [[text(t('Körperschema'), MARGIN, HEIGHT - 56, 18, { bold: true }), text(subtitle, MARGIN, HEIGHT - 72, 9.5, { colour: '#65718a' }), drawing]];
   let y = Y(VIEW[3]) - 30;
   for (const { finding, number } of findings) {
     const lines = wrap(format(finding), 10, WIDTH - 2 * MARGIN - 20);
@@ -99,7 +100,7 @@ export function sheet(entries: readonly Finding[], subtitle: string): Buffer {
       ...lines.map((line, index) => text(line, MARGIN + 20, y - index * 13.5, 10)));
     y -= lines.length * 13.5 + 5;
   }
-  for (const [index, page] of pages.entries()) page.push(text(`Rechts und links aus Sicht des Patienten${pages.length > 1 ? ` · Seite ${index + 1} von ${pages.length}` : ''}`, MARGIN, 36, 8, { colour: '#65718a' }));
+  for (const [index, page] of pages.entries()) page.push(text(t('Rechts und links aus Sicht des Patienten{value}', { value: pages.length > 1 ? t(' · Seite {index} von {count}', { index: index + 1, count: pages.length }) : '' }), MARGIN, 36, 8, { colour: '#65718a' }));
 
   const objects: Buffer[] = [];
   const put = (content: string | Buffer) => objects.push(typeof content === 'string' ? Buffer.from(content, 'latin1') : content);

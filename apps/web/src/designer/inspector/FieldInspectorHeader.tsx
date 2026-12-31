@@ -1,3 +1,4 @@
+import { t } from 'core';
 import { REQUIRED_WITHIN_HINT, elementDisplayName, elementIconClass, elementTypeLabel } from './elementDisplay';
 
 export function FieldInspectorHeader({ element }: { element: any }) {
@@ -17,7 +18,7 @@ export function FieldInspectorHeader({ element }: { element: any }) {
       )}
       {element.custom_metadata?.binding && element.custom_metadata.requiredWithin && !element.required && (
         <span title={REQUIRED_WITHIN_HINT} style={{ fontSize: '0.65rem', color: '#b91c1c', background: '#fef2f2', padding: '0.1rem 0.35rem', borderRadius: '3px', fontWeight: 600 }}>
-          Pflicht im Teil
+          {t('Pflicht im Teil')}
         </span>
       )}
       {element.custom_metadata?.repeatable && (

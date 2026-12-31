@@ -2,7 +2,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 import prisma from '../db/prisma';
 import { errorOrigin } from '../middleware/diagnostics';
 import { HttpError } from '../middleware/errorHandler';
-import { getFormFhirMapping, isConvertedFrom, migrateCanonicalFormToV1, type FhirArrival } from 'core';
+import { getFormFhirMapping, isConvertedFrom, migrateCanonicalFormToV1, type FhirArrival, t } from 'core';
 import { getActiveEhrbaseConnection } from './configService';
 import { fhirAddressOf, readFhirResources, searchFhirResource } from './fhirCdrService';
 import { EhrbaseDataProvider, type LatestCompositionContext } from './ehrbaseDataProvider';
@@ -98,7 +98,7 @@ export async function checkArrivalInFhir(
   await searchFhirResource(mapping.resourceType, { _id: id }, {
     ehrId, patientId: patient?.patientId, formId, sessionId: formSessionId, operation: ARRIVAL_CHECK,
     complaint: (bundle) => ((bundle?.entry ?? []).some(({ resource }: { resource?: Record<string, unknown> }) => isConvertedFrom(resource, versionUid))
-      ? undefined : 'Das Dokument war nach 30 Sekunden noch nicht in FHIR.'),
+      ? undefined : t('Das Dokument war nach 30 Sekunden noch nicht in FHIR.')),
   }, connection);
 }
 

@@ -1,4 +1,4 @@
-import { collectRuntimeFields, type FormDefinitionV1 } from 'core';
+import { collectRuntimeFields, type FormDefinitionV1, t } from 'core';
 
 // Reuse per-block field visibility so saved forms need no new schema or migration.
 export function optionalGroups(form: FormDefinitionV1) {
@@ -17,7 +17,7 @@ export function OptionalGroups({ groups, hidden = [], onChange }: {
 }) {
   if (!groups.length) return null;
   return <fieldset style={{ border: 0, padding: 0, margin: '0 0 .75rem' }}>
-    <legend className="form-label">Optionale Bereiche</legend>
+    <legend className="form-label">{t('Optionale Bereiche')}</legend>
     {groups.map(({ label, ids }) => {
       const shown = ids.filter(id => !hidden.includes(id)).length;
       return <label key={ids[0]} style={{ display: 'flex', gap: '.45rem', padding: '.25rem 0', fontSize: '.82rem' }}>

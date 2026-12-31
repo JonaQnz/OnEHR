@@ -1,3 +1,4 @@
+import { t, type LanguagePack } from 'core';
 export interface CompositionScriptStatus { currentPage: string; completedBlocks: string[]; pendingBlocks: string[]; state: 'draft' | 'in_progress' | 'completed' | 'submitted'; }
 
 /** Host callbacks the composition worker messages are dispatched to. */
@@ -23,7 +24,7 @@ export type CompositionWorkerToHostMessage =
 
 /** Messages the host posts to `compositionScript.worker.ts`. */
 export type CompositionHostToWorkerMessage =
-  | { type: 'init'; compiled: string; pageIds: string[]; blockIds: string[]; dataBlockIds: string[]; status: CompositionScriptStatus }
+  | { type: 'init'; compiled: string; pageIds: string[]; blockIds: string[]; dataBlockIds: string[]; status: CompositionScriptStatus; language: LanguagePack }
   | { type: 'status'; status: CompositionScriptStatus }
   | { type: 'data:pick'; id: string; row: Record<string, unknown> }
   | { type: 'destroy' };
@@ -42,7 +43,7 @@ export function dispatchCompositionWorkerMessage(message: unknown, ops: Composit
     case 'navigation:next': ops.onNext(); return true;
     case 'navigation:previous': ops.onPrevious(); return true;
     case 'form:set-field': ops.onSetFormField(String(data.blockId || ''), String(data.fieldName || ''), data.value); return true;
-    case 'error': ops.onError(String(data.message || 'Composition Script fehlgeschlagen.')); return true;
+    case 'error': ops.onError(String(data.message || t('Composition Script fehlgeschlagen.'))); return true;
     default: return false;
   }
 }

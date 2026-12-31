@@ -1,3 +1,4 @@
+import { t } from 'core';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Check, Copy, RefreshCw } from 'lucide-react';
 import { FollowUpStepList, formatTimestamp, technicalRequest, type FollowUpStep } from './FollowUpSteps';
@@ -30,7 +31,7 @@ function Code({ label, text, wrap }: { label: string; text: string; wrap?: boole
         <strong style={{ fontSize: '.8rem', ...muted }}>{label}</strong>
         <button type="button" className="btn btn-secondary" style={{ marginLeft: 'auto', fontSize: '.75rem', padding: '.2rem .5rem' }}
           onClick={() => void navigator.clipboard?.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }).catch(() => undefined)}>
-          {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? 'Kopiert' : 'Kopieren'}
+          {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? t('Kopiert') : t('Kopieren')}
         </button>
       </div>
       <pre tabIndex={0} aria-label={label} style={{ margin: 0, padding: '.75rem', background: '#0f172a', color: '#e2e8f0', borderRadius: 6, fontSize: '.76rem', overflow: 'auto', maxHeight: 360, ...(wrap ? { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } : {}) }}>{text}</pre>
@@ -56,7 +57,7 @@ function SectionDetails({ sessionId, section, name }: { sessionId: string; secti
     try {
       setDocuments(await technicalRequest<Documents>(`/composition-sessions/${encodeURIComponent(sessionId)}/sections/${encodeURIComponent(section.formSessionId)}/document`));
       setState('idle');
-    } catch (reason) { setState(reason instanceof Error ? reason.message : 'Das Dokument konnte nicht geladen werden.'); }
+    } catch (reason) { setState(reason instanceof Error ? reason.message : t('Das Dokument konnte nicht geladen werden.')); }
   }
   const view = (label: string, part: { document?: unknown; error?: string }) => part.document
     ? <Code label={label} text={JSON.stringify(part.document, null, 2)} />
@@ -66,22 +67,22 @@ function SectionDetails({ sessionId, section, name }: { sessionId: string; secti
       <div style={{ display: 'flex', alignItems: 'center', gap: '.75rem' }}>
         <strong style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{name}</strong>
         <button type="button" className="btn btn-secondary" style={{ marginLeft: 'auto', flexShrink: 0, fontSize: '.8rem', padding: '.35rem .7rem' }} disabled={state === 'loading'} onClick={() => void load()}>
-          {state === 'loading' ? 'Lädt…' : documents ? 'JSON neu laden' : 'JSON anzeigen'}
+          {state === 'loading' ? t('Lädt…') : documents ? t('JSON neu laden') : t('JSON anzeigen')}
         </button>
       </div>
       <Facts items={[
-        ['Formular', section.formName && `${section.formName} · ${section.formVersion}`],
-        ['Zustand', `${section.mode} · ${section.status} · Revision ${section.revision}`],
-        ['Gespeichert als', section.providerReference], ['Schreibt auf', section.baseVersionUid], ['Entwurf', section.draftReference],
-        ['Übernommen aus', section.sourceReference], ['Art der Änderung', section.changeType], ['Sitzung', section.formSessionId],
+        [t('Formular'), section.formName && `${section.formName} · ${section.formVersion}`],
+        [t('Zustand'), `${section.mode} · ${section.status} · Revision ${section.revision}`],
+        [t('Gespeichert als'), section.providerReference], [t('Schreibt auf'), section.baseVersionUid], [t('Entwurf'), section.draftReference],
+        [t('Übernommen aus'), section.sourceReference], [t('Art der Änderung'), section.changeType], [t('Sitzung'), section.formSessionId],
       ]} />
       {state !== 'idle' && state !== 'loading' && <p role="alert" style={{ margin: 0, color: 'var(--danger-hover)' }}>{state}</p>}
       {documents && (documents.stored || documents.draft ? (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: '.75rem' }}>
-          {documents.stored && view('In EHRbase gespeichert', documents.stored)}
-          {documents.draft && view('Würde gespeichert (letzter gesicherter Entwurf)', documents.draft)}
+          {documents.stored && view(t('In EHRbase gespeichert'), documents.stored)}
+          {documents.draft && view(t('Würde gespeichert (letzter gesicherter Entwurf)'), documents.draft)}
         </div>
-      ) : <p style={{ margin: 0, ...muted }}>Zu diesem Formularteil gibt es noch kein Dokument.</p>)}
+      ) : <p style={{ margin: 0, ...muted }}>{t('Zu diesem Formularteil gibt es noch kein Dokument.')}</p>)}
     </li>
   );
 }
@@ -103,61 +104,61 @@ export function TechnicalDetails({ sessionId, encounterId, refreshKey, sectionNa
     const call = ++latest.current;
     technicalRequest<Details>(`/composition-sessions/${encodeURIComponent(sessionId)}${encounterId ? `?encounterId=${encodeURIComponent(encounterId)}` : ''}`)
       .then((result) => { if (call === latest.current) { setDetails(result); setError(''); } })
-      .catch((reason) => { if (call === latest.current) setError(reason instanceof Error ? reason.message : 'Technische Details konnten nicht geladen werden.'); });
+      .catch((reason) => { if (call === latest.current) setError(reason instanceof Error ? reason.message : t('Technische Details konnten nicht geladen werden.')); });
   }, [sessionId, encounterId]);
   useEffect(() => { if (open) load(); }, [open, load, refreshKey]);
   const name = (id: string) => sectionName(id) ?? details?.sections.find((section) => section.formSessionId === id)?.formName ?? id;
 
   return (
     <details className="card" style={{ marginTop: '1.5rem' }} onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary style={{ cursor: 'pointer', fontWeight: 600 }}>Technische Details</summary>
+      <summary style={{ cursor: 'pointer', fontWeight: 600 }}>{t('Technische Details')}</summary>
       {open && (
         <div style={{ marginTop: '1rem', display: 'grid', gap: '1.4rem' }}>
           {error && <p role="alert" style={{ margin: 0, color: 'var(--danger-hover)' }}>{error}</p>}
-          {!details && !error && <p style={{ margin: 0, ...muted }}>Lädt…</p>}
+          {!details && !error && <p style={{ margin: 0, ...muted }}>{t('Lädt…')}</p>}
           {details && <>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1rem', alignItems: 'flex-start' }}>
-              <Facts items={[['Vorgang', details.session.id], ['EHR', details.session.ehrId], ['Zustand', `${details.session.status} · Revision ${details.session.revision}`]]} />
-              <button type="button" className="btn btn-secondary" style={{ marginLeft: 'auto', flexShrink: 0 }} onClick={load}><RefreshCw size={14} /> Aktualisieren</button>
+              <Facts items={[[t('Vorgang'), details.session.id], ['EHR', details.session.ehrId], [t('Zustand'), `${details.session.status} · Revision ${details.session.revision}`]]} />
+              <button type="button" className="btn btn-secondary" style={{ marginLeft: 'auto', flexShrink: 0 }} onClick={load}><RefreshCw size={14} /> {t('Aktualisieren')}</button>
             </div>
             <section>
-              {heading('Formularteile')}
+              {heading(t('Formularteile'))}
               {details.sections.length ? <ul style={list}>{details.sections.map((section) => (
                 <SectionDetails key={`${section.formSessionId}:${section.revision}`} sessionId={details.session.id} section={section} name={name(section.formSessionId)} />
-              ))}</ul> : <p style={{ margin: 0, ...muted }}>Noch keiner geöffnet.</p>}
+              ))}</ul> : <p style={{ margin: 0, ...muted }}>{t('Noch keiner geöffnet.')}</p>}
             </section>
             {details.queries.length > 0 && <section>
-              {heading('Abfragen der Widgets')}
+              {heading(t('Abfragen der Widgets'))}
               <ul style={list}>{details.queries.map((query) => (
                 <li key={query.blockId} style={{ border: '1px solid var(--border)', borderRadius: 8, padding: '.75rem', display: 'grid', gap: '.6rem' }}>
                   <strong>{query.widgetName}</strong>
-                  <Facts items={[['Name in EHRbase', query.name]]} />
+                  <Facts items={[[t('Name in EHRbase'), query.name]]} />
                   <Code label="AQL" text={query.query} wrap />
-                  <Code label="Parameter" text={JSON.stringify(query.parameters, null, 2)} />
+                  <Code label={t('Parameter')} text={JSON.stringify(query.parameters, null, 2)} />
                 </li>
               ))}</ul>
             </section>}
             <section>
-              {heading('Speichervorgänge')}
+              {heading(t('Speichervorgänge'))}
               {details.transactions.length ? <ul style={list}>{details.transactions.map((transaction) => (
                 <li key={transaction.id} style={{ border: '1px solid var(--border)', borderRadius: 8, padding: '.75rem', display: 'grid', gap: '.5rem' }}>
                   <Facts items={[
-                    ['Zeitpunkt', formatTimestamp(transaction.createdAt)],
-                    ['Ergebnis', `${transaction.status}${transaction.atomic === undefined ? '' : transaction.atomic ? ' · gemeinsam' : ' · einzeln'}`],
+                    [t('Zeitpunkt'), formatTimestamp(transaction.createdAt)],
+                    [t('Ergebnis'), `${transaction.status}${transaction.atomic === undefined ? '' : transaction.atomic ? t(' · gemeinsam') : t(' · einzeln')}`],
                     ['CONTRIBUTION', transaction.contributionUid],
-                    ['Fehler', transaction.errorMessage && <span style={{ color: 'var(--danger-hover)' }}>{[transaction.errorCode, transaction.errorMessage].filter(Boolean).join(': ')}</span>],
-                    ['Ausgelassen', transaction.skipped?.length || undefined],
+                    [t('Fehler'), transaction.errorMessage && <span style={{ color: 'var(--danger-hover)' }}>{[transaction.errorCode, transaction.errorMessage].filter(Boolean).join(': ')}</span>],
+                    [t('Ausgelassen'), transaction.skipped?.length || undefined],
                     ...transaction.operations.map((operation): [string, ReactNode] => [name(operation.formSessionId), <span key={operation.id}>
-                      {operation.type} · {operation.status}{operation.baseVersionUid ? ` · auf ${operation.baseVersionUid}` : ''}{operation.resultVersionUid ? ` → ${operation.resultVersionUid}` : ''}
+                      {operation.type} · {operation.status}{operation.baseVersionUid ? t(' · auf {baseVersionUid}', { baseVersionUid: operation.baseVersionUid }) : ''}{operation.resultVersionUid ? ` → ${operation.resultVersionUid}` : ''}
                       {operation.errorMessage && operation.errorMessage !== transaction.errorMessage && <span style={{ color: 'var(--danger-hover)' }}> · {operation.errorMessage}</span>}
                     </span>]),
                   ]} />
                 </li>
-              ))}</ul> : <p style={{ margin: 0, ...muted }}>Noch nichts gespeichert.</p>}
+              ))}</ul> : <p style={{ margin: 0, ...muted }}>{t('Noch nichts gespeichert.')}</p>}
             </section>
             <section>
-              {heading('Folgeschritte')}
-              <FollowUpStepList steps={details.steps} empty="Keine. Folgeschritte entstehen z. B., wenn ein Formular eine Ordnerablage hat." onChanged={load} />
+              {heading(t('Folgeschritte'))}
+              <FollowUpStepList steps={details.steps} empty={t('Keine. Folgeschritte entstehen z. B., wenn ein Formular eine Ordnerablage hat.')} onChanged={load} />
             </section>
           </>}
         </div>

@@ -88,7 +88,8 @@ Ohne Container im Repository. Dann müssen `DATABASE_URL` und `DATA_DIR` gesetzt
 npm run build --workspace=api && npm run check:stored-documents --workspace=api
 ```
 
-Die Ausgabe nennt nur, was Aufmerksamkeit braucht, und am Ende die Summen:
+Die Ausgabe nennt nur, was Aufmerksamkeit braucht, und am Ende die Summen. Sie erscheint in der Sprache der Installation,
+ohne Einstellung also auf Englisch. Mit `APP_LANGUAGE=de`:
 
 ```text
 Verbindung: Klinik

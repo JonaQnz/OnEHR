@@ -1,4 +1,4 @@
-import type { TerminologyProvider } from 'core';
+import { t, type TerminologyProvider } from 'core';
 import { pluginRegistry } from '../plugins/pluginRegistry';
 
 export interface TerminologyProviderSummary {
@@ -26,7 +26,7 @@ class TerminologyProviderRegistry {
   public list(): TerminologyProviderSummary[] {
     return pluginRegistry.listTerminologyProviders().map((provider) => ({
       id: provider.id,
-      displayName: provider.displayName,
+      displayName: t(provider.displayName),
       capabilities: [...provider.capabilities],
     }));
   }

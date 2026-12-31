@@ -1,4 +1,7 @@
+import { msg } from 'core';
 import { requestDiagnostics } from './middleware/diagnostics';
+import { requestLanguage } from './middleware/language';
+import languageRoutes from './routes/languageRoutes';
 import express, { type Express } from 'express';
 import cors from 'cors';
 import path from 'path';
@@ -50,25 +53,27 @@ export function createApp(): Express {
   if (Number.isInteger(proxies) && proxies > 0) app.set('trust proxy', proxies);
   app.use(securityHeaders);
   app.use(requestDiagnostics);
-  app.use('/api', refuseNullInAddress, attachAuth);
+  app.use('/api', requestLanguage, refuseNullInAddress, attachAuth);
 
   app.use(cors({ origin: process.env.WEB_ORIGIN || 'http://localhost:3000', credentials: true, exposedHeaders: ['ETag', 'X-Request-Id'] }));
   // Rights come first everywhere: nobody makes the server read a large body who may not use it anyway.
   // Form bundles carry WebTemplates and OPTs, a terminology all its codes.
-  const largeBody = jsonBody('50mb', 'Die Datei ist größer als 50 MB.');
+  const largeBody = jsonBody('50mb', msg('Die Datei ist größer als 50 MB.'));
   app.use(['/api/forms/import', '/api/templates/import'], requirePermission('form.design'), largeBody);
   app.use('/api/terminology/import', requirePermission('terminology.manage'), requirePermission('terminology.publish'), largeBody);
   app.use('/api/hub', hubRoutes);
   app.use('/api/plugin-hub', pluginHubRoutes);
   // A form from a large template has several hundred kB, its mapping and long answers can have as much.
-  app.use('/api/forms', requireFormPermission, jsonBody('5mb', 'Das Formular ist größer als 5 MB und lässt sich so nicht speichern. Bitte in mehrere Formulare aufteilen.'));
-  app.use('/api/mappings', requirePermission('form.design'), jsonBody('5mb', 'Die Zuordnung ist größer als 5 MB und lässt sich so nicht speichern.'));
+  app.use('/api/forms', requireFormPermission, jsonBody('5mb', msg('Das Formular ist größer als 5 MB und lässt sich so nicht speichern. Bitte in mehrere Formulare aufteilen.')));
+  app.use('/api/mappings', requirePermission('form.design'), jsonBody('5mb', msg('Die Zuordnung ist größer als 5 MB und lässt sich so nicht speichern.')));
   app.use(['/api/form-sessions', '/api/composition-sessions', '/api/form-launches', '/api/plugins/actions'], requirePermission('form.execute'),
-    jsonBody('5mb', 'Die Angaben sind zusammen größer als 5 MB und lassen sich so nicht speichern. Bitte kürzen.'));
+    jsonBody('5mb', msg('Die Angaben sind zusammen größer als 5 MB und lassen sich so nicht speichern. Bitte kürzen.')));
   // Everybody else, above all visitors without an account, gets by with the default.
-  app.use('/api/guest', jsonBody('100kb', 'Die Angaben sind zu lang. Bitte kürzen.'));
+  app.use('/api/guest', jsonBody('100kb', msg('Die Angaben sind zu lang. Bitte kürzen.')));
   app.use(jsonBody());
 
+  // Texts of the interface, needed before anybody has signed in.
+  app.use('/api/language', languageRoutes);
   app.use('/api/auth', authRoutes);
   // Without an account: a code from a guest access plugin opens one form (see guestRoutes).
   app.use('/api/guest', guestRoutes);

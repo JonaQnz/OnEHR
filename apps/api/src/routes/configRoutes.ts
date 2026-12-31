@@ -1,3 +1,4 @@
+import { t } from 'core';
 import { validateSettings } from '../services/settingsValidation';
 import { checkSetting } from '../services/settingsChecks';
 import { clearConnectionTokens, listConnectionAuthProviders } from '../services/ehrbaseConnectionPlugins';
@@ -12,7 +13,7 @@ const router = Router();
 /** Sign-in methods the settings can offer: built in plus those from switched-on plugins. */
 function connectionAuthMethods() {
   return listConnectionAuthProviders().map((provider) => ({
-    id: provider.id, label: provider.displayName, fields: provider.fields || [],
+    id: provider.id, label: t(provider.displayName), fields: provider.fields || [],
     login: typeof provider.authenticateLogin === 'function', fhirPatient: typeof provider.createFhirPatient === 'function',
   }));
 }
@@ -21,7 +22,7 @@ router.get('/', requirePermission('system.configure'), (req, res) => {
   try {
     res.json({ ...getSafeConfig(), connectionAuthMethods: connectionAuthMethods() });
   } catch (error: any) {
-    res.status(500).json({ error: 'Die Konfigurationsdatei konnte nicht verarbeitet werden.' });
+    res.status(500).json({ error: t('Die Konfigurationsdatei konnte nicht verarbeitet werden.') });
   }
 });
 
@@ -53,7 +54,7 @@ router.get('/plugin-hub', requirePermission('plugin.configure'), (_req, res) => 
 
 router.post('/check/:service', requirePermission('system.configure'), async (req, res) => {
   const result = await checkSetting(req.params.service);
-  if (!result) return res.status(404).json({ error: 'Unbekannter Dienst.' });
+  if (!result) return res.status(404).json({ error: t('Unbekannter Dienst.') });
   res.json(result);
 });
 
@@ -77,7 +78,7 @@ router.post('/', requirePermission('system.configure'), asyncHandler(async (req,
     if (fields.length) await noteAuditEvent({ actorUserId: req.principal?.userId, action: 'settings.updated', resourceType: 'settings', metadata: { fields } });
     res.json({ message: 'Configuration saved successfully', config: { ...getSafeConfig(), connectionAuthMethods: connectionAuthMethods() } });
   } catch (error: any) {
-    res.status(500).json({ error: 'Die Konfigurationsdatei konnte nicht verarbeitet werden.' });
+    res.status(500).json({ error: t('Die Konfigurationsdatei konnte nicht verarbeitet werden.') });
   }
 }));
 

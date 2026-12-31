@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronRight, Columns2, Columns3, FileText, Group, Heading, MessageSquareText, Pilcrow, Search, SeparatorHorizontal, SlidersHorizontal, Sparkles, Type, X } from 'lucide-react';
-import { collectRuntimeFields, type CompositionBlock, type CompositionDefinition, type CompositionLayoutElement } from 'core';
+import { collectRuntimeFields, type CompositionBlock, type CompositionDefinition, type CompositionLayoutElement, t } from 'core';
 import { PaletteItem } from './PaletteItem';
 import { ChartIcon } from './ChartIcon';
 import {
@@ -20,15 +20,15 @@ const CONTAINER_SLOTS: Partial<Record<LayoutElement, null[]>> = { FieldSet: [nul
 const OPEN_LIMIT = 8;
 
 const STRUCTURE: LayoutTile[] = [
-  { element: 'FieldSet', name: 'Gruppe', icon: <Group size={17} />, label: 'Neue Gruppe' },
-  { element: 'LineBreak', name: 'Trennlinie', icon: <SeparatorHorizontal size={17} /> },
-  { element: 'TwoColumnRow', name: '2 Spalten', icon: <Columns2 size={17} />, label: '2 Spalten' },
-  { element: 'ThreeColumnRow', name: '3 Spalten', icon: <Columns3 size={17} />, label: '3 Spalten' },
+  { element: 'FieldSet', name: t('Gruppe'), icon: <Group size={17} />, label: t('Neue Gruppe') },
+  { element: 'LineBreak', name: t('Trennlinie'), icon: <SeparatorHorizontal size={17} /> },
+  { element: 'TwoColumnRow', name: t('2 Spalten'), icon: <Columns2 size={17} />, label: t('2 Spalten') },
+  { element: 'ThreeColumnRow', name: t('3 Spalten'), icon: <Columns3 size={17} />, label: t('3 Spalten') },
 ];
 const CONTENT: LayoutTile[] = [
-  { element: 'Header', name: 'Überschrift', icon: <Heading size={17} />, label: 'Überschrift', content: 'Abschnitt' },
-  { element: 'Paragraph', name: 'Absatz', icon: <Pilcrow size={17} />, label: 'Absatz', content: 'Beschreibung' },
-  { element: 'Label', name: 'Beschriftung', icon: <Type size={17} />, label: 'Beschriftung' },
+  { element: 'Header', name: t('Überschrift'), icon: <Heading size={17} />, label: t('Überschrift'), content: t('Abschnitt') },
+  { element: 'Paragraph', name: t('Absatz'), icon: <Pilcrow size={17} />, label: t('Absatz'), content: t('Beschreibung') },
+  { element: 'Label', name: t('Beschriftung'), icon: <Type size={17} />, label: t('Beschriftung') },
 ];
 
 function blockItem(block: CompositionBlock): Record<string, unknown> {
@@ -37,7 +37,7 @@ function blockItem(block: CompositionBlock): Record<string, unknown> {
     // react-form-builder2 takes an entry for new only while data.id is empty.
     data: {
       element: 'CustomElement', key: 'composition-block', custom: true, bare: true,
-      label: block.title || 'Hinweis', text: block.title || block.type, field_name: block.id, custom_metadata: { compositionBlock: block },
+      label: block.title || t('Hinweis'), text: block.title || block.type, field_name: block.id, custom_metadata: { compositionBlock: block },
     },
     onCreate: (data: Record<string, unknown>) => ({ ...data, id: newId('layout'), field_name: block.id }),
   };
@@ -52,12 +52,16 @@ function layoutItem({ element, label = '', content = '' }: LayoutTile): Record<s
   };
 }
 
-const formBlock = (form: FormRow): CompositionBlock => ({ id: newId('form'), type: 'form', formId: form.id, title: form.name });
-const textBlock = (): CompositionBlock => ({ id: newId('text'), type: 'text', title: 'Hinweis', content: '' });
+/** Named after its form, with the names the form has in other languages. */
+function formBlock(form: FormRow): CompositionBlock {
+  const names = form.canonical_json?.settings?.translations?.name;
+  return { id: newId('form'), type: 'form', formId: form.id, title: form.name, ...(names ? { translations: { title: names } } : {}) };
+}
+const textBlock = (): CompositionBlock => ({ id: newId('text'), type: 'text', title: t('Hinweis'), content: '' });
 
 function formDetail(form: FormRow): string {
   const fields = form.canonical_json?.layout ? collectRuntimeFields(form.canonical_json).length : 0;
-  return `v${form.version}${fields ? ` · ${fields} ${fields === 1 ? 'Feld' : 'Felder'}` : ''}`;
+  return `v${form.version}${fields ? ` · ${fields === 1 ? t('1 Feld') : t('{count} Felder', { count: fields })}` : ''}`;
 }
 
 function PaletteGroup({ title, count, icon, open, onToggle, children }: { title: string; count: number; icon?: ReactNode; open: boolean; onToggle: () => void; children: ReactNode }) {
@@ -98,7 +102,7 @@ export function CompositionPalette({ composition, allForms, ownId, functions, pa
   const foundForms = forms.filter((form) => matchesSearch(search, form.name));
   const foundWidgets = searchWidgets(entries, search);
   const matchingTiles = (tiles: LayoutTile[]) => tiles.filter((tile) => matchesSearch(search, tile.name));
-  const showsText = matchesSearch(search, 'Text / Hinweis');
+  const showsText = matchesSearch(search, t('Text / Hinweis'));
   const structure = matchingTiles(STRUCTURE);
   const content = matchingTiles(CONTENT);
 
@@ -124,9 +128,9 @@ export function CompositionPalette({ composition, allForms, ownId, functions, pa
       onAdd={() => onAddLayout({ id: newId('layout'), element: tile.element, ...(tile.label ? { label: tile.label } : {}), ...(tile.content ? { content: tile.content } : {}) })} />
   );
   const layoutTiles = <>
-    {structure.length > 0 && <><h3 className="dp-kicker">Struktur</h3><div className="dp-tiles">{structure.map(renderTile)}</div></>}
-    {(content.length > 0 || showsText) && <><h3 className="dp-kicker">Inhalt</h3><div className="dp-tiles">
-      {showsText && <PaletteItem compact icon={<MessageSquareText size={17} />} title="Text / Hinweis" createItem={() => blockItem(textBlock())} onAdd={() => onAddBlock(textBlock())} />}
+    {structure.length > 0 && <><h3 className="dp-kicker">{t('Struktur')}</h3><div className="dp-tiles">{structure.map(renderTile)}</div></>}
+    {(content.length > 0 || showsText) && <><h3 className="dp-kicker">{t('Inhalt')}</h3><div className="dp-tiles">
+      {showsText && <PaletteItem compact icon={<MessageSquareText size={17} />} title={t('Text / Hinweis')} createItem={() => blockItem(textBlock())} onAdd={() => onAddBlock(textBlock())} />}
       {content.map(renderTile)}
     </div></>}
   </>;
@@ -136,54 +140,54 @@ export function CompositionPalette({ composition, allForms, ownId, functions, pa
     onPackagesChange(next.length === packages.length ? undefined : next);
   };
 
-  const TABS: Array<[Tab, string, number?]> = [['blocks', 'Bausteine', forms.length], ['widgets', 'Widgets', entries.length], ['layout', 'Layout']];
+  const TABS: Array<[Tab, string, number?]> = [['blocks', t('Bausteine'), forms.length], ['widgets', 'Widgets', entries.length], ['layout', 'Layout']];
   return (
     <div className="dp-palette">
       <div className="dp-search">
         <Search size={15} aria-hidden />
-        <input type="search" value={search} aria-label="Elemente suchen" placeholder="Bausteine, Widgets, Layout …" onChange={(event) => setSearch(event.target.value)}
+        <input type="search" value={search} aria-label={t('Elemente suchen')} placeholder={t('Bausteine, Widgets, Layout …')} onChange={(event) => setSearch(event.target.value)}
           onKeyDown={(event) => { if (event.key === 'Escape') setSearch(''); }} />
-        {searching && <button type="button" className="dp-icon-button" aria-label="Suche leeren" onClick={() => setSearch('')}><X size={14} /></button>}
+        {searching && <button type="button" className="dp-icon-button" aria-label={t('Suche leeren')} onClick={() => setSearch('')}><X size={14} /></button>}
       </div>
 
       {searching ? (
-        <div className="dp-scroll" role="region" aria-label="Suchergebnisse">
-          {foundForms.length > 0 && <><h3 className="dp-kicker">Bausteine</h3><div className="dp-list">{foundForms.map(renderForm)}</div></>}
+        <div className="dp-scroll" role="region" aria-label={t('Suchergebnisse')}>
+          {foundForms.length > 0 && <><h3 className="dp-kicker">{t('Bausteine')}</h3><div className="dp-list">{foundForms.map(renderForm)}</div></>}
           {foundWidgets.length > 0 && <><h3 className="dp-kicker">Widgets</h3><div className="dp-list">{foundWidgets.map((entry) => renderWidget(entry, true))}</div></>}
           {layoutTiles}
-          {!foundForms.length && !foundWidgets.length && !structure.length && !content.length && !showsText && <p className="dp-empty">Nichts gefunden für „{search.trim()}“.{offered.length < packages.length && ' Einige Widget-Pakete sind ausgeblendet.'}</p>}
+          {!foundForms.length && !foundWidgets.length && !structure.length && !content.length && !showsText && <p className="dp-empty">{t('Nichts gefunden für „')}{search.trim()}{t('“.')}{offered.length < packages.length && t(' Einige Widget-Pakete sind ausgeblendet.')}</p>}
         </div>
       ) : <>
-        <div className="dp-tabs" role="tablist" aria-label="Elemente">
+        <div className="dp-tabs" role="tablist" aria-label={t('Elemente')}>
           {TABS.map(([key, label, count]) => (
             <button key={key} type="button" role="tab" id={`palette-${key}`} aria-controls="palette-panel" aria-selected={tab === key} onClick={() => setTab(key)}>{label}{count !== undefined && <>{' '}<small>{count}</small></>}</button>
           ))}
         </div>
         <div className="dp-scroll" role="tabpanel" id="palette-panel" aria-labelledby={`palette-${tab}`}>
           {tab === 'blocks' && (forms.length > 0 ? <div className="dp-list">{forms.map(renderForm)}</div>
-            : <p className="dp-empty">Noch kein veröffentlichter Baustein. Veröffentliche zuerst einen unter <Link to="/forms">Formulare</Link>.</p>)}
+            : <p className="dp-empty">{t('Noch kein veröffentlichter Baustein. Veröffentliche zuerst einen unter')} <Link to="/forms">{t('Formulare')}</Link>.</p>)}
 
-          {tab === 'widgets' && (packages.length === 0 ? <p className="dp-empty">Noch keine Widgets. Lege welche unter <Link to="/widgets">Widgets</Link> an oder aktiviere ein Plugin.</p> : <>
+          {tab === 'widgets' && (packages.length === 0 ? <p className="dp-empty">{t('Noch keine Widgets. Lege welche unter')} <Link to="/widgets">Widgets</Link> {t('an oder aktiviere ein Plugin.')}</p> : <>
             <button type="button" className="dp-choose" aria-expanded={choosing} onClick={() => setChoosing((open) => !open)}>
-              <SlidersHorizontal size={14} aria-hidden /><span>Pakete für dieses Formular</span><small>{offered.length} von {packages.length}</small>
+              <SlidersHorizontal size={14} aria-hidden /><span>{t('Pakete für dieses Formular')}</span><small>{t('{count} von {total}', { count: offered.length, total: packages.length })}</small>
             </button>
             {choosing && <fieldset className="dp-packages">
-              <legend className="dp-sr">Widget-Pakete</legend>
+              <legend className="dp-sr">{t('Widget-Pakete')}</legend>
               {packages.map((item) => (
                 <label key={item.id}><input type="checkbox" checked={offered.includes(item)} onChange={() => togglePackage(item.id)} /><span>{item.label}</span><small>{widgetEntries([item]).length}</small></label>
               ))}
-              <div><button type="button" onClick={() => onPackagesChange(undefined)}>Alle</button><button type="button" onClick={() => onPackagesChange([])}>Keine</button></div>
+              <div><button type="button" onClick={() => onPackagesChange(undefined)}>{t('Alle')}</button><button type="button" onClick={() => onPackagesChange([])}>{t('Keine')}</button></div>
             </fieldset>}
             {relevant.length > 0 && (() => {
               const open = isOpen('relevant', true);
-              return <PaletteGroup title="Passend zu den Bausteinen" count={relevant.length} icon={<Sparkles size={14} className="dp-accent" aria-hidden />} open={open} onToggle={() => toggle('relevant', open)}>{relevant.map((entry) => renderWidget(entry, true))}</PaletteGroup>;
+              return <PaletteGroup title={t('Passend zu den Bausteinen')} count={relevant.length} icon={<Sparkles size={14} className="dp-accent" aria-hidden />} open={open} onToggle={() => toggle('relevant', open)}>{relevant.map((entry) => renderWidget(entry, true))}</PaletteGroup>;
             })()}
             {offered.map((item) => {
               const widgets = widgetEntries([item]);
               const open = isOpen(item.id, entries.length <= OPEN_LIMIT);
               return <PaletteGroup key={item.id} title={item.label} count={widgets.length} open={open} onToggle={() => toggle(item.id, open)}>{widgets.map((entry) => renderWidget(entry))}</PaletteGroup>;
             })}
-            {offered.length === 0 && <p className="dp-empty">Alle Pakete sind ausgeblendet.</p>}
+            {offered.length === 0 && <p className="dp-empty">{t('Alle Pakete sind ausgeblendet.')}</p>}
           </>)}
 
           {tab === 'layout' && layoutTiles}

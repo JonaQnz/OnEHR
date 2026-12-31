@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useDrop } from 'react-dnd';
 import FormBuilders, { ReactFormBuilder } from 'react-form-builder2';
 import 'react-form-builder2/dist/app.css';
-import { insertCompositionBlock, type CompositionBlock, type CompositionDefinition, type CompositionLayoutElement } from 'core';
+import { insertCompositionBlock, type CompositionBlock, type CompositionDefinition, type CompositionLayoutElement, t } from 'core';
 
 import { SECTION_MODES } from '../components/SectionBehaviorFields';
 import { CHART_LABELS, chartOf } from './palette/paletteModel';
@@ -11,15 +11,15 @@ type BuilderItem = Record<string, any>;
 /** What the card says below its title, so that nobody has to open a block to see how it behaves. */
 export function blockSummary(block: CompositionBlock): string {
   if (block.type === 'data') return CHART_LABELS[chartOf(block)];
-  if (block.type === 'text') return block.content.trim() || 'Noch kein Text';
+  if (block.type === 'text') return block.content.trim() || t('Noch kein Text');
   return [
-    block.mode && SECTION_MODES[block.mode], block.manualAdd && 'mehrere Einträge', block.optional && 'darf leer bleiben',
-    block.hiddenFieldIds?.length && `${block.hiddenFieldIds.length} ausgeblendet`,
-  ].filter(Boolean).join(' · ') || 'Standard';
+    block.mode && SECTION_MODES[block.mode], block.manualAdd && t('mehrere Einträge'), block.optional && t('darf leer bleiben'),
+    block.hiddenFieldIds?.length && t('{count} ausgeblendet', { count: block.hiddenFieldIds.length }),
+  ].filter(Boolean).join(' · ') || t('Standard');
 }
 const BlockCard = ({ data, onSelect }: { data: BuilderItem; onSelect?: () => void }) => {
   const block = data.custom_metadata?.compositionBlock as CompositionBlock | undefined;
-  const label = block?.type === 'form' ? 'Baustein' : block?.type === 'data' ? 'Widget' : 'Text';
+  const label = block?.type === 'form' ? t('Baustein') : block?.type === 'data' ? 'Widget' : 'Text';
   const openProperties = (event: React.MouseEvent) => { event.preventDefault(); event.stopPropagation(); onSelect?.(); };
   // boxSizing: 'border-box' is load-bearing here, not decorative - with the
   // default content-box, `width: 100%` + horizontal padding renders wider
@@ -30,7 +30,7 @@ const BlockCard = ({ data, onSelect }: { data: BuilderItem; onSelect?: () => voi
   // away, not that the click handler was broken.
   return <article onClick={openProperties} style={{ width: '100%', boxSizing: 'border-box', display: 'flex', alignItems: 'center', gap: '.7rem', textAlign: 'left', padding: '.65rem .8rem', border: '1px solid #cbd5e1', borderRadius: 6, background: '#fff', cursor: 'pointer' }}>
     <div style={{ minWidth: 0, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: '.85rem' }}><strong>{label}</strong>{block && <span style={{ marginLeft: '.5rem', color: '#64748b' }}>{blockSummary(block)}</span>}</div>
-    <button type="button" onClick={openProperties} style={{ flex: '0 0 auto', border: '1px solid #93c5fd', borderRadius: 5, background: '#eff6ff', color: '#1d4ed8', padding: '.25rem .45rem', fontSize: '.75rem', cursor: 'pointer' }}>Eigenschaften</button>
+    <button type="button" onClick={openProperties} style={{ flex: '0 0 auto', border: '1px solid #93c5fd', borderRadius: 5, background: '#eff6ff', color: '#1d4ed8', padding: '.25rem .45rem', fontSize: '.75rem', cursor: 'pointer' }}>{t('Eigenschaften')}</button>
   </article>;
 };
 
@@ -53,9 +53,9 @@ function toBuilder(definition: CompositionDefinition, activePageId: string, onSe
     const block = entry.blockId ? blocks.get(entry.blockId) : undefined;
     if (entry.element === 'block' && !block) continue;
     if (block) {
-      items.push({ id: entry.id, ...(entry.parentId ? { parentId: entry.parentId } : {}), ...(entry.column ? { col: entry.column - 1 } : {}), element: 'CustomElement', key: 'composition-block', component: BlockCard, custom: true, bare: true, label: block.title || (block.type === 'form' ? 'Formular' : block.type === 'data' ? 'Klinische Daten' : 'Hinweis'), text: block.title || block.type, field_name: block.id, props: { onSelect: () => onSelect(entry.id) }, custom_metadata: { compositionBlock: block } });
+      items.push({ id: entry.id, ...(entry.parentId ? { parentId: entry.parentId } : {}), ...(entry.column ? { col: entry.column - 1 } : {}), element: 'CustomElement', key: 'composition-block', component: BlockCard, custom: true, bare: true, label: block.title || (block.type === 'form' ? t('Formular') : block.type === 'data' ? t('Klinische Daten') : t('Hinweis')), text: block.title || block.type, field_name: block.id, props: { onSelect: () => onSelect(entry.id) }, custom_metadata: { compositionBlock: block } });
     } else {
-      items.push({ id: entry.id, ...(entry.parentId ? { parentId: entry.parentId } : {}), ...(entry.column ? { col: entry.column - 1 } : {}), element: entry.element, label: entry.label || '', text: entry.content || entry.label || '', field_name: entry.id, isContainer: entry.element in CONTAINER_MIN_SLOTS, custom_metadata: { compositionLayout: true } });
+      items.push({ id: entry.id, ...(entry.parentId ? { parentId: entry.parentId } : {}), ...(entry.column ? { col: entry.column - 1 } : {}), element: entry.element, label: entry.label || '', text: entry.content || entry.label || '', field_name: entry.id, isContainer: entry.element in CONTAINER_MIN_SLOTS, custom_metadata: { compositionLayout: true, ...(entry.translations ? { translations: entry.translations } : {}) } });
     }
   }
   // Second pass: seed each container's childItems from its actual children's
@@ -104,7 +104,7 @@ function fromBuilder(items: BuilderItem[], previous: CompositionDefinition, acti
   const blocks = canvasItems.filter((candidate) => candidate.custom_metadata?.compositionBlock).map((candidate) => ({ ...candidate.custom_metadata.compositionBlock, title: candidate.label || candidate.custom_metadata.compositionBlock.title } as CompositionBlock));
   const layout = canvasItems.map((candidate): CompositionLayoutElement => {
     const block = candidate.custom_metadata?.compositionBlock as CompositionBlock | undefined;
-    return { id: candidate.id, element: block ? 'block' : candidate.element as CompositionLayoutElement['element'], ...(candidate.label ? { label: candidate.label } : {}), ...(candidate.content || candidate.text ? { content: candidate.content || candidate.text } : {}), ...(candidate.parentId ? { parentId: candidate.parentId } : {}), ...(candidate.col !== undefined ? { column: Math.min(3, Math.max(1, Number(candidate.col) + 1)) as 1 | 2 | 3 } : {}), ...(block ? { blockId: block.id } : {}) };
+    return { id: candidate.id, element: block ? 'block' : candidate.element as CompositionLayoutElement['element'], ...(candidate.label ? { label: candidate.label } : {}), ...(candidate.content || candidate.text ? { content: candidate.content || candidate.text } : {}), ...(!block && candidate.custom_metadata?.translations ? { translations: candidate.custom_metadata.translations } : {}), ...(candidate.parentId ? { parentId: candidate.parentId } : {}), ...(candidate.col !== undefined ? { column: Math.min(3, Math.max(1, Number(candidate.col) + 1)) as 1 | 2 | 3 } : {}), ...(block ? { blockId: block.id } : {}) };
   });
   const page = { ...old, blocks, layout };
   return { ...previous, pages: previous.pages.map((candidate) => candidate.id === activePageId ? page : candidate) };

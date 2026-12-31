@@ -1,3 +1,4 @@
+import { languagePack, t } from 'core';
 import type {
   FormScriptChangeSource,
   FormScriptEventName,
@@ -112,7 +113,7 @@ export class FormScriptClient {
     this.worker.onmessage = (event: MessageEvent<Record<string, unknown>>) => this.handleMessage(event.data);
     this.worker.onerror = (event) => {
       if (this.terminated) return;
-      const error = new Error(event.message || 'Form Script Worker ist fehlgeschlagen.');
+      const error = new Error(event.message || t('Form Script Worker ist fehlgeschlagen.'));
       clearTimeout(this.initializationTimer);
       this.readyReject(error);
       this.terminated = true;
@@ -128,13 +129,14 @@ export class FormScriptClient {
       requiredFields: options.requiredFields,
       context: options.context,
       runtimeFunctions: options.runtimeFunctions || [],
+      language: languagePack(),
     });
     this.initializationTimer = setTimeout(() => {
       if (this.terminated) return;
       this.terminated = true;
       this.abortApiRequests();
       this.worker.terminate();
-      const error = new Error('Die Initialisierung des Form Scripts hat das Zeitlimit von 5 Sekunden überschritten.');
+      const error = new Error(t('Die Initialisierung des Form Scripts hat das Zeitlimit von 5 Sekunden überschritten.'));
       this.readyReject(error);
       this.addHostLog('error', error.message);
     }, 5_000);
@@ -285,13 +287,13 @@ export class FormScriptClient {
   }
 
   async runLifecycle(name: FormScriptEventName, values: RuntimeValues): Promise<FormScriptLifecycleResult> {
-    if (this.terminated) return { cancelled: true, message: 'Form Script nicht verfügbar. Bitte Formular neu laden.' };
+    if (this.terminated) return { cancelled: true, message: t('Form Script nicht verfügbar. Bitte Formular neu laden.') };
     await this.ready();
     const requestId = `script-request-${++this.requestSequence}`;
     return new Promise<FormScriptLifecycleResult>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(requestId);
-        const error = new Error(`${name} hat das Zeitlimit von 5 Sekunden überschritten.`);
+        const error = new Error(t('{name} hat das Zeitlimit von 5 Sekunden überschritten.', { name }));
         this.addHostLog('error', error.message);
         this.terminated = true;
         this.abortApiRequests();
@@ -308,13 +310,13 @@ export class FormScriptClient {
   }
 
   async validate(values: RuntimeValues): Promise<Record<string, FormScriptFieldMessage>> {
-    if (this.terminated) return { __script: { message: 'Form Script nicht verfügbar. Bitte Formular neu laden.', severity: 'error', source: 'script' } };
+    if (this.terminated) return { __script: { message: t('Form Script nicht verfügbar. Bitte Formular neu laden.'), severity: 'error', source: 'script' } };
     await this.ready();
     const requestId = `script-request-${++this.requestSequence}`;
     return new Promise<Record<string, FormScriptFieldMessage>>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(requestId);
-        const error = new Error('Die Script-Validierung hat das Zeitlimit von 5 Sekunden überschritten.');
+        const error = new Error(t('Die Script-Validierung hat das Zeitlimit von 5 Sekunden überschritten.'));
         this.addHostLog('error', error.message);
         this.terminated = true;
         this.abortApiRequests();
@@ -351,7 +353,7 @@ export class FormScriptClient {
       // surfacing a toast for the former.
       this.pending.forEach((request) => {
         clearTimeout(request.timer);
-        request.reject(new DOMException('Form Script Runtime wurde beendet.', 'AbortError'));
+        request.reject(new DOMException(t('Form Script Runtime wurde beendet.'), 'AbortError'));
       });
       this.pending.clear();
       this.worker.terminate();

@@ -10,7 +10,7 @@ import {
 import { BundleImportBlockedError, exportFormBundle, importFormBundle, planFormBundleImport, publishImportedForms } from '../services/formBundleService';
 import { hasPermission } from '../services/authorizationService';
 import { requireNonEmptyString } from '../validation/formValidation';
-import { getCompositionDefinition, migrateCanonicalFormToV1 } from 'core';
+import { currentLanguage, formName, getCompositionDefinition, migrateCanonicalFormToV1, t } from 'core';
 import { listFhirArrivals, verifyFhirForSubmission } from '../services/fhirVerificationService';
 import { compileFormScript } from '../scripting/formScriptCompiler';
 import { compileCompositionScript } from '../scripting/compositionScriptCompiler';
@@ -100,7 +100,7 @@ router.get('/', asyncHandler(async (req, res) => {
       ...(origin && { bundleOrigin: { lineage: origin.sourceLineageId, version: origin.sourceVersion, checksum: origin.checksum } }),
       id: form.id,
       parent_id: form.parent_id,
-      name: form.name,
+      name: formName(form, currentLanguage()),
       version: form.version,
       status: form.status,
       kind: canonical?.extensions?.['watehr.composition'] ? 'composition' : 'form',
@@ -228,7 +228,7 @@ router.post('/:id/fhir-verify', asyncHandler(async (req, res) => {
   if (!ehrId) throw new HttpError(400, '"ehrId" must be a non-empty string');
   const sessionId = typeof req.body?.sessionId === 'string' && req.body.sessionId.trim() ? req.body.sessionId.trim() : undefined;
   const { resourceType } = req.body ?? {};
-  if (resourceType !== undefined && !(typeof resourceType === 'string' && /^[A-Z][A-Za-z]{1,63}$/.test(resourceType))) throw new HttpError(400, 'resourceType muss der Name einer FHIR-Ressource sein, zum Beispiel Observation.');
+  if (resourceType !== undefined && !(typeof resourceType === 'string' && /^[A-Z][A-Za-z]{1,63}$/.test(resourceType))) throw new HttpError(400, t('resourceType muss der Name einer FHIR-Ressource sein, zum Beispiel Observation.'));
   res.json(await verifyFhirForSubmission(formId, ehrId, { sessionId, operation: 'verify-manual', ...(resourceType ? { resourceType } : {}) }));
 }));
 
@@ -461,10 +461,10 @@ router.post('/import/bundle', asyncHandler(async (req, res) => {
   const plan = await planFormBundleImport(req.body);
   const createsTerminology = plan.entries.some((entry) => entry.type === 'terminology' && entry.action === 'create');
   if (createsTerminology && !(req.principal && hasPermission(req.principal, 'terminology.manage') && hasPermission(req.principal, 'terminology.publish'))) {
-    throw new HttpError(403, 'Das Paket legt Terminologien an - dafür ist die Berechtigung terminology.manage/terminology.publish nötig.');
+    throw new HttpError(403, t('Das Paket legt Terminologien an - dafür ist die Berechtigung terminology.manage/terminology.publish nötig.'));
   }
   const publish = req.query.publish === 'true';
-  if (publish && !(req.principal && hasPermission(req.principal, 'form.publish'))) throw new HttpError(403, 'Für das direkte Veröffentlichen ist die Berechtigung form.publish nötig.');
+  if (publish && !(req.principal && hasPermission(req.principal, 'form.publish'))) throw new HttpError(403, t('Für das direkte Veröffentlichen ist die Berechtigung form.publish nötig.'));
   try {
     const result = await importFormBundle(req.body);
     const publication = publish ? await publishImportedForms(result) : undefined;

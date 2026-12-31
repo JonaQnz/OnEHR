@@ -3,6 +3,7 @@
  * "label: value" lines, repeated groups as numbered entries. Only fields with
  * a value are listed unless asked otherwise.
  */
+import { currentLocale, t } from 'plugin-api';
 import { formatRuntimeValue, NON_FIELD_LAYOUT_TYPES, type FormElementLayout, type RuntimeFieldDescriptor } from 'core';
 
 export interface DocumentLine { label: string; value: string; long: boolean }
@@ -18,16 +19,21 @@ function labelOf(node: FormElementLayout, form: PrintableForm): string {
   return node.label || form.locales?.de?.[`[name='${name}']`]?.label || form.locales?.en?.[`[name='${name}']`]?.label || name;
 }
 
-const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
-const ISO_DATE_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/;
+/** A date as people write it in the current language; anything else stays as it is. */
+export function shownDay(value: string): string {
+  const day = value.match(/^\d{4}-\d{2}-\d{2}/)?.[0];
+  return day ? new Date(`${day}T00:00:00Z`).toLocaleDateString(currentLocale(), { timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric' }) : value;
+}
 
-/** A date as Germans write it; everything else as the runtime shows it. */
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const ISO_DATE_TIME = /^\d{4}-\d{2}-\d{2}T(\d{2}:\d{2})/;
+
+/** A date as people write it; everything else as the runtime shows it. */
 export function readable(node: FormElementLayout, value: unknown): string {
   if (typeof value === 'string') {
-    const date = value.match(ISO_DATE);
-    if (date) return `${date[3]}.${date[2]}.${date[1]}`;
+    if (ISO_DATE.test(value)) return shownDay(value);
     const time = value.match(ISO_DATE_TIME);
-    if (time && /date|time/i.test(node.type)) return `${time[3]}.${time[2]}.${time[1]}, ${time[4]}:${time[5]} Uhr`;
+    if (time && /date|time/i.test(node.type)) return t('{day}, {time} Uhr', { day: shownDay(value), time: time[1] });
   }
   if (isRecord(value) && node.type === 'input-proportion' && value.numerator !== undefined) {
     return value.denominator !== undefined && value.denominator !== '' ? `${value.numerator} / ${value.denominator}` : String(value.numerator);
@@ -35,7 +41,7 @@ export function readable(node: FormElementLayout, value: unknown): string {
   if (isRecord(value) && node.type === 'input-interval') {
     const bound = (side: unknown) => (isRecord(side) ? readable({ ...node, type: 'input-quantity' }, side) : side === undefined || side === null ? '' : String(side));
     const lower = bound(value.lower); const upper = bound(value.upper);
-    return lower || upper ? `${lower || '…'} bis ${upper || '…'}` : '';
+    return lower || upper ? t('{lower} bis {upper}', { lower: lower || '…', upper: upper || '…' }) : '';
   }
   if (isRecord(value) && !node.codeMappings?.enabled && node.type !== 'input-quantity') {
     // A code picked from a terminology.

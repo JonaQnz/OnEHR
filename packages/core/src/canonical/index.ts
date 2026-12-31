@@ -25,6 +25,14 @@ export interface ValidationIssue extends FormIssue {
   code: string;
 }
 
+/**
+ * The texts of an element in other languages than the form's own: by property,
+ * then by language code, e.g. `{ label: { en: 'Severity' } }`. A form made from
+ * a template starts with what the template brings along (`localizedNames`,
+ * `localizedLabels`). See localizeForm (form-language).
+ */
+export type Translations = Record<string, Record<string, string>>;
+
 export interface FormElementLayout {
   type: 'form' | 'container' | 'row' | 'column' | 'input-text' | 'input-select' | 'input-quantity' | 'input-proportion' | 'input-interval' | 'input-identifier' | string;
   name?: string;
@@ -119,6 +127,7 @@ export interface FormElementLayout {
      * buildLeafDvValue's DV_ORDINAL branch, openehr-engine). Absent for
      * every other option kind. */
     ordinal?: number;
+    translations?: Translations;
   }>;
   /** True when this field's underlying openEHR constraint is a
    * DV_CODED_TEXT|DV_TEXT union (a coded value set with a genuine free-text
@@ -153,6 +162,7 @@ export interface FormElementLayout {
   description?: string;
   helpText?: string;
   placeholder?: string;
+  translations?: Translations;
   defaultValue?: JsonValue;
   validation?: {
     min?: number;
@@ -168,6 +178,7 @@ export interface FormElementLayout {
     regexSeverity?: ValidationSeverity;
     /** Shown instead of the generic pattern-mismatch message when set. */
     regexMessage?: string;
+    translations?: Translations;
   };
   unit?: string;
   /** The single per-node source of truth for this element's openEHR
@@ -473,7 +484,10 @@ export interface CanonicalForm {
     showTechnicalPaths?: boolean;
     showStructuralNodes?: boolean;
     description?: string;
+    /** The language the texts of the form are written in; German if unset. */
     defaultLocale?: string;
+    /** Name and description of the form in other languages. */
+    translations?: Translations;
     authors?: string;
     tags?: string[];
     submission?: FormSubmissionSettings;

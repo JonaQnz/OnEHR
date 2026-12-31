@@ -15,6 +15,7 @@
  * plan -> import cycle runs against in-memory fakes in the node tests. See
  * docs/form-bundles.md.
  */
+import { t } from 'core';
 import { createHash } from 'node:crypto';
 import { hostname } from 'node:os';
 import { v4 as uuidv4 } from 'uuid';
@@ -397,7 +398,7 @@ export async function exportFormBundle(formId: string, deps: BundleDeps = defaul
     const id = pending.pop()!;
     if (forms.has(id)) continue;
     const row = id === root.id ? root : await deps.findForm(id);
-    if (!row) throw new HttpError(422, `Export nicht möglich: eingebettetes Formular ${id} existiert nicht.`, { code: 'BUNDLE_SUBFORM_MISSING' });
+    if (!row) throw new HttpError(422, t('Export nicht möglich: eingebettetes Formular {id} existiert nicht.', { id }), { code: 'BUNDLE_SUBFORM_MISSING' });
     const definition = migrateCanonicalFormToV1({ ...(row.canonical_json as any), id: row.id }, row.id) as Record<string, any>;
     const key = formKey(row.id);
     const blocks = compositionBlocks(definition);
@@ -425,7 +426,7 @@ export async function exportFormBundle(formId: string, deps: BundleDeps = defaul
           widgetIds.add(block.widgetId);
           for (const targetId of targetIds) {
             const target = await deps.findWidgetForm(targetId);
-            if (!target) throw new HttpError(422, `Export nicht möglich: Zielformular ${targetId} eines Widgets existiert nicht.`, { code: 'BUNDLE_SUBFORM_MISSING' });
+            if (!target) throw new HttpError(422, t('Export nicht möglich: Zielformular {targetId} eines Widgets existiert nicht.', { targetId }), { code: 'BUNDLE_SUBFORM_MISSING' });
             widgetForms.set(targetId, target.id);
             addDependency(widgetKey(block.widgetId), formKey(target.id));
             if (!forms.has(target.id)) pending.push(target.id);
@@ -454,7 +455,7 @@ export async function exportFormBundle(formId: string, deps: BundleDeps = defaul
   const widgetQueryIds = new Map<string, string>();
   for (const id of [...widgetIds].sort()) {
     const widget = await deps.findWidget(id);
-    if (!widget) throw new HttpError(422, `Export nicht möglich: Widget ${id} existiert nicht.`, { code: 'BUNDLE_WIDGET_MISSING' });
+    if (!widget) throw new HttpError(422, t('Export nicht möglich: Widget {id} existiert nicht.', { id }), { code: 'BUNDLE_WIDGET_MISSING' });
     aqlIds.add(widget.aqlFunctionId);
     widgetQueryIds.set(id, widget.aqlFunctionId);
     widgets.push({ key: widgetKey(id), id, name: widget.name, description: widget.description || '', storedQuery: '', configuration: withWidgetForms(isRecord(widget.configuration) ? widget.configuration : {}, widgetForms) });
@@ -463,17 +464,17 @@ export async function exportFormBundle(formId: string, deps: BundleDeps = defaul
   // Stored queries: EHRbase is the source of truth, the local row a cache.
   let remoteQueries: Array<{ name: string; q: string; version: string }> | undefined;
   try { remoteQueries = await deps.listStoredQueries(); }
-  catch { warnings.push('EHRbase-Stored-Queries nicht abrufbar - AQL-Text stammt aus dem lokalen Cache.'); }
+  catch { warnings.push(t('EHRbase-Stored-Queries nicht abrufbar - AQL-Text stammt aus dem lokalen Cache.')); }
   const storedQueries: BundleStoredQuery[] = [];
   const queryKeyByAqlId = new Map<string, string>();
   for (const id of [...aqlIds].sort()) {
     const record = await deps.findAqlFunction(id);
-    if (!record) throw new HttpError(422, `Export nicht möglich: AQL-Funktion ${id} existiert nicht.`, { code: 'BUNDLE_AQL_MISSING' });
+    if (!record) throw new HttpError(422, t('Export nicht möglich: AQL-Funktion {id} existiert nicht.', { id }), { code: 'BUNDLE_AQL_MISSING' });
     const qualifiedName = ehrbaseQueryName(record.packageName, record.name);
     const remote = remoteQueries
       ?.filter((query) => query.name === qualifiedName)
       .sort((a, b) => b.version.localeCompare(a.version, undefined, { numeric: true }))[0];
-    if (remoteQueries && !remote) warnings.push(`Stored Query ${qualifiedName} fehlt auf EHRbase - AQL-Text stammt aus dem lokalen Cache.`);
+    if (remoteQueries && !remote) warnings.push(t('Stored Query {qualifiedName} fehlt auf EHRbase - AQL-Text stammt aus dem lokalen Cache.', { qualifiedName }));
     const key = queryKey(qualifiedName);
     queryKeyByAqlId.set(id, key);
     storedQueries.push({
@@ -501,9 +502,9 @@ export async function exportFormBundle(formId: string, deps: BundleDeps = defaul
     let webTemplate: unknown = null;
     let opt: string | null = null;
     try { webTemplate = await deps.getWebTemplate(templateId); }
-    catch { warnings.push(`WebTemplate ${templateId} nicht abrufbar - nur Referenz im Paket.`); }
+    catch { warnings.push(t('WebTemplate {templateId} nicht abrufbar - nur Referenz im Paket.', { templateId })); }
     try { opt = await deps.getTemplateOpt(templateId); }
-    catch { warnings.push(`OPT ${templateId} nicht abrufbar - Zielsystem muss das Template bereits haben.`); }
+    catch { warnings.push(t('OPT {templateId} nicht abrufbar - Zielsystem muss das Template bereits haben.', { templateId })); }
     const version = (isRecord(webTemplate) && typeof webTemplate.semVer === 'string' && webTemplate.semVer) || declaredVersion || '';
     templates.push({ key: templateKey(templateId), templateId, version, webTemplate, opt });
   }
@@ -519,7 +520,7 @@ export async function exportFormBundle(formId: string, deps: BundleDeps = defaul
     let managed = managedByProvider.get(option.providerId);
     if (provider?.manage && !managed) {
       try { managed = await provider.manage.listTerminologies(); }
-      catch { managed = []; warnings.push(`Terminologien von ${option.providerId} nicht abrufbar - nur Referenzen im Paket.`); }
+      catch { managed = []; warnings.push(t('Terminologien von {providerId} nicht abrufbar - nur Referenzen im Paket.', { providerId: option.providerId })); }
       managedByProvider.set(option.providerId, managed);
     }
     const summary = managed?.find((entry) => (option.bindingId && entry.bindingId === option.bindingId) || (option.namespace && entry.namespace === option.namespace));
@@ -624,42 +625,42 @@ const CONTENT_LISTS = ['forms', 'templates', 'storedQueries', 'widgets', 'codeFu
 
 /** Structural checks + checksum verification. Returns a list of errors (empty = valid). */
 export function validateFormBundle(input: unknown): { bundle?: FormBundle; errors: string[] } {
-  if (!isRecord(input) || input.bundleVersion !== FORM_BUNDLE_VERSION) return { errors: [`Kein Formular-Paket (bundleVersion ${FORM_BUNDLE_VERSION} erwartet).`] };
+  if (!isRecord(input) || input.bundleVersion !== FORM_BUNDLE_VERSION) return { errors: [t('Kein Formular-Paket (bundleVersion {FORM_BUNDLE_VERSION} erwartet).', { FORM_BUNDLE_VERSION })] };
   const errors: string[] = [];
   const manifest = input.manifest;
   const content = input.content;
-  if (!isRecord(manifest) || manifest.format !== FORM_BUNDLE_FORMAT) errors.push('Manifest fehlt oder hat ein unbekanntes Format.');
-  if (!isRecord(content)) errors.push('Inhalt (content) fehlt.');
+  if (!isRecord(manifest) || manifest.format !== FORM_BUNDLE_FORMAT) errors.push(t('Manifest fehlt oder hat ein unbekanntes Format.'));
+  if (!isRecord(content)) errors.push(t('Inhalt (content) fehlt.'));
   if (errors.length > 0) return { errors };
-  for (const list of CONTENT_LISTS) if (!Array.isArray((content as any)[list])) errors.push(`content.${list} fehlt.`);
-  if (!Array.isArray((manifest as any).items)) errors.push('manifest.items fehlt.');
+  for (const list of CONTENT_LISTS) if (!Array.isArray((content as any)[list])) errors.push(t('content.{list} fehlt.', { list }));
+  if (!Array.isArray((manifest as any).items)) errors.push(t('manifest.items fehlt.'));
   const dependencies = (manifest as any).dependencies;
-  if (!Array.isArray(dependencies) || !dependencies.every((edge) => typeof edge?.from === 'string' && typeof edge.to === 'string')) errors.push('manifest.dependencies fehlt oder ist unvollständig.');
+  if (!Array.isArray(dependencies) || !dependencies.every((edge) => typeof edge?.from === 'string' && typeof edge.to === 'string')) errors.push(t('manifest.dependencies fehlt oder ist unvollständig.'));
   if (errors.length > 0) return { errors };
 
   const entries = new Map<string, any>();
   for (const list of CONTENT_LISTS) {
     for (const entry of (content as any)[list]) {
-      if (!isRecord(entry) || typeof entry.key !== 'string') { errors.push(`content.${list} enthält einen Eintrag ohne key.`); continue; }
-      if (entries.has(entry.key)) errors.push(`Doppelter Eintrag ${entry.key}.`);
+      if (!isRecord(entry) || typeof entry.key !== 'string') { errors.push(t('content.{list} enthält einen Eintrag ohne key.', { list })); continue; }
+      if (entries.has(entry.key)) errors.push(t('Doppelter Eintrag {key}.', { key: entry.key }));
       entries.set(entry.key, entry);
     }
   }
   for (const item of (manifest as any).items as any[]) {
     const entry = entries.get(item?.key);
-    if (!entry) { errors.push(`Manifest-Eintrag ${item?.key} hat keinen Inhalt.`); continue; }
-    if (item.checksum !== checksumOf(entry)) errors.push(`Prüfsumme von ${item.key} stimmt nicht - Paket wurde verändert oder ist beschädigt.`);
+    if (!entry) { errors.push(t('Manifest-Eintrag {key} hat keinen Inhalt.', { key: item?.key })); continue; }
+    if (item.checksum !== checksumOf(entry)) errors.push(t('Prüfsumme von {key} stimmt nicht - Paket wurde verändert oder ist beschädigt.', { key: item.key }));
   }
-  if (entries.size !== (manifest as any).items.length) errors.push('Manifest und Inhalt passen nicht zusammen.');
+  if (entries.size !== (manifest as any).items.length) errors.push(t('Manifest und Inhalt passen nicht zusammen.'));
   const rootKey = (manifest as any).root;
   const rootEntry = entries.get(rootKey);
-  if (!rootEntry || !(content as any).forms.includes(rootEntry)) errors.push('Wurzel-Formular des Pakets fehlt.');
+  if (!rootEntry || !(content as any).forms.includes(rootEntry)) errors.push(t('Wurzel-Formular des Pakets fehlt.'));
   for (const form of (content as any).forms as any[]) {
-    if (!isRecord(form.definition) || typeof form.id !== 'string') errors.push(`Formular ${form.key} ist unvollständig.`);
+    if (!isRecord(form.definition) || typeof form.id !== 'string') errors.push(t('Formular {key} ist unvollständig.', { key: form.key }));
   }
   for (const widget of (content as any).widgets as any[]) {
-    if (!entries.has(widget.storedQuery)) errors.push(`Widget ${widget.key} verweist auf fehlende Stored Query ${widget.storedQuery}.`);
-    for (const target of widgetFormIds(widget.configuration)) if (!(content as any).forms.some((form: any) => form.id === target)) errors.push(`Widget ${widget.key} verweist auf ein fehlendes Formular ${target}.`);
+    if (!entries.has(widget.storedQuery)) errors.push(t('Widget {key} verweist auf fehlende Stored Query {storedQuery}.', { key: widget.key, storedQuery: widget.storedQuery }));
+    for (const target of widgetFormIds(widget.configuration)) if (!(content as any).forms.some((form: any) => form.id === target)) errors.push(t('Widget {key} verweist auf ein fehlendes Formular {target}.', { key: widget.key, target }));
   }
   return errors.length > 0 ? { errors } : { bundle: input as unknown as FormBundle, errors };
 }
@@ -709,9 +710,9 @@ const compareVersions = (a: string, b: string): number => a.replace(/-draft$/, '
 /** Why creating this widget here would fail, halfway through the import. */
 function widgetProblem(widget: BundleWidget, target: { query: string; disabled: boolean } | undefined): string | undefined {
   if (!target) return undefined; // EHRbase unreachable, already blocking
-  if (target.disabled) return 'Die AQL-Funktion dieses Widgets ist hier deaktiviert. Bitte zuerst aktivieren.';
+  if (target.disabled) return t('Die AQL-Funktion dieses Widgets ist hier deaktiviert. Bitte zuerst aktivieren.');
   try { assertWidgetConfiguration(widget.configuration, target.query); return undefined; }
-  catch (error) { return `Das Widget passt nicht zur hier vorhandenen Stored Query, es fehlen Spalten oder Angaben: ${(error as Error).message}`; }
+  catch (error) { return t('Das Widget passt nicht zur hier vorhandenen Stored Query, es fehlen Spalten oder Angaben: {message}', { message: (error as Error).message }); }
 }
 
 function sameWidgetConfiguration(a: unknown, b: unknown): boolean {
@@ -745,98 +746,98 @@ export async function planFormBundleImport(input: unknown, deps: BundleDeps = de
     const provider = deps.getTerminologyProvider(terminology.providerId);
     if (!provider?.manage) {
       put(terminology.key, 'terminology', terminology.label, terminology.bindingVersion || '', 'conflict',
-        `Terminologie-Anbieter "${terminology.providerId}" ist hier nicht verfügbar - die Terminologie kann nicht angelegt werden, Codesuche des Feldes funktioniert erst nach Installation des Anbieters.`);
+        t('Terminologie-Anbieter "{providerId}" ist hier nicht verfügbar - die Terminologie kann nicht angelegt werden, Codesuche des Feldes funktioniert erst nach Installation des Anbieters.', { providerId: terminology.providerId }));
       continue;
     }
     let existing;
     try { existing = (await provider.manage.listTerminologies()).find((entry) => entry.terminologyId === terminology.terminologyId); }
-    catch (error: any) { put(terminology.key, 'terminology', terminology.label, '', 'conflict', `Terminologie-Anbieter nicht erreichbar: ${error?.message || 'Fehler'}`, { blocking: true }); continue; }
+    catch (error: any) { put(terminology.key, 'terminology', terminology.label, '', 'conflict', t('Terminologie-Anbieter nicht erreichbar: {message}', { message: error?.message || t('Fehler') }), { blocking: true }); continue; }
     if (!existing) {
-      put(terminology.key, 'terminology', terminology.label, terminology.bindingVersion || '', 'create', `Wird mit ${terminology.concepts.length} Konzepten angelegt${terminology.status === 'published' ? ' und veröffentlicht' : ''}.`);
+      put(terminology.key, 'terminology', terminology.label, terminology.bindingVersion || '', 'create', t('Wird mit {count} Konzepten angelegt{value}.', { count: terminology.concepts.length, value: terminology.status === 'published' ? t(' und veröffentlicht') : '' }));
       continue;
     }
     const concepts = await provider.manage.listConcepts(existing.terminologyId);
-    if (sameConcepts(concepts, terminology.concepts)) put(terminology.key, 'terminology', terminology.label, existing.bindingVersion || '', 'reuse', 'Identische Terminologie vorhanden - wird verwendet.', { targetId: existing.terminologyId });
-    else put(terminology.key, 'terminology', terminology.label, existing.bindingVersion || '', 'conflict', 'Terminologie mit gleicher ID, aber anderem Inhalt vorhanden - die vorhandene wird verwendet, nichts wird überschrieben.', { targetId: existing.terminologyId });
+    if (sameConcepts(concepts, terminology.concepts)) put(terminology.key, 'terminology', terminology.label, existing.bindingVersion || '', 'reuse', t('Identische Terminologie vorhanden - wird verwendet.'), { targetId: existing.terminologyId });
+    else put(terminology.key, 'terminology', terminology.label, existing.bindingVersion || '', 'conflict', t('Terminologie mit gleicher ID, aber anderem Inhalt vorhanden - die vorhandene wird verwendet, nichts wird überschrieben.'), { targetId: existing.terminologyId });
   }
 
   // Reference terminologies
   for (const ref of content.terminologyReferences) {
     const provider = deps.getTerminologyProvider(ref.providerId);
     const version = ref.bindingVersion || ref.namespaceVersion || '';
-    const later = 'Die Formulare funktionieren auch ohne. Codes werden dann von Hand eingegeben und nicht geprüft.';
+    const later = t('Die Formulare funktionieren auch ohne. Codes werden dann von Hand eingegeben und nicht geprüft.');
     if (!provider && ref.optional) {
-      put(ref.key, 'terminology-reference', ref.label, version, 'reference', `Optional. Der Anbieter "${ref.providerId}" ist hier nicht installiert. ${later}`);
+      put(ref.key, 'terminology-reference', ref.label, version, 'reference', t('Optional. Der Anbieter "{providerId}" ist hier nicht installiert. {later}', { providerId: ref.providerId, later }));
       continue;
     }
     if (!provider) {
-      put(ref.key, 'terminology-reference', ref.label, version, 'conflict', `Referenz-Terminologie benötigt den Anbieter "${ref.providerId}", der hier nicht installiert ist.`);
+      put(ref.key, 'terminology-reference', ref.label, version, 'conflict', t('Referenz-Terminologie benötigt den Anbieter "{providerId}", der hier nicht installiert ist.', { providerId: ref.providerId }));
       continue;
     }
     let found: boolean | undefined;
     if (provider.discover && ref.bindingId) {
       try { found = Boolean(await provider.discover.getBinding(ref.bindingId, ref.bindingVersion)); } catch { found = undefined; }
     }
-    if (found === false && ref.optional) put(ref.key, 'terminology-reference', ref.label, version, 'reference', `Optional, hier noch nicht vorhanden. ${later} Unter „Terminologien“ lässt sie sich jederzeit hochladen.`);
-    else if (found === false) put(ref.key, 'terminology-reference', ref.label, version, 'conflict', `Value Set ${ref.bindingId}${version ? ` (${version})` : ''} ist auf dem Terminologieserver nicht vorhanden. Codes werden erst angenommen, wenn es unter „Terminologien“ hochgeladen ist.`);
-    else put(ref.key, 'terminology-reference', ref.label, version, 'reference', found ? 'Auf dem Terminologieserver vorhanden.' : 'Referenz - wird nicht importiert, muss vom Terminologieserver bereitgestellt werden.');
+    if (found === false && ref.optional) put(ref.key, 'terminology-reference', ref.label, version, 'reference', t('Optional, hier noch nicht vorhanden. {later} Unter „Terminologien“ lässt sie sich jederzeit hochladen.', { later }));
+    else if (found === false) put(ref.key, 'terminology-reference', ref.label, version, 'conflict', t('Value Set {bindingId}{value} ist auf dem Terminologieserver nicht vorhanden. Codes werden erst angenommen, wenn es unter „Terminologien“ hochgeladen ist.', { bindingId: ref.bindingId, value: version ? ` (${version})` : '' }));
+    else put(ref.key, 'terminology-reference', ref.label, version, 'reference', found ? t('Auf dem Terminologieserver vorhanden.') : t('Referenz - wird nicht importiert, muss vom Terminologieserver bereitgestellt werden.'));
   }
 
   // Templates
   let remoteTemplates: Array<{ template_id: string; version?: string }> | undefined;
   if (content.templates.length > 0) {
     try { remoteTemplates = await deps.listRemoteTemplates(); }
-    catch (error: any) { planErrors.push(`EHRbase nicht erreichbar (Templates): ${error?.message || 'Fehler'}`); }
+    catch (error: any) { planErrors.push(t('EHRbase nicht erreichbar (Templates): {message}', { message: error?.message || t('Fehler') })); }
   }
   for (const template of content.templates) {
-    if (!remoteTemplates) { put(template.key, 'template', template.templateId, template.version, 'conflict', 'EHRbase nicht erreichbar - Template kann nicht geprüft werden.', { blocking: true }); continue; }
+    if (!remoteTemplates) { put(template.key, 'template', template.templateId, template.version, 'conflict', t('EHRbase nicht erreichbar - Template kann nicht geprüft werden.'), { blocking: true }); continue; }
     const remote = remoteTemplates.find((entry) => entry.template_id === template.templateId);
     const local = await deps.findLocalTemplate(template.templateId);
     if (remote) {
       const versionDiffers = Boolean(remote.version && template.version && remote.version !== template.version);
-      if (versionDiffers) put(template.key, 'template', template.templateId, template.version, 'conflict', `Template existiert in Version ${remote.version} (Paket: ${template.version}) - das vorhandene wird verwendet.`, { targetId: template.templateId });
-      else put(template.key, 'template', template.templateId, template.version, 'reuse', local ? 'Template vorhanden.' : 'Template auf EHRbase vorhanden - wird lokal registriert.', { targetId: template.templateId });
+      if (versionDiffers) put(template.key, 'template', template.templateId, template.version, 'conflict', t('Template existiert in Version {version} (Paket: {version2}) - das vorhandene wird verwendet.', { version: remote.version, version2: template.version }), { targetId: template.templateId });
+      else put(template.key, 'template', template.templateId, template.version, 'reuse', local ? t('Template vorhanden.') : t('Template auf EHRbase vorhanden - wird lokal registriert.'), { targetId: template.templateId });
       continue;
     }
-    if (!template.opt) put(template.key, 'template', template.templateId, template.version, 'conflict', 'Template fehlt auf EHRbase und das Paket enthält kein OPT.', { blocking: true });
-    else put(template.key, 'template', template.templateId, template.version, 'create', 'OPT wird auf EHRbase hochgeladen und lokal registriert.');
+    if (!template.opt) put(template.key, 'template', template.templateId, template.version, 'conflict', t('Template fehlt auf EHRbase und das Paket enthält kein OPT.'), { blocking: true });
+    else put(template.key, 'template', template.templateId, template.version, 'create', t('OPT wird auf EHRbase hochgeladen und lokal registriert.'));
   }
 
   // Stored queries
   let remoteQueries: Array<{ name: string; q: string; version: string }> | undefined;
   if (content.storedQueries.length > 0) {
     try { remoteQueries = await deps.listStoredQueries(); }
-    catch (error: any) { planErrors.push(`EHRbase nicht erreichbar (Stored Queries): ${error?.message || 'Fehler'}`); }
+    catch (error: any) { planErrors.push(t('EHRbase nicht erreichbar (Stored Queries): {message}', { message: error?.message || t('Fehler') })); }
   }
   /** What a widget created by this import will run on. */
   const widgetQueries = new Map<string, { query: string; disabled: boolean }>();
   for (const query of content.storedQueries) {
-    if (!remoteQueries) { put(query.key, 'stored-query', query.qualifiedName, query.version, 'conflict', 'EHRbase nicht erreichbar - Stored Query kann nicht geprüft werden.', { blocking: true }); continue; }
+    if (!remoteQueries) { put(query.key, 'stored-query', query.qualifiedName, query.version, 'conflict', t('EHRbase nicht erreichbar - Stored Query kann nicht geprüft werden.'), { blocking: true }); continue; }
     const remote = remoteQueries.filter((entry) => entry.name === query.qualifiedName)
       .sort((a, b) => b.version.localeCompare(a.version, undefined, { numeric: true }))[0];
     const local = await deps.findAqlFunctionByName(query.packageName, query.name);
     if (local) widgetQueries.set(query.key, { query: local.query, disabled: local.enabled === false });
     else widgetQueries.set(query.key, { query: remote?.q ?? query.query, disabled: false });
-    if (local?.enabled === false) put(query.key, 'stored-query', query.qualifiedName, remote?.version || query.version, 'conflict', 'Die AQL-Funktion ist hier vorhanden, aber deaktiviert. Sie bleibt es und liefert keine Daten.', { targetId: local.id });
-    else if (!remote) put(query.key, 'stored-query', query.qualifiedName, query.version, 'create', 'Wird als Stored Query auf EHRbase definiert.');
-    else if (remote.q.trim() === query.query.trim()) put(query.key, 'stored-query', query.qualifiedName, remote.version, 'reuse', 'Identische Stored Query vorhanden.', { ...(local ? { targetId: local.id } : {}) });
-    else put(query.key, 'stored-query', query.qualifiedName, remote.version, 'conflict', `Stored Query existiert mit anderem AQL (Version ${remote.version}) - die vorhandene wird verwendet, nichts wird überschrieben.`, { ...(local ? { targetId: local.id } : {}) });
+    if (local?.enabled === false) put(query.key, 'stored-query', query.qualifiedName, remote?.version || query.version, 'conflict', t('Die AQL-Funktion ist hier vorhanden, aber deaktiviert. Sie bleibt es und liefert keine Daten.'), { targetId: local.id });
+    else if (!remote) put(query.key, 'stored-query', query.qualifiedName, query.version, 'create', t('Wird als Stored Query auf EHRbase definiert.'));
+    else if (remote.q.trim() === query.query.trim()) put(query.key, 'stored-query', query.qualifiedName, remote.version, 'reuse', t('Identische Stored Query vorhanden.'), { ...(local ? { targetId: local.id } : {}) });
+    else put(query.key, 'stored-query', query.qualifiedName, remote.version, 'conflict', t('Stored Query existiert mit anderem AQL (Version {version}) - die vorhandene wird verwendet, nichts wird überschrieben.', { version: remote.version }), { ...(local ? { targetId: local.id } : {}) });
   }
 
   // Code functions
   for (const fn of content.codeFunctions) {
     const name = `${fn.packageName}.${fn.name}`;
     const existing = await deps.findCodeFunction(fn.packageName, fn.name);
-    if (!existing) put(fn.key, 'code-function', name, '', 'create', 'Wird angelegt.');
-    else if (existing.enabled === false) put(fn.key, 'code-function', name, '', 'conflict', 'Funktion ist hier vorhanden, aber deaktiviert. Sie bleibt es und steht dem Formular nicht zur Verfügung.', { ...(existing.id ? { targetId: existing.id } : {}) });
-    else if (existing.source.trim() === fn.source.trim()) put(fn.key, 'code-function', name, '', 'reuse', 'Identischer Code vorhanden.', { ...(existing.id ? { targetId: existing.id } : {}) });
-    else put(fn.key, 'code-function', name, '', 'conflict', 'Funktion existiert mit anderem Code - die vorhandene wird verwendet, nichts wird überschrieben.', { ...(existing.id ? { targetId: existing.id } : {}) });
+    if (!existing) put(fn.key, 'code-function', name, '', 'create', t('Wird angelegt.'));
+    else if (existing.enabled === false) put(fn.key, 'code-function', name, '', 'conflict', t('Funktion ist hier vorhanden, aber deaktiviert. Sie bleibt es und steht dem Formular nicht zur Verfügung.'), { ...(existing.id ? { targetId: existing.id } : {}) });
+    else if (existing.source.trim() === fn.source.trim()) put(fn.key, 'code-function', name, '', 'reuse', t('Identischer Code vorhanden.'), { ...(existing.id ? { targetId: existing.id } : {}) });
+    else put(fn.key, 'code-function', name, '', 'conflict', t('Funktion existiert mit anderem Code - die vorhandene wird verwendet, nichts wird überschrieben.'), { ...(existing.id ? { targetId: existing.id } : {}) });
   }
 
   // Script connectors (plugin operations - reference only)
   for (const connector of content.scriptConnectors) {
-    if (deps.getScriptConnector(connector.operationId)) put(connector.key, 'script-connector', connector.label, '', 'reference', 'Script-Connector verfügbar.');
-    else put(connector.key, 'script-connector', connector.label, '', 'conflict', `Script-Connector "${connector.operationId}" fehlt - das zugehörige Plugin muss zuerst installiert werden.`, { blocking: true });
+    if (deps.getScriptConnector(connector.operationId)) put(connector.key, 'script-connector', connector.label, '', 'reference', t('Script-Connector verfügbar.'));
+    else put(connector.key, 'script-connector', connector.label, '', 'conflict', t('Script-Connector "{operationId}" fehlt - das zugehörige Plugin muss zuerst installiert werden.', { operationId: connector.operationId }), { blocking: true });
   }
 
   // Forms: reuse an earlier import of exactly this item, otherwise create a
@@ -859,14 +860,14 @@ export async function planFormBundleImport(input: unknown, deps: BundleDeps = de
   const claimed = new Set(candidates.flatMap(({ lineage }) => lineage ?? []));
   for (const { form, previous, identical, ...own } of candidates) {
     const type: BundleItemType = form.isComposition ? 'composition' : 'form';
-    if (identical) { put(form.key, type, form.name, identical.version, 'reuse', `Bereits importiert (${identical.status}, ${identical.version}) - wird verwendet.`, { targetId: identical.id }); continue; }
+    if (identical) { put(form.key, type, form.name, identical.version, 'reuse', t('Bereits importiert ({status}, {version}) - wird verwendet.', { status: identical.status, version: identical.version }), { targetId: identical.id }); continue; }
     const lineage = own.lineage ?? previous.map(formLineageId).find((id) => !claimed.has(id));
-    if (!lineage) { put(form.key, type, form.name, form.version, 'create', 'Wird als Entwurf angelegt.'); continue; }
+    if (!lineage) { put(form.key, type, form.name, form.version, 'create', t('Wird als Entwurf angelegt.')); continue; }
     claimed.add(lineage);
     const newer = previous.filter((row) => formLineageId(row) === lineage).flatMap((row) => originOf(row).sourceVersion ?? [])
       .filter((version) => compareVersions(version, form.version) > 0).sort(compareVersions).at(-1);
     put(form.key, type, form.name, form.version, 'create',
-      `Neue Version als Entwurf in der bestehenden Formularlinie.${newer ? ` Achtung: Hier wurde bereits die neuere Version ${newer} importiert.` : ''}`, { targetLineageId: lineage });
+      t('Neue Version als Entwurf in der bestehenden Formularlinie.{value}', { value: newer ? t(' Achtung: Hier wurde bereits die neuere Version {newer} importiert.', { newer }) : '' }), { targetLineageId: lineage });
   }
 
   // Widgets - after the forms, whose reuse decides whether the actions match.
@@ -900,9 +901,9 @@ export async function planFormBundleImport(input: unknown, deps: BundleDeps = de
       }
     }
     if (problem && !match) put(widget.key, 'widget', widget.name, '', 'conflict', problem, { blocking: true });
-    else if (match) put(widget.key, 'widget', widget.name, '', 'reuse', 'Identisches Widget vorhanden.', { targetId: match.id });
-    else if (existingWidgets.some((entry) => entry.name === widget.name)) put(widget.key, 'widget', widget.name, '', 'create', 'Ein Widget gleichen Namens mit anderer Konfiguration existiert - es wird ein zusätzliches Widget angelegt.');
-    else put(widget.key, 'widget', widget.name, '', 'create', 'Wird angelegt.');
+    else if (match) put(widget.key, 'widget', widget.name, '', 'reuse', t('Identisches Widget vorhanden.'), { targetId: match.id });
+    else if (existingWidgets.some((entry) => entry.name === widget.name)) put(widget.key, 'widget', widget.name, '', 'create', t('Ein Widget gleichen Namens mit anderer Konfiguration existiert - es wird ein zusätzliches Widget angelegt.'));
+    else put(widget.key, 'widget', widget.name, '', 'create', t('Wird angelegt.'));
   }
 
   const order = importOrder(bundle);
@@ -953,7 +954,7 @@ function remapDefinition(
 /** Thrown when the plan has blocking entries; carries the plan so the route can show it. */
 export class BundleImportBlockedError extends HttpError {
   constructor(public readonly plan: BundlePlan) {
-    super(plan.entries.length === 0 ? 400 : 409, 'Formular-Paket kann nicht importiert werden.', {
+    super(plan.entries.length === 0 ? 400 : 409, t('Formular-Paket kann nicht importiert werden.'), {
       code: 'BUNDLE_IMPORT_BLOCKED',
       messages: [...plan.errors, ...plan.entries.filter((entry) => entry.blocking).map((entry) => `${entry.name}: ${entry.message}`)]
         .map((message) => ({ severity: 'error' as const, message })),
@@ -1115,7 +1116,7 @@ export async function publishImportedForms(result: BundleImportResult, deps: Bun
     const form = await deps.findForm(entry.targetId);
     if (!form || form.status === 'published') continue;
     const fail = (message: string) => ({ ...publication, failed: { id: form.id, name: form.name, message } });
-    if (((form.canonical_json as { revision?: number } | null)?.revision ?? 0) > 0) return fail('Der Entwurf wurde hier bereits bearbeitet. Bitte prüfen und selbst veröffentlichen.');
+    if (((form.canonical_json as { revision?: number } | null)?.revision ?? 0) > 0) return fail(t('Der Entwurf wurde hier bereits bearbeitet. Bitte prüfen und selbst veröffentlichen.'));
     try {
       const { version } = await deps.publishForm(form.id);
       publication.published.push({ id: form.id, name: form.name, version });

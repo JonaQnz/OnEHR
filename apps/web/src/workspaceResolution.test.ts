@@ -69,7 +69,7 @@ describe('workspace package resolution', () => {
     const { baseUrl, paths } = readTsconfigPaths();
     const aliases = readViteAliases();
 
-    for (const key of ['core', 'core/aql-runtime', 'openehr-engine']) {
+    for (const key of ['core', 'core/aql-runtime', 'openehr-engine', 'plugin-api']) {
       const aliasTarget =
         key === 'core/aql-runtime' ? path.join(aliases.core!, 'aql-runtime') : aliases[key]!;
 

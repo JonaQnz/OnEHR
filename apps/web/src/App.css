@@ -90,6 +90,8 @@
 .sidebar-bottom .sidebar-group-label { margin-top: .5rem; }
 
 .sidebar-item { cursor: pointer; }
+.sidebar-item select, .language-switch select { flex: 1; min-width: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.language-switch { display: flex; align-items: center; justify-content: center; gap: .5rem; width: max-content; margin: 1.25rem auto 0; color: var(--text-muted); font-size: .85rem; }
 .sidebar-item input { margin: 0; accent-color: var(--primary); }
 .sidebar-item.is-on { color: var(--primary-hover); }
 

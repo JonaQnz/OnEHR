@@ -7,7 +7,11 @@ const EXPECTED_RUNTIME_EXPORTS = [
   'PLUGIN_HOST_INFO',
   'PLUGIN_PERMISSIONS',
   'PluginRegistry',
+  'currentLanguage',
+  'currentLocale',
   'defineFunctionPackage',
+  'msg',
+  't',
   'withTimeout',
 ];
 

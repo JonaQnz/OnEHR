@@ -1,7 +1,5 @@
-import {
-  codeSystemName, describeFhirPath, fhirElementOf, fhirElements, fhirPlaceOf, readableConditionPath, shortUrl,
-  type ConnectionMapping, type FhirElement,
-} from 'core';
+import { currentLocale, codeSystemName, describeFhirPath, fhirElementOf, fhirElements, fhirPlaceOf, readableConditionPath, shortUrl,
+  type ConnectionMapping, type FhirElement } from 'core';
 
 /** What the list of the connected system says about one conversion, in words. */
 export interface MappingConditions {
@@ -18,7 +16,7 @@ export interface NamedPlace { path: string; label: string; element: FhirElement 
 const inOrder = (resourceType: string) => {
   const elements = fhirElements(resourceType).map(({ path }) => path);
   const rank = (path: string) => { const at = elements.indexOf(fhirElementOf(resourceType, path)?.path ?? ''); return at < 0 ? elements.length : at; };
-  return (a: { path: string; label: string }, b: { path: string; label: string }) => rank(a.path) - rank(b.path) || a.label.localeCompare(b.label, 'de');
+  return (a: { path: string; label: string }, b: { path: string; label: string }) => rank(a.path) - rank(b.path) || a.label.localeCompare(b.label, currentLocale());
 };
 
 export function readConditions({ source, conditions }: Pick<ConnectionMapping, 'source' | 'conditions'>): MappingConditions {

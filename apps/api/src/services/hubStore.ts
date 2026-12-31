@@ -1,3 +1,4 @@
+import { t } from 'core';
 import { createHash, randomUUID } from 'node:crypto';
 import { link, mkdir, readFile, readdir, rename, rm, unlink, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -18,14 +19,14 @@ export function hubStore<T extends HubRecord>(name: string) {
   const root = () => join(process.env.DATA_DIR || resolve(__dirname, '../../../../data'), name);
 
   async function read(id: string): Promise<T> {
-    if (!validId.test(id)) throw new HttpError(404, 'Einreichung nicht gefunden.');
+    if (!validId.test(id)) throw new HttpError(404, t('Einreichung nicht gefunden.'));
     const folder = join(root(), id);
     try {
       const record = JSON.parse(await readFile(join(folder, 'entry.json'), 'utf8'));
       try { return { ...record, ...JSON.parse(await readFile(join(folder, 'decision.json'), 'utf8')) }; }
       catch (e: any) { if (e.code !== 'ENOENT') throw e; return record; }
     } catch (e: any) {
-      if (e.code === 'ENOENT') throw new HttpError(404, 'Einreichung nicht gefunden.');
+      if (e.code === 'ENOENT') throw new HttpError(404, t('Einreichung nicht gefunden.'));
       throw e;
     }
   }
@@ -60,7 +61,7 @@ export function hubStore<T extends HubRecord>(name: string) {
         await rename(temp, join(root(), record.id));
       } catch (e: any) {
         await rm(temp, { recursive: true, force: true });
-        if (['EEXIST', 'ENOTEMPTY'].includes(e.code)) throw new HttpError(409, 'Bereits eingereicht.');
+        if (['EEXIST', 'ENOTEMPTY'].includes(e.code)) throw new HttpError(409, t('Bereits eingereicht.'));
         throw e;
       }
     },
@@ -68,13 +69,13 @@ export function hubStore<T extends HubRecord>(name: string) {
     async decide(id: string, body: any, reviewer: string) {
       const { status, reason } = body ?? {};
       if (!['approved', 'rejected'].includes(status) || typeof reason !== 'string' || reason.length > 500 || (status === 'rejected' && !reason.trim()))
-        throw new HttpError(400, 'Für eine Ablehnung ist eine Begründung erforderlich.');
+        throw new HttpError(400, t('Für eine Ablehnung ist eine Begründung erforderlich.'));
       const folder = join(root(), (await read(id)).id);
       const temp = join(folder, randomUUID());
       await writeFile(temp, JSON.stringify({ status, reason: reason.trim(), reviewer, reviewedAt: new Date().toISOString() }));
       try { await link(temp, join(folder, 'decision.json')); }
       catch (e: any) {
-        if (e.code === 'EEXIST') throw new HttpError(409, 'Diese Einreichung wurde bereits geprüft.');
+        if (e.code === 'EEXIST') throw new HttpError(409, t('Diese Einreichung wurde bereits geprüft.'));
         throw e;
       } finally { await unlink(temp); }
       return { status };

@@ -1,4 +1,4 @@
-import { collectRuntimeFields, getCompositionDefinition, migrateCanonicalFormToV1, normalizeWidgetActions, widgetTakeProblems, type CompositionBlock, type FormDefinitionV1, type FormRuntimeMode, type JsonValue, type WidgetActions, type WidgetTake } from 'core';
+import { collectRuntimeFields, getCompositionDefinition, migrateCanonicalFormToV1, normalizeWidgetActions, widgetTakeProblems, type CompositionBlock, type FormDefinitionV1, type FormRuntimeMode, type JsonValue, type WidgetActions, type WidgetTake, currentLanguage, formInLanguage, t } from 'core';
 import type { CompositionSession } from '@prisma/client';
 import prisma from '../db/prisma';
 import { HttpError } from '../middleware/errorHandler';
@@ -25,9 +25,9 @@ export async function assertWidgetActionForm(actions: WidgetActions | undefined)
   if (!actions) return;
   for (const id of new Set([actions.formId, ...(actions.take ? [actions.take.formId] : [])])) {
     const form = await prisma.form.findUnique({ where: { id } });
-    if (!form) throw new HttpError(422, 'Das Zielformular der Widget-Aktionen gibt es nicht.');
+    if (!form) throw new HttpError(422, t('Das Zielformular der Widget-Aktionen gibt es nicht.'));
     if ((form.canonical_json as { extensions?: Record<string, unknown> } | null)?.extensions?.['watehr.composition']) {
-      throw new HttpError(422, 'Widget-Aktionen öffnen einen Formularteil, kein zusammengesetztes Formular.');
+      throw new HttpError(422, t('Widget-Aktionen öffnen einen Formularteil, kein zusammengesetztes Formular.'));
     }
   }
 }
@@ -46,22 +46,22 @@ async function publishedForm(id: string) {
  */
 export async function resolveWidgetTake(actions: WidgetActions & { take: WidgetTake }, caseId?: string) {
   const [source, target] = await Promise.all([publishedForm(actions.formId), publishedForm(actions.take.formId)]);
-  if (!source || !target) return { unavailable: 'Übernehmen ist gesperrt: Eines der beiden Formulare ist nicht veröffentlicht.' };
+  if (!source || !target) return { unavailable: t('Übernehmen ist gesperrt: Eines der beiden Formulare ist nicht veröffentlicht.') };
   const problems = widgetTakeProblems(formDefinition(source), formDefinition(target), actions.take);
-  if (problems.length) return { target, unavailable: `Übernehmen ist gesperrt, die Feldzuordnung ist unvollständig: ${problems.join(' ')}` };
+  if (problems.length) return { target, unavailable: t('Übernehmen ist gesperrt, die Feldzuordnung ist unvollständig: {problems}', { problems: problems.join(' ') }) };
   // A missing case is unknown, never "valid for the whole patient".
-  if (!caseId && actions.take.fields.some((field) => field.fromCase)) return { target, unavailable: 'Übernehmen ist gesperrt: Dafür muss ein Fall ausgewählt sein.' };
+  if (!caseId && actions.take.fields.some((field) => field.fromCase)) return { target, unavailable: t('Übernehmen ist gesperrt: Dafür muss ein Fall ausgewählt sein.') };
   return { source, target };
 }
 
 /**
- * How the form words its choices, by the text the template prescribes for the
+ * How the form words its choices in the language of the reader, by the text the template prescribes for the
  * document. A query returns the latter ("Active"), people chose "Aktiv".
  * Leaves out what two fields word differently.
  */
-export function optionLabels(definition: Pick<FormDefinitionV1, 'layout' | 'locales'>): Record<string, string> {
+export function optionLabels(definition: Pick<FormDefinitionV1, 'layout' | 'locales' | 'settings'>): Record<string, string> {
   const labels = new Map<string, string | undefined>();
-  for (const { options } of collectRuntimeFields(definition)) {
+  for (const { options } of collectRuntimeFields(formInLanguage(definition, currentLanguage()))) {
     for (const { rmValue, text } of options) {
       if (rmValue && text) labels.set(rmValue, labels.has(rmValue) && labels.get(rmValue) !== text ? undefined : text);
     }
@@ -74,7 +74,7 @@ export async function resolveWidgetActions(configuration: unknown, caseId?: stri
   const actions = normalizeWidgetActions((configuration as { actions?: unknown } | null)?.actions);
   if (!actions) return undefined;
   const form = await publishedForm(actions.formId);
-  if (!form) return { ...actions, unavailable: 'Das Zielformular ist nicht veröffentlicht.' };
+  if (!form) return { ...actions, unavailable: t('Das Zielformular ist nicht veröffentlicht.') };
   // Only wording: a definition that cannot be read must not take the widget down.
   let labels: Record<string, string> = {};
   try { labels = optionLabels(formDefinition(form)); } catch { /* the stored text is shown instead */ }
@@ -98,8 +98,8 @@ export async function assertWidgetAction(block: Extract<CompositionBlock, { type
     throw new HttpError(422, 'This Form Section is not an action of the referenced widget');
   }
   const allowed = source ? mode === 'create' : mode === 'view' ? actions.open : mode === 'edit' ? actions.edit : mode === 'create' && actions.create;
-  if (!allowed || (parentMode === 'view' && mode !== 'view')) throw new HttpError(403, 'Diese Aktion ist hier nicht erlaubt.');
-  if ((source || mode !== 'create') && !compositionUidFromReference(source || reference)) throw new HttpError(422, 'Diese Zeile verweist auf kein Dokument.');
+  if (!allowed || (parentMode === 'view' && mode !== 'view')) throw new HttpError(403, t('Diese Aktion ist hier nicht erlaubt.'));
+  if ((source || mode !== 'create') && !compositionUidFromReference(source || reference)) throw new HttpError(422, t('Diese Zeile verweist auf kein Dokument.'));
   return actions;
 }
 
@@ -111,7 +111,7 @@ export async function assertNotTakenOver(parent: Pick<CompositionSession, 'child
     where: { id: { in: ids }, sourceReference: { not: null }, status: { not: 'cancelled' } }, select: { sourceReference: true },
   }) : [];
   if (taken.some((row) => compositionUidFromReference(row.sourceReference) === uid)) {
-    throw new HttpError(409, 'Dieses Dokument wurde in diesem Formular bereits übernommen.', { code: 'DOCUMENT_ALREADY_TAKEN' });
+    throw new HttpError(409, t('Dieses Dokument wurde in diesem Formular bereits übernommen.'), { code: 'DOCUMENT_ALREADY_TAKEN' });
   }
 }
 
@@ -133,6 +133,6 @@ export async function assertDocumentNotOpen(parent: Pick<CompositionSession, 'ch
     select: { providerReference: true, draftReference: true },
   }) : [];
   if (open.some((row) => compositionUidFromReference(row.providerReference) === uid || compositionUidFromReference(row.draftReference) === uid)) {
-    throw new HttpError(409, 'Dieses Dokument wird in diesem Formular bereits bearbeitet.', { code: 'DOCUMENT_ALREADY_OPEN' });
+    throw new HttpError(409, t('Dieses Dokument wird in diesem Formular bereits bearbeitet.'), { code: 'DOCUMENT_ALREADY_OPEN' });
   }
 }

@@ -40,7 +40,7 @@ test('readableConditionPath uses the same notation as a flattened resource', () 
 
 test('real paths are described in words', () => {
   assert.equal(describeFhirPath('Condition', 'code.coding(icd-10-gm).code'), 'Diagnose · Code (ICD-10-GM)');
-  assert.equal(describeFhirPath('Condition', 'code.coding(icd-10-gm).extension(seitenlokalisation).valueCoding.code'), 'Diagnose · Seite · Code (ICD-10-GM)');
+  assert.equal(describeFhirPath('Condition', 'code.coding(icd-10-gm).extension(seitenlokalisation).valueCoding.code'), 'Diagnose · Körperseite · Code (ICD-10-GM)');
   assert.equal(describeFhirPath('Observation', 'component(8480-6).valueQuantity.value'), 'Teilwert · systolisch');
   assert.equal(describeFhirPath('Condition', 'note.text'), 'Kommentar');
   assert.equal(describeFhirPath('Condition', 'somethingNew.code'), 'somethingNew · Code');
@@ -53,7 +53,7 @@ test('real paths are described in words', () => {
   assert.equal(fhirPlaceOf('code.coding(icd-10-gm).display'), fhirPlaceOf('code.coding(icd-10-gm).code'));
   assert.equal(fhirPlaceOf('code.text'), 'code.text');
   assert.equal(fhirPlaceOf('status'), 'status');
-  assert.equal(describeFhirPath('Condition', fhirPlaceOf('code.coding(icd-10-gm).extension(seitenlokalisation).valueCoding.code')), 'Diagnose · Seite (ICD-10-GM)');
+  assert.equal(describeFhirPath('Condition', fhirPlaceOf('code.coding(icd-10-gm).extension(seitenlokalisation).valueCoding.code')), 'Diagnose · Körperseite (ICD-10-GM)');
   assert.equal(describeFhirPath('Condition', fhirPlaceOf('encounter.identifier.value')), 'Fallnummer');
   assert.equal(describeFhirPath('Observation', fhirPlaceOf('valueQuantity.unit')), 'Messwert');
   assert.equal(fhirElementOf('Condition', 'encounter.identifier.system').path, 'encounter.identifier.value');

@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import React, { useContext } from 'react';
 import { useDrop } from 'react-dnd';
 import FormElements from '../sortable-form-elements';
@@ -26,7 +27,7 @@ export default function Dustbin({ accepts, data, items, col, ...props }) {
   return (
     <div ref={drop} className={`rfb-slot ${item ? 'filled' : 'empty'} ${over ? (allowed ? 'rfb-drop-active' : 'rfb-drop-invalid') : ''}`}>
       {Element ? <Element {...props} mutable={false} id={item.id} index={col} data={child} />
-        : <span>＋ Hier ablegen</span>}
+        : <span>{t('＋ Hier ablegen')}</span>}
     </div>
   );
 }

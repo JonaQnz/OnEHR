@@ -1,3 +1,4 @@
+import { t } from 'core';
 import { useEffect, useRef, useState } from 'react';
 import { ClipboardCopy, Download, FileSpreadsheet, FileText } from 'lucide-react';
 import type { MappingTemplateDetail } from 'core';
@@ -23,14 +24,14 @@ export function ExportMenu({ detail, fields, shown }: { detail: MappingTemplateD
   const name = `${detail.templateId}-fhir-mapping`;
   const copy = () => void navigator.clipboard?.writeText(mappingWishes(detail, fields)).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1800); }).catch(() => undefined);
   return <details ref={menu} className="flow-menu">
-    <summary className="btn btn-secondary"><Download size={15} /> Exportieren</summary>
+    <summary className="btn btn-secondary"><Download size={15} /> {t('Exportieren')}</summary>
     <div>
       <button type="button" disabled={!wishes} onClick={copy}><ClipboardCopy size={15} />
-        <span><strong>{copied ? 'Kopiert' : 'Wunschliste kopieren'}</strong><small>{wishes ? `${wishes === 1 ? 'Ein geplantes Ziel' : `${wishes} geplante Ziele`} fürs Mapping-Team` : 'Noch keine Ziele geplant'}</small></span></button>
+        <span><strong>{copied ? t('Kopiert') : t('Wunschliste kopieren')}</strong><small>{wishes ? t('{value} fürs Mapping-Team', { value: wishes === 1 ? t('Ein geplantes Ziel') : t('{wishes} geplante Ziele', { wishes }) }) : t('Noch keine Ziele geplant')}</small></span></button>
       <button type="button" disabled={!wishes} onClick={() => download(`${name}.md`, mappingWishes(detail, fields), 'text/markdown;charset=utf-8')}><FileText size={15} />
-        <span><strong>Wunschliste als Datei</strong><small>Markdown, passt in jedes Ticket</small></span></button>
+        <span><strong>{t('Wunschliste als Datei')}</strong><small>{t('Markdown, passt in jedes Ticket')}</small></span></button>
       <button type="button" onClick={() => download(`${name}.csv`, mappingCsv(detail, shown), 'text/csv;charset=utf-8')}><FileSpreadsheet size={15} />
-        <span><strong>{shown.length === fields.length ? 'Alle Felder' : 'Felder des Formulars'} für Excel</strong><small>Mit Zielen und Übersetzungen</small></span></button>
+        <span><strong>{shown.length === fields.length ? t('Alle Felder') : t('Felder des Formulars')} {t('für Excel')}</strong><small>{t('Mit Zielen und Übersetzungen')}</small></span></button>
     </div>
   </details>;
 }

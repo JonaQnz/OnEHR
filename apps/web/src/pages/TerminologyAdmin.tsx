@@ -1,4 +1,4 @@
-import { collectRuntimeFields } from 'core';
+import { collectRuntimeFields, t as translate } from 'core';
 import { useDraftGuard, useGuardedExit } from '../hooks/useDraftGuard';
 import { useRef, useEffect, useState } from 'react';
 import { Tags, Plus, Trash2, Send, Archive } from 'lucide-react';
@@ -18,7 +18,7 @@ interface TerminologyConcept { namespace: string; namespaceVersion?: string; cod
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const response = await fetch(`${API_BASE_URL}${path}`, { ...options, headers: { ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...(options.headers || {}) } });
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body.error || `Anfrage fehlgeschlagen (${response.status})`);
+  if (!response.ok) throw new Error(body.error || translate('Anfrage fehlgeschlagen ({status})', { status: response.status }));
   return body as T;
 }
 
@@ -47,11 +47,11 @@ function CatalogUsage({ provider, catalog }: { provider: string; catalog: Custom
     finally { setLoading(false); }
   }
   return <div className="term-usage">
-    <button className="btn btn-secondary" type="button" disabled={loading} onClick={check}>Verwendung in Formularen prüfen</button>
-    {loading ? <p role="status">Suche in Formularfeldern …</p>
-      : failed ? <p role="alert">Verwendung konnte nicht geprüft werden.</p>
+    <button className="btn btn-secondary" type="button" disabled={loading} onClick={check}>{translate('Verwendung in Formularen prüfen')}</button>
+    {loading ? <p role="status">{translate('Suche in Formularfeldern …')}</p>
+      : failed ? <p role="alert">{translate('Verwendung konnte nicht geprüft werden.')}</p>
       : matches?.length ? <ul>{matches.map(form => <li key={form.id}>{form.name} · v{form.version}</li>)}</ul>
-      : matches && <p>Keine direkte Feldbindung gefunden.</p>}
+      : matches && <p>{translate('Keine direkte Feldbindung gefunden.')}</p>}
   </div>;
 }
 
@@ -67,7 +67,7 @@ function CatalogUsage({ provider, catalog }: { provider: string; catalog: Custom
  * FormBuilder.tsx for how a field then gets bound to one of these.
  */
 export default function TerminologyAdmin() {
-  useDocumentTitle('Terminologien');
+  useDocumentTitle(translate('Terminologien'));
   const { permissions } = useAuth();
   const canPublish = permissions.includes('terminology.publish');
 
@@ -169,12 +169,12 @@ export default function TerminologyAdmin() {
   };
 
   const createTerminology = () => run(async () => {
-    if (!newId.trim() || !newLabel.trim()) { setError('Id und Anzeigename sind erforderlich.'); return; }
+    if (!newId.trim() || !newLabel.trim()) { setError(translate('Id und Anzeigename sind erforderlich.')); return; }
     const summary = await request<CustomTerminologySummary>(`/terminology/manage/terminologies?provider=${encodeURIComponent(providerId)}`, { method: 'POST', body: JSON.stringify({ id: newId, label: newLabel }) });
     setNewId(''); setNewLabel('');
     await loadTerminologies(providerId);
     await selectTerminology(summary);
-    setNotice(`Terminologie "${summary.label}" angelegt (Entwurf).`);
+    setNotice(translate('Terminologie "{label}" angelegt (Entwurf).', { label: summary.label }));
   });
 
   const saveConcept = () => run(async () => {
@@ -189,7 +189,7 @@ export default function TerminologyAdmin() {
     });
     setDraft(emptyDraft);
     await refreshSelected(terminologyId);
-    setNotice(`Konzept "${draft.code}" gespeichert.`);
+    setNotice(translate('Konzept "{code}" gespeichert.', { code: draft.code }));
   });
 
   const removeConcept = (code: string) => run(async () => {
@@ -213,7 +213,7 @@ export default function TerminologyAdmin() {
     // a real retire (v2 -> back to v1) showing v2's 3 concepts mislabeled
     // as v1's, which only has 2.
     await selectTerminology(summary);
-    setNotice(`Version ${summary.bindingVersion} veröffentlicht - ab jetzt unveränderlich. Weitere Bearbeitung öffnet automatisch eine neue Entwurfsversion.`);
+    setNotice(translate('Version {bindingVersion} veröffentlicht - ab jetzt unveränderlich. Weitere Bearbeitung öffnet automatisch eine neue Entwurfsversion.', { bindingVersion: summary.bindingVersion }));
   });
 
   const retire = () => run(async () => {
@@ -222,16 +222,16 @@ export default function TerminologyAdmin() {
     await loadTerminologies(providerId);
     // See the matching comment in publish() above - same stale-concepts bug.
     await selectTerminology(summary);
-    setNotice('Version zurückgezogen - bleibt für bereits gebundene Formulare lesbar, aber nicht mehr neu wählbar.');
+    setNotice(translate('Version zurückgezogen - bleibt für bereits gebundene Formulare lesbar, aber nicht mehr neu wählbar.'));
   });
 
   const isDraft = selected?.status === 'draft';
 
   return (
     <div className="term-page" style={{ maxWidth: '1100px', margin: '0 auto' }}>
-      <h1 style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', margin: '0 0 0.3rem' }}><Tags size={22} /> Terminologien</h1>
+      <h1 style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', margin: '0 0 0.3rem' }}><Tags size={22} /> {translate('Terminologien')}</h1>
       <p style={{ color: '#64748b', fontSize: '0.88rem', margin: '0 0 1.25rem' }}>
-        Codelisten für Auswahl- und Suchfelder bearbeiten und als feste Version veröffentlichen.
+        {translate('Codelisten für Auswahl- und Suchfelder bearbeiten und als feste Version veröffentlichen.')}
       </p>
 
           {error && <div role="alert" className="card" style={{ padding: '0.75rem 1rem', marginBottom: '1rem', color: '#b91c1c', background: '#fee2e2', border: '1px solid #fecaca' }}>{error}</div>}
@@ -241,7 +241,7 @@ export default function TerminologyAdmin() {
       </>}
       {manageProviders.length === 0 && (
         <div className="card" style={{ padding: '1rem', color: '#64748b' }}>
-          Kein Terminologie-Provider mit Verwaltungsfähigkeit ("manage") registriert - ist ein Terminologie-Plugin (z. B. HAPI Terminologie-Server) installiert und aktiviert?
+          {translate('Kein Terminologie-Provider mit Verwaltungsfähigkeit ("manage") registriert - ist ein Terminologie-Plugin (z. B. HAPI Terminologie-Server) installiert und aktiviert?')}
         </div>
       )}
 
@@ -266,8 +266,8 @@ export default function TerminologyAdmin() {
 
           <div className="term-grid" style={{ display: 'grid', gap: '1.25rem', alignItems: 'start' }}>
             <div className="card" style={{ padding: '1rem' }}>
-              <div style={{ fontWeight: 600, marginBottom: '0.6rem' }}>Eigene Terminologien</div>
-              <input className="form-input" type="search" aria-label="Kataloge durchsuchen" placeholder="Katalog suchen …" value={search} onChange={e => setSearch(e.target.value)} />
+              <div style={{ fontWeight: 600, marginBottom: '0.6rem' }}>{translate('Eigene Terminologien')}</div>
+              <input className="form-input" type="search" aria-label={translate('Kataloge durchsuchen')} placeholder={translate('Katalog suchen …')} value={search} onChange={e => setSearch(e.target.value)} />
               <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
                 {catalogs.map((item) => (
                   <li key={item.terminologyId}>
@@ -281,43 +281,43 @@ export default function TerminologyAdmin() {
                     >
                       <div style={{ fontWeight: 500 }}>{item.label}</div>
                       <div style={{ fontSize: '0.75rem', color: '#64748b' }}>
-                        {item.status === 'draft' ? 'Entwurf' : item.status === 'published' ? `Veröffentlicht · v${item.bindingVersion}` : `Zurückgezogen · v${item.bindingVersion}`}
-                        {typeof item.conceptCount === 'number' ? ` · ${item.conceptCount} Konzepte` : ''}
+                        {item.status === 'draft' ? translate('Entwurf') : item.status === 'published' ? translate('Veröffentlicht · v{bindingVersion}', { bindingVersion: item.bindingVersion }) : translate('Zurückgezogen · v{bindingVersion}', { bindingVersion: item.bindingVersion })}
+                        {typeof item.conceptCount === 'number' ? translate(' · {conceptCount} Konzepte', { conceptCount: item.conceptCount }) : ''}
                       </div>
                     </button>
                   </li>
                 ))}
-                {!!terminologies.length && !catalogs.length && <li>Keine Treffer</li>}
-                {terminologies.length === 0 && <li style={{ color: '#94a3b8', fontSize: '0.82rem', padding: '0.3rem 0.6rem' }}>Noch keine eigenen Terminologien.</li>}
+                {!!terminologies.length && !catalogs.length && <li>{translate('Keine Treffer')}</li>}
+                {terminologies.length === 0 && <li style={{ color: '#94a3b8', fontSize: '0.82rem', padding: '0.3rem 0.6rem' }}>{translate('Noch keine eigenen Terminologien.')}</li>}
               </ul>
               <div style={{ borderTop: '1px solid #e2e8f0', marginTop: '0.75rem', paddingTop: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-                <input disabled={busy} className="form-input" placeholder="id, z. B. interne-medikamentenliste" value={newId} onChange={(e) => setNewId(e.target.value)} />
-                <input disabled={busy} className="form-input" placeholder="Anzeigename" value={newLabel} onChange={(e) => setNewLabel(e.target.value)} />
+                <input disabled={busy} className="form-input" placeholder={translate('id, z. B. interne-medikamentenliste')} value={newId} onChange={(e) => setNewId(e.target.value)} />
+                <input disabled={busy} className="form-input" placeholder={translate('Anzeigename')} value={newLabel} onChange={(e) => setNewLabel(e.target.value)} />
                 <button type="button" className="btn btn-secondary" disabled={busy || editing} onClick={() => void createTerminology()} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', justifyContent: 'center' }}>
-                  <Plus size={16} /> Neue Terminologie
+                  <Plus size={16} /> {translate('Neue Terminologie')}
                 </button>
               </div>
             </div>
 
             <div className="card" style={{ padding: '1rem', minHeight: '20rem' }}>
-              {!selected && <div style={{ color: '#94a3b8' }}>Terminologie auswählen oder neu anlegen.</div>}
+              {!selected && <div style={{ color: '#94a3b8' }}>{translate('Terminologie auswählen oder neu anlegen.')}</div>}
               {selected && (
                 <>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.75rem' }}>
                     <div>
                       <div style={{ fontWeight: 600, fontSize: '1.05rem' }}>{selected.label}</div>
                       <div style={{ fontSize: '0.78rem', color: '#64748b' }}>
-                        <code>{selected.bindingId}</code> · {selected.status === 'draft' ? 'Entwurf (bearbeitbar)' : selected.status === 'published' ? `Veröffentlicht, unveränderlich (v${selected.bindingVersion})` : `Zurückgezogen (v${selected.bindingVersion})`}
+                        <code>{selected.bindingId}</code> · {selected.status === 'draft' ? translate('Entwurf (bearbeitbar)') : selected.status === 'published' ? translate('Veröffentlicht, unveränderlich (v{bindingVersion})', { bindingVersion: selected.bindingVersion }) : translate('Zurückgezogen (v{bindingVersion})', { bindingVersion: selected.bindingVersion })}
                       </div>
                     </div>
                     {canPublish && isDraft && (
-                      <button type="button" className="btn" disabled={!ready || editing || busy || concepts.length === 0} onClick={() => void publish()} title={concepts.length === 0 ? 'Mindestens ein Konzept erforderlich' : undefined} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                        <Send size={15} /> Veröffentlichen
+                      <button type="button" className="btn" disabled={!ready || editing || busy || concepts.length === 0} onClick={() => void publish()} title={concepts.length === 0 ? translate('Mindestens ein Konzept erforderlich') : undefined} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                        <Send size={15} /> {translate('Veröffentlichen')}
                       </button>
                     )}
                     {canPublish && selected.status === 'published' && (
                       <button type="button" className="btn btn-secondary" disabled={!ready || editing || busy} onClick={() => void retire()} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                        <Archive size={15} /> Zurückziehen
+                        <Archive size={15} /> {translate('Zurückziehen')}
                       </button>
                     )}
                   </div>
@@ -325,14 +325,14 @@ export default function TerminologyAdmin() {
                   {permissions.includes('form.execute') && <CatalogUsage
                     key={JSON.stringify([providerId, selected.terminologyId, selected.revision])}
                     provider={providerId} catalog={selected} />}
-                  {loading && <p role="status">Konzepte werden geladen …</p>}
+                  {loading && <p role="status">{translate('Konzepte werden geladen …')}</p>}
                   {ready && <>
-                  <input className="form-input" type="search" aria-label="Konzepte durchsuchen" placeholder="Code oder Text suchen …" value={filter} onChange={e => setFilter(e.target.value)} />
+                  <input className="form-input" type="search" aria-label={translate('Konzepte durchsuchen')} placeholder={translate('Code oder Text suchen …')} value={filter} onChange={e => setFilter(e.target.value)} />
                   <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
                     <thead>
                       <tr style={{ textAlign: 'left', borderBottom: '1px solid #e2e8f0', color: '#64748b' }}>
                         <th style={{ padding: '0.35rem' }}>Code</th>
-                        <th style={{ padding: '0.35rem' }}>Anzeigetext</th>
+                        <th style={{ padding: '0.35rem' }}>{translate('Anzeigetext')}</th>
                         <th style={{ padding: '0.35rem' }}>Definition</th>
                         <th style={{ padding: '0.35rem' }} />
                       </tr>
@@ -340,30 +340,30 @@ export default function TerminologyAdmin() {
                     <tbody>
                       {results.map((concept) => (
                         <tr key={concept.code} style={{ borderBottom: '1px solid #f1f5f9', opacity: concept.active === false ? 0.6 : 1 }}>
-                          <td style={{ padding: '0.35rem', fontFamily: 'monospace' }}>{concept.code}{concept.active === false ? ' (inaktiv)' : ''}</td>
+                          <td style={{ padding: '0.35rem', fontFamily: 'monospace' }}>{concept.code}{concept.active === false ? translate(' (inaktiv)') : ''}</td>
                           <td style={{ padding: '0.35rem' }}>{concept.display}</td>
                           <td style={{ padding: '0.35rem', color: '#64748b' }}>{concept.definition}</td>
                           <td style={{ padding: '0.35rem' }}>
-                            <button type="button" title="Konzept entfernen" disabled={editing || busy} onClick={() => void removeConcept(concept.code)} style={{ border: 0, background: 'transparent', color: '#b91c1c', cursor: 'pointer' }}><Trash2 size={15} /></button>
+                            <button type="button" title={translate('Konzept entfernen')} disabled={editing || busy} onClick={() => void removeConcept(concept.code)} style={{ border: 0, background: 'transparent', color: '#b91c1c', cursor: 'pointer' }}><Trash2 size={15} /></button>
                           </td>
                         </tr>
                       ))}
-                      {results.length === 0 && <tr><td colSpan={4} style={{ padding: '0.5rem', color: '#94a3b8' }}>{concepts.length ? 'Keine Treffer' : 'Noch keine Konzepte.'}</td></tr>}
+                      {results.length === 0 && <tr><td colSpan={4} style={{ padding: '0.5rem', color: '#94a3b8' }}>{concepts.length ? translate('Keine Treffer') : translate('Noch keine Konzepte.')}</td></tr>}
                     </tbody>
                   </table>
 
                   <div className="term-add" style={{ display: 'grid', gap: '0.4rem', marginTop: '0.75rem' }}>
                     <input disabled={busy} className="form-input" placeholder="Code" value={draft.code} onChange={(e) => setDraft({ ...draft, code: e.target.value })} />
-                    <input disabled={busy} className="form-input" placeholder="Anzeigetext" value={draft.display} onChange={(e) => setDraft({ ...draft, display: e.target.value })} />
+                    <input disabled={busy} className="form-input" placeholder={translate('Anzeigetext')} value={draft.display} onChange={(e) => setDraft({ ...draft, display: e.target.value })} />
                     <input disabled={busy} className="form-input" placeholder="Definition (optional)" value={draft.definition} onChange={(e) => setDraft({ ...draft, definition: e.target.value })} />
-                    <button type="button" className="btn" disabled={busy || !draft.code.trim()} onClick={() => void saveConcept()}>+ Konzept</button>
+                    <button type="button" className="btn" disabled={busy || !draft.code.trim()} onClick={() => void saveConcept()}>{translate('+ Konzept')}</button>
                   </div>
                   </>}
                   {!isDraft && (
                     <p style={{ marginTop: '0.4rem', fontSize: '0.78rem', color: '#94a3b8' }}>
                       {selected.status === 'published'
-                        ? 'Diese Version ist bereits veröffentlicht und unveränderlich - das Speichern eines Konzepts öffnet automatisch eine neue Entwurfsversion darauf, statt sie zu überschreiben.'
-                        : 'Diese Version ist zurückgezogen - das Speichern eines Konzepts öffnet automatisch eine neue Entwurfsversion.'}
+                        ? translate('Diese Version ist bereits veröffentlicht und unveränderlich - das Speichern eines Konzepts öffnet automatisch eine neue Entwurfsversion darauf, statt sie zu überschreiben.')
+                        : translate('Diese Version ist zurückgezogen - das Speichern eines Konzepts öffnet automatisch eine neue Entwurfsversion.')}
                     </p>
                   )}
                 </>

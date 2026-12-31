@@ -1,3 +1,4 @@
+import { t } from 'core';
 import { createContext, useCallback, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useBlocker } from 'react-router-dom';
 
@@ -37,7 +38,7 @@ export function DraftNavigation({ children }: { children: ReactNode }) {
   async function leave(save: boolean) {
     if (saving) return;
     if ([...drafts].some(draft => draft.busy)) {
-      setError('Ein Speichervorgang läuft. Bitte warten Sie, bis er abgeschlossen ist.');
+      setError(t('Ein Speichervorgang läuft. Bitte warten Sie, bis er abgeschlossen ist.'));
       return;
     }
     if (save) {
@@ -45,7 +46,7 @@ export function DraftNavigation({ children }: { children: ReactNode }) {
       try {
         for (const draft of [...drafts]) await draft.save?.();
       } catch (reason) {
-        setError(reason instanceof Error ? reason.message : 'Speichern fehlgeschlagen.');
+        setError(reason instanceof Error ? reason.message : t('Speichern fehlgeschlagen.'));
         return;
       } finally { setSaving(false); }
     }
@@ -56,14 +57,14 @@ export function DraftNavigation({ children }: { children: ReactNode }) {
     else action();
   } }}>
     {children}
-    {open && <dialog ref={dialog} aria-label="Ungespeicherte Änderungen" className="draft-navigation"
+    {open && <dialog ref={dialog} aria-label={t('Ungespeicherte Änderungen')} className="draft-navigation"
       onCancel={event => { event.preventDefault(); if (!saving) cancel(); }}>
-      <h3>Ungespeicherte Änderungen</h3>
-      <p>{canSave ? 'Möchten Sie die offenen Entwürfe vor dem Verlassen speichern?' : 'Beim Wechsel gehen Ihre ungespeicherten Änderungen verloren.'}</p>
+      <h3>{t('Ungespeicherte Änderungen')}</h3>
+      <p>{canSave ? t('Möchten Sie die offenen Entwürfe vor dem Verlassen speichern?') : t('Beim Wechsel gehen Ihre ungespeicherten Änderungen verloren.')}</p>
       {error && <p role="alert">{error}</p>}
-      {canSave && <button className="btn btn-primary" disabled={saving} onClick={() => void leave(true)}>Entwürfe speichern und verlassen</button>}
-      <button className="btn btn-secondary" disabled={saving} onClick={cancel}>Weiter bearbeiten</button>
-      <button className="btn" disabled={saving} onClick={() => void leave(false)}>Änderungen verwerfen und verlassen</button>
+      {canSave && <button className="btn btn-primary" disabled={saving} onClick={() => void leave(true)}>{t('Entwürfe speichern und verlassen')}</button>}
+      <button className="btn btn-secondary" disabled={saving} onClick={cancel}>{t('Weiter bearbeiten')}</button>
+      <button className="btn" disabled={saving} onClick={() => void leave(false)}>{t('Änderungen verwerfen und verlassen')}</button>
     </dialog>}
   </DraftContext.Provider>;
 }

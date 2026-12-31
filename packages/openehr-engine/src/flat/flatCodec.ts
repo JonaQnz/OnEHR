@@ -2,6 +2,7 @@
  * into EHRbase's FLAT key space and reads them back out. */
 
 import type { CanonicalForm, CodeMappingConfig, FormSessionValues, ProportionKind } from 'core';
+import { formLanguage } from 'core';
 import { codeMappedText } from '../codeMappedText';
 import { booleanValue, countMagnitude, proportionParts } from '../rmNumeric';
 import { fieldBinding, indexFlatPaths } from '../webTemplate/binding';
@@ -497,7 +498,8 @@ function writeGroups(flat: UnknownRecord, scope: UnknownRecord, groups: Group[],
 export function toOpenEhrFlatComposition(definition: CanonicalForm, values: FormSessionValues, context: OpenEhrCompositionContext = {}, webTemplateTree?: unknown): Record<string, unknown> {
   const templateId = definition.sourceTemplates[0]?.id;
   const flat: Record<string, unknown> = {
-    'ctx/language': context.language || 'en',
+    // The language of the form; one that does not name its language is stored as before.
+    'ctx/language': context.language || (definition.settings?.defaultLocale ? formLanguage(definition) : 'en'),
     'ctx/territory': context.territory || 'DE',
     'ctx/time': context.time || new Date().toISOString(),
     'ctx/composer_name': context.composerName || 'Form Builder',

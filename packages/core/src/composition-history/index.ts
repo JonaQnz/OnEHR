@@ -1,3 +1,4 @@
+import { msg } from '../i18n';
 /**
  * openEHR Composition version history & audit metadata - the internal,
  * CDR-independent model (Epic 3). No UI component and no route handler
@@ -114,19 +115,19 @@ export function mapChangeType(value?: string, codeString?: string): CompositionC
 }
 
 export const LIFECYCLE_STATE_LABELS: Record<CompositionLifecycleState, string> = {
-  incomplete: 'Entwurf',
-  complete: 'Finalisiert',
-  deleted: 'Zurückgezogen',
-  unknown: 'Unbekannt',
+  incomplete: msg('Entwurf'),
+  complete: msg('Finalisiert'),
+  deleted: msg('Zurückgezogen'),
+  unknown: msg('Unbekannt'),
 };
 
 export const CHANGE_TYPE_LABELS: Record<CompositionChangeType, string> = {
-  creation: 'Erstellt',
-  modification: 'Aktualisiert',
-  amendment: 'Korrigiert',
-  deleted: 'Zurückgezogen',
-  attestation: 'Attestiert',
-  unknown: 'Unbekannt',
+  creation: msg('Erstellt'),
+  modification: msg('Aktualisiert'),
+  amendment: msg('Korrigiert'),
+  deleted: msg('Zurückgezogen'),
+  attestation: msg('Attestiert'),
+  unknown: msg('Unbekannt'),
 };
 
 /** The trailing `::N` of a full `{uid}::{system}::{version}` version uid,

@@ -1,3 +1,4 @@
+import { t } from 'core';
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
@@ -33,24 +34,24 @@ function ExportCard({ url, title, filename, backup = false }: {
       const response = await fetch(url, { signal: controller.signal });
       const body = await response.json().catch(() => null);
       if (!response.ok || !body || body.error) {
-        throw new Error(body?.error || body?.message || `Export fehlgeschlagen (HTTP ${response.status})`);
+        throw new Error(body?.error || body?.message || t('Export fehlgeschlagen (HTTP {status})', { status: response.status }));
       }
       if (!controller.signal.aborted) setData(body);
     }
     void load().catch(reason => {
-      if (!controller.signal.aborted) setError(reason.message || 'Export fehlgeschlagen.');
+      if (!controller.signal.aborted) setError(reason.message || t('Export fehlgeschlagen.'));
     });
     return () => controller.abort();
   }, [url]);
   return <section className="card">
     <h3>{title}</h3>
-    {backup && <p>Enthält Layout, Plugin-Konfiguration, Skripte und Einstellungen für den Import in eine andere Umgebung.</p>}
+    {backup && <p>{t('Enthält Layout, Plugin-Konfiguration, Skripte und Einstellungen für den Import in eine andere Umgebung.')}</p>}
     <button className="btn btn-secondary" disabled={!data} onClick={() => downloadJson(data, filename)}>
-      {backup ? 'Sicherung herunterladen' : 'Herunterladen'}
+      {backup ? t('Sicherung herunterladen') : t('Herunterladen')}
     </button>
     {error ? <p role="alert" className="studio-error">{error}</p> : data
-      ? <details><summary>JSON-Vorschau</summary><pre>{JSON.stringify(data, null, 2)}</pre></details>
-      : <p role="status">Wird geladen …</p>}
+      ? <details><summary>{t('JSON-Vorschau')}</summary><pre>{JSON.stringify(data, null, 2)}</pre></details>
+      : <p role="status">{t('Wird geladen …')}</p>}
   </section>;
 }
 
@@ -78,7 +79,7 @@ function FormExports({ id }: { id: string }) {
     fetch(`${API_BASE_URL}/forms/${id}/export/bundle`)
       .then(async res => {
         const data = await res.json().catch(() => ({}));
-        if (!res.ok || !data?.manifest?.items) throw new Error(data?.error || `Paket-Export fehlgeschlagen (Status ${res.status})`);
+        if (!res.ok || !data?.manifest?.items) throw new Error(data?.error || t('Paket-Export fehlgeschlagen (Status {status})', { status: res.status }));
         return data as FormBundle;
       })
       .then(data => setBundle(data))
@@ -88,16 +89,15 @@ function FormExports({ id }: { id: string }) {
 
   return (
     <div className="export-page">
-      <h1>Formular exportieren</h1>
+      <h1>{t('Formular exportieren')}</h1>
 
       <div className="studio-page" style={{ margin: '0 0 2rem', maxWidth: 'none' }}>
-        <section className="studio-panel" aria-label="Komplett-Paket">
+        <section className="studio-panel" aria-label={t('Komplett-Paket')}>
           <div className="studio-panel-head">
             <div>
-              <h2>Komplett-Paket</h2>
+              <h2>{t('Komplett-Paket')}</h2>
               <small>
-                Formular mit allen Unterformularen, Scripts, openEHR-Templates, Widgets samt AQL Stored Queries und eigenen Terminologien.
-                Externe Terminologien (ICD-10-GM, SNOMED CT, LOINC …) werden nur referenziert und lassen sich im Zielsystem unter „Terminologien“ nachreichen.
+                {t('Formular mit allen Unterformularen, Scripts, openEHR-Templates, Widgets samt AQL Stored Queries und eigenen Terminologien. Externe Terminologien (ICD-10-GM, SNOMED CT, LOINC …) werden nur referenziert und lassen sich im Zielsystem unter „Terminologien“ nachreichen.')}
               </small>
             </div>
             <div className="studio-actions">
@@ -106,19 +106,19 @@ function FormExports({ id }: { id: string }) {
                 onClick={() => bundle && downloadJson(bundle, bundleFileName(bundle.manifest.name, bundle.manifest.version))}
                 disabled={!bundle}
               >
-                <Package size={16} /> Komplett-Paket herunterladen
+                <Package size={16} /> {t('Komplett-Paket herunterladen')}
               </button>
             </div>
           </div>
           <div className="studio-panel-body" style={{ display: 'flex', flexDirection: 'column', gap: '.9rem' }}>
             {bundleError && <div className="studio-error" role="alert">{bundleError}</div>}
-            {!bundle && !bundleError && <div className="studio-empty">Paket wird zusammengestellt …</div>}
+            {!bundle && !bundleError && <div className="studio-empty">{t('Paket wird zusammengestellt …')}</div>}
             {bundle && (
               <>
                 <HubSubmission key={bundle.manifest.bundleId} bundle={bundle} download={downloadJson} />
                 <div className="studio-kpis">
-                  <div className="studio-kpi"><div className="studio-kpi-icon"><Package size={18} /></div><div><strong>{bundle.manifest.items.length}</strong><span>Bestandteile</span></div></div>
-                  <div className="studio-kpi"><div className="studio-kpi-icon is-blue"><GitBranch size={18} /></div><div><strong>{bundle.manifest.dependencies.length}</strong><span>Abhängigkeiten</span></div></div>
+                  <div className="studio-kpi"><div className="studio-kpi-icon"><Package size={18} /></div><div><strong>{bundle.manifest.items.length}</strong><span>{t('Bestandteile')}</span></div></div>
+                  <div className="studio-kpi"><div className="studio-kpi-icon is-blue"><GitBranch size={18} /></div><div><strong>{bundle.manifest.dependencies.length}</strong><span>{t('Abhängigkeiten')}</span></div></div>
                   <div className="studio-kpi"><div className="studio-kpi-icon is-green"><Tag size={18} /></div><div><strong>{bundle.manifest.version}</strong><span>Version</span></div></div>
                 </div>
                 {bundle.warnings.length > 0 && (
@@ -128,7 +128,7 @@ function FormExports({ id }: { id: string }) {
                 )}
                 <BundleContentsList items={bundle.manifest.items} />
                 <div className="studio-muted" style={{ fontSize: '.78rem' }}>
-                  Import über „Importieren“ auf der Seite „Formulare“ – vor dem Import wird eine Vorschau angezeigt.
+                  {t('Import über „Importieren“ auf der Seite „Formulare“ – vor dem Import wird eine Vorschau angezeigt.')}
                 </div>
               </>
             )}
@@ -137,7 +137,7 @@ function FormExports({ id }: { id: string }) {
       </div>
 
       <div className="export-options">
-        <ExportCard url={base + '/full'} title="Formularsicherung (1:1)" filename={formName + '_FullExport.json'} backup />
+        <ExportCard url={base + '/full'} title={t('Formularsicherung (1:1)')} filename={formName + '_FullExport.json'} backup />
         <ExportCard url={base + '/cambio'} title="CambioForm.v1.1 JSON" filename={formName + '_CambioForm.json'} />
         <ExportCard url={base + '/mappings'} title="openEHR Mapping JSON" filename={formName + '_openEHR_Mappings.json'} />
       </div>

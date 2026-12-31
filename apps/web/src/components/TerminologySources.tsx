@@ -1,3 +1,4 @@
+import { currentLocale, t } from 'core';
 import { useCallback, useEffect, useState } from 'react';
 import { Download } from 'lucide-react';
 import { API_BASE_URL } from '../integration/apiBaseUrl';
@@ -18,7 +19,7 @@ const external = { target: '_blank', rel: 'noreferrer' } as const;
 
 async function answer<T>(response: Response): Promise<T> {
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body.error || `Anfrage fehlgeschlagen (${response.status})`);
+  if (!response.ok) throw new Error(body.error || t('Anfrage fehlgeschlagen ({status})', { status: response.status }));
   return body as T;
 }
 
@@ -47,7 +48,7 @@ function SourceRow({ source, provider, canImport, onImported }: { source: Source
     setBusy('import'); setError(''); setResult(undefined);
     try {
       const done = await answer<{ version: string; conceptCount: number; notes: string[] }>(await fetch(`${API}/${encodeURIComponent(source.id)}/import${query}`, { method: 'POST', ...init }));
-      setResult({ text: `${source.label} ${done.version} ist mit ${done.conceptCount.toLocaleString('de-DE')} Codes eingespielt und kann sofort gesucht werden.`, notes: done.notes });
+      setResult({ text: t('{label} {version} ist mit {conceptCount} Codes eingespielt und kann sofort gesucht werden.', { label: source.label, version: done.version, conceptCount: done.conceptCount.toLocaleString(currentLocale()) }), notes: done.notes });
       setOpen(false); setFile(undefined); setAccepted(false); setVersions(undefined);
       onImported();
     } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
@@ -60,49 +61,49 @@ function SourceRow({ source, provider, canImport, onImported }: { source: Source
         <div className="bundle-row-main">
           <div className="bundle-row-name">{source.label}</div>
           {source.description && <div className="bundle-row-message">{source.description}</div>}
-          {!provider && <div className="bundle-row-message">Zum Einspielen fehlt ein Terminologieserver. Bitte unter „Plugins“ das Terminologie-Plugin einschalten.</div>}
+          {!provider && <div className="bundle-row-message">{t('Zum Einspielen fehlt ein Terminologieserver. Bitte unter „Plugins“ das Terminologie-Plugin einschalten.')}</div>}
         </div>
         {canImport && provider && !open && (
-          <button type="button" className="btn btn-secondary" onClick={() => { setOpen(true); setResult(undefined); if (!source.uploadOnly) void loadVersions(); }}><Download size={15} /> Einspielen</button>
+          <button type="button" className="btn btn-secondary" onClick={() => { setOpen(true); setResult(undefined); if (!source.uploadOnly) void loadVersions(); }}><Download size={15} /> {t('Einspielen')}</button>
         )}
       </div>
-      {result && <div role="status" className="studio-panel-body" style={{ color: '#10774c' }}>{result.text}{result.notes.map((note) => <div key={note} className="studio-muted">Hinweis: {note}</div>)}</div>}
+      {result && <div role="status" className="studio-panel-body" style={{ color: '#10774c' }}>{result.text}{result.notes.map((note) => <div key={note} className="studio-muted">{t('Hinweis:')} {note}</div>)}</div>}
       {open && provider && (
         <div className="studio-panel-body" style={{ display: 'grid', gap: '.75rem', borderTop: '1px solid var(--border)' }}>
           {source.uploadOnly ? <>
-            <small className="studio-muted">Gebraucht wird „{source.manual.hint}“ von der <a href={source.manual.url} {...external}>Downloadseite</a>. Dort ist eine kostenlose Anmeldung nötig, und die <a href={source.terms.url} {...external}>{source.terms.label}</a> wird beim Herunterladen angenommen. Die ZIP-Datei muss nicht entpackt werden.</small>
-            <input type="file" aria-label="Katalogdatei" accept=".zip" disabled={Boolean(busy)} onChange={(event) => setFile(event.target.files?.[0])} />
+            <small className="studio-muted">{t('Gebraucht wird „')}{source.manual.hint}{t('“ von der')} <a href={source.manual.url} {...external}>{t('Downloadseite')}</a>{t('. Dort ist eine kostenlose Anmeldung nötig, und die')} <a href={source.terms.url} {...external}>{source.terms.label}</a> {t('wird beim Herunterladen angenommen. Die ZIP-Datei muss nicht entpackt werden.')}</small>
+            <input type="file" aria-label={t('Katalogdatei')} accept=".zip" disabled={Boolean(busy)} onChange={(event) => setFile(event.target.files?.[0])} />
             {error && <div role="alert" className="studio-error">{error}</div>}
             <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}>
-              <button type="button" className="btn" disabled={!file || Boolean(busy)} onClick={() => void run({ headers: { 'Content-Type': 'application/octet-stream' }, body: file })}>{busy === 'import' ? 'Wird eingespielt …' : 'Datei einspielen'}</button>
-              <button type="button" className="btn btn-secondary" disabled={busy === 'import'} onClick={() => { setOpen(false); setError(''); setFile(undefined); }}>Abbrechen</button>
+              <button type="button" className="btn" disabled={!file || Boolean(busy)} onClick={() => void run({ headers: { 'Content-Type': 'application/octet-stream' }, body: file })}>{busy === 'import' ? t('Wird eingespielt …') : t('Datei einspielen')}</button>
+              <button type="button" className="btn btn-secondary" disabled={busy === 'import'} onClick={() => { setOpen(false); setError(''); setFile(undefined); }}>{t('Abbrechen')}</button>
             </div>
           </> : <>
-            {busy === 'versions' && <div className="studio-muted">Verfügbare Versionen werden abgefragt …</div>}
+            {busy === 'versions' && <div className="studio-muted">{t('Verfügbare Versionen werden abgefragt …')}</div>}
             {versions && <>
               <label>Version<br />
                 <select className="form-input" value={version} disabled={Boolean(busy)} onChange={(event) => setVersion(event.target.value)} style={{ maxWidth: '22rem' }}>
-                  {versions.map((entry) => <option key={entry.version} value={entry.version}>{entry.label}{entry.stored ? ' – schon vorhanden' : entry.detail ? ` (${entry.detail})` : ''}</option>)}
+                  {versions.map((entry) => <option key={entry.version} value={entry.version}>{entry.label}{entry.stored ? t(' – schon vorhanden') : entry.detail ? ` (${entry.detail})` : ''}</option>)}
                 </select>
               </label>
               <label style={{ display: 'flex', gap: '.5rem', alignItems: 'baseline' }}>
                 <input type="checkbox" checked={accepted} disabled={Boolean(busy)} onChange={(event) => setAccepted(event.target.checked)} />
-                <span>Ich habe die <a href={source.terms.url} {...external}>{source.terms.label}</a> gelesen und stimme ihnen zu.</span>
+                <span>{t('Ich habe die')} <a href={source.terms.url} {...external}>{source.terms.label}</a> {t('gelesen und stimme ihnen zu.')}</span>
               </label>
             </>}
             {error && <div role="alert" className="studio-error">{error}</div>}
             <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}>
               {versions
-                ? <button type="button" className="btn" disabled={!selected || selected.stored || !accepted || Boolean(busy)} onClick={() => void run({ headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ version, acceptTerms: true }) })}>{busy === 'import' && !file ? 'Wird geladen und eingespielt …' : 'Herunterladen und einspielen'}</button>
-                : busy !== 'versions' && <button type="button" className="btn" disabled={Boolean(busy)} onClick={() => void loadVersions()}>Erneut abfragen</button>}
-              <button type="button" className="btn btn-secondary" disabled={busy === 'import'} onClick={() => { setOpen(false); setError(''); setFile(undefined); }}>Abbrechen</button>
+                ? <button type="button" className="btn" disabled={!selected || selected.stored || !accepted || Boolean(busy)} onClick={() => void run({ headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ version, acceptTerms: true }) })}>{busy === 'import' && !file ? t('Wird geladen und eingespielt …') : t('Herunterladen und einspielen')}</button>
+                : busy !== 'versions' && <button type="button" className="btn" disabled={Boolean(busy)} onClick={() => void loadVersions()}>{t('Erneut abfragen')}</button>}
+              <button type="button" className="btn btn-secondary" disabled={busy === 'import'} onClick={() => { setOpen(false); setError(''); setFile(undefined); }}>{t('Abbrechen')}</button>
             </div>
             <details>
-              <summary>Datei selbst herunterladen und hier auswählen</summary>
+              <summary>{t('Datei selbst herunterladen und hier auswählen')}</summary>
               <div style={{ display: 'grid', gap: '.5rem', marginTop: '.5rem' }}>
-                <small className="studio-muted">Gebraucht wird „{source.manual.hint}“ von der <a href={source.manual.url} {...external}>Downloadseite</a>. Die ZIP-Datei muss nicht entpackt werden.</small>
-                <input type="file" aria-label="Katalogdatei" accept=".zip,.xml" disabled={Boolean(busy)} onChange={(event) => setFile(event.target.files?.[0])} />
-                <div><button type="button" className="btn btn-secondary" disabled={!file || Boolean(busy)} onClick={() => void run({ headers: { 'Content-Type': 'application/octet-stream' }, body: file })}>{busy === 'import' && file ? 'Wird eingespielt …' : 'Datei einspielen'}</button></div>
+                <small className="studio-muted">{t('Gebraucht wird „')}{source.manual.hint}{t('“ von der')} <a href={source.manual.url} {...external}>{t('Downloadseite')}</a>{t('. Die ZIP-Datei muss nicht entpackt werden.')}</small>
+                <input type="file" aria-label={t('Katalogdatei')} accept=".zip,.xml" disabled={Boolean(busy)} onChange={(event) => setFile(event.target.files?.[0])} />
+                <div><button type="button" className="btn btn-secondary" disabled={!file || Boolean(busy)} onClick={() => void run({ headers: { 'Content-Type': 'application/octet-stream' }, body: file })}>{busy === 'import' && file ? t('Wird eingespielt …') : t('Datei einspielen')}</button></div>
               </div>
             </details>
           </>}
@@ -124,8 +125,8 @@ export function TerminologySources({ canImport, onImported }: { canImport: boole
 
   if (!data?.sources.length) return null;
   return (
-    <section className="studio-panel" aria-label="Kataloge" style={{ marginBottom: '1.25rem' }}>
-      <div className="studio-panel-head"><div><h2>Kataloge</h2><small>Amtliche Terminologien direkt beim Herausgeber holen{data.providers[0] ? ` und in „${data.providers[0].displayName}“ einspielen` : ''}.</small></div></div>
+    <section className="studio-panel" aria-label={t('Kataloge')} style={{ marginBottom: '1.25rem' }}>
+      <div className="studio-panel-head"><div><h2>{t('Kataloge')}</h2><small>{t('Amtliche Terminologien direkt beim Herausgeber holen')}{data.providers[0] ? t(' und in „{displayName}“ einspielen', { displayName: data.providers[0].displayName }) : ''}.</small></div></div>
       {data.sources.map((source) => <SourceRow key={source.id} source={source} provider={data.providers[0]} canImport={canImport} onImported={onImported} />)}
     </section>
   );

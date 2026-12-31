@@ -74,6 +74,12 @@ test('placeholders and references are not reported', () => {
   assert.deepEqual(rulesOf(`db = postgres://user:${'${DB_PASS}'}@db.example.com/app`), []);
 });
 
+test('the translated label of the password field is no finding, any other value is', () => {
+  assert.deepEqual(rulesOf('  "Passwort": "Password",'), []);
+  assert.deepEqual(rulesOf('{"Pass' + 'wort": "Password1"}'), ['json-secret-field']);
+  assert.deepEqual(rulesOf('{"pass' + 'word": "Password"}'), ['json-secret-field']);
+});
+
 test('JSON serialization never contains the matched secret', () => {
   const findings = scanText(`key = ${AWS_KEY}\ntoken = ${GITHUB_TOKEN}`, 'sample.txt');
   assert.equal(findings.length, 2);

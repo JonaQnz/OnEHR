@@ -1,3 +1,4 @@
+import { t } from 'core';
 import axios from 'axios';
 import { errorOrigin } from '../middleware/diagnostics';
 import prisma from '../db/prisma';
@@ -27,12 +28,12 @@ export function getPatientCreationConfiguration(): PatientCreationConfiguration 
   const connection = getActiveEhrbaseConnection();
   if (typeof findConnectionAuthProvider(connection.authPlugin)?.createFhirPatient !== 'function') return { mode: 'ehrbase', configured: true };
   const missing: string[] = [];
-  if (!connection.fhirBaseUrl) missing.push('FHIR-Basis-URL');
-  if (!connection.fhirPatientFormId) missing.push('Person-Formular');
+  if (!connection.fhirBaseUrl) missing.push(t('FHIR-Basis-URL'));
+  if (!connection.fhirPatientFormId) missing.push(t('Person-Formular'));
   const mapping = connection.fhirPatientMapping || {};
-  if (!mapping.firstName || !mapping.lastName) missing.push('Mapping Vorname/Nachname');
+  if (!mapping.firstName || !mapping.lastName) missing.push(t('Mapping Vorname/Nachname'));
   if (missing.length) {
-    return { mode: 'fhir', configured: false, error: `Die FHIR API zur Patientenanlage ist nicht konfiguriert: ${missing.join(', ')} fehlt/fehlen.` };
+    return { mode: 'fhir', configured: false, error: t('Die FHIR API zur Patientenanlage ist nicht konfiguriert: {missing} fehlt/fehlen.', { missing: missing.join(', ') }) };
   }
   return { mode: 'fhir', configured: true, formId: connection.fhirPatientFormId! };
 }
@@ -235,7 +236,7 @@ export async function createPatient(input: CreatePatientInput) {
   // catch-all as HTTP 500 - a routine "patient already exists" conflict
   // (e.g. a clinician double-clicking "create patient") looked like a
   // server crash to the frontend instead of a handled 409.
-  if (existing) throw new HttpError(409, `Einen Patienten mit der ID „${input.patientId}“ gibt es bereits${namespace === 'default' ? '' : ` (Bereich ${namespace})`}.`);
+  if (existing) throw new HttpError(409, t('Einen Patienten mit der ID „{patientId}“ gibt es bereits{value}.', { patientId: input.patientId, value: namespace === 'default' ? '' : t(' (Bereich {namespace})', { namespace }) }));
 
   const creationConfig = getPatientCreationConfiguration();
   let ehrId: string;
@@ -288,7 +289,7 @@ export async function resolvePatientReference(identifier: string, namespace?: st
   if (namespace) return prisma.patient.findUnique({ where: { patientNamespace_patientId: { patientNamespace: namespace, patientId: identifier } } });
   const matches = await prisma.patient.findMany({ where: { patientId: identifier }, take: 2 });
   if (matches.length > 1) {
-    throw new HttpError(409, 'Diese Patientennummer gibt es in mehreren Bereichen. Bitte den Patienten in der Patientenliste auswählen oder den Bereich (Namespace) mitgeben.', { code: PATIENT_AMBIGUOUS });
+    throw new HttpError(409, t('Diese Patientennummer gibt es in mehreren Bereichen. Bitte den Patienten in der Patientenliste auswählen oder den Bereich (Namespace) mitgeben.'), { code: PATIENT_AMBIGUOUS });
   }
   return matches[0] || null;
 }

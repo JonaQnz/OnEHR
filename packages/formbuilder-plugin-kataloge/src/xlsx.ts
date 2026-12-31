@@ -1,4 +1,5 @@
 /** The texts of an Excel workbook (.xlsx), sheet by sheet. Numbers come as written in the file; formulas and formats are ignored. */
+import { t } from 'plugin-api';
 import { SaxesParser } from 'saxes';
 import { zipEntries, type ZipEntry } from './zip';
 
@@ -7,7 +8,7 @@ export interface Sheet { name: string; rows(): Row[] }
 
 function parse(entry: ZipEntry, open: (name: string, attributes: Record<string, string>) => void, text?: (value: string) => void, close?: (name: string) => void): void {
   const parser = new SaxesParser();
-  parser.on('error', () => { throw new Error('Die Excel-Datei ist beschädigt.'); });
+  parser.on('error', () => { throw new Error(t('Die Excel-Datei ist beschädigt.')); });
   parser.on('opentag', ({ name, attributes }) => open(name, attributes as Record<string, string>));
   if (text) parser.on('text', text);
   if (close) parser.on('closetag', ({ name }) => close(name));
@@ -18,7 +19,7 @@ export const isWorkbook = (entries: readonly ZipEntry[]): boolean => entries.som
 
 export function sheets(file: Buffer): Sheet[] {
   const entries = new Map(zipEntries(file).map((entry) => [entry.name, entry]));
-  const part = (name: string): ZipEntry => { const entry = entries.get(name); if (!entry) throw new Error('Die Excel-Datei ist unvollständig.'); return entry; };
+  const part = (name: string): ZipEntry => { const entry = entries.get(name); if (!entry) throw new Error(t('Die Excel-Datei ist unvollständig.')); return entry; };
 
   let shared: string[] | undefined;
   const texts = (): string[] => {

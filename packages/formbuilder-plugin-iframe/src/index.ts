@@ -1,11 +1,11 @@
-import { PluginActivationContext, PluginManifest } from 'plugin-api';
+import { PluginActivationContext, PluginManifest, msg } from 'plugin-api';
 
 export const manifest: PluginManifest = {
   id: 'formbuilder-plugin-iframe',
   version: '1.1.0',
   apiVersion: '1.0',
-  name: 'Iframe-Feld',
-  description: 'Neues Formularfeld „Iframe“: zeigt eine Webseite direkt im Formular.',
+  name: msg('Iframe-Feld'),
+  description: msg('Neues Formularfeld „Iframe“: zeigt eine Webseite direkt im Formular.'),
   extensionPoints: ['field', 'renderer'],
   permissions: ['form:read']
 };
@@ -20,9 +20,9 @@ export function activate(context: PluginActivationContext) {
     propertySchema: {
       type: 'object',
       properties: {
-        url: { type: 'string', title: 'Adresse', description: 'Die Webseite, die im Formular erscheint, z. B. https://example.org/merkblatt.' },
-        height: { type: 'string', title: 'Höhe', default: '400px' },
-        border: { type: 'boolean', title: 'Rahmen anzeigen', default: true }
+        url: { type: 'string', title: msg('Adresse'), description: msg('Die Webseite, die im Formular erscheint, z. B. https://example.org/merkblatt.') },
+        height: { type: 'string', title: msg('Höhe'), default: '400px' },
+        border: { type: 'boolean', title: msg('Rahmen anzeigen'), default: true }
       }
     }
   });

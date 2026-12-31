@@ -1,3 +1,4 @@
+import { t } from 'core';
 import axios, { isAxiosError } from 'axios';
 import { ProbeRefusal } from 'openehr-engine';
 import { errorOrigin, safeStatus } from '../middleware/diagnostics';
@@ -19,15 +20,15 @@ export function stillAllowed(connection: EhrbaseConnection): boolean {
 export function describeFailure(error: unknown): string {
   if (error instanceof HttpError) return error.message;
   if (isAxiosError(error)) {
-    const target = /\/fhir\//.test(error.config?.url ?? '') ? 'Der FHIR-Server' : 'EHRbase';
-    return error.response ? `${target} hat mit HTTP ${safeStatus(error.response.status)} geantwortet.` : `${target} war nicht erreichbar.`;
+    const target = /\/fhir\//.test(error.config?.url ?? '') ? t('Der FHIR-Server') : 'EHRbase';
+    return error.response ? t('{target} hat mit HTTP {safeStatus} geantwortet.', { target, safeStatus: safeStatus(error.response.status) }) : t('{target} war nicht erreichbar.', { target });
   }
-  return 'Unerwarteter Fehler auf dem Server.';
+  return t('Unerwarteter Fehler auf dem Server.');
 }
 
 function refusalMessage(data: unknown): string {
   const { message, error } = (data && typeof data === 'object' ? data : {}) as { message?: unknown; error?: unknown };
-  return String(message || error || 'ohne Begründung').slice(0, 500);
+  return String(message || error || t('ohne Begründung')).slice(0, 500);
 }
 
 /** Returns the uid. Throws a ProbeRefusal when EHRbase does not accept the document as such. */
@@ -38,7 +39,7 @@ export async function saveTestDocument(connection: EhrbaseConnection, ehrId: str
       params: { templateId, format: 'FLAT' }, headers: { ...headers, Prefer: 'return=minimal' }, auth, timeout: 60_000,
     });
     const uid = String(response.headers.etag ?? '').replace(/^W\/|"/g, '') || String(response.headers.location ?? '').split('/').pop();
-    if (!uid) throw new HttpError(502, 'EHRbase hat ein Testdokument angenommen, aber keine Kennung dazu genannt.');
+    if (!uid) throw new HttpError(502, t('EHRbase hat ein Testdokument angenommen, aber keine Kennung dazu genannt.'));
     return uid;
   } catch (error) {
     // EHRbase also answers with 500 to some values it cannot store.

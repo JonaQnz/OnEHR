@@ -1,3 +1,4 @@
+import { t } from 'core';
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -26,7 +27,7 @@ function missingLibraries(dependencies: Record<string, string>): string[] {
   return Object.entries(dependencies).flatMap(([name, range]) => {
     try {
       const { version } = JSON.parse(fs.readFileSync(path.join(modules, name, 'package.json'), 'utf8'));
-      return fitsRange(version, range) ? [] : [`${name} ${range} (vorhanden: ${version})`];
+      return fitsRange(version, range) ? [] : [t('{name} {range} (vorhanden: {version})', { name, range: range, version })];
     } catch { return [`${name} ${range}`]; }
   });
 }
@@ -48,7 +49,7 @@ async function build(source: PluginSource, folder: string): Promise<void> {
     if (!/\.tsx?$/.test(name)) continue;
     const { outputText, diagnostics } = ts.transpileModule(content, { fileName: name, reportDiagnostics: true,
       compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, esModuleInterop: true, jsx: ts.JsxEmit.React } });
-    if (diagnostics?.length) throw new HttpError(422, `${name} lässt sich nicht übersetzen: ${ts.flattenDiagnosticMessageText(diagnostics[0].messageText, ' ')}`);
+    if (diagnostics?.length) throw new HttpError(422, t('{name} lässt sich nicht übersetzen: {flattenDiagnosticMessageText}', { name, flattenDiagnosticMessageText: ts.flattenDiagnosticMessageText(diagnostics[0].messageText, ' ') }));
     write(output.replace(/\.tsx?$/, '.js'), outputText);
   }
 }
@@ -58,18 +59,18 @@ export const installHubPlugin = (source: PluginSource, record: () => Promise<voi
   const info = JSON.parse(source.files.find((file) => file.path === 'package.json')!.content);
   const name: string = info.name;
   const before = statusOf(name);
-  if (before?.builtIn) throw new HttpError(409, 'Dieses Plugin ist fest eingebaut.');
-  if (before?.version && !newerVersion(info.version, before.version)) throw new HttpError(409, `Version ${before.version} ist schon auf diesem Server.`);
-  if (info.exports && typeof info.exports === 'object' && info.exports['./frontend']) throw new HttpError(422, 'Dieses Plugin bringt eigene Oberfläche mit. Es kann nur mit dem nächsten Image kommen.');
+  if (before?.builtIn) throw new HttpError(409, t('Dieses Plugin ist fest eingebaut.'));
+  if (before?.version && !newerVersion(info.version, before.version)) throw new HttpError(409, t('Version {version} ist schon auf diesem Server.', { version: before.version }));
+  if (info.exports && typeof info.exports === 'object' && info.exports['./frontend']) throw new HttpError(422, t('Dieses Plugin bringt eigene Oberfläche mit. Es kann nur mit dem nächsten Image kommen.'));
   const missing = missingLibraries({ ...info.peerDependencies, ...info.dependencies });
-  if (missing.length) throw new HttpError(422, `Auf diesem Server fehlt: ${missing.join(', ')}. Das Plugin kann nur mit dem nächsten Image kommen.`);
+  if (missing.length) throw new HttpError(422, t('Auf diesem Server fehlt: {missing}. Das Plugin kann nur mit dem nächsten Image kommen.', { missing: missing.join(', ') }));
 
   const root = hubPluginRoot(), target = path.join(root, name), staged = path.join(root, `.new-${randomUUID()}`), old = path.join(root, `.old-${randomUUID()}`);
   fs.mkdirSync(root, { recursive: true, mode: 0o700 });
   try {
     await build(source, staged);
     const main = path.join(staged, typeof info.main === 'string' ? info.main : 'index.js');
-    if (!main.startsWith(staged + path.sep) || !fs.existsSync(main)) throw new HttpError(422, `Die Startdatei ${info.main || 'index.js'} (main) fehlt.`);
+    if (!main.startsWith(staged + path.sep) || !fs.existsSync(main)) throw new HttpError(422, t('Die Startdatei {main} (main) fehlt.', { main: info.main || 'index.js' }));
     linkServerModules();
     await record();
 
@@ -85,7 +86,7 @@ export const installHubPlugin = (source: PluginSource, record: () => Promise<voi
       fs.rmSync(target, { recursive: true, force: true });
       if (replaced) fs.renameSync(old, target);
       if (running) await loadPluginPackage(name);
-      throw new HttpError(422, `Die neue Version startet nicht, die bisherige läuft weiter. ${error instanceof Error ? error.message : ''}`.trim());
+      throw new HttpError(422, t('Die neue Version startet nicht, die bisherige läuft weiter. {value}', { value: error instanceof Error ? error.message : '' }).trim());
     }
   } finally {
     for (const folder of [staged, old]) fs.rmSync(folder, { recursive: true, force: true });
@@ -95,9 +96,9 @@ export const installHubPlugin = (source: PluginSource, record: () => Promise<voi
 /** Deletes a plugin that came from the hub. One that is part of the image, perhaps an older version, stays. */
 export const removeHubPlugin = (packageName: string, record: () => Promise<void>) => inTurn(async () => {
   const status = statusOf(packageName);
-  if (!status?.fromHub) throw new HttpError(404, 'Dieses Plugin wurde nicht aus dem Hub installiert.');
-  if (status.enabled) throw new HttpError(409, 'Bitte zuerst ausschalten.');
+  if (!status?.fromHub) throw new HttpError(404, t('Dieses Plugin wurde nicht aus dem Hub installiert.'));
+  if (status.enabled) throw new HttpError(409, t('Bitte zuerst ausschalten.'));
   await record();
-  if (statusOf(packageName)?.enabled) throw new HttpError(409, 'Bitte zuerst ausschalten.');
+  if (statusOf(packageName)?.enabled) throw new HttpError(409, t('Bitte zuerst ausschalten.'));
   fs.rmSync(path.join(hubPluginRoot(), status.packageName), { recursive: true, force: true });
 });

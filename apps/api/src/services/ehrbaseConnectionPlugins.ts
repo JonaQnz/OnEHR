@@ -1,3 +1,4 @@
+import { msg, t } from 'core';
 import type { ConnectionAuthConnection, ConnectionAuthHost, ConnectionAuthProvider, ConnectionFhirPatientResult, ConnectionLoginIdentity } from 'plugin-api';
 import { connectionAuthPackage, pluginRegistry } from '../plugins/pluginRegistry';
 import { getActiveEhrbaseConnection, getConfig, setReadableConnectionFields, type EhrbaseConnection } from './configService';
@@ -25,7 +26,7 @@ function cleanUrl(value: string): string {
   return url;
 }
 
-const nonePlugin: ConnectionAuthProvider = { id: 'none', displayName: 'Keine Authentisierung', async createRequestConfig() { return { headers: {} }; } };
+const nonePlugin: ConnectionAuthProvider = { id: 'none', displayName: msg('Keine Authentisierung'), async createRequestConfig() { return { headers: {} }; } };
 const basicPlugin: ConnectionAuthProvider = {
   id: 'basic', displayName: 'HTTP Basic Auth',
   async createRequestConfig(connection) {
@@ -38,8 +39,9 @@ const BUILT_IN: Record<string, ConnectionAuthProvider> = { none: nonePlugin, bas
 export class ConnectionAuthUnavailableError extends Error {
   constructor(public readonly authPlugin: string, connectionName: string) {
     const plugin = connectionAuthPackage(authPlugin);
-    super(`Die Verbindung „${connectionName}“ meldet sich mit „${authPlugin}“ an. ${plugin
-      ? `Dafür muss das Plugin „${plugin.label || plugin.packageName}“ eingeschaltet sein.` : 'Dafür muss ein Plugin mit dieser Anmeldeart installiert und eingeschaltet sein.'}`);
+    super(plugin
+      ? t('Die Verbindung „{connectionName}“ meldet sich mit „{authPlugin}“ an. Dafür muss das Plugin „{plugin}“ eingeschaltet sein.', { connectionName, authPlugin, plugin: plugin.label ? t(plugin.label) : plugin.packageName })
+      : t('Die Verbindung „{connectionName}“ meldet sich mit „{authPlugin}“ an. Dafür muss ein Plugin mit dieser Anmeldeart installiert und eingeschaltet sein.', { connectionName, authPlugin }));
     this.name = 'ConnectionAuthUnavailableError';
   }
 }

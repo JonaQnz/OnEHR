@@ -45,6 +45,9 @@ Values saved in **Einstellungen** win over the variables for the session
 length, the sign-in method, the EHRbase connection and the AI assistant's
 address and model.
 
+The interface starts in English. Another language is chosen in the settings, see
+[languages.md](languages.md).
+
 In production, put HTTPS in front of the app. If someone signs in over plain
 HTTP, the session cookie cannot be protected and the app writes a warning to
 its log.

@@ -1,4 +1,4 @@
-import type { JsonValue } from '../canonical';
+import type { JsonValue, Translations } from '../canonical';
 import type { DocumentSelection, FormLaunchLoadPolicy } from '../form-launch';
 import type { FormRuntimeMode } from '../form-session';
 import { normalizeWidgetTake, type WidgetTake } from './widgetTake';
@@ -34,6 +34,9 @@ export interface CompositionFormBlock {
    * never changes the referenced Form Section's own canonical label, so the
    * same Form Section keeps its original labels everywhere else it's used. */
   fieldLabelOverrides?: Record<string, string>;
+  /** These names in other languages, by field id. */
+  fieldLabelTranslations?: Translations;
+  translations?: Translations;
   column?: 1 | 2 | 3;
   displayMode?: 'auto' | 'fixed';
   /** When true, this block is never auto-started when its page loads.
@@ -105,6 +108,7 @@ export interface CompositionDataBlock {
    * For 'timeline': each entry's chronological position. */
   timeColumn?: string;
   limit?: number;
+  translations?: Translations;
   referenceRange?: { min?: number; max?: number; criticalLow?: number; criticalHigh?: number };
   column?: 1 | 2 | 3;
 }
@@ -148,6 +152,7 @@ export interface CompositionTextBlock {
   type: 'text';
   title?: string;
   content: string;
+  translations?: Translations;
   column?: 1 | 2 | 3;
 }
 
@@ -157,6 +162,7 @@ export interface CompositionLayoutElement {
   element: 'FieldSet' | 'TwoColumnRow' | 'ThreeColumnRow' | 'Header' | 'Label' | 'Paragraph' | 'LineBreak' | 'HyperLink' | 'block';
   label?: string;
   content?: string;
+  translations?: Translations;
   parentId?: string;
   column?: 1 | 2 | 3;
   /** A slot for one clinical block; all blocks appear exactly once in a page layout. */
@@ -167,6 +173,7 @@ export interface CompositionPage {
   id: string;
   title: string;
   description?: string;
+  translations?: Translations;
   columns?: 1 | 2 | 3;
   blocks: CompositionBlock[];
   layout: CompositionLayoutElement[];
@@ -359,7 +366,7 @@ function normalizePageLayout(value: unknown, pageId: string, blocks: Composition
       if (referencedBlocks.has(blockId)) throw new Error(`Composition block '${blockId}' appears more than once in the page layout`);
       referencedBlocks.add(blockId);
     }
-    return { id, element, ...(typeof rawEntry.label === 'string' && rawEntry.label.trim() ? { label: rawEntry.label.trim() } : {}), ...(typeof rawEntry.content === 'string' ? { content: rawEntry.content } : {}), ...(parentId ? { parentId } : {}), ...(rawColumn ? { column: rawColumn as 1 | 2 | 3 } : {}), ...(blockId ? { blockId } : {}) };
+    return { id, element, ...(typeof rawEntry.label === 'string' && rawEntry.label.trim() ? { label: rawEntry.label.trim() } : {}), ...(typeof rawEntry.content === 'string' ? { content: rawEntry.content } : {}), ...translationsOf(rawEntry), ...(parentId ? { parentId } : {}), ...(rawColumn ? { column: rawColumn as 1 | 2 | 3 } : {}), ...(blockId ? { blockId } : {}) };
   });
   const layoutIds = new Set(layout.map((entry) => entry.id));
   layout.forEach((entry) => {
@@ -368,6 +375,20 @@ function normalizePageLayout(value: unknown, pageId: string, blocks: Composition
   });
   blocks.forEach((block) => { if (!referencedBlocks.has(block.id)) throw new Error(`Composition block '${block.id}' is missing from page '${pageId}' layout`); });
   return layout;
+}
+
+/** Translations as they are, without entries that are no text. */
+function readTranslations(value: unknown): Translations | undefined {
+  if (!isRecord(value)) return undefined;
+  const texts = Object.entries(value).flatMap(([kind, languages]) => {
+    const known = isRecord(languages) ? Object.entries(languages).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].trim() !== '') : [];
+    return known.length ? [[kind, Object.fromEntries(known)] as const] : [];
+  });
+  return texts.length ? Object.fromEntries(texts) : undefined;
+}
+function translationsOf(owner: Record<string, unknown>): { translations?: Translations } {
+  const translations = readTranslations(owner.translations);
+  return translations ? { translations } : {};
 }
 
 /** Strict, side-effect-free validation for the composition extension. */
@@ -395,6 +416,7 @@ export function normalizeCompositionDefinition(value: unknown): CompositionDefin
       return {
         id, title,
         ...(typeof rawPage.description === 'string' && rawPage.description.trim() ? { description: rawPage.description.trim() } : {}),
+        ...translationsOf(rawPage),
         ...(columns !== 1 ? { columns } : {}),
         blocks: rawPage.blocks.map((rawBlock, blockIndex): CompositionBlock => {
           if (!isRecord(rawBlock)) throw new Error(`Composition block ${blockIndex + 1} must be an object`);
@@ -409,6 +431,7 @@ export function normalizeCompositionDefinition(value: unknown): CompositionDefin
             if (load !== undefined && load !== 'never' && load !== 'provider') throw new Error(`Composition form block '${blockId}' has an invalid load policy`);
             const hiddenFieldIds = stringList(rawBlock.hiddenFieldIds, `form block '${blockId}' hiddenFieldIds`);
             const fieldLabelOverrides = stringRecord(rawBlock.fieldLabelOverrides, `form block '${blockId}' fieldLabelOverrides`);
+            const fieldLabelTranslations = fieldLabelOverrides && readTranslations(rawBlock.fieldLabelTranslations);
             if (rawBlock.manualAdd !== undefined && typeof rawBlock.manualAdd !== 'boolean') throw new Error(`Composition form block '${blockId}' manualAdd must be a boolean`);
             if (rawBlock.requireAtLeastOne !== undefined && typeof rawBlock.requireAtLeastOne !== 'boolean') throw new Error(`Composition form block '${blockId}' requireAtLeastOne must be a boolean`);
             if (rawBlock.requireAtLeastOne === true && rawBlock.manualAdd !== true) throw new Error(`Composition form block '${blockId}' requireAtLeastOne requires manualAdd`);
@@ -427,7 +450,7 @@ export function normalizeCompositionDefinition(value: unknown): CompositionDefin
             if ((mode === 'edit' || mode === 'view') && manualAdd) invalid(`mode '${mode}' cannot be combined with manualAdd`);
             if (mode === 'view' && rawBlock.optional === true) invalid("mode 'view' cannot be optional");
             if (onMultiple !== undefined && mode === 'create' && load !== 'provider') invalid('onMultiple requires existing data');
-            return { id: blockId, type: 'form', formId: requiredId(rawBlock.formId, `form block '${blockId}' formId`), ...(typeof rawBlock.title === 'string' && rawBlock.title.trim() ? { title: rawBlock.title.trim() } : {}), ...(mode ? { mode: mode as FormRuntimeMode } : {}), ...(load ? { load } : {}), ...(onMultiple ? { onMultiple: onMultiple as DocumentSelection } : {}), ...(whenMissing ? { whenMissing: whenMissing as 'create' | 'none' } : {}), ...(hiddenFieldIds ? { hiddenFieldIds } : {}), ...(fieldLabelOverrides ? { fieldLabelOverrides } : {}), ...(column ? { column } : {}), ...(rawBlock.displayMode === 'fixed' ? { displayMode: 'fixed' as const } : {}), ...(manualAdd ? { manualAdd: true as const, ...(rawBlock.requireAtLeastOne === true ? { requireAtLeastOne: true as const } : {}) } : {}), ...(rawBlock.optional === true ? { optional: true as const, ...(rawBlock.saveDefaults === true ? { saveDefaults: true as const } : {}) } : {}) };
+            return { id: blockId, type: 'form', formId: requiredId(rawBlock.formId, `form block '${blockId}' formId`), ...(typeof rawBlock.title === 'string' && rawBlock.title.trim() ? { title: rawBlock.title.trim() } : {}), ...translationsOf(rawBlock), ...(fieldLabelTranslations ? { fieldLabelTranslations } : {}), ...(mode ? { mode: mode as FormRuntimeMode } : {}), ...(load ? { load } : {}), ...(onMultiple ? { onMultiple: onMultiple as DocumentSelection } : {}), ...(whenMissing ? { whenMissing: whenMissing as 'create' | 'none' } : {}), ...(hiddenFieldIds ? { hiddenFieldIds } : {}), ...(fieldLabelOverrides ? { fieldLabelOverrides } : {}), ...(column ? { column } : {}), ...(rawBlock.displayMode === 'fixed' ? { displayMode: 'fixed' as const } : {}), ...(manualAdd ? { manualAdd: true as const, ...(rawBlock.requireAtLeastOne === true ? { requireAtLeastOne: true as const } : {}) } : {}), ...(rawBlock.optional === true ? { optional: true as const, ...(rawBlock.saveDefaults === true ? { saveDefaults: true as const } : {}) } : {}) };
           }
           if (rawBlock.type === 'data') {
             const display = rawBlock.display;
@@ -441,9 +464,9 @@ export function normalizeCompositionDefinition(value: unknown): CompositionDefin
             if (chartType !== undefined && chartType !== 'line' && chartType !== 'area' && chartType !== 'bar') throw new Error(`Composition data block '${blockId}' has an invalid chart type`);
             if (!widgetId && !aqlFunctionId) throw new Error(`Composition data block '${blockId}' requires a widgetId`);
             const widgetPackageId = typeof rawBlock.widgetPackageId === 'string' && rawBlock.widgetPackageId.trim() ? rawBlock.widgetPackageId.trim() : undefined;
-            return { id: blockId, type: 'data', title: requiredId(rawBlock.title, `data block '${blockId}' title`), ...(widgetId ? { widgetId } : {}), ...(widgetPackageId ? { widgetPackageId } : {}), ...(aqlFunctionId ? { aqlFunctionId } : {}), display: display as CompositionDataBlock['display'], ...(chartType ? { chartType } : {}), ...(typeof rawBlock.valueColumn === 'string' && rawBlock.valueColumn.trim() ? { valueColumn: rawBlock.valueColumn.trim() } : {}), ...(typeof rawBlock.labelColumn === 'string' && rawBlock.labelColumn.trim() ? { labelColumn: rawBlock.labelColumn.trim() } : {}), ...(typeof rawBlock.timeColumn === 'string' && rawBlock.timeColumn.trim() ? { timeColumn: rawBlock.timeColumn.trim() } : {}), ...(limit !== undefined ? { limit: Number(limit) } : {}), ...(Object.keys(reference).length > 0 ? { referenceRange: reference } : {}), ...(column ? { column } : {}) };
+            return { id: blockId, type: 'data', title: requiredId(rawBlock.title, `data block '${blockId}' title`), ...translationsOf(rawBlock), ...(widgetId ? { widgetId } : {}), ...(widgetPackageId ? { widgetPackageId } : {}), ...(aqlFunctionId ? { aqlFunctionId } : {}), display: display as CompositionDataBlock['display'], ...(chartType ? { chartType } : {}), ...(typeof rawBlock.valueColumn === 'string' && rawBlock.valueColumn.trim() ? { valueColumn: rawBlock.valueColumn.trim() } : {}), ...(typeof rawBlock.labelColumn === 'string' && rawBlock.labelColumn.trim() ? { labelColumn: rawBlock.labelColumn.trim() } : {}), ...(typeof rawBlock.timeColumn === 'string' && rawBlock.timeColumn.trim() ? { timeColumn: rawBlock.timeColumn.trim() } : {}), ...(limit !== undefined ? { limit: Number(limit) } : {}), ...(Object.keys(reference).length > 0 ? { referenceRange: reference } : {}), ...(column ? { column } : {}) };
           }
-          if (rawBlock.type === 'text') return { id: blockId, type: 'text', ...(typeof rawBlock.title === 'string' && rawBlock.title.trim() ? { title: rawBlock.title.trim() } : {}), content: typeof rawBlock.content === 'string' ? rawBlock.content : '', ...(column ? { column } : {}) };
+          if (rawBlock.type === 'text') return { id: blockId, type: 'text', ...(typeof rawBlock.title === 'string' && rawBlock.title.trim() ? { title: rawBlock.title.trim() } : {}), content: typeof rawBlock.content === 'string' ? rawBlock.content : '', ...translationsOf(rawBlock), ...(column ? { column } : {}) };
           throw new Error(`Composition block '${blockId}' has an unsupported type`);
         }),
         layout: normalizePageLayout(rawPage.layout, id, rawPage.blocks.map((rawBlock, blockIndex) => {
