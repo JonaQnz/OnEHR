@@ -29,6 +29,8 @@ export default defineConfig({
   globalSetup: './global-setup.ts',
   use: {
     baseURL: WEB_BASE_URL,
+    // For example "chrome": the installed browser instead of Playwright's own.
+    channel: process.env.E2E_BROWSER_CHANNEL || undefined,
     storageState: path.resolve(here, '.auth/storage-state.json'),
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
