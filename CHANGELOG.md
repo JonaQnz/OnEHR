@@ -3,7 +3,7 @@
 Versions follow [Semantic Versioning](https://semver.org). As long as a version is marked as beta, formats and interfaces can
 change with every release; such changes are listed here.
 
-## 1.0.0-beta.1 (not released yet)
+## 1.0.0-beta.1 (2026-12-31)
 
 The first version meant for people outside the project. It is a beta: for test systems with invented patients, without clinical
 approval. Please read the [known limits](docs/limitations.md) first.
