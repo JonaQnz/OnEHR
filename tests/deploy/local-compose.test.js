@@ -89,6 +89,17 @@ test('the merged stacks publish no duplicate host port', () => {
   }
 });
 
+test('the local stacks publish their ports on this computer only', () => {
+  // They come with known passwords, so nobody else on the network may reach them.
+  for (const file of COMPOSE_FILES) {
+    for (const [name, service] of Object.entries(servicesOf(file))) {
+      for (const entry of service.ports || []) {
+        assert.match(String(entry), /^127\.0\.0\.1:\d+:\d+$/, `${file}: ${name} publishes ${entry} to the whole network`);
+      }
+    }
+  }
+});
+
 test('the debug overlay points at services of the test stack', () => {
   const testServices = Object.keys(servicesOf('docker-compose.ehrbase-test.yml'));
   const overlayApi = servicesOf('docker-compose.debug-ehrbase.yml').api || {};

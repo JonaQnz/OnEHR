@@ -28,6 +28,7 @@ approval. Please read the [known limits](docs/limitations.md) first.
   openEHR template where it has them
 - Measured [table of the supported openEHR data types](docs/rm-data-types.md)
 - [Security model of scripts and plugins](docs/security/scripts-and-plugins.md) and [known limits](docs/limitations.md)
+- [Private way to report a vulnerability](SECURITY.md)
 
 ### Changed
 
@@ -39,6 +40,8 @@ approval. Please read the [known limits](docs/limitations.md) first.
   and `metadata` never contains anything the browser sent.
 - Signing in with the accounts of a connected platform is now `USER_AUTH_MODE=platform`, with its administrators in
   `FORMS_PLATFORM_ADMIN_EMAILS`.
+- The Docker Compose files for development publish their ports on `127.0.0.1` only. Until now, the database and its known
+  password could be reached from the whole network.
 - Everything of this project is licensed under the [MIT License](LICENSE), see [NOTICE](NOTICE) for the content of others.
 
 ### Fixed

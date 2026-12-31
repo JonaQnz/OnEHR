@@ -1,5 +1,7 @@
 version: '3.8'
 
+# For development on this computer. The passwords below are known to everyone, so all
+# ports are published on 127.0.0.1 only. To run OnEHR for others, see docs/deployment.md.
 services:
   db:
     image: postgres:15-alpine
@@ -9,7 +11,7 @@ services:
       POSTGRES_PASSWORD: password
       POSTGRES_DB: formbuilder
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -50,7 +52,7 @@ services:
       # the terminology plugin talks to this service via its Docker-network
       # name (see TERMINOLOGY_SERVER_URL/the api service's env var above),
       # not this published port.
-      - "8083:8080"
+      - "127.0.0.1:8083:8080"
     environment:
       - hapi.fhir.fhir_version=R4
       # Postgres persistence instead of the image's default embedded H2 -
@@ -121,7 +123,7 @@ services:
     # automatic few-second restart instead of the API staying down.
     restart: unless-stopped
     ports:
-      - "3001:3001"
+      - "127.0.0.1:3001:3001"
     extra_hosts:
       - "host.docker.internal:host-gateway"
     environment:
@@ -178,8 +180,8 @@ services:
     image: node:18-alpine
     working_dir: /app
     ports:
-      - "3000:3000"
-      - "5173:5173"
+      - "127.0.0.1:3000:3000"
+      - "127.0.0.1:5173:5173"
     environment:
       - VITE_API_URL=http://localhost:3001
       - API_URL=http://api:3001
