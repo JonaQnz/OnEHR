@@ -71,7 +71,7 @@ The Hub includes [thirteen example packages](examples/bundles/README.md). A pack
 
 ![OnEHR Hub showing the included form packages](docs/assets/hub.png)
 
-*All patients and values in the screenshots are invented.*
+*All patients and values in the screenshots are invented. The interface is in English here; the texts of the example forms are German.*
 
 **Start with the complete example:** [Stationäre Aufnahme](examples/bundles/aufnahme/README.md) is an admission form on four pages, from allergies and medication to vital signs and nursing assessment, with an invented case to play through.
 
