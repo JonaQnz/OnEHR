@@ -154,7 +154,7 @@ export default class FormElementsEdit extends React.Component {
               <span className="section-emoji">🎨</span> {t('Darstellung')}
             </div>
             <div className="inspector-field-group">
-              <label>Eingabeart</label>
+              <label>{t('Eingabeart')}</label>
               <select
                 className="inspector-select"
                 value={this.state.element.element}
@@ -259,7 +259,7 @@ export default class FormElementsEdit extends React.Component {
                   type="text"
                   id="new_unit_input"
                   className="inspector-input"
-                  placeholder="z.B. cm, kg, m..."
+                  placeholder={t('z. B. {example}', { example: 'cm, kg, m' })}
                   style={{ flex: 1, fontSize: '0.8rem' }}
                 />
                 <button
@@ -342,7 +342,7 @@ export default class FormElementsEdit extends React.Component {
             { isValueFieldElement(this.state.element.element)
               && !['Checkboxes', 'RadioButtons', 'Range', 'Rating'].includes(this.state.element.element) && (
               <div className="inspector-field-group">
-                <label>Platzhalter</label>
+                <label>{t('Platzhalter')}</label>
                 <input
                   type="text"
                   className="inspector-input"
@@ -356,7 +356,7 @@ export default class FormElementsEdit extends React.Component {
 
             { isValueFieldElement(this.state.element.element) && (
               <div className="inspector-field-group">
-                <label>Hilfetext</label>
+                <label>{t('Hilfetext')}</label>
                 <textarea
                   className="inspector-input"
                   rows={2}
@@ -433,7 +433,7 @@ export default class FormElementsEdit extends React.Component {
                 <input type="number" className="inspector-input" placeholder="100" defaultValue={this.props.element.max_value} onBlur={this.updateElement.bind(this)} onChange={this.editElementProp.bind(this, 'max_value', 'value')} />
               </div>
               <div className="inspector-field-group">
-                <label>Schritt</label>
+                <label>{t('Schritt')}</label>
                 <input type="number" className="inspector-input" placeholder="1" defaultValue={this.props.element.step} onBlur={this.updateElement.bind(this)} onChange={this.editElementProp.bind(this, 'step', 'value')} />
               </div>
             </div>

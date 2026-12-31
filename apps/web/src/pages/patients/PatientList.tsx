@@ -210,7 +210,7 @@ export default function PatientList() {
               </div>
               <div>
                 <label className="form-label" htmlFor="patient-id">{t('Patienten-ID *')}</label>
-                <input id="patient-id" required className="form-input" value={patientId} onChange={e => setPatientId(e.target.value)} placeholder="z.B. PAT-1234" />
+                <input id="patient-id" required className="form-input" value={patientId} onChange={e => setPatientId(e.target.value)} placeholder={t('z. B. {example}', { example: 'PAT-1234' })} />
               </div>
               <div>
                 <label className="form-label" htmlFor="patient-birth-date">{t('Geburtsdatum')}</label>
